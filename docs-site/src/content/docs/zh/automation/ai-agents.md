@@ -1,10 +1,27 @@
 ---
 title: AI 智能体
-description: TFStudio Rust 版中可供编程智能体使用的自动化功能。
+description: 通过 MCP 将 AI 助手连接到 TFStudio，以设计和检查光学镀膜。
 ---
 
 要将 TFStudio 用作模型上下文协议（MCP）服务器，请在 MCP 客户端中将桌面可执行文件的完整路径注册为命令，添加参数 `--mcp`，并选择 stdio 传输。服务器无需打开窗口，提供 74 项工具，用于处理设计文件、计算和运行任务。可用 `--data` 加 TFStudio 数据文件夹路径来选择材料库。
 
+如果客户端使用 `mcpServers` JSON 配置，请添加以下条目，并将路径替换为您使用的安装版或便携版可执行文件的路径：
+
+```json
+{
+  "mcpServers": {
+    "tfstudio": {
+      "command": "C:\\Program Files\\TFStudio\\tf-app.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
 要操作运行中的 TFStudio 窗口，请再添加 `--live`。在**优化**选项卡上打开**交互模式**，或在**设置 → 自动化**中启用监听并批准连接。这会增加六项工具，用于列出、读取、应用、选择、添加和删除设计。只有当打开的设计仍与客户端读取时的版本一致，才能应用修改。修改可一次撤销。点击**终止**即可结束访问。
+
+## 镀膜设计技能
+
+下载[镀膜设计技能](/skills/coating-design/SKILL.md)，在助手读取的技能目录下创建 `coating-design` 文件夹，再将 `SKILL.md` 放入其中。也可以从随应用提供的离线手册下载。该技能指导助手根据镀膜要求选择材料、精炼设计、检查规格、估算良率并保存设计。助手也可以调用 MCP 工具 `designMethod` 获取相同的流程。
 
 独立脚本可使用 [Python API](/zh/automation/python/)。计算和文件选项见 [API 参考](/zh/automation/api-reference/)。

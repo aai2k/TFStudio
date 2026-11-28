@@ -42,11 +42,16 @@ def check_mcp(exe, data, env):
     }
     initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
     tools = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
-    hello, listed = headless(exe, "--mcp", data, env, [initialize, initialized, tools])
+    method = {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "designMethod"}}
+    hello, listed, guide = headless(exe, "--mcp", data, env, [initialize, initialized, tools, method])
     if hello.get("id") != 1 or hello.get("result", {}).get("protocolVersion") != version:
         raise RuntimeError(f"Unexpected MCP initialize reply: {hello}")
     if listed.get("id") != 2 or not listed.get("result", {}).get("tools"):
         raise RuntimeError(f"Unexpected MCP tools/list reply: {listed}")
+    skill = Path(__file__).resolve().parents[1] / "skills/coating-design/SKILL.md"
+    guide_text = guide.get("result", {}).get("structuredContent", {}).get("method")
+    if guide.get("id") != 3 or guide_text != skill.read_text(encoding="utf-8").split("---", 2)[2].strip():
+        raise RuntimeError("The packaged MCP design method differs from the Coating Design skill")
 
 
 def window_visible(pid, launcher):
