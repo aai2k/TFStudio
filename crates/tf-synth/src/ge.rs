@@ -1540,7 +1540,9 @@ mod tests {
                 Activity::ForcedScanning
             };
             assert!(observer.activities.contains(&structural));
+            assert!(outcome.design.front_layers.len() <= max_layers);
             for row in &outcome.rows {
+                assert!(row.front_layers.len() <= max_layers);
                 let mut recipe = design.clone();
                 recipe.front_layers = row.front_layers.clone();
                 recipe.back_layers = row.back_layers.clone();

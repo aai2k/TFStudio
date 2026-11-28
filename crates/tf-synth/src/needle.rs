@@ -127,7 +127,7 @@ impl NeedleSettings {
 /// How a needle run ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NeedleEnd {
-    /// Every side that was scanned holds the most layers.
+    /// Every scanned side is at the limit, or the winning insertion would exceed it.
     MaxLayers,
     /// No needle lowers the merit, after the thicker restart.
     NeedleOptimal,
@@ -583,6 +583,10 @@ fn accept_best(
     }
     let scored = chosen.scored;
     let candidate_side = batch[pick].side;
+    if layers_on(&scored.design, candidate_side).len() > run.settings.max_layers {
+        // Near the cap, weaker needles can repeat insertions that cleanup removes.
+        return Ok(Some(Phase::Ended(NeedleEnd::MaxLayers)));
+    }
     run.best = Some(Held {
         merit: scored.merit,
         optical_merit: Some(scored.optical_merit),

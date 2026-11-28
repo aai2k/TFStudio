@@ -2716,7 +2716,7 @@ export default {
       scanning:  'Scanning needle positions…',
       refining:  (gen: unknown) => `Refining generation ${gen}…`,
       noImprove: 'No needle improves MF. Converged.',
-      maxLayers: (n: unknown)   => `Max layer count (${n}) reached.`,
+      maxLayers: (n: unknown)   => `Stopped at the layer limit (${n}).`,
       targetMet: (mf: number)  => `Target MF reached: MF ${mf.toFixed(6)}.`,
       refiningCandidates: (n: number) => `Refining ${n} candidate${n > 1 ? 's' : ''} in parallel…`,
       workerFailed:  'A worker failed; the design is unchanged.',

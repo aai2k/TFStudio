@@ -327,16 +327,30 @@ fn needle_runs_follow_the_javascript_apps() {
             run.design, run.surface_mode, run.mf_eval_mode, run.list
         );
         let out = run_needle(&design_of(run), &rows_of(&file, run), &run.pool, &settings).unwrap();
-        let want = &run.needle.generations;
-        let agree = out
-            .generations
+        let legacy = &run.needle.generations;
+        // The legacy run could accept a split that put its active side over the cap.
+        let overshoot = legacy
+            .iter()
+            .position(|row| !row.closing && row.layer_count > settings.max_layers);
+        let want = &legacy[..overshoot.unwrap_or(legacy.len())];
+        let got = if overshoot == Some(0) && out.generations.iter().all(|row| row.closing) {
+            &[][..]
+        } else {
+            &out.generations[..]
+        };
+        assert!(
+            got.iter()
+                .all(|row| row.closing || row.layer_count <= settings.max_layers),
+            "{at}: layer limit"
+        );
+        let agree = got
             .iter()
             .zip(want)
             .take_while(|(g, w)| same_generation(g, w))
             .count();
         // The first generation is the one chosen from the same scan: the same needle, at a
         // merit within 1e-3.
-        if let (Some(g), Some(w)) = (out.generations.first(), want.first()) {
+        if let (Some(g), Some(w)) = (got.first(), want.first()) {
             assert_eq!(
                 (g.layer_count, &g.inserted, g.side),
                 (w.layer_count, &w.insert_mat, side_of(&w.side)),
@@ -348,10 +362,15 @@ fn needle_runs_follow_the_javascript_apps() {
             );
         }
         runs += 1;
-        whole += usize::from(agree == want.len() && out.generations.len() == want.len());
+        whole += usize::from(agree == want.len() && got.len() == want.len());
         generations += want.len();
         agreeing += agree;
-        same_end += usize::from(Some(out.end.name()) == run.needle.stop_reason.as_deref());
+        let end = if overshoot.is_some() {
+            Some("maxLayers")
+        } else {
+            run.needle.stop_reason.as_deref()
+        };
+        same_end += usize::from(Some(out.end.name()) == end);
     }
     println!(
         "  {runs} runs: {whole} follow the JavaScript's whole, {agreeing} of {generations} generations agree, {same_end} end on the same test"

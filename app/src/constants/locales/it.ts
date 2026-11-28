@@ -3366,7 +3366,7 @@ const locale: LocaleShape<typeof en> = {
       scanning: 'Scansione delle posizioni needle…',
       refining: gen => `Affinamento della generazione ${gen}…`,
       noImprove: 'Nessun needle migliora la MF. Convergenza raggiunta.',
-      maxLayers: n   => `Numero massimo di strati (${n}) raggiunto.`,
+      maxLayers: n   => `Arresto per il limite di strati (${n}).`,
       targetMet: mf  => `MF target raggiunta: MF ${mf.toFixed(6)}.`,
       refiningCandidates: n => `Affinamento in parallelo di ${n} candidat${n > 1 ? 'i' : 'o'}…`,
       workerFailed: 'Un worker ha avuto un errore; il design è invariato.',

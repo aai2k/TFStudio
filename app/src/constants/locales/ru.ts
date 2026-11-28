@@ -2658,7 +2658,7 @@ const locale: LocaleShape<typeof en> = {
       scanning:  'Сканирование позиций иглы…',
       refining:  gen => `Оптимизация поколения ${gen}…`,
       noImprove: 'Ни одна игла не улучшает MF. Сходимость.',
-      maxLayers: n   => `Достигнуто макс. кол-во слоёв (${n}).`,
+      maxLayers: n   => `Остановка из-за ограничения числа слоёв (${n}).`,
       targetMet: mf  => `Целевое MF достигнуто: MF ${mf.toFixed(6)}.`,
       refiningCandidates: n => `Параллельная оптимизация кандидатов: ${n}…`,
       workerFailed:  'Сбой воркера; дизайн не изменён.',

@@ -9,7 +9,10 @@ use std::time::Duration;
 use tf_design::{Design, Layer};
 use tf_merit::Operand;
 use tf_refine::Method;
-use tf_synth::{BenchSettings, BenchTick, Stop, rank_bench_seeds, run_bench_synthesis};
+use tf_synth::{
+    BenchSettings, BenchTick, NeedleEnd, NeedleSettings, Stop, rank_bench_seeds,
+    run_bench_synthesis, run_needle,
+};
 
 type LayerRec = (String, Option<f64>, bool);
 
@@ -110,6 +113,85 @@ const MERIT_TOLERANCE: f64 = 1e-7;
 // agree to 1e-15.
 const THICKNESS_TOLERANCE: f64 = 1e-7;
 const THICKNESS_FLOOR_NM: f64 = 1e-5;
+
+#[test]
+fn needle_keeps_the_last_generation_that_fits_the_limit() {
+    let fixture = data();
+    let run = fixture
+        .synth
+        .iter()
+        .find(|run| run.name == "needle-otf4")
+        .unwrap();
+    let design = design_of(&run.start);
+    let rows = run
+        .ops
+        .iter()
+        .map(|row| {
+            let mut band = row.clone();
+            band["type"] = Value::from("TAV");
+            band["flag"] = Value::from(-0.5);
+            Operand::from_value(&band)
+        })
+        .collect::<Vec<_>>();
+    let run_with_limit = |max_layers| {
+        let settings = NeedleSettings {
+            max_layers,
+            target_merit: 0.0,
+            refine_iterations: 24,
+            batch_size: 1,
+            threads: 1,
+            ..NeedleSettings::default()
+        };
+        run_needle(&design, &rows, &run.pool, &settings).unwrap()
+    };
+
+    let tight = run_with_limit(20);
+    let allowed = run_with_limit(21);
+    assert_eq!(tight.end, NeedleEnd::MaxLayers);
+    assert_eq!(allowed.end, NeedleEnd::MaxLayers);
+    assert_eq!(tight.generations.len(), 9);
+    assert_eq!(allowed.generations.len(), 10);
+    let previous = &allowed.generations[8];
+    assert_eq!(tight.merit, Some(previous.merit));
+    let kept = tight.design.unwrap().front_layers;
+    assert_eq!(kept.len(), 19);
+    assert!(
+        kept.iter()
+            .zip(&previous.front_layers)
+            .all(|(kept, previous)| {
+                kept.material == previous.material && kept.thickness_nm() == previous.thickness_nm()
+            })
+    );
+    assert_eq!(allowed.design.unwrap().front_layers.len(), 21);
+    assert!(
+        tight
+            .generations
+            .iter()
+            .all(|generation| generation.layer_count <= 20)
+    );
+}
+
+#[test]
+fn needle_can_use_the_last_place_with_a_gap_insertion() {
+    let fixture = data();
+    let run = fixture
+        .synth
+        .iter()
+        .find(|run| run.name == "ge-bbar")
+        .unwrap();
+    let mut design = design_of(&run.start);
+    design.front_layers.clear();
+    let settings = NeedleSettings {
+        max_layers: 1,
+        target_merit: 0.0,
+        refine_iterations: 10,
+        threads: 1,
+        ..NeedleSettings::default()
+    };
+    let outcome = run_needle(&design, &rows_of(&run.ops), &run.pool, &settings).unwrap();
+    assert_eq!(outcome.end, NeedleEnd::MaxLayers);
+    assert_eq!(outcome.design.unwrap().front_layers.len(), 1);
+}
 
 /// The largest difference of the thicknesses of two stacks as a share of the difference allowed,
 /// or infinity where they are not the same sequence of materials.

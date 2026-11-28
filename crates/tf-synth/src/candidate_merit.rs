@@ -271,7 +271,7 @@ mod tests {
         let rows = rows();
         let pool = ["TiO2".to_string()];
         let settings = NeedleSettings {
-            max_layers: 5,
+            max_layers: 6,
             target_merit: f64::INFINITY,
             threads: 1,
             batch_size: 1,

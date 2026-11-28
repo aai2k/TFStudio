@@ -3344,7 +3344,7 @@ const locale: LocaleShape<typeof en> = {
       scanning: '正在扫描针法位置…',
       refining: gen => `正在精炼第 ${gen} 代…`,
       noImprove: '无针法可改善评价函数。已收敛。',
-      maxLayers: n   => `已达最大膜层数 (${n})。`,
+      maxLayers: n   => `因膜层数上限 (${n}) 停止。`,
       targetMet: mf  => `已达到目标评价函数：MF ${mf.toFixed(6)}。`,
       refiningCandidates: n => `正在并行精炼 ${n} 个候选…`,
       workerFailed: '工作线程出错；设计未改变。',
