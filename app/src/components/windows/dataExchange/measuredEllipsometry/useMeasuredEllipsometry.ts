@@ -184,7 +184,7 @@ export function useMeasuredEllipsometry(mx: typeof en.measuredEllipsometry, xLab
         },
         setSelectedCurveId: (value: string | null) => setField('selectedCurveId', value),
         previewCurves, previewColumn, preview,
-        onImport: importActions.onImport, loading, status,
+        onImport: importActions.onImport, queue: importActions.queue, loading, status,
         cosDeltaCurve: curves.find(looksLikeCosDelta) || null,
         onAddSelected: () => addCurves([previewColumn]),
         onAddAll: () => addCurves(previewCurves.filter((_, index) => !!columnQuantity(index))),

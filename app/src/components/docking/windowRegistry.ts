@@ -79,6 +79,7 @@ import { RoughnessScattering } from '../windows/analysis/roughnessScattering/Rou
 import { ErrorAnalysis } from '../windows/analysis/errorAnalysis/ErrorAnalysis.js';
 import { MonitorWorksheet } from '../windows/simulation/monitorWorksheet/MonitorWorksheet.js';
 import { ProcessSimulator } from '../windows/dataExchange/processSimulator/ProcessSimulator.js';
+import { BatchMeasurements } from '../windows/dataExchange/batchMeasurements/BatchMeasurements.js';
 import { NkCharacterization } from '../windows/dataExchange/nkCharacterization/NkCharacterization.js';
 import { OptimizerBenchmark } from '../windows/optimization/optimizerBenchmark/OptimizerBenchmark.js';
 type WindowEntry = { component?: import('react').ComponentType<never> | null; title?: string; label?: string;
@@ -148,6 +149,7 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   'spectrum-exchange': { component: SpectrumExchange, title: 'Measured Spectra',   label: 'Measured Spectra: import measured R/T/A spectra (CSV/TXT/ASCII/JCAMP-DX) as overlays; export design or measured spectra to CSV/JCAMP-DX', help: 'data-exchange/measured-spectra', theme: true, requiresDesign: true },
   'measured-ellipsometry': { component: MeasuredEllipsometry, title: 'Measured Ellipsometry', label: 'Measured Ellipsometry: import measured Ψ/Δ from a spectroscopic ellipsometer; export measured or calculated Ψ/Δ to CSV', help: 'data-exchange/measured-ellipsometry', theme: true, requiresDesign: true },
   // Fits the measured curves the design holds, so it has nothing to fit without one.
+  'batch-measurements': { component: BatchMeasurements, title: 'Batch Measurements', label: 'Batch Measurements: fit measured curves by substrate position and map the results', help: 'data-exchange/batch-measurements', requiresDesign: true },
   'nk-characterization': { component: NkCharacterization, title: 'n,k Characterization', label: 'n,k Characterization: derive the n, k and thickness of a film from a measured R/T spectrum or a measured Ψ/Δ pair', help: 'data-exchange/nk-characterization', theme: true, dialog: true, createDesign: true, requiresDesign: true },
   // Can report over designs picked in the explorer while none is open.
   'report-gen':      { component: ReportWindow, title: 'Report',             label: 'Report: a document built from blocks over one or several designs, saved as PDF or HTML', help: 'data-exchange/report-generator', theme: true, requiresResolvedMaterials: true },

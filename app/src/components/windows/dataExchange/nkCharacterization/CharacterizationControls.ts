@@ -50,7 +50,7 @@ function curveOptions(curves: Curve[], quantity: string, noneLabel: string) {
  * outside its box; PickerDropdown's closed trigger clips it reliably and keeps
  * the full name available in the list and tooltip.
  */
-export function CurvePicker({ c, nk, curves, quantity, value, onChange, disabled }: { c: Colors; nk: Words; curves: Curve[]; quantity: string; value: string; onChange: (value: string) => void; disabled?: boolean }) {
+export function CurvePicker({ c, nk, curves, quantity, value, onChange, disabled, picker }: { c: Colors; nk: Words; curves: Curve[]; quantity: string; value: string; onChange: (value: string) => void; disabled?: boolean; picker?: Pick<ComponentProps<typeof PickerDropdown>, 'autoOpen' | 'bare' | 'onClose'> }) {
     const options = curveOptions(curves, quantity, nk.noCurve);
     const selected = options.find(option => option.id === value) || options[0];
     const search = (query: string) => {
@@ -72,6 +72,7 @@ export function CurvePicker({ c, nk, curves, quantity, value, onChange, disabled
         searchPlaceholder: nk.searchCurves,
         allLabel: '', emptyText: nk.noMatchingCurves,
         minDropWidth: 280,
+        ...picker,
     }));
 }
 

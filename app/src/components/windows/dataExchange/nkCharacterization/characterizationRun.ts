@@ -52,6 +52,13 @@ export function startCharacterization(ctx: Context) {
         return;
     }
     const ready = prepared as Extract<Prepared, { request: unknown }>;
+    startPreparedCharacterization(ctx, ready);
+}
+
+export function startPreparedCharacterization(
+    ctx: Omit<Context, 'design' | 'settings'> & { design: object | null },
+    ready: Extract<Prepared, { request: unknown }>,
+) {
     ctx.stop();
     ctx.setRunning(true);
     ctx.setProgress(null);
@@ -75,6 +82,7 @@ export function startCharacterization(ctx: Context) {
         if (ctx.workerRef.current !== handle) return;
         if (event.kind === 'progress') ctx.setProgress(progressOf(event));
         else if (event.kind === 'finished' && event.end === 'done') finish(event.result);
+        else if (event.kind === 'finished' && event.end === 'stopped') finish({ error: 'stopped' });
         else if (event.kind === 'finished' && event.end === 'failed') {
             console.error('[Characterization]', event.error);
             finish(failure(event.error));

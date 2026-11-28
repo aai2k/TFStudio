@@ -14,7 +14,7 @@ type Controller = CardController & {
     xUnit: string; setXUnit: (value: string) => void; quantity: string | null; setColQuantity: (value: string) => void;
     previewColumn: Curve | null; onAddSelected: () => void; onAddAll: () => void;
     orphanFits: unknown[]; onRestoreFitCurves: () => void; curves: Curve[]; selectedCurve: Curve | null;
-    setSelectedCurveId: (id: string) => void; loading: boolean; onImport: () => void; fileName: string;
+    setSelectedCurveId: (id: string) => void; queue: { remaining: number; clear: () => void }; loading: boolean; onImport: () => void; fileName: string;
     preview: ReturnType<typeof chartData>; panelWidth: number | null; setPanelWidth: (value: number) => void;
     curveEditor: CardController['curveEditor'] & { openNew: () => void };
 };
@@ -151,13 +151,13 @@ function ImportedCurves({ controller, c, mx, ce }: Omit<Props, 'units'>) {
     );
 }
 
-export function ImportTab({ controller, c, mx, ce, units }: Props) {
-    const { loading, onImport, fileName, preview, panelWidth, setPanelWidth } = controller;
+export function ImportTab({ controller, c, mx, ce, units, t }: Props & { t: typeof en }) {
+    const { loading, onImport, fileName, queue, preview, panelWidth, setPanelWidth } = controller;
     return h(ImportLayout, { c, panelWidth, onPanelWidthChange: setPanelWidth },
         h(SidePanel, { c, width: '100%' },
             h(ImportFilePanel, {
-                c, title: mx.importTitle, label: loading ? mx.importing : mx.import,
-                onImport, loading, fileName, hint: mx.importHint,
+                c, title: mx.importTitle, label: loading ? mx.importing : queue.remaining ? t.batchMeasurements.nextFile(queue.remaining) : mx.import,
+                onImport, loading, fileName, clearQueue: queue.remaining ? queue.clear : undefined, clearQueueLabel: t.batchMeasurements.clearQueue, hint: mx.importHint,
                 extra: h(ActionButton, {
                     c, label: ce.newCurve, title: ce.newCurveTip,
                     onClick: controller.curveEditor.openNew,

@@ -238,7 +238,7 @@ function ImportedCurves({ controller, c, sx, ce, units }: Props) {
 }
 
 export function ImportTab({ controller, c, sx, t }: Omit<Props, 'ce' | 'units'> & { t: typeof en }) {
-    const { loading, onImport, fileName } = controller;
+    const { loading, onImport, fileName, queue } = controller;
     const ce = t.curveEditor;
     return h('div', {
         className: 'tfs-spectrum-import-container',
@@ -248,8 +248,8 @@ export function ImportTab({ controller, c, sx, t }: Omit<Props, 'ce' | 'units'> 
             h('div', { className: 'tfs-spectrum-import-sidebar' },
                 h(SidePanel, { c, width: '100%' },
                     h(ImportFilePanel, {
-                        c, title: sx.importTitle, label: loading ? sx.importing : sx.import,
-                        onImport, loading, fileName, hint: sx.importHint,
+                        c, title: sx.importTitle, label: loading ? sx.importing : queue.remaining ? t.batchMeasurements.nextFile(queue.remaining) : sx.import,
+                        onImport, loading, fileName, clearQueue: queue.remaining ? queue.clear : undefined, clearQueueLabel: t.batchMeasurements.clearQueue, hint: sx.importHint,
                         extra: h(ActionButton, {
                             c, label: ce.newCurve, title: ce.newCurveTip,
                             onClick: controller.curveEditor.openNew,

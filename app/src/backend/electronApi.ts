@@ -242,7 +242,7 @@ export const electronApi = {
   codevPickCoatingFile: (): Promise<Answer> => invoke("host_codev_pick_coating_file"),
   codevSaveCoatingFile: (text: string, suggestedName?: string): Promise<Answer> =>
     invoke("host_codev_save_coating_file", { text, suggestedName }),
-  spectrumPickFile: (): Promise<Answer> => invoke("host_spectrum_pick_file"),
+  spectrumPickFile: (multiple?: boolean): Promise<Answer> => invoke("host_spectrum_pick_file", { multiple }),
   spectrumSaveFile: (text: string, suggestedName?: string): Promise<Answer> =>
     invoke("host_spectrum_save_file", { text, suggestedName }),
 

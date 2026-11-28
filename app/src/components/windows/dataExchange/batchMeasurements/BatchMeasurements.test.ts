@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createElement as h } from 'react';
+import { expect, it, vi } from 'vitest';
+import en from '../../../../constants/locales/en.js';
+import { getPalette } from '../../../../constants/colorPalettes.js';
+import { DesignContext } from '../../../../state/DesignContext.js';
+import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
+import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
+import { BatchMeasurements } from './BatchMeasurements.js';
+import { worksheet, type Design } from './model.js';
+import type { CharacterizationEvent } from '../../../../backend/types/CharacterizationEvent.js';
+
+const backend = vi.hoisted(() => ({
+    handler: null as ((event: CharacterizationEvent) => void) | null,
+    start: vi.fn(async () => 12),
+    stop: vi.fn(async () => true),
+}));
+vi.mock('../../../../backend/index.ts', async importOriginal => ({
+    ...await importOriginal<object>(),
+    onCharacterization: async (handler: typeof backend.handler) => {
+        backend.handler = handler;
+        return () => { backend.handler = null; };
+    },
+    startCharacterization: backend.start,
+    stopCharacterization: backend.stop,
+}));
+vi.mock('../../analysis/opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
+vi.mock('../../analysis/ellipsometryEvaluation/EllipsometryChart.js', () => ({ EllipsometryChart: () => null }));
+
+it('writes curve and coordinate edits to the design and keeps a completed fit on cancellation', async () => {
+    const x = Array.from({ length: 10 }, (_, i) => 400 + i * 15);
+    let design: Design = { ...makeDefaultDesign('Batch witness'), measuredCurves: [
+        makeMeasuredCurve({ id: 'transmission', name: 'Witness transmission', quantity: 'T', x, y: x.map(() => 0.8) }),
+    ] };
+    const renderWindow = () => h(DesignContext.Provider, { value: {
+        design, checkpoint: vi.fn(), updateDesign: (patch: Partial<Design>) => {
+            design = { ...design, ...patch };
+            rendered.rerender(renderWindow());
+        },
+    } as unknown as React.ContextType<typeof DesignContext> }, h(BatchMeasurements, { c: getPalette('Charcoal'), t: en }));
+    const rendered = render(renderWindow());
+    fireEvent.click(screen.getByRole('button', { name: 'Add position' }));
+    fireEvent.click(screen.getByRole('button', { name: 'P01 · T' }));
+    const picker = screen.getByPlaceholderText(en.nkCharacterization.searchCurves);
+    fireEvent.change(picker, { target: { value: 'Witness transmission' } });
+    fireEvent.click(screen.getByText('Witness transmission (0°)'));
+    for (const [axis, value] of [['x', '10'], ['y', '5']] as const) {
+        const cell = screen.getByRole('textbox', { name: 'P01 · ' + axis });
+        fireEvent.focus(cell); fireEvent.change(cell, { target: { value } }); fireEvent.blur(cell);
+    }
+    expect(worksheet(design).positions[0]).toMatchObject({ refs: { T: 'transmission' }, xy: [10, 5] });
+    fireEvent.click(screen.getByRole('button', { name: 'Add position' }));
+    fireEvent.click(screen.getByRole('button', { name: 'P02 · T' }));
+    fireEvent.change(screen.getByPlaceholderText(en.nkCharacterization.searchCurves), { target: { value: 'Witness transmission' } });
+    fireEvent.click(screen.getByText('Witness transmission (0°)'));
+    fireEvent.click(screen.getByRole('button', { name: 'Fit all' }));
+    await waitFor(() => expect(backend.start).toHaveBeenCalledTimes(1));
+    await act(async () => {
+        backend.handler?.({ kind: 'finished', run: 12, end: 'done', error: null,
+            result: { thicknessStatus: 'fitted', thicknessNm: 124, residuals: { T: { rms: 0.001 } } } });
+    });
+    await waitFor(() => expect(backend.start).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(backend.stop).toHaveBeenCalledWith(12));
+    await waitFor(() => expect(within(screen.getByRole('status')).getByText('Cancelled')).toBeTruthy());
+    expect(screen.getByText('124')).toBeTruthy();
+    expect(screen.getByText('0.1000')).toBeTruthy();
+});

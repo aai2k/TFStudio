@@ -1,4 +1,4 @@
-import type { electronApi } from '../../../../backend/electronApi.js';
+import { useMeasuredFileQueue } from '../chrome/measuredFileQueue.js';
 import type { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
 import type { spectrumExchangeSession } from './sessionState.js';
 import type en from '../../../../constants/locales/en.js';
@@ -7,7 +7,7 @@ declare const React: typeof import('react');
 type Session = ReturnType<typeof spectrumExchangeSession.read>;
 type Table = NonNullable<Session['parsed']>;
 type Curve = ReturnType<typeof makeMeasuredCurve>;
-type Design = { measuredCurves?: Curve[] };
+type Design = { id?: string; measuredCurves?: Curve[] };
 type Options = { sx: typeof en.spectrumExchange; design: Design; updateDesign: (patch: { measuredCurves: Curve[] }) => void;
     checkpoint: () => void; flash: (kind: 'error' | 'success' | 'warning', message: string) => void;
     setLoading: (value: boolean) => void; clearStatus: () => void; setParsed: (value: Table | null) => void;
@@ -16,8 +16,7 @@ type Options = { sx: typeof en.spectrumExchange; design: Design; updateDesign: (
     setAoi?: (value: number | null) => void; setPol?: (value: string) => void;
     parsed: Table | null; col: Table['columns'][number] | null; name: string; quantity: string; yscale: string;
     xUnit: string; fileName: string; colIdx: number; ov: Session['ov']; aoi: number | null; pol: string };
-type Host = Window & { electronAPI?: Pick<typeof electronApi, 'spectrumPickFile'> };
-type PickResult = Awaited<ReturnType<typeof electronApi.spectrumPickFile>> & { canceled?: boolean; error?: string; text: string; fileName: string };
+
 
 import { measuredCurveId } from '../../../../utils/io/spectrumTable.js';
 import { useCurveEdits } from './curveEdits.js';
@@ -25,7 +24,7 @@ import { jcampCurves, readSpectrumText, tableConditions, tableCurves } from './i
 
 const { useCallback, useMemo } = React;
 
-function useImportFile(options: Options) {
+function useImportFile(options: Options, pick: ReturnType<typeof useMeasuredFileQueue>['pick']) {
     const {
         sx, design, updateDesign, checkpoint, flash, setLoading, clearStatus,
         setParsed, setFileName, setColIdx, setOv, setXUnit, setSelectedCurveId,
@@ -35,7 +34,7 @@ function useImportFile(options: Options) {
     return useCallback(async () => {
         setLoading(true); clearStatus();
         try {
-            const result = await (window as Host).electronAPI!.spectrumPickFile() as PickResult;
+            const result = await pick();
             if (!result?.success) {
                 if (!result?.canceled) flash('error', sx.errLoad(result?.error || ''));
                 setLoading(false);
@@ -72,7 +71,7 @@ function useImportFile(options: Options) {
             flash('error', sx.errLoad((err as { message: string }).message));
         }
         setLoading(false);
-    }, [sx, design, updateDesign, checkpoint, aoi, pol]);
+    }, [sx, design, updateDesign, checkpoint, aoi, pol, pick]);
 }
 
 export function useImportActions(options: Options) {
@@ -80,7 +79,8 @@ export function useImportActions(options: Options) {
         sx, design, updateDesign, checkpoint, flash, parsed, col, name, quantity, yscale, xUnit,
         fileName, colIdx, ov = {}, aoi = 0, pol = 'avg',
     } = options;
-    const onImport = useImportFile(options);
+    const queue = useMeasuredFileQueue('spectrum', design);
+    const onImport = useImportFile(options, queue.pick);
     const selectedIndex = Number.isInteger(colIdx)
         ? colIdx
         : Math.max(0, (parsed?.columns as Table['columns'][number][] | undefined)?.indexOf(col!) ?? 0);
@@ -122,6 +122,6 @@ export function useImportActions(options: Options) {
     const curveEdits = useCurveEdits({ design, updateDesign, checkpoint });
 
     return {
-        onImport, previewCurve, previewCurves, onAdd, onAddSelected, ...curveEdits,
+        onImport, queue, previewCurve, previewCurves, onAdd, onAddSelected, ...curveEdits,
     };
 }

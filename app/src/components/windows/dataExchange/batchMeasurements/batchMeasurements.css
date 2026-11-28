@@ -1,0 +1,67 @@
+.bm-window {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    color: var(--bm-text);
+    background: var(--bm-bg);
+    font: 12px system-ui, sans-serif;
+}
+.bm-sheet { display: flex; flex: 0 1 42%; flex-direction: column; min-height: 120px; border-bottom: 1px solid var(--bm-border); }
+.bm-pane-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 31px;
+    padding: 3px 8px; background: var(--bm-panel); border-bottom: 1px solid var(--bm-border); font-weight: 600;
+}
+.bm-sheet-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.bm-sheet-scroll { flex: 1; overflow: auto; }
+.bm-sheet table { width: 100%; min-width: 560px; border-spacing: 0; table-layout: fixed; font-size: 11px; }
+.bm-sheet col:nth-child(1) { width: 68px; }
+.bm-sheet col:nth-child(2), .bm-sheet col:nth-child(3) { width: 70px; }
+.bm-sheet thead { position: sticky; top: 0; z-index: 1; }
+.bm-sheet th, .bm-sheet td {
+    height: 23px; border-right: 1px solid var(--bm-border); border-bottom: 1px solid var(--bm-border);
+}
+.bm-sheet th { padding: 0 6px; background: var(--bm-panel); color: var(--bm-dim); font-weight: 600; }
+.bm-sheet td { padding: 0; }
+.bm-sheet tr:hover td { background: var(--bm-hover); }
+.bm-sheet tr[aria-selected=true] td { background: var(--bm-selected); }
+.bm-sheet td button, .bm-coordinate input {
+    box-sizing: border-box; width: 100%; height: 23px; padding: 0 6px; border: 0;
+    background: transparent; color: inherit; font: inherit; outline-offset: -1px;
+}
+.bm-sheet td button { cursor: pointer; text-align: left; }
+.bm-curve-cell button { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.bm-curve-cell button span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.bm-caret { visibility: hidden; color: var(--bm-dim); }
+.bm-sheet tr[aria-selected=true] .bm-caret, .bm-curve-cell button:hover .bm-caret, .bm-curve-cell button:focus-visible .bm-caret {
+    visibility: visible;
+}
+.bm-coordinate input { text-align: right; font-variant-numeric: tabular-nums; }
+.bm-coordinate input:focus, .bm-sheet td button:focus-visible { outline: 1px solid var(--bm-accent); background: var(--bm-field); }
+.bm-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; min-height: 195px; }
+.bm-plot { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.bm-plots .bm-plot:first-child { border-right: 1px solid var(--bm-border); }
+.bm-plate, .bm-chart { display: block; flex: 1; min-height: 0; min-width: 0; width: 100%; }
+.bm-plate { font: 10px system-ui, sans-serif; touch-action: none; }
+.bm-plate [role=button] { cursor: grab; }
+.bm-chart { position: relative; }
+.bm-empty { display: grid; place-items: center; height: 100%; padding: 10px; text-align: center; color: var(--bm-dim); }
+.bm-sheet-scroll .bm-empty { height: auto; }
+.bm-dim { color: var(--bm-dim); font-weight: 400; }
+.bm-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.bm-arrange { padding: 8px 12px; overflow: auto; }
+.bm-error, .bm-progress { padding: 4px 8px; border-top: 1px solid var(--bm-border); }
+.bm-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.bm-progress progress { width: 130px; accent-color: var(--bm-accent); }
+.bm-surface { display: grid; grid-template-columns: 263px minmax(0, 1fr); flex: 1; min-height: 280px; }
+.bm-surface-settings { overflow: auto; padding: 8px; background: var(--bm-panel); border-right: 1px solid var(--bm-border); }
+.bm-surface-options { display: flex; gap: 8px; padding-top: 5px; }
+.bm-surface-canvas { display: block; flex: 1; width: 100%; min-height: 0; }
+.bm-equation { overflow-wrap: anywhere; font-family: monospace; }
+@media (max-width: 550px) {
+    .bm-plots { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(155px, 1fr)); min-height: 310px; }
+    .bm-surface { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(220px, 1fr); }
+    .bm-surface-settings { max-height: 185px; }
+}

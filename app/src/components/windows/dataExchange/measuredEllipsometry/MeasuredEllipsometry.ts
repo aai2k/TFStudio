@@ -49,7 +49,7 @@ export function MeasuredEllipsometry({ c, t }: { c: Palette; t: typeof en }) {
             }, mx.tabExport),
             h(ReportAndNotices, { c, t, status: controller.status, notices }),
         ),
-        controller.tab === 'import' ? h(ImportTab, tabProps) : h(ExportTab, tabProps),
+        controller.tab === 'import' ? h(ImportTab, { ...tabProps, t }) : h(ExportTab, tabProps),
         controller.fitDialogCurve && h(EllipsometryFitDialog, { controller, c, sx: fitText, units: t.units }),
         controller.curveEditor.editorProps && h(CurveEditor, { ...controller.curveEditor.editorProps, design: controller.curveEditor.editorProps.design as Parameters<typeof CurveEditor>[0]['design'], c, t }),
     );

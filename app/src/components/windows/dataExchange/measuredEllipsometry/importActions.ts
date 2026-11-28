@@ -1,20 +1,17 @@
-import type { electronApi } from '../../../../backend/electronApi.js';
+import { useMeasuredFileQueue } from '../chrome/measuredFileQueue.js';
 import type { measuredEllipsometrySession } from './sessionState.js';
 import type en from '../../../../constants/locales/en.js';
 
 declare const React: typeof import('react');
 type Session = ReturnType<typeof measuredEllipsometrySession.read>;
 type Curve = ReturnType<typeof ellipsometryColumnCurves>[number];
-type Design = Parameters<typeof ellipsometryCurves>[0];
+type Design = NonNullable<Parameters<typeof ellipsometryCurves>[0]> & { id?: string };
 type Flash = (kind: 'error' | 'success' | 'warning', message: string) => void;
 type SetField = <K extends keyof Session>(key: K, value: Session[K]) => void;
 type Options = { design: Design; updateDesign: (patch: { measuredEllipsometry: Curve[] }) => void;
     checkpoint: () => void; flash: Flash; mx: typeof en.measuredEllipsometry; setField: SetField;
     setLoading: (loading: boolean) => void; clearStatus: () => void; session: Session };
-type Host = Window & { electronAPI?: Pick<typeof electronApi, 'spectrumPickFile'> };
-type PickResult = Awaited<ReturnType<typeof electronApi.spectrumPickFile>> & {
-    canceled?: boolean; error?: string; text: string; fileName?: string;
-};
+
 
 /**
  * Reading an ellipsometer file into the window, and turning its columns into
@@ -28,12 +25,12 @@ const { useCallback, useMemo } = React;
 
 // Opening a file and putting what it says into the session: its columns, its
 // wavelength unit, and the conditions its header states.
-function useImportFile({ flash, mx, setField, setLoading, clearStatus }: Options) {
+function useImportFile({ flash, mx, setField, setLoading, clearStatus }: Options, pick: ReturnType<typeof useMeasuredFileQueue>['pick']) {
     return useCallback(async () => {
         setLoading(true);
         clearStatus();
         try {
-            const result = await (window as Host).electronAPI!.spectrumPickFile() as PickResult;
+            const result = await pick();
             if (!result?.success) {
                 if (!result?.canceled) flash('error', mx.errLoad(result?.error || ''));
                 setLoading(false);
@@ -63,7 +60,7 @@ function useImportFile({ flash, mx, setField, setLoading, clearStatus }: Options
             flash('error', mx.errLoad((err as { message: string }).message));
         }
         setLoading(false);
-    }, [flash, mx, setField, setLoading, clearStatus]);
+    }, [flash, mx, setField, setLoading, clearStatus, pick]);
 }
 
 export function useImportActions(options: Options) {
@@ -91,9 +88,10 @@ export function useImportActions(options: Options) {
         flash('success', added.length === 1 ? mx.added(added[0]!.name) : mx.addedCurves(added.length));
     }, [design, updateDesign, checkpoint, flash, mx, setField]);
 
-    const onImport = useImportFile(options);
+    const queue = useMeasuredFileQueue('ellipsometry', design);
+    const onImport = useImportFile(options, queue.pick);
 
     return {
-        columnQuantity, previewCurves, previewColumn: previewCurves[colIdx] || null, addCurves, onImport,
+        columnQuantity, previewCurves, previewColumn: previewCurves[colIdx] || null, addCurves, onImport, queue,
     };
 }

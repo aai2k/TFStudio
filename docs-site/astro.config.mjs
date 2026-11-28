@@ -169,6 +169,7 @@ export default defineConfig({
             { label: 'Measured Spectra', translations: { 'zh-CN': '实测光谱' },   slug: 'data-exchange/measured-spectra' },
             { label: 'Measured Ellipsometry', translations: { 'zh-CN': '实测椭偏' }, slug: 'data-exchange/measured-ellipsometry' },
             { label: 'n,k Characterization', translations: { 'zh-CN': 'n,k 表征' }, slug: 'data-exchange/nk-characterization' },
+            { label: 'Batch Measurements', translations: { 'zh-CN': '批量测量' }, slug: 'data-exchange/batch-measurements' },
             { label: 'Spectrum File Formats', translations: { 'zh-CN': '光谱文件格式' }, slug: 'data-exchange/spectrum-file-formats' },
             { label: 'Zemax Coatings',   translations: { 'zh-CN': 'Zemax 膜层' }, slug: 'data-exchange/zemax-coatings' },
             { label: 'CODE V Coatings',  translations: { 'zh-CN': 'CODE V 膜层' }, slug: 'data-exchange/codev-coatings' },

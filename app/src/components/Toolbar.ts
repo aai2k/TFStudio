@@ -70,6 +70,7 @@ export const ICONS: Record<string, ReactElement> = {
 
     // n,k Characterization (the measurement it works from): a beam onto an
     // unknown film (solid) on a substrate (outline), reflected back out.
+    'batch-measurements': I([R(2, 3, 16, 14, 1), ...[6, 10, 14].flatMap(x => [7, 10, 13].map(y => Cf(x, y, 0.75)))]),
     'nk-characterization': I([
                           Rf(2.5,9,15,2,0.5,'currentColor'),
                           R(2.5,11,15,5,0.5),
@@ -467,7 +468,7 @@ const TOOL_GROUP: Record<string, keyof typeof GROUP_COLORS> = {
     'process-sim': 'simulation',
     'zemax-coatings': 'data-exchange', 'spectrum-exchange': 'data-exchange', 'measured-ellipsometry': 'data-exchange',
     'codev-coatings': 'data-exchange',
-    'nk-characterization': 'data-exchange',
+    'batch-measurements': 'data-exchange', 'nk-characterization': 'data-exchange',
     'report-gen': 'information', 'help-docs': 'information',
     'welcome': 'information', 'tutorials': 'information',
     'about': 'information', 'check-updates': 'information',
@@ -530,7 +531,7 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
         {
             key: 'production', label: tb.tabs.production, groups: [
                 grp('monitoring', ['bbm-simulator', 'mono-simulator', 'monitor-worksheet', 'process-sim']),
-                grp('measured',   ['spectrum-exchange', 'measured-ellipsometry', 'nk-characterization']),
+                grp('measured',   ['spectrum-exchange', 'measured-ellipsometry', 'batch-measurements', 'nk-characterization']),
                 grp('exchange',   ['zemax-coatings', 'codev-coatings', 'report-gen']),
             ]
         },

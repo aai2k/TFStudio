@@ -13,7 +13,7 @@ import type * as ReactTypes from 'react';
 declare const React: typeof ReactTypes;
 type Colors = ReactTypes.ComponentProps<typeof ActionButton>['c'] & ReactTypes.ComponentProps<typeof SidePanel>['c'] & { error: string };
 type Content = { c: Colors; children?: ReactTypes.ReactNode };
-type FileProps = { c: Colors; title?: ReactTypes.ReactNode; label: ReactTypes.ReactNode; onImport: () => void; loading?: boolean; disabled?: boolean; fileName?: string | null; hint?: ReactTypes.ReactNode; extra?: ReactTypes.ReactNode };
+type FileProps = { c: Colors; title?: ReactTypes.ReactNode; label: ReactTypes.ReactNode; onImport: () => void; loading?: boolean; disabled?: boolean; fileName?: string | null; hint?: ReactTypes.ReactNode; extra?: ReactTypes.ReactNode; clearQueue?: () => void; clearQueueLabel?: string };
 type LayoutProps = Content & { panelWidth?: number | null; onPanelWidthChange?: (value: number) => void };
 
 const { createElement: h, useCallback, useRef } = React;
@@ -47,10 +47,11 @@ export function PanelSection({ c, title, children }: Content & { title?: ReactTy
  * the button: a window that can also take a curve typed by hand puts its
  * button for that there.
  */
-export function ImportFilePanel({ c, title, label, onImport, loading, disabled, fileName, hint, extra }: FileProps) {
+export function ImportFilePanel({ c, title, label, onImport, loading, disabled, fileName, hint, extra, clearQueue, clearQueueLabel }: FileProps) {
     return h(PanelSection, { c, title },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
             h(ActionButton, { c, label, onClick: onImport, disabled: loading || disabled }),
+            clearQueue && h(ActionButton, { c, label: clearQueueLabel, onClick: clearQueue, disabled: loading }),
             extra,
             fileName && h('span', {
                 title: fileName,

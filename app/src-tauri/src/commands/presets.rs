@@ -116,14 +116,28 @@ pub fn host_integrals_delete(key: String, state: State<'_, HostState>) -> Value 
 
 /// Asks for a spectrum text file and reads it, whatever encoding wrote it.
 #[tauri::command]
-pub async fn host_spectrum_pick_file(app: AppHandle) -> Result<Value, String> {
-    let picked = app
+pub async fn host_spectrum_pick_file(app: AppHandle, multiple: Option<bool>) -> Result<Value, String> {
+    let dialog = app
         .dialog()
         .file()
         .set_title("Import Measured Spectrum")
         .add_filter("Spectrum Text Files", &["csv", "txt", "asc", "prn", "dx", "jdx", "dat", "tsv"])
-        .add_filter("All Files", &["*"])
-        .blocking_pick_file();
+        .add_filter("All Files", &["*"]);
+    if multiple == Some(true) {
+        let Some(files) = dialog.blocking_pick_files() else {
+            return Ok(json!({ "success": false, "canceled": true }));
+        };
+        let results: Vec<_> = files.into_iter().map(|file| match file.into_path() {
+            Ok(path) => {
+                let mut result = presets::read_spectrum_file(&path);
+                result["fileName"] = json!(path.file_name().map(|name| name.to_string_lossy()));
+                result
+            }
+            Err(error) => json!({ "success": false, "error": error.to_string() }),
+        }).collect();
+        return Ok(json!({ "success": true, "files": results }));
+    }
+    let picked = dialog.blocking_pick_file();
     let Some(file) = picked else { return Ok(json!({ "success": false, "canceled": true })) };
     let path = file.into_path().map_err(|e| e.to_string())?;
     Ok(presets::read_spectrum_file(&path))
