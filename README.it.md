@@ -215,5 +215,6 @@ Licenza [MIT](./LICENSE). © 2026 Andrey Achapovsky.
 
 ## Ringraziamenti
 
+- Grazie a [@imyu37](https://github.com/imyu37) e [@anupamme](https://github.com/anupamme) per i contributi alla versione JavaScript. [Cronologia dei commit JavaScript](https://github.com/aai2k/TFStudio/commits/js-legacy/).
 - Dati dei materiali ricavati dal database [refractiveindex.info](https://refractiveindex.info) (CC0, pubblico dominio).
 - Sviluppato con [Tauri](https://tauri.app/), [React](https://react.dev/), [Apache ECharts](https://echarts.apache.org/) e [KaTeX](https://katex.org/).

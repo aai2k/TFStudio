@@ -218,5 +218,6 @@ your sources, validate against a reference, add a test). Please read
 
 ## Acknowledgements
 
+- Thanks to [@imyu37](https://github.com/imyu37) and [@anupamme](https://github.com/anupamme) for their contributions to the JavaScript edition. [JavaScript commit history](https://github.com/aai2k/TFStudio/commits/js-legacy/).
 - Material data derived from the [refractiveindex.info](https://refractiveindex.info) database (CC0, public domain).
 - Built with [Tauri](https://tauri.app/), [React](https://react.dev/), [Apache ECharts](https://echarts.apache.org/), and [KaTeX](https://katex.org/).

@@ -217,5 +217,6 @@ Windows 可执行文件位于 `target/release/tf-app.exe`，Linux 可执行文�
 
 ## 致谢
 
+- 感谢 [@imyu37](https://github.com/imyu37) 和 [@anupamme](https://github.com/anupamme) 对 JavaScript 版本的贡献。[JavaScript 提交记录](https://github.com/aai2k/TFStudio/commits/js-legacy/)。
 - 材料数据来源于 [refractiveindex.info](https://refractiveindex.info) 数据库（CC0，公有领域）。
 - 基于 [Tauri](https://tauri.app/)、[React](https://react.dev/)、[Apache ECharts](https://echarts.apache.org/zh/index.html) 与 [KaTeX](https://katex.org/) 构建。
