@@ -54,8 +54,10 @@ impl Assets {
             let mut zip = zip::ZipArchive::new(Cursor::new(zip))?;
             let name = zip
                 .file_names()
-                .find_map(|name| name.ends_with("/node.exe").then(|| name.to_owned()))
-                .ok_or_else(|| io::Error::other("The archived Node executable is missing"))?;
+                .filter_map(Result::ok)
+                .find(|name| name.ends_with("/node.exe"))
+                .ok_or_else(|| io::Error::other("The archived Node executable is missing"))?
+                .into_owned();
             let executable = self.0.join("node.exe");
             let license = name.replace("/node.exe", "/LICENSE");
             io::copy(

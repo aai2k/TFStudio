@@ -149,7 +149,8 @@ fn extract_database(archive: &[u8], staging: &Path) -> Result<u64, String> {
     let mut count = 0;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|e| e.to_string())?;
-        let Some((_, rel)) = entry.name().split_once("/database/") else { continue };
+        let name = entry.name().map_err(|e| e.to_string())?;
+        let Some((_, rel)) = name.split_once("/database/") else { continue };
         if !rel.ends_with(".yml") || entry.is_dir() {
             continue;
         }
