@@ -2,10 +2,9 @@
 //!
 //! The materials the app writes into the Materials folder on its first run (`agf/`, `library/`,
 //! `rii-db.zip` and its manifest, 23 MB) are read from a seed folder at build time and embedded
-//! in the exe, so that one file can be copied to a PC without the repository. The folder is the one
-//! `tools/gen_material_seed.mjs` of the JavaScript app writes (`npm run seed`, into `build/seed`);
-//! it is `TFSTUDIO_SEED_DIR` when that is set, else `build/seed` of the JavaScript app's checkout
-//! next to this repository. A build that finds none embeds nothing and says so.
+//! in the exe, so that one file can be copied to a PC without the repository. A normal build
+//! prepares the pinned seed in the build cache. Packaging can supply the same seed as an artifact
+//! through `TFSTUDIO_SEED_DIR`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -97,13 +96,54 @@ fn staged_node_files(dir: &Path, windows: bool) -> Vec<(String, Vec<u8>)> {
         .collect()
 }
 
-fn seed_dir() -> Option<PathBuf> {
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../TFStudio Open-source GH/TFStudio/build/seed");
-    std::env::var_os(SEED_VARIABLE)
-        .map(PathBuf::from)
-        .into_iter()
-        .chain([checkout])
-        .find(|dir| dir.is_dir())
+fn seed_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os(SEED_VARIABLE).map(PathBuf::from) {
+        assert!(
+            complete_seed(&dir),
+            "{SEED_VARIABLE} does not contain a complete materials seed: {}",
+            dir.display()
+        );
+        return dir;
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let script = root.join("tools/prepare-material-seed.mjs");
+    println!("cargo:rerun-if-changed={}", script.display());
+    let dir = root.join("target/material-seed/bundled");
+    if complete_seed(&dir) {
+        return dir;
+    }
+    let output = std::process::Command::new("node")
+        .arg(script)
+        .arg(&dir)
+        .output();
+    match output {
+        Ok(output) if output.status.success() => dir,
+        Ok(output) => {
+            eprint!("{}", String::from_utf8_lossy(&output.stderr));
+            panic!(
+                "Could not prepare the bundled materials. Check Git access or set {SEED_VARIABLE} to a complete seed."
+            );
+        }
+        Err(err) => panic!(
+            "Could not start Node to prepare the bundled materials: {err}. Set {SEED_VARIABLE} to use a prepared seed."
+        ),
+    }
+}
+
+fn complete_seed(dir: &Path) -> bool {
+    [
+        "agf/schott2025.AGF",
+        "library/library_coatings.catalog.json",
+        "library/library_substrates.catalog.json",
+        "rii-db.zip",
+        "rii-db.manifest.json",
+    ]
+    .iter()
+    .all(|name| {
+        dir.join(name)
+            .metadata()
+            .is_ok_and(|file| file.is_file() && file.len() > 0)
+    })
 }
 
 /// Every file below `dir` as (name with `/` between folders, bytes), in a fixed order.
@@ -128,22 +168,10 @@ fn read_tree(dir: &Path, prefix: &str, into: &mut Vec<(String, Vec<u8>)>) {
 
 fn embed_seed() {
     println!("cargo:rerun-if-env-changed={SEED_VARIABLE}");
+    let dir = seed_dir();
+    println!("cargo:rerun-if-changed={}", dir.display());
     let mut files = Vec::new();
-    match seed_dir() {
-        Some(dir) => {
-            println!("cargo:rerun-if-changed={}", dir.display());
-            read_tree(&dir, "", &mut files);
-        }
-        None => {
-            println!("cargo:warning=no materials seed found: this exe will not carry the bundled materials. Run `npm run seed` in the JavaScript app, or set {SEED_VARIABLE}.");
-            // A seed made later is noticed through the nearest folder of its place that exists:
-            // a path that is not there makes cargo run this script on every build.
-            let place = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../TFStudio Open-source GH/TFStudio/build/seed");
-            if let Some(nearest) = place.ancestors().find(|dir| dir.is_dir()) {
-                println!("cargo:rerun-if-changed={}", nearest.display());
-            }
-        }
-    }
+    read_tree(&dir, "", &mut files);
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo")).join("materials-seed.bin");
     std::fs::write(&out, seed_archive::pack(&files)).expect("the seed blob can be written");
 }

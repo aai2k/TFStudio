@@ -88,18 +88,9 @@ To start a language the app does not have yet, pick it in the editor's draft lan
 
 ## Building packages
 
-To embed the offline refractiveindex.info data and bundled catalogs, generate the material seed from the pinned JavaScript source.
+The native build prepares the Schott catalog, coating and substrate catalogs, and offline refractiveindex.info mirror from pinned revisions. The first build needs Git access to the sources. Later builds reuse the seed in `target/material-seed/`. For offline packaging with a prepared seed, set `TFSTUDIO_SEED_DIR` to its absolute path.
 
-```bash
-git clone https://github.com/aai2k/TFStudio.git tfstudio-js-reference
-cd tfstudio-js-reference
-git checkout --detach 7c9762f8830ee7ea7e2a147f50b46cbe7d274ab9
-git submodule update --init refractiveindex-db
-export TFS_RII_SOURCE="$PWD/refractiveindex-db/database"
-node tools/gen_material_seed.mjs "$(git -C refractiveindex-db show -s --format=%cs HEAD)"
-```
-
-Set `TFSTUDIO_SEED_DIR` to the absolute path of the resulting `build/seed` folder. Install the renderer and manual dependencies and run the native packaging command from `app/`:
+Install the renderer and manual dependencies and run the native packaging command from `app/`:
 
 ```bash
 npm ci
