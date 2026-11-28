@@ -26,11 +26,16 @@ def fixture(name):
     return json.loads(file.read_text(encoding="utf-8"))
 
 
-def spectrum_cases(short):
+def long_mirror():
     mirror = fixture("builtin-bare-ids-qw-mirror")
     layers = mirror["frontLayers"]
     mirror["frontLayers"] = [dict(layer, id=f"bench-{i}")
                              for i, layer in enumerate(layers[:-1] * 5 + layers[-1:])]
+    return mirror
+
+
+def spectrum_cases(short):
+    mirror = long_mirror()
     plate = dict(fixture("absorbing-substrate-both-sides-total"), mfEvalMode="total")
     for label, design, low, high in (
         ("two-layer", short, 420, 680), ("51-layer-mirror", mirror, 420, 680),
@@ -74,6 +79,28 @@ def synthesis_cases(workers, design, pool):
                {"method": "needle", "pool": pool, "settings": dict(methods["needle"], threads=1, targetMF=0.02)})
 
 
+def long_cases(multiband):
+    # Fixed-grid band averages let an independent merit call use the same samples as synthesis.
+    bands = [dict(row, type="TAV", flag=-0.5) for row in multiband["ops"]]
+    start = dict(multiband["start"], meritOperands=bands)
+    yield Case("synthesis/needle/21-layer-multiband", "synthesize", start,
+               {"method": "needle", "pool": multiband["pool"],
+                "settings": {"threads": 1, "maxLayers": 21, "refineIter": 24, "targetMF": 0}})
+
+    mirror = long_mirror()
+    for i, layer in enumerate(mirror["frontLayers"]):
+        layer["thickness"] *= 1 + ((7 * i) % 13 - 6) / 200
+    mirror["meritOperands"] = [
+        {"id": label, "type": kind, "lambdaStart": low, "lambdaEnd": high,
+         "aoi": 0, "pol": "avg", "target": 1, "targetEnd": 1, "weight": 1, "enabled": True, "flag": -0.5}
+        for label, kind, low, high in (
+            ("lower-passband", "TGT", 400, 450), ("reflection", "RGT", 475, 625),
+            ("upper-passband", "TGT", 650, 700),
+        )
+    ]
+    yield Case("refine/dls/51-layer-mirror", "refine", mirror, {"method": "dls", "maxIter": 25, "threads": 1})
+
+
 def cases(workers):
     benchmarks = json.loads((CRATES / "tf-synth/tests/data/benchmark.json").read_text(encoding="utf-8"))
     broadband = next(case for case in benchmarks["synth"] if case["name"] == "ge-bbar")
@@ -83,3 +110,4 @@ def cases(workers):
     four_layers = dict(fixture("operand-families"), meritOperands=methods["lists"]["flat"])
     yield from refinement_cases(workers, four_layers)
     yield from synthesis_cases(workers, start, broadband["pool"])
+    yield from long_cases(next(case for case in benchmarks["synth"] if case["name"] == "needle-otf4"))
