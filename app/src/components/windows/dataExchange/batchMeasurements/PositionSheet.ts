@@ -86,11 +86,13 @@ function SheetHeader({ t, polar, changePolar }: Pick<SheetProps, 't' | 'polar' |
     return h('thead', null,
         h('tr', null,
             h('th', { scope: 'col', rowSpan: 2 }, words.position),
-            h('th', { scope: 'colgroup', colSpan: 2 }, h('span', { className: 'bm-coordinate-mode' },
-                h('select', { value: polar ? 'polar' : 'cartesian', 'aria-label': words.coordinates,
-                    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => changePolar(event.currentTarget.value === 'polar') },
-                h('option', { value: 'cartesian' }, words.cartesian), h('option', { value: 'polar' }, words.polar)),
-                h('span', { 'aria-hidden': true }, '▾'))),
+            h('th', { scope: 'colgroup', colSpan: 2, className: 'bm-coordinate-system' },
+                h('select', {
+                    'aria-label': words.coordinates, value: polar ? 'polar' : 'cartesian',
+                    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => changePolar(event.currentTarget.value === 'polar'),
+                },
+                h('option', { value: 'cartesian' }, words.cartesian),
+                h('option', { value: 'polar' }, words.polar))),
             h('th', { scope: 'colgroup', colSpan: 4 }, words.measuredCurves)),
         h('tr', null, ...[...coord, ...quantities.map(q => symbols[q])].map(name => h('th', { key: name, scope: 'col' }, name))));
 }

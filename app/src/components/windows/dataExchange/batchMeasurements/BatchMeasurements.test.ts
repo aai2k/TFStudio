@@ -50,6 +50,15 @@ it('writes curve and coordinate edits to the design and keeps a completed fit on
         fireEvent.focus(cell); fireEvent.change(cell, { target: { value } }); fireEvent.blur(cell);
     }
     expect(worksheet(design).positions[0]).toMatchObject({ refs: { T: 'transmission' }, xy: [10, 5] });
+    const coordinates = screen.getByRole('combobox', { name: en.batchMeasurements.coordinates }) as HTMLSelectElement;
+    expect(coordinates.value).toBe('cartesian');
+    fireEvent.change(coordinates, { target: { value: 'polar' } });
+    expect(coordinates.value).toBe('polar');
+    expect(screen.getByRole('columnheader', { name: 'θ (°)' })).toBeTruthy();
+    expect(Number((screen.getByRole('textbox', { name: 'P01 · r' }) as HTMLInputElement).value)).toBeCloseTo(Math.hypot(10, 5));
+    fireEvent.change(coordinates, { target: { value: 'cartesian' } });
+    expect((screen.getByRole('textbox', { name: 'P01 · x' }) as HTMLInputElement).value).toBe('10');
+    expect(worksheet(design).positions[0]!.xy).toEqual([10, 5]);
     fireEvent.click(screen.getByRole('button', { name: 'Add position' }));
     fireEvent.click(screen.getByRole('button', { name: 'P02 · T' }));
     fireEvent.change(screen.getByPlaceholderText(en.nkCharacterization.searchCurves), { target: { value: 'Witness transmission' } });

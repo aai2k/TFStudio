@@ -40,14 +40,16 @@
 }
 .bm-coordinate input { text-align: right; font-variant-numeric: tabular-nums; }
 .bm-coordinate input:focus, .bm-sheet td button:focus-visible { outline: 1px solid var(--bm-accent); background: var(--bm-field); }
-.bm-coordinate-mode { display: inline-flex; position: relative; align-items: center; }
-.bm-coordinate-mode select {
-    appearance: none; cursor: pointer; border: 0; border-radius: 3px; padding: 1px 14px 1px 4px;
-    font: inherit; color: inherit; background: transparent;
+.bm-sheet th.bm-coordinate-system { position: relative; padding: 0; }
+.bm-coordinate-system select {
+    position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; box-sizing: border-box;
+    margin: 0; padding-block: 0; padding-inline-start: 7px; border: 0; border-radius: 0;
+    background-color: var(--bm-panel); color: var(--bm-text);
+    font: inherit; text-align: start; cursor: pointer;
 }
-.bm-coordinate-mode option { background: var(--bm-panel); color: var(--bm-text); }
-.bm-coordinate-mode > span { position: absolute; right: 3px; pointer-events: none; }
-.bm-coordinate-mode select:hover, .bm-coordinate-mode select:focus-visible { background: var(--bm-hover); }
+.bm-coordinate-system select:hover { background-color: var(--bm-hover); }
+.bm-coordinate-system select:focus { box-shadow: none; }
+.bm-coordinate-system select:focus-visible { outline: 1px solid var(--bm-accent); outline-offset: -1px; }
 .bm-data-actions { display: grid; gap: 2px; }
 .bm-data-actions button {
     padding: 5px 8px; background: transparent; border: 0; border-radius: 3px;
