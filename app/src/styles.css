@@ -1,0 +1,479 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    overflow: hidden;
+    font-family: 'Segoe UI', 'Roboto', sans-serif;
+}
+
+/* Show focus ring only for keyboard navigation (Tab), not after a mouse click.
+   :focus-visible matches when the UA decides a focus indicator is warranted —
+   keyboard focus shows, click focus does not, so buttons/tabs/checkboxes don't
+   keep an outline after being clicked. */
+input:focus-visible, button:focus-visible {
+    outline: 2px solid var(--tf-accent, #4a90e2);
+    outline-offset: 2px;
+}
+input:focus, button:focus {
+    outline: none;
+}
+
+/* A checkbox's words and a button's caption are clicked, not copied: quick
+   clicks would otherwise highlight them. A field inside a label still selects
+   its own value. */
+label, button {
+    user-select: none;
+}
+
+/* ── Modern select control (theme-aware via :root CSS vars) ──────────────── */
+select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23999' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+    padding-right: 28px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease,
+                background-color 0.12s ease;
+}
+
+select::-ms-expand { display: none; }
+
+select:hover {
+    border-color: var(--tf-accent, #4a90e2) !important;
+}
+
+select:focus {
+    outline: none;
+    border-color: var(--tf-accent, #4a90e2) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--tf-accent, #4a90e2) 35%, transparent);
+}
+
+/* Fallback (older engines): best-effort tint of the native popup. Modern
+   Chromium ignores option background in the OS popup — see @supports below. */
+select option,
+select optgroup {
+    background-color: var(--tf-panel, #353535);
+    color: var(--tf-text, #e0e0e0);
+}
+select option:checked {
+    background: color-mix(in srgb, var(--tf-accent, #4a90e2) 30%, var(--tf-panel, #353535));
+}
+
+/* ── Fully custom, theme-aware dropdown list (Chromium ≥130 / Electron 39) ──
+   `appearance: base-select` replaces the OS popup with a real DOM element
+   (::picker(select)) we can style end-to-end. Behind @supports so engines
+   without it keep the fallback above. */
+@supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+        appearance: base-select;
+    }
+
+    /* The chosen label stays on one line, however long it is and however
+       narrow the box. base-select puts the label in an anonymous box that no
+       selector reaches, so a flex row cannot shrink it and a long label pushes
+       the chevron out. A grid can: the label's column has no minimum width,
+       the chevron keeps a fixed column on the right, and the text past it is
+       cut off under the chevron's patch of field colour. The chevron's column
+       is the right edge, so no right padding is left for the cut label to
+       show in, whatever padding a component sets inline. base-select also
+       sets a 0.5em gap between the select's parts, which in the grid would
+       sit between the label and the chevron and take that much from the
+       label; the chevron's column, wider than the chevron, spaces them. */
+    select {
+        background-image: none;
+        padding-right: 0 !important;
+        display: inline-grid;
+        column-gap: 0;
+        grid-template-columns: minmax(0, 1fr) 20px;
+        align-items: center;
+        white-space: nowrap;
+        overflow: hidden;
+        min-width: 0;
+        line-height: 1.4;
+    }
+
+    select::picker-icon {
+        /* The same thin chevron as the closed control in older engines, on
+           the field's own colour so the clipped label does not show through. */
+        content: '';
+        width: 20px;
+        height: auto;
+        align-self: stretch;
+        margin: 0;
+        background-color: inherit;
+        background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23999' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: center;
+        transition: transform 0.18s ease;
+    }
+    select:open::picker-icon {
+        transform: rotate(180deg);
+    }
+
+    /* The popup surface. */
+    ::picker(select) {
+        background: var(--tf-panel, #353535);
+        border: 1px solid var(--tf-border, #454545);
+        border-radius: 7px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+        padding: 4px;
+        margin-top: 4px;
+        /* subtle entrance */
+        opacity: 0;
+        transform: translateY(-4px);
+        transition: opacity 0.13s ease, transform 0.13s ease,
+                    overlay 0.13s allow-discrete, display 0.13s allow-discrete;
+    }
+    ::picker(select):popover-open {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    @starting-style {
+        ::picker(select):popover-open {
+            opacity: 0;
+            transform: translateY(-4px);
+        }
+    }
+
+    /* Theme-aware, thin scrollbar inside the popup (long theme/locale lists
+       overflow it). Without these the popover renders the chunky default OS
+       scrollbar, which clashes with the styled list. */
+    ::picker(select) {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+    }
+    ::picker(select)::-webkit-scrollbar {
+        width: 8px;
+    }
+    ::picker(select)::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    ::picker(select)::-webkit-scrollbar-thumb {
+        background: rgba(128, 128, 128, 0.4);
+        border-radius: 4px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+    ::picker(select)::-webkit-scrollbar-thumb:hover {
+        background: rgba(128, 128, 128, 0.7);
+        background-clip: content-box;
+    }
+
+    select option {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: transparent;
+        color: var(--tf-text, #e0e0e0);
+        padding: 5px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background-color 0.1s ease;
+    }
+    select option:hover,
+    select option:focus {
+        background: var(--tf-hover, #454545);
+        outline: none;
+    }
+    select option:checked {
+        background: color-mix(in srgb, var(--tf-accent, #4a90e2) 32%, var(--tf-panel, #353535));
+        color: var(--tf-text, #e0e0e0);
+    }
+    /* Hide the default leading checkmark column for a cleaner list. */
+    select option::checkmark {
+        display: none;
+    }
+
+    select optgroup {
+        color: var(--tf-textdim, #999);
+        font-size: 0.85em;
+        padding: 4px 8px 2px;
+    }
+}
+
+/* ── Menus that cannot be a <select> ──────────────────────────────────────
+   Some rows carry more than a label: a count, a delete control, a tick. Those
+   have to be built from elements. These rules give it the surface,
+   spacing and motion of ::picker(select) above, so a menu and the selects
+   beside it read as one control. Placement stays with the component. */
+.tf-menu {
+    background: var(--tf-panel, #353535);
+    border: 1px solid var(--tf-border, #454545);
+    border-radius: 7px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    padding: 4px;
+    font-size: 11px;
+    color: var(--tf-text, #e0e0e0);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.45) transparent;
+    animation: tf-menu-open 0.13s ease;
+}
+
+@keyframes tf-menu-open {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.tf-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    color: var(--tf-text, #e0e0e0);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.1s ease;
+}
+
+.tf-menu-item:hover {
+    background: var(--tf-hover, #454545);
+}
+
+.tf-menu-item[aria-checked="true"] {
+    background: color-mix(in srgb, var(--tf-accent, #4a90e2) 32%, var(--tf-panel, #353535));
+}
+
+.tf-menu-item[aria-disabled="true"] {
+    color: var(--tf-textdim, #999);
+    background: transparent;
+    cursor: default;
+}
+
+.tf-menu-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--tf-border, #454545);
+}
+
+/* The chevron a menu's own button carries, drawn and turned like the one
+   ::picker-icon gives a select. */
+.tf-caret {
+    width: 10px;
+    height: 6px;
+    flex-shrink: 0;
+    background-color: var(--tf-textdim, #999);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+            mask: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain;
+    transition: transform 0.18s ease;
+}
+
+.tf-caret-open {
+    transform: rotate(180deg);
+}
+
+button:hover {
+    opacity: 0.9;
+}
+
+button:active {
+    transform: translateY(1px);
+}
+
+::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.4);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(128, 128, 128, 0.65);
+}
+
+/* Ribbon scrollbar — thin, reserved below the group labels */
+.tf-ribbon {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.4) transparent;
+}
+
+.tf-ribbon::-webkit-scrollbar {
+    height: 5px;
+}
+
+.tf-ribbon::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tf-ribbon::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.4);
+    border-radius: 3px;
+}
+
+/* Tab strips (docking tabs, picker filter tabs) — scroll horizontally without a
+   visible scrollbar. Overflow is reached via wheel and active-tab auto-scroll,
+   so a 7px bar inside a 30px strip would only steal vertical room. */
+.tabstrip-noscrollbar::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+}
+
+/* A message a window shows while it waits for its first answer from the backend appears
+   only after 150 ms. A first answer usually comes sooner, so the message does not flash
+   when a window opens; a long computation or a design with nothing to show still shows it. */
+.tf-delayed-show {
+    animation: tf-delayed-show 0s linear 150ms both;
+}
+
+@keyframes tf-delayed-show {
+    from { visibility: hidden; }
+    to { visibility: visible; }
+}
+
+@keyframes menuFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Number fields in the analysis windows. The native spinner only appears on
+   hover, and when it does it overlaps the value and shifts the digits; these
+   fields are typed into or scrubbed with the keyboard, so the arrows are hidden
+   and the whole width stays available to the number. */
+.tfs-number::-webkit-inner-spin-button,
+.tfs-number::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.tfs-number {
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+/* Search fields draw their own themed clear button, so the browser's native one
+   is hidden rather than left sitting beside it as a second cross. */
+.tfs-search::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+/* The import tabs keep controls/curves on the left and the comparison plot on
+   the right. Both wrappers explicitly permit flex shrinking so the chart owns
+   all horizontal space left after the sidebar. The sidebar is 380 px unless a
+   window sets --tfs-import-panel-width, which the draggable divider does. */
+.tfs-spectrum-import-layout {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+}
+
+.tfs-spectrum-import-sidebar {
+    display: flex;
+    width: var(--tfs-import-panel-width, 380px);
+    min-width: 0;
+    min-height: 0;
+    flex-shrink: 0;
+}
+
+.tfs-spectrum-import-preview {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* A list walked with the arrow keys.
+
+   No focus ring: the row the keys act on is always marked inside the list, by
+   the accent bar and fill on the current row, so a border around the whole list
+   indicates nothing the reader cannot already see and draws a hard rectangle
+   across the panel while they are navigating. */
+.tfs-keylist {
+    outline: none;
+}
+
+/* Scrub bar with tick marks under it.
+
+   A native range thumb does not travel the full width of the track: it is inset
+   by half its own width at each end. Ticks placed at a plain percentage of the
+   track therefore drift away from the thumb, by up to half a thumb, and the
+   error is most obvious on a narrow window where the track is short. The thumb
+   size is pinned here as --tfs-thumb so the ticks can be offset by the same
+   amount. Track and thumb take the element's `color`, so the caller sets the
+   theme accent once on the input. */
+.tfs-scrub {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.tfs-scrub:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.tfs-scrub::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.35;
+}
+
+.tfs-scrub::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: var(--tfs-thumb, 12px);
+    height: var(--tfs-thumb, 12px);
+    margin-top: calc((4px - var(--tfs-thumb, 12px)) / 2);
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.tfs-scrub::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: currentColor;
+    opacity: 0.35;
+}
+
+.tfs-scrub::-moz-range-thumb {
+    width: var(--tfs-thumb, 12px);
+    height: var(--tfs-thumb, 12px);
+    border: none;
+    border-radius: 50%;
+    background: currentColor;
+}
+html.tf-layer-dragging,
+html.tf-layer-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+/* While a docking divider is being dragged the pointer spends most of its time
+   over plots, tables and toolbars that set a cursor of their own. Without the
+   override the cursor flickers between the resize arrows and whatever it is
+   passing over. */
+html.tf-split-resizing-h,
+html.tf-split-resizing-h * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+html.tf-split-resizing-v,
+html.tf-split-resizing-v * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}

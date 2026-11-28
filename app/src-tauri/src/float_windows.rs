@@ -1,0 +1,222 @@
+//! The tool windows torn out of the docking layout, and the preview that follows the cursor
+//! while a tab is dragged.
+//!
+//! The renderer asks for a torn-off tool with `window.open`. The window it gets back is a real
+//! top-level window the user can move to another monitor, but it shares the main window's web
+//! process, so the React tree behind it is the one the docked tools use and no state needs to be
+//! passed across (`PopoutWindow.js`). [`on_new_window`] answers the request with a frameless
+//! Tauri window: the tool draws its own title strip with the window buttons on it.
+//!
+//! The windows are controlled from the main window's renderer through the commands below, each
+//! naming a window by its label (`float-<n>`), which [`host_float_claim`] hands out in the order
+//! the windows were opened.
+
+use serde_json::json;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::{
+    AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
+    Wry,
+};
+
+/// The label of the main window.
+pub const MAIN_LABEL: &str = "main";
+/// What every torn-off window's label starts with.
+pub const FLOAT_PREFIX: &str = "float-";
+/// The smallest a torn-off window may be made, in logical pixels.
+const MIN_WIDTH: f64 = 320.0;
+const MIN_HEIGHT: f64 = 240.0;
+
+/// The torn-off windows opened and not yet claimed by the renderer.
+#[derive(Default)]
+pub struct FloatWindows {
+    next: AtomicU32,
+    unclaimed: Mutex<VecDeque<String>>,
+}
+
+impl FloatWindows {
+    /// A label for the next window, kept until the renderer claims it.
+    fn reserve(&self) -> String {
+        let label = format!(
+            "{FLOAT_PREFIX}{}",
+            self.next.fetch_add(1, Ordering::Relaxed)
+        );
+        self.unclaimed
+            .lock()
+            .expect("float list")
+            .push_back(label.clone());
+        label
+    }
+
+    /// The label of the oldest window nobody has claimed.
+    fn claim(&self) -> Option<String> {
+        self.unclaimed.lock().expect("float list").pop_front()
+    }
+}
+
+/// Whether `label` names a torn-off window.
+fn is_float(label: &str) -> bool {
+    label.starts_with(FLOAT_PREFIX)
+}
+
+/// Opens a torn-off window for a `window.open` of the main window, at the size and place the
+/// features string asks for. Anything but a blank page is refused: the app never opens other
+/// documents in a window of its own.
+pub fn on_new_window(
+    app: AppHandle,
+) -> impl Fn(Url, NewWindowFeatures) -> NewWindowResponse<Wry> + Send + 'static {
+    move |url, features| {
+        if !matches!(url.as_str(), "about:blank" | "") {
+            return NewWindowResponse::Deny;
+        }
+        let floats = app.state::<FloatWindows>();
+        let label = floats.reserve();
+        let wanted = features.position();
+        let built = WebviewWindowBuilder::new(
+            &app,
+            &label,
+            WebviewUrl::External("about:blank".parse().expect("a url")),
+        )
+        .window_features(features)
+        .background_color(crate::main_window::background(&app))
+        .visible(false)
+        .decorations(false)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .title("TFStudio")
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
+        .build();
+        match built {
+            Ok(window) => {
+                if let Some(position) = wanted {
+                    let _ = place_page_at(&window, position.x, position.y);
+                }
+                report_maximized(&app, &window, &label);
+                NewWindowResponse::Create { window }
+            }
+            Err(_) => {
+                floats.claim();
+                NewWindowResponse::Deny
+            }
+        }
+    }
+}
+
+/// Tells the main window whenever the torn-off window `label` becomes maximized or stops being,
+/// so the maximize button in the tool's strip can follow it.
+fn report_maximized(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) {
+    let (app, label) = (app.clone(), label.to_string());
+    let maximized = AtomicBool::new(false);
+    window.on_window_event(move |event| {
+        if !matches!(event, WindowEvent::Resized(_)) {
+            return;
+        }
+        let now = app
+            .get_webview_window(&label)
+            .and_then(|w| w.is_maximized().ok())
+            .unwrap_or(false);
+        if maximized.swap(now, Ordering::Relaxed) != now {
+            let _ = app.emit_to(
+                MAIN_LABEL,
+                "float-window",
+                json!({ "label": label, "maximized": now }),
+            );
+        }
+    });
+}
+
+/// Closes every window but the main one when the main window goes, so none outlives the app.
+pub fn close_with_main(window: &Window, event: &WindowEvent) {
+    if window.label() != MAIN_LABEL || !matches!(event, WindowEvent::Destroyed) {
+        return;
+    }
+    for (label, other) in window.app_handle().webview_windows() {
+        if label != MAIN_LABEL {
+            let _ = other.destroy();
+        }
+    }
+}
+
+/// The label of the torn-off window `window.open` has just made, so the renderer can control it.
+#[tauri::command]
+pub fn host_float_claim(floats: State<FloatWindows>) -> Option<String> {
+    floats.claim()
+}
+
+/// Shows, minimizes, maximizes (or restores) or closes a torn-off window.
+#[tauri::command]
+pub fn host_float_control(app: AppHandle, label: String, action: String) -> Result<(), String> {
+    if !is_float(&label) {
+        return Err(format!("{label} is not a torn-off window."));
+    }
+    let Some(window) = app.get_webview_window(&label) else {
+        return Ok(());
+    };
+    match action.as_str() {
+        "show" => window.show().and_then(|()| window.set_focus()),
+        "minimize" => window.minimize(),
+        "maximize" => match window.is_maximized() {
+            Ok(true) => window.unmaximize(),
+            _ => window.maximize(),
+        },
+        "close" => window.close(),
+        other => return Err(format!("There is no window action called {other}.")),
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// Moves a torn-off window so that the top-left corner of its page is at (`x`, `y`) on the
+/// desktop, in logical pixels, the unit the renderer reads `screenX` and `screenY` in. The size is
+/// not touched: measuring it during a drag and setting it back made windows grow on displays that
+/// are not at 100 % scale.
+///
+/// The window is placed by its outer corner, which sits a few pixels up and to the left of its
+/// page where the system keeps an invisible resize border, so the difference is taken off.
+#[tauri::command]
+pub fn host_float_move(app: AppHandle, label: String, x: f64, y: f64) -> Result<(), String> {
+    if !is_float(&label) {
+        return Err(format!("{label} is not a torn-off window."));
+    }
+    let Some(window) = app.get_webview_window(&label) else {
+        return Ok(());
+    };
+    place_page_at(&window, x, y).map_err(|e| e.to_string())
+}
+
+/// Places `window` so that the top-left corner of its page is at (`x`, `y`) on the desktop, in
+/// logical pixels.
+fn place_page_at(window: &tauri::WebviewWindow, x: f64, y: f64) -> tauri::Result<()> {
+    let scale = window.scale_factor()?;
+    let (outer, inner) = (window.outer_position()?, window.inner_position()?);
+    let (dx, dy) = (
+        f64::from(inner.x - outer.x) / scale,
+        f64::from(inner.y - outer.y) / scale,
+    );
+    window.set_position(tauri::LogicalPosition::new(x - dx, y - dy))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_are_handed_out_in_the_order_the_windows_were_opened() {
+        let floats = FloatWindows::default();
+        let (a, b) = (floats.reserve(), floats.reserve());
+        assert_ne!(a, b);
+        assert!(is_float(&a) && is_float(&b));
+        assert_eq!(floats.claim(), Some(a));
+        assert_eq!(floats.claim(), Some(b));
+        assert_eq!(floats.claim(), None);
+    }
+
+    #[test]
+    fn only_a_torn_off_window_is_controlled_from_the_renderer() {
+        assert!(is_float("float-3"));
+        assert!(!is_float(MAIN_LABEL));
+        assert!(!is_float("ghost"));
+    }
+}

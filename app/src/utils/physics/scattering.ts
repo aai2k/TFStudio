@@ -1,0 +1,290 @@
+/**
+ * Interface roughness as a transition layer at each interface.
+ *
+ * Macleod, Thin-Film Optical Filters, 5th ed., §16, p. 626 (refs [18], [19]):
+ * roughness whose correlation length is short against the wavelength acts as an
+ * inhomogeneous transition layer between the two materials, 2σ thick with σ the
+ * rms roughness. It changes R and T through the graded index and loses no
+ * light. Roughness with a long correlation length is the same layer carrying an
+ * extinction coefficient that stands for the light scattered out of the
+ * specular beam: scatter goes with the square of the field, as absorption does,
+ * so for the specular beams an absorbing layer is the right representation.
+ *
+ * Short range: a graded layer whose n and k vary linearly with depth from one
+ * material to the other, sliced into homogeneous sub-layers.
+ *
+ * Long range: the single homogeneous layer of C. K. Carniglia and D. G. Jensen,
+ * "Single-layer model for surface roughness", Appl. Opt. 41, 3167 (2002):
+ *
+ *     d  = 2σ                                        (Eq. 42)
+ *     n² = (n_a² + n_s²) / 2                         (Eq. 16, Drude equal mix)
+ *     k  = π (n_a - n_s)² (n_a + n_s) d / (4 n λ)    (Eq. 43)
+ *
+ * Macleod gives the same layer as Eq. 16.32 (p. 628), written there with the
+ * rms roughness δ = d/2 in place of d.
+ *
+ * With it one surface reproduces the scalar-scattering change in specular
+ * reflectance and transmittance, ΔR = -R0 (4π n_a σ / λ)² and
+ * ΔT = -T0 [2π (n_a - n_s) σ / λ]² (Eqs. 4 and 6), to terms in (σ/λ)², for
+ * light arriving from either side. The derivation assumes normal incidence,
+ * real indices on both sides, one surface and a correlation length long
+ * against λ. At an absorbing neighbour the real part of its index is used.
+ * Guo et al., Opt. Lett. 38, 40 (2013), Eq. 1, apply the same layer to an
+ * air/film surface.
+ *
+ * Both layers take their thickness out of the layer beneath the interface (the
+ * one deposited first), as the Essential Macleod manual describes for its
+ * Scatter(s) and Scatter(l) layers, so adding roughness leaves the rest of the
+ * design where it was. The substrate is not thinned.
+ *
+ * Units: σ, thicknesses and λ in nm.
+ */
+
+import { gradedSlices } from './inhomogeneity.js';
+type Roughness = { mode?: string; sigma?: number; range?: string; sigmas?: number[]; backSigmas?: number[]; ranges?: string[]; backRanges?: string[] };
+type Layer = { material: string; thickness: number; id?: string; locked?: boolean };
+type Resolved = { sigmas: number[]; ranges: string[] };
+
+// ── Roughness spec ───────────────────────────────────────────────────────────
+
+/**
+ * The two kinds of interface roughness: 'short' (correlation length short
+ * against λ, graded layer, no loss) and 'long' (correlation length long against
+ * λ, Carniglia-Jensen absorbing layer).
+ */
+export const ROUGHNESS_RANGES = ['short', 'long'];
+const DEFAULT_RANGE = 'long';
+
+const validRange = (range: string | undefined, fallback = DEFAULT_RANGE) =>
+    (ROUGHNESS_RANGES.includes(range!) ? range! : fallback);
+
+/**
+ * A roughness spec:
+ *   { mode: 'uniform',      sigma, range }                one σ and kind for every interface
+ *   { mode: 'perInterface', sigma, range,
+ *     sigmas, ranges, backSigmas, backRanges }            a value per interface; an interface
+ *                                                         without its own entry takes sigma/range
+ */
+export function emptyRoughness() {
+    return {
+        mode: 'uniform', sigma: 1.0, range: DEFAULT_RANGE,
+        sigmas: [], backSigmas: [], ranges: [], backRanges: [],
+    };
+}
+
+export function cloneRoughness(r: Roughness | null | undefined) {
+    if (!r) return emptyRoughness();
+    const list = <T,>(value: T[] | undefined): T[] => (Array.isArray(value) ? value.slice() : []);
+    return {
+        mode:       r.mode || 'uniform',
+        sigma:      Number.isFinite(r.sigma) ? r.sigma! : 1.0,
+        range:      validRange(r.range),
+        sigmas:     list(r.sigmas),
+        backSigmas: list(r.backSigmas),
+        ranges:     list(r.ranges),
+        backRanges: list(r.backRanges),
+    };
+}
+
+/**
+ * σ for each of `nInterfaces` interfaces, in nm. In per-interface mode an
+ * interface with no finite entry of its own takes the spec's uniform σ, the
+ * same value the editor shows for it.
+ *
+ * @param {object} spec  { mode, sigma, sigmas } (the side's array as `sigmas`)
+ * @param {number} nInterfaces
+ * @returns {number[]}
+ */
+export function resolveSigmas(spec: Roughness | null | undefined, nInterfaces: number) {
+    const N = Math.max(0, nInterfaces || 0);
+    const uniform = Number.isFinite(spec?.sigma) ? spec!.sigma! : 0;
+    if (!spec || spec.mode === 'uniform') return new Array(N).fill(uniform);
+    const out = new Array(N);
+    for (let i = 0; i < N; i++) {
+        const s = spec.sigmas?.[i];
+        out[i] = Number.isFinite(s) ? s! : uniform;
+    }
+    return out;
+}
+
+/**
+ * Roughness kind for each of `nInterfaces` interfaces, following the same
+ * fallback rule as `resolveSigmas`.
+ *
+ * @param {object} spec  { mode, range, ranges } (the side's array as `ranges`)
+ * @param {number} nInterfaces
+ * @returns {string[]} 'short' | 'long' per interface
+ */
+export function resolveRanges(spec: Roughness | null | undefined, nInterfaces: number) {
+    const N = Math.max(0, nInterfaces || 0);
+    const uniform = validRange(spec?.range);
+    if (!spec || spec.mode === 'uniform') return new Array(N).fill(uniform);
+    const out = new Array(N);
+    for (let i = 0; i < N; i++) out[i] = validRange(spec.ranges?.[i], uniform);
+    return out;
+}
+
+/**
+ * Number of rough interfaces in a stack: N layers make N+1 (medium to L1, L1
+ * to L2, ..., L_N to substrate). A side with no layers has none.
+ */
+export function countInterfaces(nLayers: number) {
+    return nLayers > 0 ? nLayers + 1 : 0;
+}
+
+// ── The two transition layers, as layers of a design ─────────────────────────
+
+/**
+ * The layers that stand for one rough interface, listed from `idBelow` (the substrate side)
+ * to `idAbove`, by material id, with the definitions of their materials. Short range gives
+ * `slices` graded sub-layers with a linear n, k profile (each a material that is a mix of the
+ * two, `{ mixOf, fraction }`); long range gives the single absorbing layer of the Carniglia-Jensen
+ * model (a material `{ scatterOf, sigmaNm }`, which the backend works out wavelength by
+ * wavelength from the neighbours' index). Both are 2σ thick in total.
+ *
+ * @returns {{ layers: {id:string, material:string, thickness:number, locked:boolean}[],
+ *             materials: Object<string, object> }}
+ */
+export function transitionLayers(idBelow: string, idAbove: string, sigma_nm: number, range: string, slices: number, label: string) {
+    if (!(sigma_nm > 0)) return { layers: [], materials: {} };
+    const thickness = 2 * sigma_nm;
+    if (range === 'short') return gradedSlices(idBelow, idAbove, thickness, 'linear', slices, label);
+    const id = `__scatter:${label}`;
+    return {
+        layers: [{ id: `__scatterLayer:${label}`, material: id, thickness, locked: false }],
+        materials: { [id]: { id, scatterOf: [idBelow, idAbove], sigmaNm: sigma_nm } },
+    };
+}
+
+// ── Rough stacks ─────────────────────────────────────────────────────────────
+
+const present = (layer: Layer) => layer.thickness > 0;
+
+/**
+ * The material interface k meets above it: the first of layers[k..] that has a
+ * thickness, or `outer` past the last layer.
+ */
+function materialAbove(layers: Layer[], k: number, outer: string) {
+    let above = k;
+    while (above < layers.length && !present(layers[above]!)) above++;
+    return above === layers.length ? outer : layers[above]!.material;
+}
+
+/**
+ * Take a transition layer 2σ thick out of `host`. Returns false when the host
+ * was thinner than that and is left at zero thickness.
+ */
+function thinHost(host: Layer, sigma: number) {
+    const left = host.thickness - 2 * sigma;
+    host.thickness = Math.max(0, left);
+    return left >= 0;
+}
+
+/**
+ * Insert the transition layers into a stack held in deposition order.
+ *
+ * `layers[0]` sits on the substrate. Interface k (0..N) is the top of
+ * k === 0 ? substrate : layers[k-1] and meets the next layer above it, or
+ * `outer` past the last one. Each transition layer's thickness comes out of
+ * layers[k-1]; a layer thinner than that is set to zero and its index is
+ * reported in `thinned`. A layer of zero thickness is not in the coating, as
+ * in the TMM: it has no top interface of its own, and the layer beneath it
+ * meets the next layer that is there.
+ *
+ * @param {{material:string, thickness:number}[]} layers  deposition order, by material id
+ * @param {{substrate:string, outer:string}} media  ids; outer: the medium beyond the last layer
+ * @param {{sigmas:number[], ranges:string[]}} roughness  σ (nm) and 'short' | 'long'
+ *                                                        per interface, index k as above
+ * @param {number} slices  graded sub-layers per short-range interface
+ * @param {string} side  'front' or 'back', which the ids of the new materials start with
+ * @returns {{layers: object[], thinned: number[], materials: Object<string, object>}}
+ */
+function roughenDeposited(layers: Layer[], { substrate, outer }: { substrate: string; outer: string }, { sigmas, ranges }: Resolved, slices: number, side: string) {
+    const N = layers.length;
+    const hosts = layers.map(layer => ({ ...layer }));
+    const transitions: Layer[][] = [];
+    const thinned: number[] = [];
+    const materials = {};
+    for (let k = 0; k <= N; k++) {
+        const sigma = sigmas[k];
+        const base = k === 0 ? null : layers[k - 1];
+        if (!(sigma! > 0) || (base && !present(base))) { transitions.push([]); continue; }
+        const made = transitionLayers(base ? base.material : substrate, materialAbove(layers, k, outer),
+            sigma!, ranges[k]!, slices, `${side}:${k}`);
+        transitions.push(made.layers);
+        Object.assign(materials, made.materials);
+        if (base && !thinHost(hosts[k - 1]!, sigma!)) thinned.push(k - 1);
+    }
+    const out = [...transitions[0]!];
+    for (let k = 1; k <= N; k++) out.push(hosts[k - 1]!, ...transitions[k]!);
+    return { layers: out, thinned, materials };
+}
+
+/**
+ * Front coating with roughness. `layers` is air-first (layers[0] touches the
+ * incident medium), and interface i counts from the incident medium the way the
+ * roughness editor lists them: 0 is medium to layers[0], N is layers[N-1] to
+ * substrate. `thinned` holds air-first layer indices.
+ *
+ * @param {{material:string, thickness:number}[]} layers  air-first, by material id
+ * @param {{incident:string, substrate:string}} media  ids
+ * @param {{sigmas:number[], ranges:string[]}} roughness  per interface, editor order
+ * @param {number} slices  graded sub-layers per short-range interface
+ */
+export function roughenFrontStack(layers: Layer[], { incident, substrate }: { incident: string; substrate: string }, { sigmas, ranges }: Resolved, slices: number) {
+    const N = layers.length;
+    const byDeposition = <T,>(list: T[]) => Array.from({ length: N + 1 }, (_, k) => list[N - k]!);
+    const { layers: deposited, thinned, materials } = roughenDeposited(
+        layers.slice().reverse(), { substrate, outer: incident },
+        { sigmas: byDeposition(sigmas), ranges: byDeposition(ranges) }, slices, 'front');
+    return { layers: deposited.reverse(), thinned: thinned.map(k => N - 1 - k), materials };
+}
+
+/**
+ * Back coating with roughness. `layers` is stored substrate-first, as
+ * design.backLayers is, and interface i counts from the substrate: 0 is
+ * substrate to layers[0], N is layers[N-1] to the exit medium. The result keeps
+ * that order.
+ *
+ * @param {{material:string, thickness:number}[]} layers  substrate-first, by material id
+ * @param {{substrate:string, exit:string}} media  ids
+ * @param {{sigmas:number[], ranges:string[]}} roughness  per interface, editor order
+ * @param {number} slices  graded sub-layers per short-range interface
+ */
+export function roughenBackStack(layers: Layer[], { substrate, exit }: { substrate: string; exit: string }, roughness: Resolved, slices: number) {
+    return roughenDeposited(layers, { substrate, outer: exit }, roughness, slices, 'back');
+}
+
+// ── Slicing ──────────────────────────────────────────────────────────────────
+
+/**
+ * Graded sub-layers per short-range interface for the coarse evaluation; the
+ * fine one uses twice as many.
+ *
+ * Slicing a linear profile into N homogeneous layers sampled at their
+ * midpoints leaves an error that falls as 1/N². On a 31-layer TiO2/SiO2
+ * quarter-wave stack with σ = 5 nm at every interface it is 2.8e-3 in R and T
+ * at the steepest band edge with 16 slices. Combining 16 and 32 slices as in
+ * `extrapolateSlicing` brings it to 5e-6 for less work than 100 plain slices.
+ */
+export const GRADED_SLICES = 16;
+
+const SPECTRUM_KEYS = ['R', 'T', 'A', 'Rs', 'Ts', 'As', 'Rp', 'Tp', 'Ap'];
+
+/**
+ * Richardson extrapolation of two spectra of the same design computed with N
+ * and 2N graded slices: (4 S(2N) - S(N)) / 3 cancels the 1/N² term of the
+ * midpoint slicing error. Layers that do not depend on N, including every
+ * long-range layer, pass through unchanged, and since the weights sum to one
+ * R + T + A is kept.
+ */
+export function extrapolateSlicing<T extends Record<string, unknown>>(coarse: T, fine: T) {
+    const out = { ...fine };
+    for (const key of SPECTRUM_KEYS) {
+        const a = coarse[key];
+        const b = fine[key];
+        if (!Array.isArray(a) || !Array.isArray(b)) continue;
+        out[key as keyof T] = b.map((value, i) => (4 * value - a[i]) / 3) as T[keyof T];
+    }
+    return out;
+}

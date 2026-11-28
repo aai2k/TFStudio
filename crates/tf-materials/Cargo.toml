@@ -1,0 +1,18 @@
+[package]
+name = "tf-materials"
+description = "Optical constants: dispersion formulas, n,k tables and the built-in library."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+num-complex.workspace = true
+serde.workspace = true
+# float_roundtrip: table values and recorded references must read back as the exact
+# doubles that were written; the default parser can be one ulp off.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

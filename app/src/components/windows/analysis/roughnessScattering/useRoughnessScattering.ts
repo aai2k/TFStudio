@@ -1,0 +1,98 @@
+import { useDesign } from '../../../../state/DesignContext.js';
+import { emptyRoughness, cloneRoughness } from '../../../../utils/physics/scattering.js';
+import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { designInterfaces } from '../designInterfaces.js';
+import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { getRoughnessContext, roughnessRequest, roughnessResultOf } from './model.js';
+import { roughnessDesignSession, roughnessViewSession } from './sessionState.js';
+import { useWindowSession } from '../../windowSession.js';
+import type en from '../../../../constants/locales/en.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import type { ScatterCurve } from './figure.js';
+declare const React: typeof import('react');
+type Roughness = NonNullable<ReturnType<typeof roughnessDesignSession.peek>['rough']>;
+type RoughnessUpdate = Roughness | ((current: Roughness) => Roughness);
+
+const { useMemo, useCallback } = React;
+
+// `rs` is t.roughnessScattering, which names a medium the design leaves unset.
+export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
+    const { design } = useDesign();
+    // The environment the spectra are computed in, Current or one the
+    // droplist names, on what it is scored on and under its own cone. The
+    // roughness is one list for every environment, each at an interface of the
+    // layer list, its transition layer taken out of the layer as the
+    // environment shown deposits it.
+    const environment = useEnvironmentChoice(design);
+    const { design: shown, mode: evalMode, coned: coneActive } = environment.views[0]!;
+    const [designSession, setDesignField] = useWindowSession(roughnessDesignSession, design);
+    // Memoised so the fallback is one stable object: a fresh one per render would
+    // invalidate every memo below it on every render.
+    const rough = useMemo(() => designSession.rough || emptyRoughness(), [designSession.rough]);
+    const setRough = useCallback((next: RoughnessUpdate) => {
+        setDesignField('rough', current => {
+            const base = current || emptyRoughness();
+            return cloneRoughness(typeof next === 'function' ? next(base) : next);
+        });
+    }, [setDesignField]);
+
+    const [view, setViewField] = useWindowSession(roughnessViewSession, design);
+    const { showCurves, lambdaStart, lambdaEnd, lambdaStep, aoi, units, showEditor, showTable } = view;
+    // Always averaged: the spectrum carries Ts/Tp and Rs/Rp alongside, so the
+    // curve switches pick a polarization without recomputing anything.
+    const params = useMemo(() => ({
+        lambdaStart, lambdaEnd, lambdaStep, theta: aoi, polarization: 'avg',
+    }), [lambdaStart, lambdaEnd, lambdaStep, aoi]);
+    const context = getRoughnessContext(shown as SavedDesign, evalMode);
+    const labels = useMemo(() => designInterfaces(shown, rs), [shown, rs]);
+    // The spectra come from the backend, averaged over the cone of incidence the design is lit
+    // by, as Optical Evaluation's own.
+    const built = useMemo(
+        () => roughnessRequest({ design: shown as SavedDesign, params, rough, evalMode }),
+        [shown, params, rough, evalMode]);
+    const evaluated = useAnalysisEvaluation<Parameters<typeof roughnessResultOf>[0]>(!!built, 'opticalSpectra', built?.request ?? null);
+    const result = useMemo(
+        () => (evaluated.data ? roughnessResultOf(evaluated.data, built!.meta) : { data: null, error: evaluated.error }),
+        [evaluated.data, evaluated.error, built]);
+
+    const setMode = useCallback((mode: string) => setRough(current => ({ ...current, mode })), []);
+    const setUniformSigma = useCallback((value: number | null) => {
+        setRough(current => ({ ...current, sigma: Math.max(0, value as number) }));
+    }, []);
+    const setUniformRange = useCallback((range: string) => {
+        setRough(current => ({ ...current, range }));
+    }, []);
+    // An interface edited for the first time starts the list at the uniform
+    // values, which is what the editor showed for every interface until then.
+    const setInterfaceValue = useCallback((key: 'sigmas' | 'backSigmas' | 'ranges' | 'backRanges', fill: 'sigma' | 'range', index: number, value: number | string) => {
+        setRough(current => {
+            const list = (current[key] || []).slice();
+            while (list.length <= index) list.push(current[fill] as never);
+            list[index] = value as never;
+            return { ...current, mode: 'perInterface', [key]: list };
+        });
+    }, []);
+    const setInterfaceSigma = useCallback((side: string, index: number, value: number | null) => {
+        setInterfaceValue(side === 'back' ? 'backSigmas' : 'sigmas', 'sigma', index, Math.max(0, value as number));
+    }, [setInterfaceValue]);
+    const setInterfaceRange = useCallback((side: string, index: number, range: string) => {
+        setInterfaceValue(side === 'back' ? 'backRanges' : 'ranges', 'range', index, range);
+    }, [setInterfaceValue]);
+    const clearAll = useCallback(() => setRough(emptyRoughness()), []);
+
+    return {
+        design, evalMode, rough, labels, ...context, coneActive, environment, shownDesign: shown,
+        calc: result.data, error: result.error,
+        lambdaStart, setLambdaStart: (value: number | null) => setViewField('lambdaStart', value as number),
+        lambdaEnd, setLambdaEnd: (value: number | null) => setViewField('lambdaEnd', value as number),
+        lambdaStep, setLambdaStep: (value: number | null) => setViewField('lambdaStep', value as number),
+        aoi, setAoi: (value: number | null) => setViewField('aoi', value as number),
+        showCurves,
+        toggleCurve: (key: string) => setViewField('showCurves',
+            current => ({ ...current, [key]: !current[key as ScatterCurve] })),
+        units, setUnits: (value: string) => setViewField('units', value),
+        showEditor, setShowEditor: (value: import('react').SetStateAction<boolean>) => setViewField('showEditor', value),
+        showTable, setShowTable: (value: import('react').SetStateAction<boolean>) => setViewField('showTable', value),
+        setMode, setUniformSigma, setUniformRange, setInterfaceSigma, setInterfaceRange, clearAll,
+    };
+}

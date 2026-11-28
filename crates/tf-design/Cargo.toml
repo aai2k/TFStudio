@@ -1,0 +1,25 @@
+[package]
+name = "tf-design"
+description = "The design as a part: front coating, substrate, back coating, and the .tfs file."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Gives the edit enums a TypeScript definition, for the app's UI types. `tf-app` turns it on.
+ts = ["dep:ts-rs"]
+
+[dependencies]
+serde.workspace = true
+sha2 = "0.10"
+ts-rs = { workspace = true, optional = true }
+# float_roundtrip: thicknesses and embedded n,k tables must read back as the exact
+# doubles that were written. preserve_order: the fields of a file this crate does
+# not model are written back in the order the file had them.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+tf-materials.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

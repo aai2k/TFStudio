@@ -1,0 +1,22 @@
+[package]
+name = "tf-filter"
+description = "Design of narrow band-pass and WDM filters from a specification: the coupled-cavity prototype, the integer search over mirrors and spacers, and the coat that matches the filter to its incident medium."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+num-complex.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+tf-design.workspace = true
+tf-materials.workspace = true
+tf-refine.workspace = true
+thiserror.workspace = true
+tmmcore.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

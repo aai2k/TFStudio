@@ -1,0 +1,24 @@
+[package]
+name = "tf-merit"
+description = "The merit function of a design: operands, targets, their values and the merit."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+num-complex.workspace = true
+tf-color.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+tf-design.workspace = true
+tf-materials.workspace = true
+tf-optics.workspace = true
+tf-stress.workspace = true
+tmmcore.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "tf-color"
+description = "Colorimetry: tristimulus values, colour spaces, dominant wavelength, CCT and colour differences of a spectrum."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+# float_roundtrip: table values and recorded references must read back as the exact
+# doubles that were written; the default parser can be one ulp off.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

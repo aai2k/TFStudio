@@ -1,0 +1,2141 @@
+{
+ "jsVersion": "2.1.0",
+ "cases": [
+  {
+   "name": "ar-sio2",
+   "rows": "ar",
+   "layers": [
+    [
+     "SiO2",
+     100
+    ]
+   ],
+   "dMin": 10,
+   "maxLayers": 6,
+   "lamMin": 450,
+   "lamMax": 650,
+   "lamRef": 550,
+   "lambdaCount": 101,
+   "incident": "Air",
+   "parts": {
+    "refine": {
+     "engine": "trust-region",
+     "model": "newton",
+     "why": null
+    },
+    "halfWave": {
+     "on": true,
+     "why": null,
+     "passPoints": 101
+    },
+    "comb": {
+     "on": false,
+     "why": "passRuns",
+     "passRuns": 1
+    },
+    "pairs": {
+     "on": true,
+     "why": null
+    }
+   },
+   "mf": 0.0288818601830547,
+   "grad": [
+    0.0000617098197486986
+   ],
+   "refined": {
+    "layers": [
+     [
+      "SiO2",
+      91.9326378296018
+     ]
+    ],
+    "mf": 0.0286303303917959,
+    "iters": 3
+   },
+   "points": {
+    "count": 101,
+    "allPassStop": true,
+    "pass": 101,
+    "passRuns": 1,
+    "first": [
+     {
+      "lam": 450,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.005,
+      "kind": "pass"
+     },
+     {
+      "lam": 452,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.01,
+      "kind": "pass"
+     },
+     {
+      "lam": 454,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.01,
+      "kind": "pass"
+     },
+     {
+      "lam": 456,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.01,
+      "kind": "pass"
+     }
+    ],
+    "sumWeight": 1,
+    "comb": {
+     "on": false,
+     "why": "passRuns",
+     "passRuns": 1
+    },
+    "seedCount": 0,
+    "seeds": []
+   },
+   "steps": [
+    {
+     "step": {
+      "k": 0,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 276.613995276083,
+      "mf": 0.0313864424612961
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 0,
+      "material": "TiO2"
+     },
+     "minimum": {
+      "thickness": 105.606510963451,
+      "mf": 0.107270651627816
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 0,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 106.577680045,
+      "mf": 0.0215569797192393
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 1,
+      "material": "TiO2"
+     },
+     "minimum": {
+      "thickness": 107.531023216162,
+      "mf": 0.0257592788238937
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 1,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 188.389591179586,
+      "mf": 0.0355840508529549
+     }
+    }
+   ],
+   "scan": {
+    "all": [
+     {
+      "site": {
+       "gap": 1
+      },
+      "material": "TiO2",
+      "p": -0.00153685385515603
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.45
+      },
+      "material": "MgF2",
+      "p": -0.000238678299307633
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.4
+      },
+      "material": "MgF2",
+      "p": -0.000235479405035196
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.5
+      },
+      "material": "MgF2",
+      "p": -0.000233095010060025
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.35
+      },
+      "material": "MgF2",
+      "p": -0.000223531037533129
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.55
+      },
+      "material": "MgF2",
+      "p": -0.000218968271445039
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.3
+      },
+      "material": "MgF2",
+      "p": -0.000203138190025211
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.6
+      },
+      "material": "MgF2",
+      "p": -0.000196798685552006
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.25
+      },
+      "material": "MgF2",
+      "p": -0.000174870157241935
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.65
+      },
+      "material": "MgF2",
+      "p": -0.000167330781322791
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.2
+      },
+      "material": "MgF2",
+      "p": -0.000139543948072306
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.7
+      },
+      "material": "MgF2",
+      "p": -0.000131527359479377
+     }
+    ],
+    "minima": [
+     {
+      "site": {
+       "gap": 1
+      },
+      "material": "TiO2",
+      "p": -0.00153685385515603
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.45
+      },
+      "material": "MgF2",
+      "p": -0.000238678299307633
+     }
+    ],
+    "inserted": [
+     [
+      "SiO2",
+      100
+     ],
+     [
+      "TiO2",
+      10
+     ]
+    ]
+   }
+  },
+  {
+   "name": "ar-six",
+   "rows": "ar",
+   "layers": [
+    [
+     "TiO2",
+     60
+    ],
+    [
+     "SiO2",
+     90
+    ],
+    [
+     "TiO2",
+     40
+    ],
+    [
+     "SiO2",
+     70
+    ],
+    [
+     "TiO2",
+     55
+    ],
+    [
+     "SiO2",
+     85
+    ]
+   ],
+   "dMin": 10,
+   "maxLayers": 10,
+   "lamMin": 450,
+   "lamMax": 650,
+   "lamRef": 550,
+   "lambdaCount": 101,
+   "incident": "Air",
+   "parts": {
+    "refine": {
+     "engine": "trust-region",
+     "model": "newton",
+     "why": null
+    },
+    "halfWave": {
+     "on": true,
+     "why": null,
+     "passPoints": 101
+    },
+    "comb": {
+     "on": false,
+     "why": "passRuns",
+     "passRuns": 1
+    },
+    "pairs": {
+     "on": true,
+     "why": null
+    }
+   },
+   "mf": 0.768170785589792,
+   "grad": [
+    0.00210286202732615,
+    0.00326064178063715,
+    0.00912989478532517,
+    0.00468764252170059,
+    0.0034023412440326,
+    0.000134015091056342
+   ],
+   "refined": {
+    "layers": [
+     [
+      "TiO2",
+      10
+     ],
+     [
+      "SiO2",
+      56.3716888549931
+     ],
+     [
+      "TiO2",
+      56.7462272326781
+     ],
+     [
+      "SiO2",
+      24.4662434718232
+     ],
+     [
+      "TiO2",
+      22.0269542435448
+     ],
+     [
+      "SiO2",
+      10
+     ]
+    ],
+    "mf": 0.00372798049082996,
+    "iters": 22
+   },
+   "points": {
+    "count": 101,
+    "allPassStop": true,
+    "pass": 101,
+    "passRuns": 1,
+    "first": [
+     {
+      "lam": 450,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.005,
+      "kind": "pass"
+     },
+     {
+      "lam": 452,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.01,
+      "kind": "pass"
+     },
+     {
+      "lam": 454,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.01,
+      "kind": "pass"
+     },
+     {
+      "lam": 456,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.01,
+      "kind": "pass"
+     }
+    ],
+    "sumWeight": 1,
+    "comb": {
+     "on": false,
+     "why": "passRuns",
+     "passRuns": 1
+    },
+    "seedCount": 0,
+    "seeds": []
+   },
+   "steps": [
+    {
+     "step": {
+      "k": 0,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 130.905687985443,
+      "mf": 0.559391090558828
+     }
+    },
+    {
+     "step": {
+      "k": 1,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 221.504134932144,
+      "mf": 0.535369323669155
+     }
+    },
+    {
+     "step": {
+      "k": 2,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 125.302476127143,
+      "mf": 0.593511200134111
+     }
+    },
+    {
+     "step": {
+      "k": 3,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 219.721657481963,
+      "mf": 0.638078496053775
+     }
+    },
+    {
+     "step": {
+      "k": 4,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 141.351498834284,
+      "mf": 0.692311817753459
+     }
+    },
+    {
+     "step": {
+      "k": 5,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 237.172623994264,
+      "mf": 0.764521721706055
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 0,
+      "material": "SiO2"
+     },
+     "minimum": {
+      "thickness": 109.911424324619,
+      "mf": 0.649811018601871
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 0,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 115.471822701801,
+      "mf": 0.666730801824827
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 1,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 141.92902028011,
+      "mf": 0.541087972888518
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 2,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 139.927760492924,
+      "mf": 0.537636721543877
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 3,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 162.146221821655,
+      "mf": 0.647757633196832
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 4,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 160.325415516908,
+      "mf": 0.637343264362032
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 5,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 225.19906902215,
+      "mf": 0.769661275313094
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 6,
+      "material": "TiO2"
+     },
+     "minimum": {
+      "thickness": 18.1942538154624,
+      "mf": 0.740545096423449
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 6,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 163.918727751911,
+      "mf": 0.759603730995228
+     }
+    }
+   ],
+   "scan": {
+    "all": [
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.777777777777778
+      },
+      "material": "TiO2",
+      "p": -0.00350429569798822
+     },
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.833333333333333
+      },
+      "material": "TiO2",
+      "p": -0.00349038288865914
+     },
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.722222222222222
+      },
+      "material": "TiO2",
+      "p": -0.00342933729777027
+     },
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.666666666666667
+      },
+      "material": "TiO2",
+      "p": -0.00326367554869655
+     },
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.611111111111111
+      },
+      "material": "TiO2",
+      "p": -0.00300778246094649
+     },
+     {
+      "site": {
+       "gap": 6
+      },
+      "material": "TiO2",
+      "p": -0.00296489958631657
+     },
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.555555555555556
+      },
+      "material": "TiO2",
+      "p": -0.00266451793526046
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.388888888888889
+      },
+      "material": "MgF2",
+      "p": -0.0023277497533321
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.444444444444444
+      },
+      "material": "MgF2",
+      "p": -0.00227959438071252
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.333333333333333
+      },
+      "material": "MgF2",
+      "p": -0.00224500311248238
+     },
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.5
+      },
+      "material": "TiO2",
+      "p": -0.00223914815179299
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.5
+      },
+      "material": "MgF2",
+      "p": -0.0020996133127471
+     }
+    ],
+    "minima": [
+     {
+      "site": {
+       "layer": 5,
+       "frac": 0.777777777777778
+      },
+      "material": "TiO2",
+      "p": -0.00350429569798822
+     },
+     {
+      "site": {
+       "gap": 6
+      },
+      "material": "TiO2",
+      "p": -0.00296489958631657
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.388888888888889
+      },
+      "material": "MgF2",
+      "p": -0.0023277497533321
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.388888888888889
+      },
+      "material": "SiO2",
+      "p": -0.00209324176491471
+     },
+     {
+      "site": {
+       "layer": 4,
+       "frac": 0.722222222222222
+      },
+      "material": "MgF2",
+      "p": -0.0011207969793993
+     },
+     {
+      "site": {
+       "layer": 4,
+       "frac": 0.722222222222222
+      },
+      "material": "SiO2",
+      "p": -0.000882070349415241
+     },
+     {
+      "site": {
+       "layer": 1,
+       "frac": 0.333333333333333
+      },
+      "material": "TiO2",
+      "p": -0.00087920747807564
+     },
+     {
+      "site": {
+       "gap": 5
+      },
+      "material": "MgF2",
+      "p": -0.000051887378830127
+     }
+    ],
+    "inserted": [
+     [
+      "TiO2",
+      60
+     ],
+     [
+      "SiO2",
+      90
+     ],
+     [
+      "TiO2",
+      40
+     ],
+     [
+      "SiO2",
+      70
+     ],
+     [
+      "TiO2",
+      55
+     ],
+     [
+      "SiO2",
+      66.1111111111111
+     ],
+     [
+      "TiO2",
+      29.6182635211073
+     ],
+     [
+      "SiO2",
+      18.8888888888889
+     ]
+    ]
+   },
+   "moves": {
+    "seed": 5,
+    "bound": [],
+    "thick": [],
+    "passIndices": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18,
+     19,
+     20,
+     21,
+     22,
+     23,
+     24,
+     25,
+     26,
+     27,
+     28,
+     29,
+     30,
+     31,
+     32,
+     33,
+     34,
+     35,
+     36,
+     37,
+     38,
+     39,
+     40,
+     41,
+     42,
+     43,
+     44,
+     45,
+     46,
+     47,
+     48,
+     49,
+     50,
+     51,
+     52,
+     53,
+     54,
+     55,
+     56,
+     57,
+     58,
+     59,
+     60,
+     61,
+     62,
+     63,
+     64,
+     65,
+     66,
+     67,
+     68,
+     69,
+     70,
+     71,
+     72,
+     73,
+     74,
+     75,
+     76,
+     77,
+     78,
+     79,
+     80,
+     81,
+     82,
+     83,
+     84,
+     85,
+     86,
+     87,
+     88,
+     89,
+     90,
+     91,
+     92,
+     93,
+     94,
+     95,
+     96,
+     97,
+     98,
+     99,
+     100
+    ],
+    "moves": [
+     {
+      "move": {
+       "destroy": 4,
+       "repair": 2,
+       "w": 2,
+       "k0": 3,
+       "mat": 0,
+       "count": 1,
+       "layer": 3,
+       "point": 46,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 3,
+       "k1": 7
+      }
+     },
+     {
+      "move": {
+       "destroy": 4,
+       "repair": 1,
+       "w": 2,
+       "k0": 0,
+       "mat": 1,
+       "count": 1,
+       "layer": 2,
+       "point": 76,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 0,
+       "k1": 4
+      }
+     },
+     {
+      "move": {
+       "destroy": 4,
+       "repair": 0,
+       "w": 2,
+       "k0": 2,
+       "mat": 1,
+       "count": 1,
+       "layer": 0,
+       "point": 8,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 2,
+       "k1": 6
+      }
+     },
+     {
+      "move": {
+       "destroy": 4,
+       "repair": 0,
+       "w": 2,
+       "k0": 0,
+       "mat": 2,
+       "count": 1,
+       "layer": 1,
+       "point": 51,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 0,
+       "k1": 4
+      }
+     },
+     {
+      "move": {
+       "destroy": 3,
+       "repair": 1,
+       "w": 1,
+       "k0": 4,
+       "mat": 1,
+       "count": 1,
+       "layer": 4,
+       "point": 34,
+       "spacer": 1.5
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         156.82748057246
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 4,
+       "k1": 5
+      }
+     },
+     {
+      "move": {
+       "destroy": 4,
+       "repair": 0,
+       "w": 2,
+       "k0": 3,
+       "mat": 0,
+       "count": 1,
+       "layer": 5,
+       "point": 35,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 3,
+       "k1": 7
+      }
+     },
+     {
+      "move": {
+       "destroy": 0,
+       "repair": 0,
+       "w": 2,
+       "k0": 2,
+       "mat": 0,
+       "count": 1,
+       "layer": 2,
+       "point": 74,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         135.60818593222
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 2,
+       "k1": 3
+      }
+     },
+     {
+      "move": {
+       "destroy": 0,
+       "repair": 1,
+       "w": 2,
+       "k0": 4,
+       "mat": 1,
+       "count": 1,
+       "layer": 5,
+       "point": 54,
+       "spacer": 1
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         249.808470548921
+        ]
+       ],
+       "k0": 3,
+       "k1": 4
+      }
+     },
+     {
+      "move": {
+       "destroy": 0,
+       "repair": 1,
+       "w": 1,
+       "k0": 1,
+       "mat": 2,
+       "count": 1,
+       "layer": 1,
+       "point": 32,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "MgF2",
+         95.3147878605176
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 1,
+       "k1": 2
+      }
+     },
+     {
+      "move": {
+       "destroy": 3,
+       "repair": 1,
+       "w": 1,
+       "k0": 1,
+       "mat": 2,
+       "count": 1,
+       "layer": 1,
+       "point": 75,
+       "spacer": 1
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         295.755996332205
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 1,
+       "k1": 2
+      }
+     },
+     {
+      "move": {
+       "destroy": 4,
+       "repair": 2,
+       "w": 2,
+       "k0": 3,
+       "mat": 1,
+       "count": 1,
+       "layer": 0,
+       "point": 42,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 3,
+       "k1": 7
+      }
+     },
+     {
+      "move": {
+       "destroy": 0,
+       "repair": 2,
+       "w": 1,
+       "k0": 3,
+       "mat": 2,
+       "count": 1,
+       "layer": 3,
+       "point": 10,
+       "spacer": 1.5
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         40
+        ],
+        [
+         "MgF2",
+         74.1337238915137
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 3,
+       "k1": 4
+      }
+     },
+     {
+      "move": {
+       "destroy": 3,
+       "repair": 0,
+       "w": 2,
+       "k0": 1,
+       "mat": 0,
+       "count": 1,
+       "layer": 2,
+       "point": 45,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         60
+        ],
+        [
+         "SiO2",
+         90
+        ],
+        [
+         "TiO2",
+         146.961723687972
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 1,
+       "k1": 3
+      }
+     },
+     {
+      "move": {
+       "destroy": 0,
+       "repair": 1,
+       "w": 2,
+       "k0": 0,
+       "mat": 0,
+       "count": 1,
+       "layer": 0,
+       "point": 64,
+       "spacer": 2
+      },
+      "destroyed": {
+       "layers": [
+        [
+         "TiO2",
+         152.210524769997
+        ],
+        [
+         "SiO2",
+         70
+        ],
+        [
+         "TiO2",
+         55
+        ],
+        [
+         "SiO2",
+         85
+        ]
+       ],
+       "k0": 0,
+       "k1": 1
+      }
+     }
+    ],
+    "next": 0.593488573329523
+   }
+  },
+  {
+   "name": "bandpass-empty",
+   "rows": "bandpass",
+   "layers": [],
+   "dMin": 20,
+   "maxLayers": 12,
+   "lamMin": 500,
+   "lamMax": 720,
+   "lamRef": 550,
+   "lambdaCount": 85,
+   "incident": "Air",
+   "parts": {
+    "refine": {
+     "engine": "trust-region",
+     "model": "newton",
+     "why": null
+    },
+    "halfWave": {
+     "on": true,
+     "why": null,
+     "passPoints": 12
+    },
+    "comb": {
+     "on": true,
+     "why": null,
+     "passRuns": 2
+    },
+    "pairs": {
+     "on": true,
+     "why": null
+    }
+   },
+   "mf": 0.752730284392248,
+   "grad": [
+    0.0000126234799864109
+   ],
+   "refined": {
+    "layers": [
+     [
+      "SiO2",
+      20
+     ]
+    ],
+    "mf": 0.743417064058018,
+    "iters": 4
+   },
+   "points": {
+    "count": 85,
+    "allPassStop": true,
+    "pass": 12,
+    "passRuns": 2,
+    "first": [
+     {
+      "lam": 500,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.0166666666666667,
+      "kind": "stop"
+     },
+     {
+      "lam": 502,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.0333333333333333,
+      "kind": "stop"
+     },
+     {
+      "lam": 504,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.0333333333333333,
+      "kind": "stop"
+     },
+     {
+      "lam": 506,
+      "aoi": 0,
+      "n0": 1,
+      "weight": 0.0333333333333333,
+      "kind": "stop"
+     }
+    ],
+    "sumWeight": 4.99999999999999,
+    "comb": {
+     "on": true,
+     "why": null,
+     "passRuns": 2
+    },
+    "seedCount": 48,
+    "seeds": [
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 4,
+      "ends": false,
+      "reflectorNm": 20,
+      "dc": 859.85091903037,
+      "built": 7
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 4,
+      "ends": true,
+      "reflectorNm": 20,
+      "dc": 859.85091903037,
+      "built": 9
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 6,
+      "ends": false,
+      "reflectorNm": 20,
+      "dc": 859.85091903037,
+      "built": 11
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 6,
+      "ends": true,
+      "reflectorNm": 20,
+      "dc": 859.85091903037,
+      "built": 13
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 8,
+      "ends": false,
+      "reflectorNm": 20,
+      "dc": 859.85091903037,
+      "built": 15
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 8,
+      "ends": true,
+      "reflectorNm": 20,
+      "dc": 859.85091903037,
+      "built": 17
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 4,
+      "ends": false,
+      "reflectorNm": 20,
+      "dc": 984.86470513053,
+      "built": 7
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 4,
+      "ends": true,
+      "reflectorNm": 20,
+      "dc": 984.86470513053,
+      "built": 9
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 6,
+      "ends": false,
+      "reflectorNm": 20,
+      "dc": 984.86470513053,
+      "built": 11
+     },
+     {
+      "cavity": "TiO2",
+      "reflector": "MgF2",
+      "count": 6,
+      "ends": true,
+      "reflectorNm": 20,
+      "dc": 984.86470513053,
+      "built": 13
+     }
+    ]
+   },
+   "steps": [
+    {
+     "step": {
+      "k": 0,
+      "pos": -1,
+      "material": null
+     },
+     "minimum": {
+      "thickness": 205.692554915664,
+      "mf": 0.743857668627254
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 0,
+      "material": "TiO2"
+     },
+     "minimum": {
+      "thickness": 58.9683011347761,
+      "mf": 0.536673846224367
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 0,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 213.994349034872,
+      "mf": 0.752315339794916
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 1,
+      "material": "TiO2"
+     },
+     "minimum": {
+      "thickness": 57.6323391596701,
+      "mf": 0.685173861851306
+     }
+    },
+    {
+     "step": {
+      "k": -1,
+      "pos": 1,
+      "material": "MgF2"
+     },
+     "minimum": {
+      "thickness": 111.181902127348,
+      "mf": 0.727792251765132
+     }
+    }
+   ],
+   "scan": {
+    "all": [
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.5
+      },
+      "material": "TiO2",
+      "p": -0.00348022375012848
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.555555555555556
+      },
+      "material": "TiO2",
+      "p": -0.00343761313787305
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.444444444444444
+      },
+      "material": "TiO2",
+      "p": -0.00341944183427521
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.611111111111111
+      },
+      "material": "TiO2",
+      "p": -0.00329390572300746
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.388888888888889
+      },
+      "material": "TiO2",
+      "p": -0.00325619330798738
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.666666666666667
+      },
+      "material": "TiO2",
+      "p": -0.00305451681597276
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.333333333333333
+      },
+      "material": "TiO2",
+      "p": -0.00299462245224785
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.722222222222222
+      },
+      "material": "TiO2",
+      "p": -0.00272777813266305
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.277777777777778
+      },
+      "material": "TiO2",
+      "p": -0.00264198266254957
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.777777777777778
+      },
+      "material": "TiO2",
+      "p": -0.00232464112792854
+     },
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.222222222222222
+      },
+      "material": "TiO2",
+      "p": -0.00220842422881493
+     },
+     {
+      "site": {
+       "gap": 1
+      },
+      "material": "TiO2",
+      "p": -0.000235773260837766
+     }
+    ],
+    "minima": [
+     {
+      "site": {
+       "layer": 0,
+       "frac": 0.5
+      },
+      "material": "TiO2",
+      "p": -0.00348022375012848
+     },
+     {
+      "site": {
+       "gap": 1
+      },
+      "material": "TiO2",
+      "p": -0.000235773260837766
+     }
+    ],
+    "inserted": [
+     [
+      "SiO2",
+      50
+     ],
+     [
+      "TiO2",
+      50.0931686004543
+     ],
+     [
+      "SiO2",
+      50
+     ]
+    ]
+   }
+  }
+ ],
+ "runs": [
+  {
+   "name": "ar-from-nothing",
+   "rows": "ar",
+   "layers": [],
+   "dMin": 10,
+   "maxLayers": 6,
+   "search": {
+    "rounds": 3,
+    "accepted": 1,
+    "repeats": 2
+   },
+   "completed": true,
+   "stopReason": "done",
+   "mf": 0.000113927856064988,
+   "count": 6,
+   "layersOut": [
+    [
+     "MgF2",
+     99.851157477707
+    ],
+    [
+     "TiO2",
+     31.3363880244091
+    ],
+    [
+     "SiO2",
+     10
+    ],
+    [
+     "TiO2",
+     66.5387912318983
+    ],
+    [
+     "SiO2",
+     33.7437458133466
+    ],
+    [
+     "TiO2",
+     13.3612416014265
+    ]
+   ],
+   "start": {
+    "kind": "ge",
+    "mf": 0.000114380692690733,
+    "n": 6,
+    "steps": 1,
+    "reason": "maxLayers",
+    "comb": null,
+    "trimmedFrom": null
+   },
+   "parts": {
+    "refine": {
+     "engine": "trust-region",
+     "model": "newton",
+     "why": null
+    },
+    "halfWave": {
+     "on": true,
+     "why": null,
+     "passPoints": 101
+    },
+    "comb": {
+     "on": false,
+     "why": "passRuns",
+     "passRuns": 1
+    },
+    "pairs": {
+     "on": true,
+     "why": null
+    }
+   }
+  },
+  {
+   "name": "ar-refine-sio2",
+   "rows": "ar",
+   "layers": [
+    [
+     "SiO2",
+     100
+    ]
+   ],
+   "dMin": 10,
+   "maxLayers": 5,
+   "search": {
+    "rounds": 3,
+    "accepted": 2,
+    "repeats": 2
+   },
+   "completed": true,
+   "stopReason": "done",
+   "mf": 0.000334209790374477,
+   "count": 5,
+   "layersOut": [
+    [
+     "SiO2",
+     90.4791150190843
+    ],
+    [
+     "TiO2",
+     110.396838005094
+    ],
+    [
+     "SiO2",
+     10
+    ],
+    [
+     "MgF2",
+     25.016842508507
+    ],
+    [
+     "TiO2",
+     12.225160502471
+    ]
+   ],
+   "start": {
+    "kind": "refined",
+    "mf": 0.0286303303917959,
+    "n": 1,
+    "steps": 0,
+    "reason": null,
+    "comb": null,
+    "trimmedFrom": null
+   },
+   "parts": {
+    "refine": {
+     "engine": "trust-region",
+     "model": "newton",
+     "why": null
+    },
+    "halfWave": {
+     "on": true,
+     "why": null,
+     "passPoints": 101
+    },
+    "comb": {
+     "on": false,
+     "why": "passRuns",
+     "passRuns": 1
+    },
+    "pairs": {
+     "on": true,
+     "why": null
+    }
+   }
+  },
+  {
+   "name": "bandpass-from-nothing",
+   "rows": "bandpass",
+   "layers": [],
+   "dMin": 20,
+   "maxLayers": 12,
+   "search": {
+    "rounds": 3,
+    "accepted": 1,
+    "repeats": 0
+   },
+   "completed": true,
+   "stopReason": "done",
+   "mf": 0.0599556925718963,
+   "count": 12,
+   "layersOut": [
+    [
+     "TiO2",
+     785.828774831715
+    ],
+    [
+     "MgF2",
+     105.687868144265
+    ],
+    [
+     "TiO2",
+     381.610716021395
+    ],
+    [
+     "MgF2",
+     31.3372199136574
+    ],
+    [
+     "TiO2",
+     275.120736604014
+    ],
+    [
+     "MgF2",
+     108.138697652522
+    ],
+    [
+     "TiO2",
+     59.737829767913
+    ],
+    [
+     "MgF2",
+     110.482783326337
+    ],
+    [
+     "TiO2",
+     819.332823774346
+    ],
+    [
+     "MgF2",
+     108.866988026333
+    ],
+    [
+     "TiO2",
+     834.443567587025
+    ],
+    [
+     "MgF2",
+     106.754730302986
+    ]
+   ],
+   "start": {
+    "kind": "combGe",
+    "mf": 0.0599556925718963,
+    "n": 12,
+    "steps": 1,
+    "reason": "maxLayers",
+    "comb": {
+     "mf": 0.0645561042954018,
+     "n": 11
+    },
+    "trimmedFrom": null
+   },
+   "parts": {
+    "refine": {
+     "engine": "trust-region",
+     "model": "newton",
+     "why": null
+    },
+    "halfWave": {
+     "on": true,
+     "why": null,
+     "passPoints": 12
+    },
+    "comb": {
+     "on": true,
+     "why": null,
+     "passRuns": 2
+    },
+    "pairs": {
+     "on": true,
+     "why": null
+    }
+   }
+  }
+ ]
+}

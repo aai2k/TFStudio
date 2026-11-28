@@ -1,0 +1,9 @@
+{
+  "name": "tfstudio-browser-demo",
+  "version": "2.2.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "tmmcore": "0.5.1"
+  }
+}

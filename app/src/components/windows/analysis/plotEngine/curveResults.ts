@@ -1,0 +1,86 @@
+import { SWEEP, normalizeCurve } from '../../../../utils/physics/plotQuantities.js';
+import type { Curve, Axis } from './curveEdits.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+export type CurveResult = { x: number[]; y: number[]; errorKey?: string };
+export type Kept = { design: SavedDesign; byKey: Record<string, CurveResult>; byId: Record<string, { line: CurveResult; axes: string }> };
+
+/**
+ * The settings that decide a curve's numbers, as one string: all of it but its
+ * name and how it is drawn. Two curves with the same key draw the same line.
+ */
+export function curveKey(curve: Curve) {
+    const { id, label, color, dash, width, visible, ...computed } = normalizeCurve(curve);
+    return JSON.stringify(computed);
+}
+
+/**
+ * The curves still to compute, by key: one visible curve for each key `byKey`
+ * holds no result under.
+ */
+export function curvesToCompute(curves: Curve[], byKey: Record<string, CurveResult> | null | undefined) {
+    const pending = new Map<string, Curve>();
+    for (const curve of curves) {
+        if (!curve.visible) continue;
+        const key = curveKey(curve);
+        if (!byKey?.[key] && !pending.has(key)) pending.set(key, curve);
+    }
+    return pending;
+}
+
+/**
+ * What a curve's line is drawn against, as one string: each axis's quantity in
+ * its polarization and on its side, the swept value by what is swept.
+ */
+function axesOf(curve: Curve) {
+    const { x, y, sweep } = normalizeCurve(curve);
+    const axis = ({ quantity, polarization, side }: Axis) =>
+        (quantity === SWEEP ? [quantity, sweep] : [quantity, polarization, side]);
+    return JSON.stringify([axis(x), axis(y)]);
+}
+
+/**
+ * What the window keeps once `computed` (by curve id, for the curves `sent`)
+ * comes back for `design`: each result by key, for that design, and the line
+ * each curve last drew, by its id, with the axes it was drawn on. Both hold the
+ * curves in `curves` and no others.
+ */
+export function mergeCurveResults(kept: Kept | null | undefined, design: SavedDesign, sent: Curve[], computed: Record<string, CurveResult>, curves: Curve[]) {
+    const previous = kept?.design === design ? kept.byKey : {};
+    const fresh: Record<string, CurveResult> = {};
+    for (const curve of sent) {
+        if (computed[curve.id]) fresh[curveKey(curve)] = computed[curve.id]!;
+    }
+    const byKey: Record<string, CurveResult> = {};
+    const byId: Kept['byId'] = {};
+    for (const curve of curves) {
+        const key = curveKey(curve);
+        const result = fresh[key] || previous[key];
+        if (result) byKey[key] = result;
+        const last = result ? { line: result, axes: axesOf(curve) } : kept?.byId?.[curve.id];
+        if (last) byId[curve.id] = last;
+    }
+    return { design, byKey, byId };
+}
+
+// The line a curve drew last, while it still plots what that line shows.
+function lastLine(kept: Kept | null | undefined, curve: Curve) {
+    const last = kept?.byId?.[curve.id];
+    return last?.axes === axesOf(curve) ? last.line : null;
+}
+
+/**
+ * What each visible curve draws, by id: its result for `design`, or while one
+ * is `waiting` to come back, the line it drew last, if that line plots the
+ * same quantities. A curve moved onto another quantity draws nothing until its
+ * own line comes back.
+ */
+export function shownCurveResults(curves: Curve[], kept: Kept | null | undefined, design: SavedDesign, waiting: boolean) {
+    const byKey = kept?.design === design ? kept.byKey : null;
+    const shown: Record<string, CurveResult> = {};
+    for (const curve of curves) {
+        if (!curve.visible) continue;
+        const result = byKey?.[curveKey(curve)] || (waiting ? lastLine(kept, curve) : null);
+        if (result) shown[curve.id] = result;
+    }
+    return shown;
+}

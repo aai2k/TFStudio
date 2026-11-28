@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: Rust, numerical references and renderer
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component clippy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustup default 1.100.0
+      - run: npm --prefix app ci
+      - run: npm --prefix tools/locale-editor ci
+      - run: npm --prefix tools/locale-editor test
+      - run: node tools/check-release-version.mjs
+      - run: npm --prefix app run build
+      - run: npm --prefix app run test
+      - run: npm --prefix app run types:check
+      - name: Workspace tests and committed numerical fixtures
+        run: cargo test --locked --workspace
+        env:
+          TS_RS_EXPORT_DIR: ${{ runner.temp }}/tfstudio-test-types
+      - run: cargo clippy --locked --workspace --all-targets
+
+  docs:
+    name: Documentation and API reference
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - run: npm --prefix docs-site ci
+      - run: npm --prefix docs-site run build
+
+  qlty:
+    name: Qlty maintainability
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Qlty
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=qlty-x86_64-unknown-linux-gnu.tar.xz
+          curl -fsSLO "https://github.com/qltysh/qlty/releases/download/v0.632.1/$archive"
+          echo "0b804ec2f2fff61fd5e7ca95d85cd9c1d1a30ac0e939e34cca7f8c1fa99b315c  $archive" | sha256sum -c
+          tar -xJf "$archive"
+          echo "$PWD/${archive%.tar.xz}" >> "$GITHUB_PATH"
+      - name: Check changed code
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git rev-parse --verify --quiet "$BASE_SHA^{commit}" >/dev/null; then
+            scope=(--upstream "$BASE_SHA")
+          else
+            scope=(--all)
+          fi
+          qlty check "${scope[@]}"
+          qlty smells "${scope[@]}"

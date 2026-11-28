@@ -1,0 +1,18 @@
+{
+  "productName": "tfstudio",
+  "mainBinaryName": "tfstudio",
+  "bundle": {
+    "shortDescription": "Optical thin-film coating design and analysis",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "../../packaging/linux/tfstudio.desktop",
+        "conflicts": ["tf-studio (<= 2.2.0)"],
+        "replaces": ["tf-studio (<= 2.2.0)"],
+        "files": {
+          "/usr/share/mime/packages/tfstudio.xml": "../../packaging/linux/tfstudio.xml",
+          "/usr/share/icons/hicolor": "../../packaging/linux/hicolor"
+        }
+      }
+    }
+  }
+}

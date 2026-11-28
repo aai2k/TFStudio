@@ -1,0 +1,28 @@
+{
+  "name": "tfstudio-docs",
+  "type": "module",
+  "version": "2.2.0",
+  "private": true,
+  "description": "TFStudio documentation site (Astro Starlight).",
+  "scripts": {
+    "api:generate": "node rust-api-status.mjs",
+    "api:check": "node rust-api-status.mjs --check",
+    "dev": "astro dev",
+    "start": "astro dev",
+    "prebuild": "npm run api:check",
+    "build": "astro build && node rebase-dist.mjs",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "0.4.10",
+    "@astrojs/starlight": "^0.43.1",
+    "astro": "^7.4.12",
+    "katex": "^0.19.1",
+    "sharp": "^0.35.3"
+  },
+  "overrides": {
+    "js-yaml": "4.3.2",
+    "nanoid": "3.3.18"
+  }
+}

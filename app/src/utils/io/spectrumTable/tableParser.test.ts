@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { parseSpectrumTable } from './tableParser.ts';
+import { readSpectrumText } from '../../../components/windows/dataExchange/spectrumExchange/importedCurves.js';
+import { ellipsometryColumnCurves } from '../../../components/windows/dataExchange/measuredEllipsometry/importedCurves.js';
+import { looksLikeCosDelta } from '../../../components/windows/dataExchange/measuredEllipsometry/model.js';
+
+describe('instrument table import', () => {
+    it('groups WVASE wavelength rows by angle and refuses an angle-only table', () => {
+        const table = parseSpectrumTable('nm\t\tPsi\tDelta\n500\t60\t20\t160\n500\t70\t30\t170\n600\t60\t21\t161\n600\t70\t31\t171');
+        expect(table.aois).toEqual([60, 70]);
+        expect(table.columns.map(({ aoi, x, values }) => [aoi, x, values])).toEqual([
+            [60, [500, 600], [20, 21]], [70, [500, 600], [30, 31]],
+            [60, [500, 600], [160, 161]], [70, [500, 600], [170, 171]],
+        ]);
+        expect(parseSpectrumTable('Angle of Incidence,Psi,Delta\n60,20,160\n70,30,170').ok).toBe(false);
+    });
+
+    it('keeps the SENTECH angle and distinguishes degree Delta from ADAP cosine Delta', () => {
+        const sentech = parseSpectrumTable('; WAVELENGTH 70.06000 70.06000\n500 20 160\n600 21 161');
+        expect(sentech.aois).toEqual([70.06]);
+        const adap = parseSpectrumTable('SE PSI DELTA\nAOI\t75.7\nSE 500 1 -0.25\nSE 600 1 0.25');
+        const degree = parseSpectrumTable('Wavelength (nm)\tPsi (70°)\tDelta (70°)\n500\t20\t-0.25\n600\t21\t0.25');
+        const conditions = { fileName: 'ellipsometry.txt', xUnit: 'nm', aoi: 70, side: 'front', deltaConvention: 'azzam' };
+        const curves = ellipsometryColumnCurves(adap, conditions);
+        expect(curves[0]?.y).toEqual([45, 45]);
+        expect(looksLikeCosDelta(curves[1])).toBe(true);
+        expect(looksLikeCosDelta(ellipsometryColumnCurves(degree, conditions)[1])).toBe(false);
+    });
+
+    it('leaves declared counts raw and imports the calibrated reflectance only', () => {
+        const text = 'Wave;Sample;Reflectance\n[nm];[counts];[%]\n500;805;2.5\n600;825;3.5';
+        const raw = parseSpectrumTable(text);
+        expect(raw.columns[0]).toMatchObject({ rawCounts: true, values: [805, 825], quantity: null, isPercent: false });
+        const { table } = readSpectrumText(text);
+        expect(table?.columns.map(column => column.name)).toEqual(['Reflectance']);
+        expect(readSpectrumText('Wave;Sample\n[nm];[counts]\n500;805\n600;825')).toEqual({ error: 'parse' });
+    });
+});

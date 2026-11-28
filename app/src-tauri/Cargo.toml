@@ -1,0 +1,72 @@
+[package]
+name = "tf-app"
+description = "TFStudio desktop app: Tauri commands, file dialogs and the disk."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# Distinct from the binary name, which would clash on Windows.
+name = "tf_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# devtools: the developer tools in the release exe too, as the app menu offers them in every build.
+tauri = { version = "2", features = ["devtools"] }
+tauri-plugin-dialog = "2"
+num-complex.workspace = true
+serde.workspace = true
+# The designs of the project tree travel as the JSON the design files hold, so a
+# key keeps its place (preserve_order) and a double its digits (float_roundtrip).
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+dirs = "7"
+chrono = "0.4"
+encoding_rs = "0.8"
+base64 = "0.23"
+regex = "1"
+# Deleted designs and folders go to the Recycle Bin.
+trash = "5"
+# The RefractiveIndex.info pages are YAML fetched over HTTPS, and its database and the bundled
+# materials come as zip archives.
+serde_yaml = "0.9"
+ureq = "3"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+thiserror.workspace = true
+tf-color.workspace = true
+tf-design = { workspace = true, features = ["ts"] }
+tf-filter.workspace = true
+tf-materials.workspace = true
+tf-merit.workspace = true
+tf-monitor.workspace = true
+tf-montecarlo.workspace = true
+tf-nk.workspace = true
+tf-optics.workspace = true
+tf-refine.workspace = true
+tf-stress.workspace = true
+tf-synth.workspace = true
+tmmcore.workspace = true
+ts-rs.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hex = "0.4"
+ring = "0.17"
+tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
+
+# The drag preview carries a picture of the tool being dragged, which WebView2 takes.
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Pipes", "Win32_UI_Shell"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+libc = "0.2"
+webkit2gtk = { version = "2", features = ["v2_16"] }
+# Add running headers and numbered footers to WebKit's printed pages.
+lopdf = { version = "0.47", default-features = false }
+
+[lints]
+workspace = true

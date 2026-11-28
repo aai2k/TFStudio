@@ -1,0 +1,20 @@
+[package]
+name = "tf-monitor"
+description = "Optical monitoring of a deposition: the signal of a growing layer on a witness chip, and the worksheet that says whether a design can be terminated on it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+num-complex.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+tf-design.workspace = true
+tf-materials.workspace = true
+tf-optics.workspace = true
+thiserror.workspace = true
+tmmcore.workspace = true
+
+[lints]
+workspace = true

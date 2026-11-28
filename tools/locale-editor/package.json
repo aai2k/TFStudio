@@ -1,0 +1,14 @@
+{
+  "name": "tfstudio-locale-editor",
+  "version": "2.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser table editor for the TypeScript locales in app/src/constants/locales/",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "acorn": "^8.12.1"
+  }
+}

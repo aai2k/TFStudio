@@ -1,0 +1,22 @@
+{
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": ["tfs"],
+        "name": "TFStudio.Design",
+        "description": "TFStudio thin-film design",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "both",
+        "headerImage": "windows/header.bmp",
+        "sidebarImage": "windows/splash-banner.bmp",
+        "languages": ["English", "Russian", "Italian", "SimpChinese"],
+        "template": "windows/installer.nsi",
+        "installerHooks": "windows/upgrade.nsh"
+      }
+    }
+  }
+}

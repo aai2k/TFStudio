@@ -1,0 +1,107 @@
+/**
+ * What the menu bar, the ribbon and the keyboard can ask the app to do.
+ *
+ * A command that is not in one of these tables is a tool id, and opening that
+ * tool is what it means.
+ */
+
+import { appShortcutFor } from '../utils/misc/appShortcuts.ts';
+
+import type { useDesignStore } from './useDesignStore.js';
+import type { useProjectTree } from './useProjectTree.js';
+import type { useAppDialogs } from './useAppDialogs.js';
+import type { useWelcomeAndTutorials } from './useWelcomeAndTutorials.js';
+declare const React: typeof import('react');
+type Workspace = { applyPreset: (name: string) => void; saveLayout: () => void; restoreLayout: () => void; openTool: (id: string) => void };
+type Host = Window & { electronAPI?: { openHelp?: (request: { anchor: string; locale: string }) => void } };
+const { useEffect, useRef } = React;
+
+function openDocs(locale: string) {
+    (window as Host).electronAPI?.openHelp?.({ anchor: 'index', locale });
+}
+
+function toggleFullscreen() {
+    document.fullscreenElement
+        ? document.exitFullscreen()
+        : document.documentElement.requestFullscreen();
+}
+
+/** `onInteractive` is the Interactive button (components/live/LiveDialogs.js). */
+export function useAppCommands({ store, project, workspace, dialogs, welcome, locale, gamesUnlocked, onInteractive }: {
+    store: ReturnType<typeof useDesignStore>; project: ReturnType<typeof useProjectTree>; workspace: Workspace;
+    dialogs: ReturnType<typeof useAppDialogs>; welcome: ReturnType<typeof useWelcomeAndTutorials>;
+    locale: string; gamesUnlocked: boolean; onInteractive?: () => void;
+}) {
+    const handleMenuAction = (action: string) => {
+        const actions: Record<string, () => void> = {
+            'about':         () => dialogs.setShowAbout(true),
+            'welcome':       () => welcome.setShowWelcome(true),
+            'tutorials':     () => welcome.setShowTutorials(true),
+            'help-docs':     () => openDocs(locale),
+
+            'layout-filter-design': () => workspace.applyPreset('filter-design'),
+            'layout-full-analysis': () => workspace.applyPreset('full-analysis'),
+            'layout-synthesis':     () => workspace.applyPreset('synthesis'),
+            'layout-save':          () => workspace.saveLayout(),
+            'layout-restore':       () => workspace.restoreLayout(),
+        };
+        if (actions[action]) actions[action]!();
+        else if (action.startsWith('preferences:')) dialogs.setShowSettings(action.slice('preferences:'.length));
+        else if (action.startsWith('tool:')) workspace.openTool(action.slice(5));
+    };
+
+    const handleToolAction = (toolId: string) => {
+        const actions: Record<string, () => void> = {
+            'new-design':     () => project.addItem(),
+            'save':           () => project.saveDesignToDisk(),
+            'save-as':        () => project.saveDesignAs(),
+            'open-project':   () => project.openDesignFromFile(),
+            'import-designs': () => project.importDesignsFromFiles(),
+            'undo':           () => store.undo(),
+            'redo':           () => store.redo(),
+            'preferences':    () => dialogs.setShowSettings(true),
+            'filter-design':  () => dialogs.setShowFilterDesign(true),
+            'bbm-simulator':  () => dialogs.setShowBBM(true),
+            'mono-simulator': () => dialogs.setShowMono(true),
+            'stack-formula':  () => dialogs.setShowStackFormula(true),
+            'edge-filter':    () => dialogs.setShowEdgeFilter(true),
+            'help-docs':      () => openDocs(locale),
+            'interactive':    () => onInteractive!(),
+        };
+        if (actions[toolId]) { actions[toolId]!(); return; }
+        workspace.openTool(toolId);
+    };
+
+    // ── Keyboard shortcuts ────────────────────────────────────────────────────
+    // Subscribed once, against a ref that is current every render: the handlers
+    // below are rebuilt each render, and re-binding the listener for each of
+    // them would cost a document listener swap per keystroke.
+    const shortcuts = {
+        'save':     () => project.saveDesignToDisk(),
+        'new':      () => project.addItem(),
+        'open':     () => project.openDesignFromFile(),
+        'settings': () => dialogs.setShowSettings(true),
+        'undo':     () => store.undo(),
+        'redo':     () => store.redo(),
+        'layout-filter-design': () => workspace.applyPreset('filter-design'),
+        'help':       () => openDocs(locale),
+        'fullscreen': toggleFullscreen,
+        // Does nothing until the games have been found in About.
+        'games':      () => { if (gamesUnlocked) workspace.openTool('games'); },
+    };
+    const shortcutsRef = useRef(shortcuts);
+    shortcutsRef.current = shortcuts;
+
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            const action = appShortcutFor(e);
+            if (!action) return;
+            e.preventDefault();
+            shortcutsRef.current[action]?.();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, []);
+
+    return { handleMenuAction, handleToolAction };
+}

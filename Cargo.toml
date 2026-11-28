@@ -1,0 +1,51 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "app/src-tauri"]
+exclude = ["crates/tmmcore"]
+
+[workspace.package]
+version = "2.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Shared dependency versions. A crate lists a dependency as `name.workspace = true`.
+# An entry is added here when the first crate uses it: cargo warns about unused ones.
+[workspace.dependencies]
+tf-color = { path = "crates/tf-color" }
+tf-design = { path = "crates/tf-design" }
+tf-filter = { path = "crates/tf-filter" }
+tf-materials = { path = "crates/tf-materials" }
+tf-merit = { path = "crates/tf-merit" }
+tf-monitor = { path = "crates/tf-monitor" }
+tf-montecarlo = { path = "crates/tf-montecarlo" }
+tf-nk = { path = "crates/tf-nk" }
+tf-optics = { path = "crates/tf-optics" }
+tf-refine = { path = "crates/tf-refine" }
+tf-stress = { path = "crates/tf-stress" }
+tf-synth = { path = "crates/tf-synth" }
+# The released transfer-matrix kernel, pinned for numerical reproducibility.
+tmmcore = "=0.1.0"
+num-complex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+ts-rs = "12"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Optimize the numerical crates and dependencies so synthesis is usable in `tauri dev`.
+# This costs compile time when those crates change. Keep the app crate quick to rebuild.
+[profile.dev]
+opt-level = 3
+
+[profile.dev.package.tf-app]
+opt-level = 0
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

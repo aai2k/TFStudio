@@ -1,0 +1,21 @@
+config_version = "0"
+
+exclude_patterns = [
+  "**/node_modules/**",
+  "**/dist/**",
+  "**/target/**",
+  "**/app/src/backend/types/**",
+  "**/crates/*/tests/data/**",
+  "**/constants/locales/??.*",
+  "**/materials/builtinRiiData.*",
+  "**/coatingLibrary/builtin/**",
+]
+
+test_patterns = [
+  "**/tests/**",
+  "**/*.test.*",
+  "**/*.spec.*",
+]
+
+[smells]
+mode = "comment"

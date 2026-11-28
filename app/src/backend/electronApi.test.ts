@@ -1,0 +1,303 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+const window = vi.hoisted(() => ({
+  minimize: vi.fn(),
+  toggleMaximize: vi.fn(),
+  close: vi.fn(),
+  isMaximized: vi.fn(),
+  onResized: vi.fn(),
+}));
+const listen = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
+vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => window }));
+
+import { electronApi, installElectronApi } from "./electronApi";
+
+describe("the electronAPI bridge", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    invoke.mockResolvedValue({ success: true });
+    Object.values(window).forEach((mock) => mock.mockReset());
+  });
+
+  it("is where the copied components look for it", () => {
+    installElectronApi();
+    expect((globalThis as { electronAPI?: unknown }).electronAPI).toBe(electronApi);
+  });
+
+  it("sends script file and run requests through the script console commands", async () => {
+    const script = { text: "print(1)", fileName: "script.py", filePath: null, language: "python", design: null } as const;
+    await electronApi.openScriptFile();
+    await electronApi.saveScriptFile(script.text, script.fileName, script.language);
+    await electronApi.findPython();
+    await electronApi.findPython("C:\\Python\\python.exe");
+    await electronApi.choosePythonFile();
+    await electronApi.runScript("run-1", script);
+    await electronApi.stopScript("run-1");
+    expect(invoke.mock.calls).toEqual([
+      ["script_console_open"],
+      ["script_console_save", { text: script.text, suggestedName: script.fileName, language: script.language }],
+      ["script_console_find_python", { setPath: null }],
+      ["script_console_find_python", { setPath: "C:\\Python\\python.exe" }],
+      ["script_console_choose_python"],
+      ["script_console_run", { runId: "run-1", request: script }],
+      ["script_console_stop", { runId: "run-1" }],
+    ]);
+  });
+
+  it("sends each project call to its command with the arguments the main process took", async () => {
+    await electronApi.loadFolders({ "d-1": "Archive/AR.tfs" });
+    await electronApi.loadFolders();
+    await electronApi.saveDesign("Archive/2026", { id: "d-1" }, 12.5);
+    await electronApi.renameItem("Archive", "AR", "AR2", "d-1", 3);
+    await electronApi.moveItem("A", "B", "AR", "d-1");
+    await electronApi.deleteItem("A", "AR", "d-1", { permanent: true });
+    await electronApi.createFolder("A/B");
+    await electronApi.renameFolder("A", "C");
+    await electronApi.deleteFolder("C", { permanent: false });
+    await electronApi.showInFolder("A");
+    await electronApi.openTfsPath("C:\\d\\AR.tfs", { "d-1": "A/AR.tfs" });
+    await electronApi.importTfs();
+    expect(invoke.mock.calls).toEqual([
+      ["host_load_folders", { lastSeen: { "d-1": "Archive/AR.tfs" } }],
+      ["host_load_folders", { lastSeen: null }],
+      ["host_save_design", { folderId: "Archive/2026", design: { id: "d-1" }, expectedMtime: 12.5 }],
+      ["host_rename_item", { folderId: "Archive", oldName: "AR", newName: "AR2", designId: "d-1", expectedMtime: 3 }],
+      ["host_move_item", { fromFolderId: "A", toFolderId: "B", itemName: "AR", designId: "d-1" }],
+      ["host_delete_item", { folderId: "A", itemName: "AR", designId: "d-1", options: { permanent: true } }],
+      ["host_create_folder", { folderId: "A/B" }],
+      ["host_rename_folder", { oldId: "A", newId: "C" }],
+      ["host_delete_folder", { folderId: "C", options: { permanent: false } }],
+      ["host_show_in_folder", { folderId: "A", itemName: undefined }],
+      ["host_open_tfs_path", { filePath: "C:\\d\\AR.tfs", rows: { "d-1": "A/AR.tfs" } }],
+      ["host_import_tfs", { rows: null }],
+    ]);
+  });
+
+  it("reads and writes report templates and branding through the desktop commands", async () => {
+    const preset = { name: "AR", blocks: [{ type: "notes", on: true }] };
+    const branding = { company: "Optics", logoDataUrl: "data:image/png;base64,AA==" };
+    await electronApi.listReportPresets();
+    await electronApi.loadReportPreset(preset.name);
+    await electronApi.saveReportPreset(preset);
+    await electronApi.deleteReportPreset(preset.name);
+    await electronApi.loadReportBranding();
+    await electronApi.saveReportBranding(branding);
+    expect(invoke.mock.calls).toEqual([
+      ["host_report_list_presets"], ["host_report_load_preset", { name: "AR" }],
+      ["host_report_save_preset", { preset }], ["host_report_delete_preset", { name: "AR" }],
+      ["host_report_load_branding"], ["host_report_save_branding", { branding }],
+    ]);
+  });
+
+  it("exports the Report preview and preserves its print templates", async () => {
+    const html = "<html>Coating qualification</html>";
+    const options = { pageSize: "Letter", headerTemplate: "QC-214", footerTemplate: "Approved" };
+    await electronApi.saveReportHtml(html, "Optics.html");
+    await electronApi.exportReportPdf(html, "Optics.pdf", options);
+    await electronApi.loadReportLogo();
+    expect(invoke.mock.calls).toEqual([
+      ["host_save_report_html", { html, suggestedName: "Optics.html" }],
+      ["host_export_report_pdf", { html, suggestedName: "Optics.pdf", options }],
+      ["host_load_report_logo"],
+    ]);
+  });
+
+  it("writes preferences by block and settings as one payload", async () => {
+    await electronApi.saveAnalysisSettings({ a: 1 });
+    await electronApi.saveQuickAccess(["save"]);
+    await electronApi.saveToolState({ w: 1 });
+    await electronApi.saveSettings({ theme: "Light" });
+    await electronApi.loadSettings();
+    await electronApi.loadPreferences();
+    expect(invoke.mock.calls).toEqual([
+      ["host_save_preferences_block", { name: "analysis", block: { a: 1 } }],
+      ["host_save_preferences_block", { name: "quickAccess", block: ["save"] }],
+      ["host_save_preferences_block", { name: "toolState", block: { w: 1 } }],
+      ["host_save_settings", { settings: { theme: "Light" } }],
+      ["host_load_settings"],
+      ["host_load_preferences"],
+    ]);
+  });
+
+  it("reads and writes catalogs through the catalog commands, dropping the source of a delete", async () => {
+    await electronApi.loadCatalogs();
+    await electronApi.saveCatalog({ id: "mine" }, 7);
+    await electronApi.deleteCatalog("mine", "user", { permanent: true });
+    await electronApi.scanAgfDir();
+    expect(invoke.mock.calls).toEqual([
+      ["host_load_catalogs"],
+      ["host_save_catalog", { catalog: { id: "mine" }, expectedMtime: 7 }],
+      ["host_delete_catalog", { catalogId: "mine", options: { permanent: true } }],
+      ["host_scan_agf_dir"],
+    ]);
+  });
+
+  it("reads and caches RefractiveIndex.info pages and reports the progress of an update", async () => {
+    await electronApi.riiFetchYaml("https://example.org/page.yml");
+    await electronApi.riiReadLocal("data/main/Ag/nk/Johnson.yml");
+    await electronApi.riiWriteLocal("catalog-nk.yml", "- SHELF: main");
+    await electronApi.riiGetStatus();
+    await electronApi.riiUpdate();
+    expect(invoke.mock.calls).toEqual([
+      ["host_rii_fetch_yaml", { url: "https://example.org/page.yml" }],
+      ["host_rii_read_local", { relativePath: "data/main/Ag/nk/Johnson.yml" }],
+      ["host_rii_write_local", { relativePath: "catalog-nk.yml", text: "- SHELF: main" }],
+      ["host_rii_status"],
+      ["host_rii_update"],
+    ]);
+    const unlisten = vi.fn();
+    listen.mockResolvedValue(unlisten);
+    const heard: unknown[] = [];
+    const stop = electronApi.onRiiUpdateProgress((info) => heard.push(info));
+    expect(listen).toHaveBeenCalledWith("rii:update-progress", expect.any(Function));
+    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { phase: "extracting" } });
+    expect(heard).toEqual([{ phase: "extracting" }]);
+    await Promise.resolve();
+    stop();
+    expect(unlisten).toHaveBeenCalledOnce();
+  });
+
+  it("lists, chooses, moves and resets the data folder", async () => {
+    await electronApi.listUserPaths();
+    await electronApi.chooseUserPath();
+    await electronApi.setUserPath("D:/Data");
+    await electronApi.resetUserPath();
+    await electronApi.revealUserPath("materials");
+    await electronApi.takeDataFolderNotices();
+    expect(invoke.mock.calls).toEqual([
+      ["host_list_user_paths"],
+      ["host_choose_user_path"],
+      ["host_set_user_path", { dir: "D:/Data" }],
+      ["host_reset_user_path"],
+      ["host_reveal_user_path", { key: "materials" }],
+      ["host_take_data_folder_notices"],
+    ]);
+  });
+
+  it("asks for the folder of the process files and writes them there", async () => {
+    const files = [{ filename: "a.res", content: "x" }];
+    await electronApi.pickProcessSaveDir();
+    await electronApi.saveProcessFiles(files, "D:/Out");
+    expect(invoke.mock.calls).toEqual([
+      ["host_pick_process_dir"],
+      ["host_save_process_files", { files, dir: "D:/Out" }],
+    ]);
+  });
+
+  it("asks Rust to run an analysis by name", async () => {
+    invoke.mockResolvedValue([1, 2]);
+    await expect(electronApi.analysisEvaluate("meritDisplay", { design: {} })).resolves.toEqual([1, 2]);
+    expect(invoke).toHaveBeenCalledWith("host_analysis_evaluate", {
+      operation: "meritDisplay",
+      payload: { design: {} },
+    });
+  });
+
+  it("drives the window through the Tauri window", () => {
+    electronApi.windowControl("minimize");
+    electronApi.windowControl("maximize");
+    electronApi.windowControl("close");
+    expect(window.minimize).toHaveBeenCalledOnce();
+    expect(window.toggleMaximize).toHaveBeenCalledOnce();
+    expect(window.close).toHaveBeenCalledOnce();
+  });
+
+  it("gives a window opened for a torn-off tool a bridge that controls that window, and no other", async () => {
+    type Bridge = {
+      windowReady(): void;
+      windowControl(action: string): void;
+      moveWindow(move: { x?: number; y?: number; end?: boolean }): void;
+      onWindowMaximized(callback: () => void): void;
+    };
+    const child: { electronAPI?: Bridge } = {};
+    const stranger: { electronAPI?: Bridge } = {};
+    const global = globalThis as unknown as { window: { open: (...args: unknown[]) => unknown } };
+    global.window.open = vi.fn((_url, name) => (name === "tfstudio-float-7" ? child : stranger));
+    installElectronApi();
+    invoke.mockResolvedValue("float-4");
+    listen.mockResolvedValue(vi.fn());
+
+    expect(global.window.open("", "other", "")).toBe(stranger);
+    expect(stranger.electronAPI).toBeUndefined();
+    expect(global.window.open("", "tfstudio-float-7", "width=600")).toBe(child);
+    child.electronAPI!.windowReady();
+    child.electronAPI!.windowControl("maximize");
+    child.electronAPI!.moveWindow({ x: 10, y: 20 });
+    child.electronAPI!.moveWindow({ end: true });
+    child.electronAPI!.moveWindow({ x: Number.NaN, y: 3 });
+    const heard = vi.fn();
+    child.electronAPI!.onWindowMaximized(heard);
+    await vi.waitFor(() => expect(listen).toHaveBeenCalledWith("float-window", expect.any(Function)));
+    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { label: "float-4", maximized: true } });
+    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { label: "float-5", maximized: true } });
+    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { label: "float-4", maximized: false } });
+
+    expect(invoke.mock.calls).toEqual([
+      ["host_float_claim"],
+      ["host_float_control", { label: "float-4", action: "show" }],
+      ["host_float_control", { label: "float-4", action: "maximize" }],
+      ["host_float_move", { label: "float-4", x: 10, y: 20 }],
+    ]);
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  it("shows, moves and hides the drag preview window", () => {
+    electronApi.dragGhost.show({ x: 1, y: 2, title: "T" });
+    electronApi.dragGhost.move({ x: 30, y: 40 });
+    electronApi.dragGhost.hide();
+    expect(invoke.mock.calls).toEqual([
+      ["host_drag_ghost_show", { opts: { x: 1, y: 2, title: "T" } }],
+      ["host_drag_ghost_move", { x: 30, y: 40 }],
+      ["host_drag_ghost_hide"],
+    ]);
+  });
+
+  it("offers the development items, and toggles the main window's developer tools in Rust", async () => {
+    await expect(electronApi.getDevAllowed()).resolves.toBe(true);
+    electronApi.toggleDevTools();
+    expect(invoke.mock.calls).toEqual([["host_toggle_devtools"]]);
+  });
+
+  it("tells Rust the page has drawn, which shows the main window", () => {
+    electronApi.windowReady();
+    expect(invoke.mock.calls).toEqual([["host_window_ready"]]);
+  });
+
+  it("gives the windows the theme's background through Rust", () => {
+    electronApi.setWindowBackground("#1f2022");
+    expect(invoke.mock.calls).toEqual([["host_set_window_background", { color: "#1f2022" }]]);
+  });
+
+  it("says a tool can have a window of its own", () => {
+    expect(electronApi.nativeWindows).toBe(true);
+  });
+
+  it("passes the desktop live opt-in to the native command", async () => {
+    invoke.mockResolvedValue({ open: true });
+    await expect(electronApi.setLiveBridge(true)).resolves.toEqual({ open: true });
+    expect(invoke).toHaveBeenCalledWith("live_listen", { enabled: true });
+  });
+
+  it("opens the manual home or the selected tool's page in the supported locale", () => {
+    electronApi.openHelp({ anchor: "index", locale: "zh" });
+    electronApi.openHelp({ anchor: "analysis/wavelength-angle-map", locale: "zh" });
+    electronApi.openHelp({ anchor: "analysis/wavelength-angle-map", locale: "it" });
+    electronApi.openHelp({ anchor: "../invalid", locale: "en" });
+    expect(invoke.mock.calls).toEqual([
+      ["host_open_external", { url: "https://docs.tfstudio.xyz/zh/" }],
+      ["host_open_external", { url: "https://docs.tfstudio.xyz/zh/analysis/wavelength-angle-map/" }],
+      ["host_open_external", { url: "https://docs.tfstudio.xyz/analysis/wavelength-angle-map/" }],
+      ["host_open_external", { url: "https://docs.tfstudio.xyz/" }],
+    ]);
+  });
+
+  it("passes the release check to the desktop host", async () => {
+    const result = { ok: false, current: "2.2.0", reason: "rate-limited" };
+    invoke.mockResolvedValue(result);
+    await expect(electronApi.checkForUpdates()).resolves.toEqual(result);
+    expect(invoke.mock.calls).toEqual([["host_check_for_updates"]]);
+  });
+});

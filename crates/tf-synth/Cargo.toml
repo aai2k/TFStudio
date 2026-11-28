@@ -1,0 +1,20 @@
+[package]
+name = "tf-synth"
+description = "Synthesis of a design's layers: needle optimization and gradual evolution."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+tf-design.workspace = true
+tf-merit.workspace = true
+tf-refine.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

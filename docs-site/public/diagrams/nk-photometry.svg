@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="366" viewBox="0 0 800 366" role="img" aria-labelledby="t d">
+<title id="t">R and T measured on one film on a glass slab polished on both faces</title>
+<desc id="d">Light enters from the film side. R is the beam reflected off the coating. T is the beam leaving after the uncoated rear face of the glass. The reflections bouncing inside the glass are part of what the window calculates.</desc>
+<style>
+  /* No background is painted, so the page shows through in either theme, and
+     the colours are read from the viewer's own light or dark setting. */
+  text { font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; fill: #1c3350; }
+  .dim { fill: #5a6b80; }
+  .beam { stroke: #1b7fb5; fill: none; stroke-width: 3; }
+  .weak { stroke: #1b7fb5; fill: none; stroke-width: 2; stroke-dasharray: 6 5; }
+  .rule { stroke: #8494a6; fill: none; }
+  .film { fill: #c08c3c; }
+  .glass { fill: #9dc3e0; fill-opacity: 0.35; stroke: #6a97b7; }
+  .head { fill: #1b7fb5; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #dce6f2; }
+    .dim { fill: #93a4b8; }
+    .beam, .weak { stroke: #5cc0f5; }
+    .head { fill: #5cc0f5; }
+    .rule { stroke: #7b8b9e; }
+    .film { fill: #d4a253; }
+    .glass { fill: #6f9ec4; stroke: #7fa8c6; }
+  }
+</style>
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" class="head"/></marker></defs>
+
+<rect x="95" y="150" width="500" height="24" class="film"/>
+<rect x="95" y="174" width="500" height="98" class="glass"/>
+
+<path d="M274 50L310 150" class="beam" marker-end="url(#arrow)"/>
+<path d="M310 150L346 50" class="beam" marker-end="url(#arrow)"/>
+<path d="M310 150L338 272L358 328" class="beam" marker-end="url(#arrow)"/>
+<path d="M338 272L360 174L382 272" class="weak" marker-end="url(#arrow)"/>
+<path d="M310 42V150" class="rule" stroke-dasharray="4 4"/>
+
+<text x="262" y="46" font-size="16" text-anchor="end">Light in, film side</text>
+<text x="354" y="48" font-size="17" font-weight="600">R</text>
+<text x="366" y="326" font-size="17" font-weight="600">T</text>
+<text x="310" y="34" font-size="14" text-anchor="middle" class="dim">Normal</text>
+
+<text x="614" y="168" font-size="16">Film: n, k, d</text>
+<text x="614" y="214" font-size="16">Glass you know</text>
+<text x="614" y="236" font-size="14" class="dim">Polished on both faces</text>
+<path d="M597 271H630" class="rule"/><text x="638" y="276" font-size="14" class="dim">Uncoated</text>
+<text x="116" y="222" font-size="14" class="dim">Reflections inside the</text>
+<text x="116" y="242" font-size="14" class="dim">glass are included</text>
+<text x="26" y="354" font-size="13" class="dim">Not to scale.</text>
+</svg>

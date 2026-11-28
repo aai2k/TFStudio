@@ -1,0 +1,44 @@
+id: xyz.tfstudio.TFStudio
+runtime: org.gnome.Platform
+runtime-version: '51'
+sdk: org.gnome.Sdk
+command: tfstudio
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=xdg-documents/TFStudio:create
+modules:
+  - name: tfstudio
+    buildsystem: simple
+    sources:
+      - type: dir
+        path: deb
+        dest: deb
+    build-commands:
+      - install -Dm755 deb/usr/bin/tfstudio /app/bin/tfstudio
+      - |
+        install -d /app/share/mime/packages
+        sed 's/name="application-x-tfstudio-design"/name="xyz.tfstudio.TFStudio.application-x-tfstudio-design"/' \
+          deb/usr/share/mime/packages/tfstudio.xml > /app/share/mime/packages/xyz.tfstudio.TFStudio.xml
+      - |
+        set -e
+        set -- deb/usr/share/applications/*.desktop
+        test "$#" -eq 1
+        sed 's/^Icon=.*/Icon=xyz.tfstudio.TFStudio/' "$1" > tfstudio.desktop
+        install -Dm644 tfstudio.desktop /app/share/applications/xyz.tfstudio.TFStudio.desktop
+      - |
+        set -e
+        for icon in deb/usr/share/icons/hicolor/*/apps/*.png; do
+          size=${icon#deb/usr/share/icons/hicolor/}
+          size=${size%%/*}
+          install -Dm644 "$icon" "/app/share/icons/hicolor/$size/apps/xyz.tfstudio.TFStudio.png"
+        done
+      - |
+        for icon in deb/usr/share/icons/hicolor/*/mimetypes/application-x-tfstudio-design.png; do
+          size=${icon#deb/usr/share/icons/hicolor/}
+          size=${size%%/*}
+          install -Dm644 "$icon" "/app/share/icons/hicolor/$size/mimetypes/xyz.tfstudio.TFStudio.application-x-tfstudio-design.png"
+        done

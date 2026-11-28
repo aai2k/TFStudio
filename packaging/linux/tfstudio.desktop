@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=TFStudio
+Comment=Optical thin-film coating design and analysis
+Exec=tfstudio %f
+Terminal=false
+Type=Application
+Icon=tfstudio
+StartupWMClass=tfstudio
+MimeType=application/x-tfstudio-design;
+Categories=Science;

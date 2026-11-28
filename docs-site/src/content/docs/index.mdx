@@ -1,0 +1,161 @@
+---
+title: TFStudio
+description: Reference manual for TFStudio, free open-source software for designing, analyzing and synthesizing multilayer optical thin-film coatings.
+head:
+  - tag: title
+    content: 'TFStudio Docs: Optical Thin-Film Coating Design Manual'
+  - tag: script
+    attrs:
+      type: application/ld+json
+    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://tfstudio.xyz/#software","name":"TFStudio","url":"https://tfstudio.xyz/","applicationCategory":"ScientificApplication","operatingSystem":["Windows","Linux"],"isAccessibleForFree":true,"softwareHelp":{"@type":"CreativeWork","url":"https://docs.tfstudio.xyz/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}'
+hero:
+  tagline: Design, analyze and synthesize multilayer optical thin-film coatings.
+  actions:
+    - text: Design Editor
+      link: /design/design-editor/
+      icon: right-arrow
+      variant: primary
+    - text: Optical Evaluation
+      link: /analysis/optical-evaluation/
+      icon: right-arrow
+      variant: secondary
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+## What is TFStudio?
+
+TFStudio is a desktop application for designing, analyzing and synthesizing
+multilayer optical thin-film coatings. It implements the Transfer Matrix
+Method (TMM) following Macleod's *Thin-Film Optical Filters* (5th ed.) and a
+full synthesis stack (Damped Least Squares refinement, Sullivan & Dobrowolski
+numerical needle, Tikhonravov gradual evolution).
+
+This site is the reference manual for the Rust desktop app. Open it in a browser to look up the tools below. The Rust executable currently ships without an offline manual or links from the in-app help buttons.
+
+## Install TFStudio 2.2
+
+Save open designs in 2.1.0 before upgrading. TFStudio opens saved designs and catalogs from your selected data folder, which defaults to `Documents/TFStudio`.
+
+- **Windows x64.** Use the installer on Windows 10 or newer with WebView2. To update a portable copy, put the new executable beside its existing `AppData` folder. Windows 7 and 8.1 use the [2.1.0 Win7 builds](https://github.com/aai2k/TFStudio/releases/tag/2.1.0).
+- **Linux x64.** Install the Debian package on Ubuntu 24.04, run the AppImage, or install the Flatpak bundle. [Downloads and installation](https://github.com/aai2k/TFStudio#platforms-and-downloads)
+
+To build TFStudio, follow the platform prerequisites and commands in the [source README](https://github.com/aai2k/TFStudio#build-from-source). For standalone automation, see [Python](/automation/python/).
+
+## Contents
+
+<div class="tfs-index">
+
+### Design
+
+<CardGrid>
+  <LinkCard title="Design Editor" href="/design/design-editor/" description="Build and edit the coating: layer stack, substrate, media, and the surface you are designing." />
+  <LinkCard title="Material Editor" href="/design/material-editor/" description="Browse, import and create optical materials: the n(λ), k(λ) data every coating layer uses." />
+  <LinkCard title="Specification" href="/design/specification/" description="State your design requirements as PASS/FAIL qualifiers, and turn them into a merit function." />
+  <LinkCard title="Stack Formula" href="/design/stack-formula/" description="Generate a whole layer stack from a compact symbolic formula like Air | (HL)^4 H | Glass." />
+  <LinkCard title="Edge Filter" href="/design/edge-filter/" description="Build an edge filter from two materials whose s and p edges fall at the same wavelength at an oblique angle." />
+</CardGrid>
+
+### Analysis
+
+<CardGrid>
+  <LinkCard title="Optical Evaluation" href="/analysis/optical-evaluation/" description="Spectral reflectance, transmittance and absorptance of the active design." />
+  <LinkCard title="Wavelength vs Angle" href="/analysis/wavelength-angle-map/" description="T, R or A mapped over wavelength and angle of incidence at once." />
+  <LinkCard title="Color Evaluation" href="/analysis/color-evaluation/" description="CIE chromaticity, Lab and color readouts that show what your coating looks like to the eye." />
+  <LinkCard title="Admittance Diagram" href="/analysis/admittance/" description="The optical admittance locus through the stack, and the design intuition it gives at a glance." />
+  <LinkCard title="Electric Field" href="/analysis/efield/" description="The |E(z)|² standing-wave profile through the stack." />
+  <LinkCard title="Ellipsometry" href="/analysis/ellipsometry/" description="Ψ and Δ, the amplitude-ratio and phase quantities an ellipsometer measures." />
+  <LinkCard title="GD / GDD" href="/analysis/gd-gdd/" description="Spectral phase and its derivatives, the diagnostics for chirped mirrors and ultrafast coatings." />
+  <LinkCard title="RI Profile" href="/analysis/refractive-index-profile/" description="n(z) and k(z), the index step profile of the stack at a chosen wavelength." />
+  <LinkCard title="Layer Thicknesses" href="/analysis/layer-thicknesses/" description="Every layer of a coating as a bar, in physical or optical thickness units, colored by material." />
+  <LinkCard title="Integral Values" href="/analysis/integral-values/" description="Weighted spectral averages such as Tvis, Tsol, TUV and TNIR." />
+  <LinkCard title="Plot Engine" href="/analysis/plot-engine/" description="Build custom multi-curve XY plots, or map a quantity over two swept variables." />
+</CardGrid>
+
+#### Tolerance
+
+<CardGrid>
+  <LinkCard title="Monte Carlo" href="/analysis/error-analysis/" description="See how random manufacturing errors blur your spectrum and what yield to expect." />
+  <LinkCard title="Layer Sensitivity" href="/analysis/layer-sensitivity/" description="See which layers are the most critical to manufacture accurately." />
+  <LinkCard title="Inhomogeneities" href="/analysis/inhomogeneities/" description="Model graded transition layers and see how a non-step interface changes your spectrum." />
+  <LinkCard title="Systematic Deviations" href="/analysis/systematic-deviations/" description="Apply a correlated thickness or index shift across the whole stack and sweep its effect." />
+  <LinkCard title="Roughness / Scattering" href="/analysis/roughness-scattering/" description="Estimate scatter loss from interface roughness and the specular R and T that survive it." />
+</CardGrid>
+
+### Optimization
+
+<CardGrid>
+  <LinkCard title="Merit Function Editor" href="/design/merit-function-editor/" description="Targets, operands, weights and thickness constraints: what the optimizer drives toward." />
+  <LinkCard title="Operand Reference" href="/design/operands/" description="Every merit-function operand: what it computes, its arguments, and how it drives the optimizer." />
+  <LinkCard title="Refinement" href="/synthesis/refinement/" description="Adjust layer thicknesses to minimize the merit function, with a choice of optimization methods." />
+  <LinkCard title="Needle" href="/synthesis/needle/" description="Insert thin needle layers where they improve the merit function, then refine. Automatic and manual." />
+  <LinkCard title="Gradual Evolution" href="/synthesis/gradual-evolution/" description="Needle optimization wrapped in an outer loop that forces insertions to escape local minima." />
+  <LinkCard title="Structural Optimizer" href="/synthesis/structural-optimizer/" description="Restructure the stack by adding, removing, splitting, merging or perturbing layers, with a simulated-annealing accept." />
+  <LinkCard title="Variator" href="/design/variator/" description="Live sliders for what-if exploration: per-layer thickness, substrate, and per-material n/k." />
+  <LinkCard title="Design Cleaner" href="/synthesis/design-cleaner/" description="Merge adjacent same-material layers and remove very thin layers, then optionally re-refine." />
+  <LinkCard title="Filter Design" href="/synthesis/wdm-wizard/" description="Build a multi-cavity Fabry-Perot bandpass prototype (DWDM, LWDM or notch) in a few guided steps." />
+  <LinkCard title="Optimization Methods" href="/synthesis/optimization-methods/" description="Every refinement and synthesis algorithm: what each does and when to pick it." />
+</CardGrid>
+
+### Simulation
+
+<CardGrid>
+  <LinkCard title="BBM Simulator" href="/simulation/bbm-simulator/" description="Simulate making your coating under a broadband optical monitor and see the as-built spectrum." />
+  <LinkCard title="Mono Simulator" href="/simulation/mono-simulator/" description="Simulate a single-wavelength monitor, with turning-point, level or timed cut strategies per layer." />
+  <LinkCard title="Monitor Worksheet" href="/simulation/monitor-worksheet/" description="Check, layer by layer, whether the design can be terminated on an optical monitor and on which witness chip." />
+</CardGrid>
+
+### Data Exchange
+
+<CardGrid>
+  <LinkCard title="Measured Spectra" href="/data-exchange/measured-spectra/" description="Import measured R/T/A spectra as overlays, and export curves to CSV or JCAMP-DX." />
+  <LinkCard title="Measured Ellipsometry" href="/data-exchange/measured-ellipsometry/" description="Import a measured Ψ and Δ pair from a spectroscopic ellipsometer, compare it against the design, and export measured or calculated Ψ/Δ as CSV." />
+  <LinkCard title="n,k Characterization" href="/data-exchange/nk-characterization/" description="Derive a film's refractive index, extinction coefficient and thickness from a measured R/T spectrum or a measured Ψ/Δ pair, and save the result as a material." />
+  <LinkCard title="Zemax Coatings" href="/data-exchange/zemax-coatings/" description="Read and write Zemax OpticStudio COATING.DAT, including materials and coating stacks." />
+  <LinkCard title="CODE V Coatings" href="/data-exchange/codev-coatings/" description="Read CODE V MUL coatings from .seq and .mul files, and write a design as a .seq file for CODE V." />
+  <LinkCard title="Process Exporter" href="/simulation/process-simulator/" description="Play back your coating layer by layer and export per-step deposition data." />
+</CardGrid>
+
+### Information
+
+<CardGrid>
+  <LinkCard title="Report" href="/data-exchange/report-generator/" description="Assemble a document from blocks over one or several designs, then save it as a PDF or a single HTML file." />
+</CardGrid>
+
+### Edit
+
+<CardGrid>
+  <LinkCard title="History" href="/design/history/" description="Browse and jump to any previous state of the active design." />
+</CardGrid>
+
+### Concepts
+
+<CardGrid>
+  <LinkCard title="Surface & Evaluation Modes" href="/design/evaluation-modes/" description="The two controls that decide which coating is optimized and what every window evaluates." />
+</CardGrid>
+
+</div>
+
+## Conventions used throughout this manual
+
+- **Wavelength** in nanometres (nm).
+- **Angle of incidence (AOI)** measured from the surface normal, degrees.
+- **Polarization** `s` (TE), `p` (TM), or `avg` = $\tfrac{1}{2}(R_s + R_p)$.
+- **Sign convention** of the complex refractive index: $\tilde n = n + ik$
+  ($k \ge 0$ for absorbing media), with the time-harmonic factor $\exp(-i\omega t)$.
+  This is the complex conjugate of Macleod's $\tilde n = n - ik$ / $\exp(+i\omega t)$ form
+  (§2.2); results are identical, phases carry the opposite sign.
+- **Absorbing incident medium** (a cemented cube, an immersion liquid): every
+  angle in the stack follows from $n_0 \sin\theta_0$ with $n_0$ the real part of the
+  index (Macleod §10.2). R is $|r|^2$, the reflected wave against the incident
+  wave at the surface. T is measured against the irradiance the incident
+  medium alone would carry, Macleod's Eq. 2.83, which the book gives at normal
+  incidence and TFStudio applies at every angle. With **Ignore other side** on,
+  A is what the coating's layers absorb, and $R + T + A$ differs from 1, either
+  way, by the interference of the incident and reflected waves inside the
+  absorbing medium: second order in $k_0$ on a bare interface, first order over a
+  coating, and able to reach tens of percent beyond the critical angle or near
+  grazing incidence. R alone can come out above 1. The
+  light the coating sends back is then $1 - T - A$, not R. With **Ignore other
+  side** off, A is $1 - R - T$, never below 0, and takes that term in.
+- **Layer 1** = layer touching the substrate (first deposited).

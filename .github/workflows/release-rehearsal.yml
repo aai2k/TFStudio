@@ -1,0 +1,256 @@
+name: Release packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    name: Static browser demo
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            app/demo/package-lock.json
+      - name: Build the candidate demo
+        working-directory: app
+        run: |
+          npm ci
+          npm ci --prefix demo
+          npm exec -- tsc -p demo/tsconfig.json
+          npm exec -- vite build --config vite.demo.config.ts
+          test -s demo/dist/index.html
+          find demo/dist -name '*.wasm' -type f -size +0c | tee "$RUNNER_TEMP/demo-wasm.txt"
+          test -s "$RUNNER_TEMP/demo-wasm.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: TFStudio-demo-${{ github.sha }}
+          path: app/demo/dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  seed:
+    name: Material seed
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: aai2k/TFStudio
+          ref: 7c9762f8830ee7ea7e2a147f50b46cbe7d274ab9
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+      - name: Generate seed from the pinned database
+        run: |
+          export TFS_RII_SOURCE="$PWD/refractiveindex-db/database"
+          git -C refractiveindex-db diff --exit-code
+          test "$(git -C refractiveindex-db rev-parse HEAD)" = "$(git rev-parse HEAD:refractiveindex-db)"
+          test -s "$TFS_RII_SOURCE/catalog-nk.yml"
+          seed_date=$(git -C refractiveindex-db show -s --format=%cs HEAD)
+          node tools/gen_material_seed.mjs "$seed_date"
+          cd build/seed
+          sha256sum agf/schott2025.AGF library/*.catalog.json rii-db.zip rii-db.manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: material-seed-${{ github.sha }}
+          path: build/seed/
+          if-no-files-found: error
+          retention-days: 7
+
+  package:
+    name: ${{ matrix.name }} x64
+    needs: seed
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-2022
+            target: x86_64-pc-windows-msvc
+            bundle: nsis
+          - name: Ubuntu
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundle: deb,appimage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: material-seed-${{ github.sha }}
+          path: ${{ runner.temp }}/tfstudio-seed
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+      - name: Install Linux build and display packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth xdotool
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+      - run: npm --prefix app ci
+      - name: Check release version
+        shell: bash
+        run: |
+          version=$(node tools/check-release-version.mjs)
+          echo "TFSTUDIO_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build unsigned package
+        working-directory: app
+        env:
+          TFSTUDIO_SEED_DIR: ${{ runner.temp }}/tfstudio-seed
+          BUILD_TARGET: ${{ matrix.target }}
+          BUNDLE: ${{ matrix.bundle }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        shell: bash
+        run: npm run tauri build -- --ci --no-sign --target "$BUILD_TARGET" --bundles "$BUNDLE" --config src-tauri/tauri.rehearsal.conf.json -- --locked
+      - name: Stage packages and checksums
+        shell: bash
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          release="target/$BUILD_TARGET/release"
+          mkdir rehearsal
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            setups=("$release"/bundle/nsis/*-setup.exe)
+            test "${#setups[@]}" -eq 1 && test -f "${setups[0]}"
+            cp "${setups[0]}" rehearsal/
+            cp "$release/tf-app.exe" "rehearsal/TFStudio-$TFSTUDIO_VERSION-Portable.exe"
+          else
+            debs=("$release"/bundle/deb/*.deb)
+            images=("$release"/bundle/appimage/*.AppImage)
+            test "${#debs[@]}" -eq 1 && test -f "${debs[0]}"
+            test "${#images[@]}" -eq 1 && test -f "${images[0]}"
+            cp "${debs[0]}" "rehearsal/TFStudio_${TFSTUDIO_VERSION}_amd64.deb"
+            cp "${images[0]}" "rehearsal/TFStudio_${TFSTUDIO_VERSION}_amd64.AppImage"
+          fi
+          cd rehearsal
+          sha256sum ./* > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: TFStudio-${{ matrix.target }}-${{ github.sha }}
+          path: rehearsal/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Test Windows portable and installed app
+        if: runner.os == 'Windows'
+        run: |
+          $installer = Get-ChildItem -LiteralPath rehearsal -Filter '*-setup.exe'
+          $portable = "rehearsal/TFStudio-$env:TFSTUDIO_VERSION-Portable.exe"
+          python tools/check-rehearsal-package.py $portable "$env:RUNNER_TEMP/tfstudio-seed"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installDir = Join-Path $env:RUNNER_TEMP tfstudio-installed
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList '/S', "/D=$installDir" -WindowStyle Hidden -PassThru
+          if (!$setup.WaitForExit(120000)) { $setup.Kill(); throw 'NSIS installer timed out' }
+          if ($setup.ExitCode -ne 0) {
+            Get-ChildItem -LiteralPath $env:TEMP -Filter 'TFStudio-setup-*.log' | Get-Content
+            throw "NSIS setup exited with $($setup.ExitCode) (native executable present: $(Test-Path -LiteralPath "$installDir/tf-app.exe"))"
+          }
+          python tools/check-rehearsal-package.py "$installDir/tf-app.exe" "$env:RUNNER_TEMP/tfstudio-seed"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test installed Debian package
+        if: runner.os == 'Linux'
+        env:
+          RUST_BACKTRACE: '1'
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+        run: |
+          packages=(rehearsal/*.deb)
+          curl --fail --location --retry 3 --silent --show-error https://github.com/aai2k/TFStudio/releases/download/2.1.0/TFStudio-2.1.0-amd64.deb -o "$RUNNER_TEMP/tfstudio-2.1.0.deb"
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-linux-upgrade.py "$RUNNER_TEMP/tfstudio-2.1.0.deb" "${packages[0]}"
+          sudo apt-get install -y "./${packages[0]}"
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-rehearsal-package.py /usr/bin/tfstudio "$RUNNER_TEMP/tfstudio-seed"
+      - name: Test AppImage
+        if: runner.os == 'Linux'
+        env:
+          RUST_BACKTRACE: '1'
+          WEBKIT_DISABLE_COMPOSITING_MODE: '1'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          images=(rehearsal/*.AppImage)
+          test "${#images[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-rehearsal-package.py --launcher "${images[0]}" "$RUNNER_TEMP/tfstudio-seed"
+
+  windows-upgrade:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/windows-upgrade.yml
+    with:
+      package_run: ${{ format('{0}', github.run_id) }}
+
+  flatpak:
+    name: Flatpak x64
+    needs: [seed, package]
+    if: ${{ !cancelled() && needs.seed.result == 'success' && needs.package.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: TFStudio-x86_64-unknown-linux-gnu-${{ github.sha }}
+          path: linux-bundles/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: material-seed-${{ github.sha }}
+          path: ${{ runner.temp }}/tfstudio-seed
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+      - name: Install Flatpak and display packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder xvfb xauth xdotool
+      - name: Build, install, and test the Flatpak
+        env:
+          RUST_BACKTRACE: '1'
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          version=$(node tools/check-release-version.mjs)
+          packages=(linux-bundles/*.deb)
+          test "${#packages[@]}" -eq 1 && test -f "${packages[0]}"
+          mkdir rehearsal
+          bundle="rehearsal/TFStudio-$version-x86_64.flatpak"
+          bash tools/build-flatpak.sh "${packages[0]}" "$bundle"
+          flatpak install --user --noninteractive -y "$bundle"
+          cat > "$RUNNER_TEMP/tfstudio-flatpak" <<'EOF'
+          #!/bin/sh
+          exec /usr/bin/flatpak run \
+            --filesystem="${TFSTUDIO_DATA_DIR%/*}" \
+            --env=TFSTUDIO_DATA_DIR="$TFSTUDIO_DATA_DIR" \
+            --env=TFSTUDIO_USER_DATA_DIR="$TFSTUDIO_USER_DATA_DIR" \
+            --env=WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+            xyz.tfstudio.TFStudio "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/tfstudio-flatpak"
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-rehearsal-package.py --launcher "$RUNNER_TEMP/tfstudio-flatpak" "$RUNNER_TEMP/tfstudio-seed"
+          cd rehearsal
+          sha256sum ./*.flatpak > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: TFStudio-Flatpak-x86_64-${{ github.sha }}
+          path: rehearsal/
+          if-no-files-found: error
+          retention-days: 7
