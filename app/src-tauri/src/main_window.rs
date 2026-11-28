@@ -67,6 +67,8 @@ impl Reveal {
             return;
         }
         if let Some(window) = app.get_webview_window(crate::float_windows::MAIN_LABEL) {
+            // Center using the final window size, including its native resize frame.
+            let _ = window.center();
             let _ = window.show();
             let _ = window.set_focus();
         }

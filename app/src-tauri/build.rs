@@ -7,6 +7,7 @@
 //! it is `TFSTUDIO_SEED_DIR` when that is set, else `build/seed` of the JavaScript app's checkout
 //! next to this repository. A build that finds none embeds nothing and says so.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 #[path = "src/host/seed_archive.rs"]
@@ -18,6 +19,27 @@ fn main() {
     tauri_build::build();
     embed_seed();
     embed_script_runtime();
+    embed_manual();
+}
+
+fn embed_manual() {
+    let dist = Path::new("../../docs-site/dist");
+    println!("cargo:rerun-if-changed={}", dist.display());
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo"));
+    let file = std::fs::File::create(out.join("manual.zip")).expect("create the manual archive");
+    if !dist.join("index.html").is_file() {
+        return;
+    }
+    let mut files = Vec::new();
+    read_tree(dist, "", &mut files);
+    let mut archive = zip::ZipWriter::new(file);
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    for (name, contents) in files {
+        archive.start_file(name, options).expect("add a manual file");
+        archive.write_all(&contents).expect("write the manual file");
+    }
+    archive.finish().expect("finish the manual archive");
 }
 
 fn embed_script_runtime() {
@@ -87,7 +109,7 @@ fn seed_dir() -> Option<PathBuf> {
 /// Every file below `dir` as (name with `/` between folders, bytes), in a fixed order.
 fn read_tree(dir: &Path, prefix: &str, into: &mut Vec<(String, Vec<u8>)>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("cannot read the seed folder {}: {e}", dir.display()))
+        .unwrap_or_else(|e| panic!("cannot read the asset folder {}: {e}", dir.display()))
         .filter_map(Result::ok)
         .collect();
     entries.sort_by_key(std::fs::DirEntry::file_name);

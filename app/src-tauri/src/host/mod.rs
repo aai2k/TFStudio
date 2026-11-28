@@ -7,6 +7,7 @@ pub mod data_folder;
 pub mod design_file;
 pub mod design_import;
 pub mod instance;
+pub mod manual;
 pub(crate) mod new_file;
 pub mod paths;
 pub mod portable;

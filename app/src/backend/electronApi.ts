@@ -10,7 +10,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { appInfo } from "./index";
 import { liveLinkApi } from "./liveLink.js";
 import { scriptConsoleApi } from "./scriptConsole.js";
-import { helpUrl } from "./help.js";
+import type { HelpRequest } from "./help.js";
 
 /** What the project and settings calls answer: `success`, then what the call returns. */
 type Answer = { success: boolean; [key: string]: unknown };
@@ -161,8 +161,8 @@ export const electronApi = {
   openExternal: (url: string): void => {
     void invoke("host_open_external", { url });
   },
-  openHelp: (options?: Parameters<typeof helpUrl>[0]): void => {
-    void invoke("host_open_external", { url: helpUrl(options) });
+  openHelp: (options?: HelpRequest): void => {
+    void invoke("host_open_help", { ...options });
   },
   checkForUpdates: (): Promise<UpdateAnswer> => invoke("host_check_for_updates"),
 

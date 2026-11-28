@@ -472,6 +472,17 @@ pub fn host_open_external(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn host_open_help(
+    anchor: Option<String>,
+    locale: Option<String>,
+    manual: State<'_, crate::host::manual::Manual>,
+) -> Result<String, String> {
+    let url = manual.url(anchor.as_deref().unwrap_or("index"), locale.as_deref().unwrap_or("en"));
+    host_open_external(url.clone())?;
+    Ok(url)
+}
+
+#[tauri::command]
 pub async fn host_check_for_updates(app: AppHandle) -> Result<Value, String> {
     let current = app.package_info().version.to_string();
     tauri::async_runtime::spawn_blocking(move || crate::host::updates::check(&current))

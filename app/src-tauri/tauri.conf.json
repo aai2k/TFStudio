@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "node scripts/stage-script-node.mjs && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "node scripts/stage-script-node.mjs && npm run build",
+    "beforeBuildCommand": "npm --prefix ../docs-site run build && node scripts/stage-script-node.mjs && npm run build",
     "frontendDist": "../dist"
   },
   "app": {

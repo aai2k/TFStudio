@@ -13,6 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dependencies]
 # devtools: the developer tools in the release exe too, as the app menu offers them in every build.
@@ -54,6 +55,9 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4"
 ring = "0.17"
 tokio = { version = "1", features = ["io-util", "net", "rt", "sync", "time"] }
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
 
 # The drag preview carries a picture of the tool being dragged, which WebView2 takes.
 [target.'cfg(windows)'.dependencies]

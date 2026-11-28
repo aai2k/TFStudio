@@ -190,6 +190,7 @@ npm --prefix app run tauri dev
 <summary>构建发布版可执行文件</summary>
 
 ```bash
+npm --prefix docs-site ci
 npm --prefix app run tauri build -- --no-bundle -- --locked
 ```
 

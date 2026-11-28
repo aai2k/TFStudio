@@ -99,9 +99,12 @@ export TFS_RII_SOURCE="$PWD/refractiveindex-db/database"
 node tools/gen_material_seed.mjs "$(git -C refractiveindex-db show -s --format=%cs HEAD)"
 ```
 
-Set `TFSTUDIO_SEED_DIR` to the absolute path of the resulting `build/seed` folder. Install the renderer dependencies and run the native packaging command from `app/`:
+Set `TFSTUDIO_SEED_DIR` to the absolute path of the resulting `build/seed` folder. Install the renderer and manual dependencies and run the native packaging command from `app/`:
 
 ```bash
+npm ci
+npm --prefix ../docs-site ci
+
 # Windows x64
 npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.rehearsal.conf.json -- --locked
 

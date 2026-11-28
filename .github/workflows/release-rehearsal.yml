@@ -108,6 +108,7 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal
           rustup default 1.100.0
       - run: npm --prefix app ci
+      - run: npm --prefix docs-site ci
       - name: Check release version
         shell: bash
         run: |

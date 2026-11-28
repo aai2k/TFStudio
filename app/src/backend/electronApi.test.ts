@@ -281,16 +281,16 @@ describe("the electronAPI bridge", () => {
     expect(invoke).toHaveBeenCalledWith("live_listen", { enabled: true });
   });
 
-  it("opens the manual home or the selected tool's page in the supported locale", () => {
+  it("passes the requested help page and locale to the native manual", () => {
     electronApi.openHelp({ anchor: "index", locale: "zh" });
     electronApi.openHelp({ anchor: "analysis/wavelength-angle-map", locale: "zh" });
     electronApi.openHelp({ anchor: "analysis/wavelength-angle-map", locale: "it" });
     electronApi.openHelp({ anchor: "../invalid", locale: "en" });
     expect(invoke.mock.calls).toEqual([
-      ["host_open_external", { url: "https://docs.tfstudio.xyz/zh/" }],
-      ["host_open_external", { url: "https://docs.tfstudio.xyz/zh/analysis/wavelength-angle-map/" }],
-      ["host_open_external", { url: "https://docs.tfstudio.xyz/analysis/wavelength-angle-map/" }],
-      ["host_open_external", { url: "https://docs.tfstudio.xyz/" }],
+      ["host_open_help", { anchor: "index", locale: "zh" }],
+      ["host_open_help", { anchor: "analysis/wavelength-angle-map", locale: "zh" }],
+      ["host_open_help", { anchor: "analysis/wavelength-angle-map", locale: "it" }],
+      ["host_open_help", { anchor: "../invalid", locale: "en" }],
     ]);
   });
 

@@ -95,6 +95,7 @@ pub fn run() {
         .manage(AppState::default())
         .manage(std::sync::Arc::new(refinement_run::RunRegistry::default()))
         .manage(script_console::RunRegistry::default())
+        .manage(host::manual::Manual::default())
         .manage(live_link::LiveBridge::new(
             places.user_data_dir.join(live_link::LINK_FILE),
         ))
@@ -194,6 +195,7 @@ pub fn run() {
             commands::host::host_delete_folder,
             commands::host::host_show_in_folder,
             commands::host::host_open_external,
+            commands::host::host_open_help,
             commands::host::host_check_for_updates,
             commands::host::host_toggle_devtools,
             commands::presets::host_preset_list,
