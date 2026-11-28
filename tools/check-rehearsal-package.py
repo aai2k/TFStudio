@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
+from zipfile import ZipFile
 
 
 def headless(exe, mode, data, env, messages):
@@ -99,6 +100,19 @@ def check_gui(exe, materials, profile, seed, env, launcher):
             app.kill()
 
 
+def check_rii_mirror(materials, seed):
+    mirror = materials / "refractiveindex-db"
+    with ZipFile(seed / "rii-db.zip") as archive:
+        files = [member for member in archive.infolist() if not member.is_dir()]
+        if "catalog-nk.yml" not in archive.namelist():
+            raise RuntimeError("The offline refractiveindex.info seed has no catalog index")
+        for member in files:
+            path = mirror / member.filename
+            if not path.is_file() or path.read_bytes() != archive.read(member):
+                raise RuntimeError(f"Missing or different offline refractiveindex.info file: {member.filename}")
+    print(f"Verified all {len(files)} files in the embedded refractiveindex.info database")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", action="store_true", help="check a Linux launcher under an isolated Xvfb display")
@@ -123,6 +137,7 @@ def main():
         check_api(exe, data, env)
         check_mcp(exe, data, env)
         check_gui(exe, materials, profile, seed, env, options.launcher)
+        check_rii_mirror(materials, seed)
     print(f"Passed API, MCP, window launch and embedded materials: {exe}")
 
 
