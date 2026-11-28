@@ -28,6 +28,7 @@ jobs:
         run: |
           npm ci
           npm ci --prefix demo
+          npm test --prefix demo
           npm exec -- tsc -p demo/tsconfig.json
           npm exec -- vite build --config vite.demo.config.ts
           test -s demo/dist/index.html

@@ -1,10 +1,10 @@
 use crate::error::OpticsError;
 use crate::mode::EvalMode;
-use crate::total::{self, Pass, substrate_pass, substrate_ray};
+use crate::total::SubstratePass;
 use num_complex::Complex64;
 use std::collections::HashMap;
 use tf_design::Design;
-use tmmcore::{GridLayer, GridStack, PolarizedSpectrum, Spectrum};
+use tmmcore::{GridLayer, GridStack, Layer, Polarization, PolarizedSpectrum, Rta, Spectrum, Stack};
 
 /// R, T and A of `design` at every wavelength of `wavelengths_nm`, in s and p light, at
 /// one angle of incidence, for one of the three evaluations of [`EvalMode`]. Natural
@@ -19,10 +19,8 @@ use tmmcore::{GridLayer, GridStack, PolarizedSpectrum, Spectrum};
 ///   order light meets them (the reverse of how the design lists them), into the
 ///   substrate.
 /// - `Total`: the three passes of the part combined incoherently, with the bulk
-///   absorption of the substrate (see [`crate::EvalMode::Total`]): the front coating from
-///   the incident medium; the front coating from inside the substrate, at the angle the
-///   ray has refracted to there; and the back coating from inside the substrate into
-///   the exit medium. A is `1 - R - T` of the whole part.
+///   attenuation of the substrate. All passes share the transverse wavevector. A is the
+///   fraction of incident power absorbed by the two coatings and the substrate.
 ///
 /// Every material of the design is resolved first, whatever the mode, and one that does
 /// not resolve is an error and not Air (see [`tf_design::Design::material`]); so is a
@@ -143,60 +141,53 @@ impl Stacks {
         wavelengths_nm: &[f64],
         angle_deg: f64,
     ) -> Result<Spectrum, OpticsError> {
-        let sin_theta0 = (angle_deg * std::f64::consts::PI / 180.0).sin();
-        let rays: Vec<_> = self
-            .incident
-            .iter()
-            .zip(&self.substrate)
-            .map(|(n0, ns)| substrate_ray(n0.re, ns.re, sin_theta0))
-            .collect();
-        let inside_deg: Vec<f64> = rays.iter().map(|ray| ray.angle_deg).collect();
-
         let forward = tmmcore::spectrum(wavelengths_nm, &[angle_deg], &self.front_pass())?;
-        // From inside the substrate: the substrate is the incident medium and the
-        // incident medium the exit, with the front layers met in the opposite order.
-        let reverse = tmmcore::spectrum(
+        let slabs: Vec<_> = wavelengths_nm
+            .iter()
+            .enumerate()
+            .map(|(i, &lambda)| {
+                SubstratePass::new(
+                    self.incident[i],
+                    self.substrate[i],
+                    angle_deg,
+                    design.substrate_thickness_mm(),
+                    lambda,
+                )
+            })
+            .collect();
+        let reverse = internal_spectrum(
             wavelengths_nm,
-            &inside_deg,
+            &slabs,
             &GridStack {
                 incident: self.substrate.clone(),
                 substrate: self.incident.clone(),
                 layers: self.front.iter().rev().cloned().collect(),
             },
         )?;
-        // The back layers are listed from the substrate toward the exit medium, the
-        // order light meets them leaving the substrate.
-        let back = tmmcore::spectrum(
+        let back = internal_spectrum(
             wavelengths_nm,
-            &inside_deg,
+            &slabs,
             &GridStack {
                 incident: self.substrate.clone(),
                 substrate: self.exit.clone(),
                 layers: self.back.clone(),
             },
         )?;
-
-        let thickness_mm = design.substrate_thickness_mm();
         let mut out = Spectrum {
             s: empty(wavelengths_nm.len()),
             p: empty(wavelengths_nm.len()),
         };
-        for (i, &lambda) in wavelengths_nm.iter().enumerate() {
-            let bulk = substrate_pass(
-                self.substrate[i].im,
-                thickness_mm,
-                lambda,
-                rays[i].cos_theta,
-            );
+        for (i, slab) in slabs.iter().enumerate() {
             for (side, f, r, b) in [
                 (&mut out.s, &forward.s, &reverse.s, &back.s),
                 (&mut out.p, &forward.p, &reverse.p, &back.p),
             ] {
-                let pass = |from: &PolarizedSpectrum| Pass {
+                let pass = |from: &PolarizedSpectrum| Rta {
                     reflectance: from.reflectance[i],
                     transmittance: from.transmittance[i],
+                    absorptance: from.absorptance[i],
                 };
-                let t = total::total(pass(f), pass(r), pass(b), bulk);
+                let t = slab.plate(pass(f), pass(r), pass(b)).powers();
                 side.reflectance.push(t.reflectance);
                 side.transmittance.push(t.transmittance);
                 side.absorptance.push(t.absorptance);
@@ -204,6 +195,44 @@ impl Stacks {
         }
         Ok(out)
     }
+}
+
+fn internal_spectrum(
+    wavelengths: &[f64],
+    slabs: &[SubstratePass],
+    grid: &GridStack,
+) -> Result<Spectrum, OpticsError> {
+    let angles: Vec<_> = slabs
+        .iter()
+        .map(|slab| slab.angle().unwrap_or(0.0))
+        .collect();
+    let mut out = tmmcore::spectrum(wavelengths, &angles, grid)?;
+    for (i, slab) in slabs
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.angle().is_none())
+    {
+        let layers: Vec<_> = grid
+            .layers
+            .iter()
+            .map(|l| Layer {
+                index: l.index[i],
+                thickness_nm: l.thickness_nm,
+            })
+            .collect();
+        let stack = Stack {
+            incident: grid.incident[i],
+            substrate: grid.substrate[i],
+            layers: &layers,
+        };
+        for (pol, side) in [(Polarization::S, &mut out.s), (Polarization::P, &mut out.p)] {
+            let rta = slab.surface(wavelengths[i], pol, &stack)?;
+            side.reflectance[i] = rta.reflectance;
+            side.transmittance[i] = rta.transmittance;
+            side.absorptance[i] = rta.absorptance;
+        }
+    }
+    Ok(out)
 }
 
 fn empty(capacity: usize) -> PolarizedSpectrum {

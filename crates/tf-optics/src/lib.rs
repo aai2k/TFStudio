@@ -10,8 +10,8 @@
 //! - The coherent passes are `tmmcore`'s, in its conventions (index `n + ik`, time
 //!   factor `exp(-iwt)`); its crate documentation states them.
 //! - The substrate is thick, so the beams inside it add in irradiance. The front and
-//!   the back coating are coherent stacks, and the bulk of the substrate absorbs by
-//!   `exp(-4 pi k d / (lambda cos theta))`.
+//!   the back coating are coherent stacks. Bulk attenuation follows the imaginary part of the
+//!   normal wavevector. Absorptance is the net power lost between the exterior surfaces.
 //!
 //! [`PhaseEvaluator`] and [`delay_spectrum`] give the phase, group delay, GDD and TOD
 //! of a design, as the Group Delay window does; they read materials through their
@@ -42,6 +42,7 @@ pub mod pulse;
 mod delays;
 mod dispersion;
 mod ellipsometry;
+mod embedded;
 mod error;
 mod field;
 mod grid;
@@ -52,7 +53,7 @@ mod needle;
 mod phase;
 mod chip;
 mod spectrum;
-mod total;
+pub mod total;
 
 pub use admittance::{
     AdmittanceSide, Locus, LocusArc, LocusMarks, LocusPlane, LocusPolarization, admittance_loci,

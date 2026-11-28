@@ -11,7 +11,7 @@ Optical Evaluation plots **how your coating transmits, reflects and absorbs ligh
 
 ## Computed quantities
 
-- **T**, **R** and **A** = $1 - R - T$, each for **s**, **p** and their average **avg**. For transparent materials A stays at zero.
+- **T**, **R** and **A** are transmittance, reflectance and absorptance for **s**, **p** and their average **avg**. For a transparent incident medium, $A=1-R-T$.
 - Read in **%**, as a fraction **0-1**, in **dB** ($10 \cdot \log_{10}$), or for T alone as optical density **OD** ($-\log_{10} T$).
 - What is computed follows the evaluation mode set in the [Design Editor](/design/design-editor/), shown as a badge under the plot: **Front** is the front coating on the substrate, **Back** the back coating, **Total** the whole part through the substrate, which is what a spectrophotometer measures for a part coated on both faces. A second badge shows when the curves are averaged over a cone of incidence.
 
@@ -42,29 +42,17 @@ The gridlines follow the span on screen, and both axes stop at OD 12 (−120 dB)
 
 ## Theory
 
-For one coating, from the characteristic matrix $[B, C]$ of the stack on the substrate admittance $\eta_m$ (Macleod, Eqs. 2.123 and 2.125):
+For one coating, $[B,C]$ is the characteristic matrix applied to the substrate field vector. The tilted admittances of the incident medium and substrate are $\eta_0$ and $\eta_m$. TFStudio uses tangential electric field amplitudes for both polarizations.
 
 $$
 \begin{aligned}
-R &= \left| \frac{\eta_0 B - C}{\eta_0 B + C} \right|^2 \\
-T &= \frac{4\,\eta_0 \operatorname{Re}(\eta_m)}{|\eta_0 B + C|^2} \\
-A &= 1 - R - T
+r &= \frac{\eta_0B-C}{\eta_0B+C}, \qquad t = \frac{2\eta_0}{\eta_0B+C} \\
+R &= |r|^2, \qquad T = \frac{\operatorname{Re}\eta_m}{\operatorname{Re}\eta_0}|t|^2 \\
+A &= 1-R-T+2\frac{\operatorname{Im}\eta_0}{\operatorname{Re}\eta_0}\operatorname{Im}r .
 \end{aligned}
 $$
 
-with the tilted admittances and phase thicknesses of the [Admittance Diagram](/analysis/admittance/). **avg** is $(X_s + X_p)/2$ for each quantity.
-
-**Total** adds the substrate incoherently, as a thick slab whose multiple reflections add in intensity, not amplitude:
-
-$$
-\begin{aligned}
-P &= \exp\left( -\frac{4\pi k_s d_s}{\lambda \cos\theta_s} \right) \\
-T &= \frac{T_f \cdot P \cdot T_b}{1 - R_f' \cdot R_b \cdot P^2} \\
-R &= R_f + \frac{T_f \cdot T_f' \cdot P^2 \cdot R_b}{1 - R_f' \cdot R_b \cdot P^2}
-\end{aligned}
-$$
-
-$T_f$, $R_f$ are the front coating seen from the incident medium and $T_f'$, $R_f'$ seen from inside the substrate, $R_b$, $T_b$ the back coating seen from the substrate, $P$ the substrate's internal transmittance for one pass of thickness $d_s$, each polarization summed apart (Macleod, Section 2.14).
+The last term accounts for interference between the incoming and reflected waves in the incident medium. **Total** reports absorption in both coatings and the finite substrate. The substrate attenuation, whole-part power balance and a lossless example are given under [evaluation modes](/design/evaluation-modes/#theory).
 
 $$
 \begin{aligned}

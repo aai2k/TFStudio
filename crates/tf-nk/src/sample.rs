@@ -10,12 +10,12 @@
 //! A value that cannot be computed (an index that is not finite) is NaN, and NaN is carried
 //! through every sum, so the step that asked for it rejects it.
 
-use crate::numeric::{max, min};
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::PI;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tmmcore::{Layer, Polarization as Pol, Stack, coefficients};
+use tf_optics::total::SubstratePass;
+use tmmcore::{Layer, Polarization as Pol, Rta, Stack, coefficients};
 
 /// What a measured curve holds: T and R as fractions, Psi and Delta in degrees.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -123,80 +123,14 @@ pub fn channel_difference(quantity: Quantity, left: f64, right: f64) -> f64 {
     ((left - right + 540.0) % 360.0) - 180.0
 }
 
-/// The substrate's ray at its one wavelength: the angle the passes from inside it start at,
-/// its cosine, and the bulk transmittance of one pass.
-#[derive(Clone, Copy, Debug)]
-struct Ray {
-    angle_deg: f64,
-    bulk: f64,
-}
-
-/// The ray is held just below grazing, `sin(89.92 degrees)`, so that `cos(theta)` stays
-/// positive past the critical angle and the passes saturate at total reflection.
-const SIN_SUB_MAX: f64 = 0.999_999;
-
-fn substrate_ray(
-    n0: Complex64,
-    ns: Complex64,
-    sin_theta0: f64,
-    thickness_mm: f64,
-    lambda: f64,
-) -> Ray {
-    let sin_sub = if ns.re > 0.0 {
-        min(SIN_SUB_MAX, n0.re * sin_theta0 / ns.re)
-    } else {
-        0.0
-    };
-    let cos_sub = (1.0 - sin_sub * sin_sub).sqrt();
-    // Bulk transmittance of one pass, exp(-4 pi k d / (lambda cos theta)), d in mm.
-    let bulk = if ns.im > 0.0 && cos_sub > 0.0 {
-        (-4.0 * PI * ns.im * thickness_mm * 1e6 / (lambda * cos_sub)).exp()
-    } else {
-        1.0
-    };
-    Ray {
-        angle_deg: sin_sub.asin() * 180.0 / PI,
-        bulk,
-    }
-}
-
-/// R, T and A of one pass.
-#[derive(Clone, Copy, Debug)]
-struct Rta {
-    r: f64,
-    t: f64,
-    a: f64,
-}
-
 const UNDEFINED: Rta = Rta {
-    r: f64::NAN,
-    t: f64::NAN,
-    a: f64::NAN,
+    reflectance: f64::NAN,
+    transmittance: f64::NAN,
+    absorptance: f64::NAN,
 };
 
-/// The whole plate from its three passes and the bulk transmittance P, beams adding in
-/// irradiance: `T = T_f P T_b / (1 - R_f' R_b P^2)`, `R = R_f + T_f T_f' P^2 R_b / (1 - R_f'
-/// R_b P^2)`, `A = 1 - R - T`.
-fn combine(forward: Rta, reverse: Rta, back: Rta, bulk: f64) -> Rta {
-    let p2 = bulk * bulk;
-    let denominator = 1.0 - reverse.r * back.r * p2;
-    if denominator <= 1e-15 {
-        return Rta {
-            r: 1.0,
-            t: 0.0,
-            a: 0.0,
-        };
-    }
-    let t = max(0.0, forward.t * bulk * back.t / denominator);
-    let r = max(
-        0.0,
-        forward.r + forward.t * reverse.t * p2 * back.r / denominator,
-    );
-    Rta {
-        r,
-        t,
-        a: max(0.0, 1.0 - r - t),
-    }
+fn internal(slab: SubstratePass, lambda: f64, stack: &Stack<'_>) -> [Rta; 2] {
+    [Pol::S, Pol::P].map(|pol| slab.surface(lambda, pol, stack).unwrap_or(UNDEFINED))
 }
 
 /// Both polarizations of one coherent pass; NaN where the stack cannot be evaluated.
@@ -213,14 +147,7 @@ fn pass(
         layers,
     };
     [Pol::S, Pol::P].map(|pol| match coefficients(lambda, angle_deg, pol, &stack) {
-        Ok(c) => (
-            Rta {
-                r: c.rta.reflectance,
-                t: c.rta.transmittance,
-                a: c.rta.absorptance,
-            },
-            c.reflection,
-        ),
+        Ok(c) => (c.rta, c.reflection),
         Err(_) => (UNDEFINED, Complex64::new(f64::NAN, f64::NAN)),
     })
 }
@@ -230,9 +157,9 @@ fn polarized(pol: Polarization, s: Rta, p: Rta) -> Rta {
         Polarization::S => s,
         Polarization::P => p,
         Polarization::Avg => Rta {
-            r: (s.r + p.r) / 2.0,
-            t: (s.t + p.t) / 2.0,
-            a: (s.a + p.a) / 2.0,
+            reflectance: (s.reflectance + p.reflectance) / 2.0,
+            transmittance: (s.transmittance + p.transmittance) / 2.0,
+            absorptance: (s.absorptance + p.absorptance) / 2.0,
         },
     }
 }
@@ -257,7 +184,7 @@ struct Group {
     photometric: bool,
     angular: bool,
     /// For a slab: the substrate's ray and the bare back face at each wavelength.
-    rays: Vec<Ray>,
+    rays: Vec<SubstratePass>,
     back: Vec<[Rta; 2]>,
 }
 
@@ -322,8 +249,8 @@ impl<'a> SampleEvaluator<'a> {
                 output[index] = match (quantity, &spectrum, &ellipsometry) {
                     (Quantity::Psi, _, Some((psi, _))) => psi.clone(),
                     (Quantity::Del, _, Some((_, delta))) => delta.clone(),
-                    (Quantity::T, Some(rta), _) => rta.iter().map(|v| v.t).collect(),
-                    (Quantity::R, Some(rta), _) => rta.iter().map(|v| v.r).collect(),
+                    (Quantity::T, Some(rta), _) => rta.iter().map(|v| v.transmittance).collect(),
+                    (Quantity::R, Some(rta), _) => rta.iter().map(|v| v.reflectance).collect(),
                     _ => Vec::new(),
                 };
             }
@@ -336,24 +263,25 @@ impl Group {
     fn new(conditions: Conditions) -> Group {
         let (mut rays, mut back) = (Vec::new(), Vec::new());
         if conditions.geometry == Geometry::Slab {
-            let sin_theta0 = (conditions.aoi * PI / 180.0).sin();
             for (i, &lambda) in conditions.lambdas.iter().enumerate() {
-                let ray = substrate_ray(
+                let ray = SubstratePass::new(
                     conditions.incident[i],
                     conditions.substrate[i],
-                    sin_theta0,
+                    conditions.aoi,
                     conditions.substrate_thickness_mm,
                     lambda,
                 );
-                let [s, p] = pass(
+                let [s, p] = internal(
+                    ray,
                     lambda,
-                    ray.angle_deg,
-                    conditions.substrate[i],
-                    conditions.exit[i],
-                    &[],
+                    &Stack {
+                        incident: conditions.substrate[i],
+                        substrate: conditions.exit[i],
+                        layers: &[],
+                    },
                 );
                 rays.push(ray);
-                back.push([s.0, p.0]);
+                back.push([s, p]);
             }
         }
         Group {
@@ -381,19 +309,21 @@ impl Group {
                 if c.geometry == Geometry::Coating {
                     return polarized(c.pol, s.0, p.0);
                 }
-                let [rs, rp] = pass(
+                let [rs, rp] = internal(
+                    self.rays[i],
                     lambda,
-                    self.rays[i].angle_deg,
-                    c.substrate[i],
-                    c.incident[i],
-                    &layer,
+                    &Stack {
+                        incident: c.substrate[i],
+                        substrate: c.incident[i],
+                        layers: &layer,
+                    },
                 );
                 let [bs, bp] = self.back[i];
-                let bulk = self.rays[i].bulk;
+                let slab = self.rays[i];
                 polarized(
                     c.pol,
-                    combine(s.0, rs.0, bs, bulk),
-                    combine(p.0, rp.0, bp, bulk),
+                    slab.plate(s.0, rs, bs).powers(),
+                    slab.plate(p.0, rp, bp).powers(),
                 )
             })
             .collect()
@@ -466,6 +396,35 @@ mod tests {
         // Glass of index 1.5 in air: R = 0.04 a face, the plate T = 0.96 / 1.04.
         assert!((out[0][0] - 0.96 / 1.04).abs() < 1e-15, "{out:?}");
         assert!((out[1][1] - 0.08 / 1.04).abs() < 1e-15);
+    }
+
+    #[test]
+    fn slab_characterization_uses_the_transmitted_power_above_cutoff() {
+        // inc_tmm 0.2.0, 100 nm of film on a 230 nm phase-averaged slab.
+        for (pol, expected) in [
+            (Polarization::S, 0.009010093863758185),
+            (Polarization::P, 0.006627504527852971),
+        ] {
+            let conditions = Conditions {
+                lambdas: vec![550.0],
+                incident: vec![Complex64::new(1.65, 0.08)],
+                substrate: vec![Complex64::new(1.2, 0.35)],
+                exit: vec![Complex64::new(1.55, 0.03)],
+                substrate_thickness_mm: 0.00023,
+                geometry: Geometry::Slab,
+                aoi: 58.0,
+                pol,
+                azzam: true,
+            };
+            let channel = SolveChannel {
+                quantity: Quantity::T,
+                values: vec![expected],
+                conditions,
+            };
+            let evaluator = SampleEvaluator::new(&[channel], None);
+            let got = evaluator.evaluate(&[Complex64::new(2.1, 0.02)], 100.0)[0][0];
+            assert!((got - expected).abs() < 2e-13, "{got} vs {expected}");
+        }
     }
 
     #[test]

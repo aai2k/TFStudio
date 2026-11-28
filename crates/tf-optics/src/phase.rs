@@ -510,7 +510,7 @@ impl PhaseEvaluator {
         let omega = tmmcore::omega_from_wavelength_nm(wavelength_nm);
         let wavelength = tmmcore::Jet::wavelength_of_omega(wavelength_nm, omega);
         let sine_incident = (self.angle_deg * PI / 180.0).sin();
-        let transverse = incident.jet.scale(sine_incident);
+        let transverse = incident.jet.real_part().scale(sine_incident);
         let substrate_sine = transverse / substrate.jet;
         let one = tmmcore::Jet::constant(num_complex::Complex64::new(1.0, 0.0));
         let substrate_cosine = (one - substrate_sine * substrate_sine).sqrt();
@@ -582,7 +582,7 @@ impl PhaseEvaluator {
         let n_layers = pass.layers.len();
         let incident_sine = pass.reference.map(|_| {
             let sine = (self.angle_deg * PI / 180.0).sin();
-            jet(2 + n_layers).scale(sine) / jet(0)
+            jet(2 + n_layers).real_part().scale(sine) / jet(0).real_part()
         });
         let stack = JetStack {
             incident: jet(0),

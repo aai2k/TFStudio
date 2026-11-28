@@ -41,19 +41,28 @@ Every window whose result depends on these controls shows a read-only **Eval: FR
 
 ## Theory
 
-A substrate many wavelengths thick, under light of finite bandwidth, sums its internal reflections in intensity rather than amplitude (Macleod, Section 2.14). With $R_f$, $T_f$ the front coating seen from the incident medium, $R_f'$, $T_f'$ the same coating seen from inside the substrate, $R_b$, $T_b$ the back coating between substrate and exit medium, and $P$ the transmittance of one pass through the bulk:
+In **Total**, successive round trips through the substrate add in intensity. $R_f,T_f,A_f$ describe the front coating for illumination from outside, $R_f',T_f'$ describe the same coating from inside the substrate, and $R_b,T_b$ describe the back coating from inside. The substrate has index $N_s=n_s+ik_s$ and thickness $d_s$. The wavelength $\lambda$ is in vacuum.
 
 $$
 \begin{aligned}
-P &= \exp\!\left(-\frac{4\pi k_s d_s}{\lambda \cos\theta_s}\right) \\
-T &= \frac{T_f\,P\,T_b}{1 - R_f' R_b P^2} \\
-R &= R_f + \frac{T_f T_f' R_b P^2}{1 - R_f' R_b P^2} \\
-A &= 1 - R - T
+q &= \operatorname{Re}(N_0)\sin\theta_0 \\
+P &= \exp\!\left[-\frac{4\pi d_s}{\lambda}\operatorname{Im}\sqrt{N_s^2-q^2}\right] \\
+T &= \frac{T_f P T_b}{1-R_f'R_bP^2} \\
+R &= R_f + \frac{T_f T_f' R_b P^2}{1-R_f'R_bP^2} \\
+A &= (A_f+T_f) - (R-R_f) - T .
 \end{aligned}
 $$
 
-with $k_s$ the substrate's extinction coefficient, $d_s$ its thickness and $\theta_s$ the refracted angle inside it. Each polarization is summed on its own and the two then averaged. Each coherent pass is the usual characteristic-matrix result for that coating. With $P = 1$ and no absorption, $T$ reduces to Macleod's Eq. 2.165, $T = T_a T_b / (1 - R_a R_b)$. $A$ is what the two coatings and the bulk absorb together.
+$P$ is the intensity surviving one pass. The square root is chosen so the wave decays along the surface normal. At normal incidence this gives the usual Beer law. For a clear glass plate in air, $P=1$ and the ordinary power balance applies even if a coating absorbs. At oblique incidence the same $q$ applies at both faces and through the bulk. Each polarization is evaluated separately. The sum requires each round trip to lose power if light enters the substrate. A thin gap that transmits by coherent tunneling belongs in the coherent layer stack.
+
+$A_f+T_f$ is the net power crossing the front boundary on first illumination. Subtract the returning light that escapes through the front, $R-R_f$, and the light leaving the back, $T$. What remains is absorbed in the two coatings and the substrate. For a transparent incident medium this reduces to $A=1-R-T$. In an absorbing incident medium, the incident and first reflected waves interfere there. Charging that interference to the part can give a lossless coating apparent absorption.
+
+For example, at 550 nm and normal incidence, light arrives from a medium of index $1.5+0.1i$ onto a lossless 100 nm film of index 2. The substrate and exit medium both have index 1. Reflectance is 11.98%, transmittance is 84.24%, and the part absorbs zero. The 3.78% obtained by subtracting R and T from one comes from interference in the incident medium.
+
+For a separate check of substrate attenuation, take air on both sides of a phase-averaged 150 nm slab of index $1.2+0.5i$. At 550 nm and 78°, p-polarized transmission is 4.83%. Using a real refracted angle for the path through the slab gives 2.79%. This example assumes the internal reflections have lost phase coherence.
 
 ## References
 
 - H. A. Macleod, *Thin-Film Optical Filters*, 5th ed., Section 2.14, pp. 60–63 (Eq. 2.165): incoherent reflection at two or more surfaces.
+
+- S. J. Byrnes gives the attenuation in Eq. 26 and the boundary power balance in Appendix B.1. [Multilayer optical calculations](https://arxiv.org/html/1603.02720#A2).

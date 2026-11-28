@@ -9,6 +9,12 @@ The legacy reference is [commit `7c9762f`](https://github.com/aai2k/TFStudio/tre
 
 The legacy count uses the Git tree and excludes `run-all.mjs`, names starting with `_`, and nested paths. To reproduce the inventory from the pinned revision, run `rtk npm run test:list`. Each script can contain many assertions.
 
+## Whole-part optics
+
+Five captures include the corrected treatment of absorbing media. Apply `tools/reference/absorbing-plate.patch` to a temporary checkout of the pinned JavaScript revision, install its locked dependencies and set `TFSTUDIO_JS_DIR` to that checkout. Run the reference scripts `spectra.mjs`, `deviated_spectrum.mjs`, `delays.mjs`, `gd_gdd_window.mjs` and `pulse.mjs` to reproduce the corrected spectra and first transmitted pulse. The patch labels each capture with its provenance. Keep the original wavelength grid and design files when refreshing these five captures.
+
+The archived spectra use propagating substrate angles. The independent checks in `tf-optics/tests/closed_forms.rs` and `app/demo/test/totalSpectrum.test.mjs` also cover an absorbing substrate above its nominal critical angle. They use Byrnes's Python `tmm` 0.2.0 with a real transverse wavevector. For whole-part absorption, sum `inc_absorp_in_each_layer` over the finite layers, excluding both semi-infinite media. [Byrnes, Eq. 26 and Appendix B](https://arxiv.org/html/1603.02720#A2).
+
 ## Behavior and equivalent checks
 
 | Legacy family and examples | Rust or renderer evidence and scope |

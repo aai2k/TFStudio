@@ -4057,6 +4057,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tf-materials",
+ "tf-optics",
  "tmmcore",
 ]
 

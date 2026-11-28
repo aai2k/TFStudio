@@ -11,7 +11,7 @@ ribbonIcon: optical-eval
 
 ## 计算的量
 
-- **T**、**R** 以及 **A** = $1 - R - T$，各有 **s**、**p** 和两者的**平均**。对透明材料，A 保持为零。
+- **T**、**R** 和 **A** 分别为透射率、反射率和吸收率，均提供 **s**、**p** 及两者的**平均**。入射介质透明时，$A=1-R-T$。
 - 以 **%**、分数 **0-1**、**dB**（$10 \cdot \log_{10}$）读取，透射率还可用光密度 **OD**（$-\log_{10} T$）读取。
 - 计算内容遵循在[设计编辑器](/zh/design/design-editor/)中设置的计算方式，显示为图下方的徽标：**正面**为基底上的正面镀膜，**背面**为背面镀膜，**整体**为穿过基底的整个零件，即分光光度计对双面镀膜零件所测的结果。当曲线在入射锥角上平均时，会出现第二个徽标。
 
@@ -42,29 +42,17 @@ dB 和 OD 以对数方式绘制纵轴，这正是阻带指标所需要的：0.1 
 
 ## 理论
 
-对一个镀膜，由膜系在基底导纳 $\eta_m$ 上的特征矩阵 $[B, C]$ 得到（Macleod，式 2.123 与 2.125）：
+对单面镀膜，$[B,C]$ 是特征矩阵作用于基底场矢量后的结果，$\eta_0$ 和 $\eta_m$ 分别为入射介质与基底的倾斜导纳。TFStudio 对 s、p 偏振均使用切向电场振幅系数。
 
 $$
 \begin{aligned}
-R &= \left| \frac{\eta_0 B - C}{\eta_0 B + C} \right|^2 \\
-T &= \frac{4\,\eta_0 \operatorname{Re}(\eta_m)}{|\eta_0 B + C|^2} \\
-A &= 1 - R - T
+r &= \frac{\eta_0B-C}{\eta_0B+C}, \qquad t = \frac{2\eta_0}{\eta_0B+C} \\
+R &= |r|^2, \qquad T = \frac{\operatorname{Re}\eta_m}{\operatorname{Re}\eta_0}|t|^2 \\
+A &= 1-R-T+2\frac{\operatorname{Im}\eta_0}{\operatorname{Re}\eta_0}\operatorname{Im}r .
 \end{aligned}
 $$
 
-所用的倾斜导纳和相位厚度与[导纳图](/zh/analysis/admittance/)相同。**平均**对每个量取 $(X_s + X_p)/2$。
-
-**整体**以非相干方式加入基底，把它当作厚平板，其多次反射按强度而不是振幅相加：
-
-$$
-\begin{aligned}
-P &= \exp\left( -\frac{4\pi k_s d_s}{\lambda \cos\theta_s} \right) \\
-T &= \frac{T_f \cdot P \cdot T_b}{1 - R_f' \cdot R_b \cdot P^2} \\
-R &= R_f + \frac{T_f \cdot T_f' \cdot P^2 \cdot R_b}{1 - R_f' \cdot R_b \cdot P^2}
-\end{aligned}
-$$
-
-$T_f$、$R_f$ 是从入射介质看的正面镀膜，$T_f'$、$R_f'$ 是从基底内部看的正面镀膜，$R_b$、$T_b$ 是从基底看的背面镀膜，$P$ 是厚度为 $d_s$ 的基底单次通过的内部透射率，两个偏振分别求和（Macleod，第 2.14 节）。
+最后一项来自入射介质中入射波与反射波的干涉。**整体**模式计算两面镀膜与基底吸收的总功率。基底衰减公式和无损元件的算例见[计算方式](/zh/design/evaluation-modes/)。
 
 $$
 \begin{aligned}

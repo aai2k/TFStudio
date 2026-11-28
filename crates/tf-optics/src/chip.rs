@@ -4,11 +4,11 @@
 //! ambient medium, and the beams that bounce between the faces add in irradiance.
 
 use crate::error::OpticsError;
-use crate::total::{Pass, substrate_pass, substrate_ray, total};
+use crate::total::SubstratePass;
 use num_complex::Complex64;
 use tmmcore::{
-    GridLayer, GridStack, GridValues, GrowingStack, MonitorSample, Polarization, PolarizedSpectrum,
-    SpectralStack, Stack, SurfacePowers, coefficients, growing_stack,
+    GridValues, GrowingStack, Layer, MonitorSample, Polarization, Rta, SpectralStack, Stack,
+    SurfacePowers, coefficients, growing_stack,
 };
 
 /// R, T and A of the plate in one polarization.
@@ -34,9 +34,42 @@ pub struct GrowingChip {
 }
 
 struct ChipSlab {
-    back_s: Pass,
-    back_p: Pass,
-    bulk: f64,
+    back: [Rta; 2],
+    reverse_ratio: [f64; 2],
+    pass: SubstratePass,
+    absorbing_front: Option<ChipFront>,
+}
+
+struct ChipFront {
+    wavelength_nm: f64,
+    angle_deg: f64,
+    ambient: Complex64,
+    substrate: Complex64,
+    top: Complex64,
+    finished: Vec<Layer>,
+}
+
+impl ChipFront {
+    fn absorptance(&self, thickness_nm: f64) -> Result<[f64; 2], OpticsError> {
+        let mut layers = vec![Layer {
+            index: self.top,
+            thickness_nm,
+        }];
+        layers.extend_from_slice(&self.finished);
+        let stack = Stack {
+            incident: self.ambient,
+            substrate: self.substrate,
+            layers: &layers,
+        };
+        let power = |pol| {
+            Ok::<_, OpticsError>(
+                coefficients(self.wavelength_nm, self.angle_deg, pol, &stack)?
+                    .rta
+                    .absorptance,
+            )
+        };
+        Ok([power(Polarization::S)?, power(Polarization::P)?])
+    }
 }
 
 impl GrowingChip {
@@ -49,7 +82,6 @@ impl GrowingChip {
     ) -> Result<Self, OpticsError> {
         let mut growing = growing_stack(stack, wavelengths, GridValues::Constant(angle_deg))?;
         growing.set_top(top)?;
-        let sin_theta = angle_deg.to_radians().sin();
         let at = |values, i: usize| match values {
             GridValues::Constant(value) => value,
             GridValues::Samples(values) => values[i],
@@ -60,23 +92,46 @@ impl GrowingChip {
             .map(|(i, &lambda)| {
                 let ambient: Complex64 = at(stack.incident, i);
                 let substrate: Complex64 = at(stack.substrate, i);
-                let ray = substrate_ray(ambient.re, substrate.re, sin_theta);
-                let backwards = Stack {
+                let slab = SubstratePass::new(ambient, substrate, angle_deg, thickness_mm, lambda);
+                let front = Stack {
+                    incident: ambient,
+                    substrate,
+                    layers: &[],
+                };
+                let reverse = Stack {
                     incident: substrate,
                     substrate: ambient,
                     layers: &[],
                 };
-                let bare = |pol| {
-                    let power = coefficients(lambda, ray.angle_deg, pol, &backwards)?.rta;
-                    Ok::<_, OpticsError>(Pass {
-                        reflectance: power.reflectance,
-                        transmittance: power.transmittance,
-                    })
+                let bare = |pol| -> Result<_, OpticsError> {
+                    let back = slab.surface(lambda, pol, &reverse)?;
+                    let t = coefficients(lambda, angle_deg, pol, &front)?
+                        .rta
+                        .transmittance;
+                    // Reciprocity makes T_reverse/T_forward independent of the coating.
+                    Ok((back, if t > 0.0 { back.transmittance / t } else { 0.0 }))
                 };
+                let (s, p) = (bare(Polarization::S)?, bare(Polarization::P)?);
+                let absorbing_front = (ambient.im != 0.0).then(|| ChipFront {
+                    wavelength_nm: lambda,
+                    angle_deg,
+                    ambient,
+                    substrate,
+                    top: at(top, i),
+                    finished: stack
+                        .layers
+                        .iter()
+                        .map(|l| Layer {
+                            index: at(l.index, i),
+                            thickness_nm: l.thickness_nm,
+                        })
+                        .collect(),
+                });
                 Ok::<_, OpticsError>(ChipSlab {
-                    back_s: bare(Polarization::S)?,
-                    back_p: bare(Polarization::P)?,
-                    bulk: substrate_pass(substrate.im, thickness_mm, lambda, ray.cos_theta),
+                    back: [s.0, p.0],
+                    reverse_ratio: [s.1, p.1],
+                    pass: slab,
+                    absorbing_front,
                 })
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -92,28 +147,53 @@ impl GrowingChip {
         scratch: &'a mut Vec<MonitorSample>,
     ) -> Result<impl Iterator<Item = ChipSignal> + 'a, OpticsError> {
         self.stack.sample_into(thickness_nm, scratch)?;
-        Ok(self.slab.iter().zip(scratch.iter()).map(|(slab, raw)| {
-            let reading = |front: SurfacePowers, back| {
-                let forward = Pass {
-                    reflectance: front.reflectance,
-                    transmittance: front.transmittance,
+        let absorption = self
+            .slab
+            .iter()
+            .filter_map(|s| s.absorbing_front.as_ref())
+            .map(|front| front.absorptance(thickness_nm))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut absorption = absorption.into_iter();
+        Ok(self
+            .slab
+            .iter()
+            .zip(scratch.iter())
+            .map(move |(slab, raw)| {
+                let front_a = slab
+                    .absorbing_front
+                    .as_ref()
+                    .and_then(|_| absorption.next());
+                let reading = |front: SurfacePowers, i: usize| {
+                    let f = Rta {
+                        reflectance: front.reflectance,
+                        transmittance: front.transmittance,
+                        absorptance: front_a.map_or_else(
+                            || (1.0 - front.reflectance - front.transmittance).max(0.0),
+                            |a| a[i],
+                        ),
+                    };
+                    let r = Rta {
+                        reflectance: front.reverse_reflectance,
+                        transmittance: front.transmittance * slab.reverse_ratio[i],
+                        absorptance: 0.0,
+                    };
+                    slab.pass.plate(f, r, slab.back[i]).powers().into()
                 };
-                let reverse = Pass {
-                    reflectance: front.reverse_reflectance,
-                    ..forward
-                };
-                let whole = total(forward, reverse, back, slab.bulk);
-                ChipReading {
-                    reflectance: whole.reflectance,
-                    transmittance: whole.transmittance,
-                    absorptance: whole.absorptance,
+                ChipSignal {
+                    s: reading(raw.s, 0),
+                    p: reading(raw.p, 1),
                 }
-            };
-            ChipSignal {
-                s: reading(raw.s, slab.back_s),
-                p: reading(raw.p, slab.back_p),
-            }
-        }))
+            }))
+    }
+}
+
+impl From<Rta> for ChipReading {
+    fn from(r: Rta) -> Self {
+        Self {
+            reflectance: r.reflectance,
+            transmittance: r.transmittance,
+            absorptance: r.absorptance,
+        }
     }
 }
 
@@ -145,66 +225,48 @@ pub fn chip_signal(
     substrate_thickness_mm: f64,
     layers: &[(Complex64, f64)],
 ) -> Result<ChipSignal, OpticsError> {
-    let sin_theta0 = (angle_deg * std::f64::consts::PI / 180.0).sin();
-    let ray = substrate_ray(ambient.re, substrate.re, sin_theta0);
-    let front: Vec<GridLayer> = layers
+    let slab = SubstratePass::new(
+        ambient,
+        substrate,
+        angle_deg,
+        substrate_thickness_mm,
+        wavelength_nm,
+    );
+    let layers: Vec<_> = layers
         .iter()
-        .filter(|(_, thickness)| *thickness > 0.0)
-        .map(|&(index, thickness_nm)| GridLayer {
-            index: vec![index],
+        .filter(|(_, d)| *d > 0.0)
+        .map(|&(index, thickness_nm)| Layer {
+            index,
             thickness_nm,
         })
         .collect();
-    let wavelengths = [wavelength_nm];
-    let forward = tmmcore::spectrum(
-        &wavelengths,
-        &[angle_deg],
-        &GridStack {
-            incident: vec![ambient],
-            substrate: vec![substrate],
-            layers: front.clone(),
-        },
-    )?;
-    // From inside the plate the coating is met in the opposite order, into the ambient medium.
-    let reverse = tmmcore::spectrum(
-        &wavelengths,
-        &[ray.angle_deg],
-        &GridStack {
-            incident: vec![substrate],
-            substrate: vec![ambient],
-            layers: front.into_iter().rev().collect(),
-        },
-    )?;
-    let back = tmmcore::spectrum(
-        &wavelengths,
-        &[ray.angle_deg],
-        &GridStack {
-            incident: vec![substrate],
-            substrate: vec![ambient],
-            layers: Vec::new(),
-        },
-    )?;
-    let bulk = substrate_pass(
-        substrate.im,
-        substrate_thickness_mm,
-        wavelength_nm,
-        ray.cos_theta,
-    );
-    let reading = |f: &PolarizedSpectrum, r: &PolarizedSpectrum, b: &PolarizedSpectrum| {
-        let pass = |from: &PolarizedSpectrum| Pass {
-            reflectance: from.reflectance[0],
-            transmittance: from.transmittance[0],
-        };
-        let whole = total(pass(f), pass(r), pass(b), bulk);
-        ChipReading {
-            reflectance: whole.reflectance,
-            transmittance: whole.transmittance,
-            absorptance: whole.absorptance,
-        }
+    let reversed: Vec<_> = layers.iter().rev().copied().collect();
+    let front = Stack {
+        incident: ambient,
+        substrate,
+        layers: &layers,
+    };
+    let reverse = Stack {
+        incident: substrate,
+        substrate: ambient,
+        layers: &reversed,
+    };
+    let reading = |pol| -> Result<_, OpticsError> {
+        let f = coefficients(wavelength_nm, angle_deg, pol, &front)?.rta;
+        let r = slab.surface(wavelength_nm, pol, &reverse)?;
+        let b = slab.surface(
+            wavelength_nm,
+            pol,
+            &Stack {
+                layers: &[],
+                ..reverse
+            },
+        )?;
+        Ok(slab.plate(f, r, b).powers().into())
     };
     Ok(ChipSignal {
-        s: reading(&forward.s, &reverse.s, &back.s),
-        p: reading(&forward.p, &reverse.p, &back.p),
+        s: reading(Polarization::S)?,
+        p: reading(Polarization::P)?,
     })
 }
 
@@ -223,6 +285,51 @@ mod tests {
         assert!((reading.transmittance - (1.0 - face) / (1.0 + face)).abs() < 1e-14);
         assert!((reading.transmittance - 0.918).abs() < 1e-3);
         assert!(reading.absorptance < 1e-14);
+    }
+
+    #[test]
+    fn growing_and_completed_chips_agree_in_absorbing_media() {
+        let substrate = Complex64::new(1.2, 0.35);
+        let top = Complex64::new(1.8, 0.04);
+        let fixed = Complex64::new(1.38, 0.0);
+        let wavelengths = [550.0, 750.0];
+        let ambient = [Complex64::new(1.0, 0.0), Complex64::new(1.65, 0.08)];
+        let layers = [Layer {
+            index: GridValues::Constant(fixed),
+            thickness_nm: 61.0,
+        }];
+        let stack = SpectralStack {
+            incident: GridValues::Samples(&ambient),
+            substrate: GridValues::Constant(substrate),
+            layers: &layers,
+        };
+        let growing = GrowingChip::new(
+            &stack,
+            &wavelengths,
+            58.0,
+            0.00023,
+            GridValues::Constant(top),
+        )
+        .unwrap();
+        let mut scratch = Vec::new();
+        for d in [0.0, 100.0] {
+            for (i, got) in growing.sample(d, &mut scratch).unwrap().enumerate() {
+                let want = chip_signal(
+                    wavelengths[i],
+                    58.0,
+                    ambient[i],
+                    substrate,
+                    0.00023,
+                    &[(top, d), (fixed, 61.0)],
+                )
+                .unwrap();
+                for (a, b) in [(got.s, want.s), (got.p, want.p)] {
+                    assert!((a.reflectance - b.reflectance).abs() < 2e-13);
+                    assert!((a.transmittance - b.transmittance).abs() < 2e-13);
+                    assert!((a.absorptance - b.absorptance).abs() < 2e-13);
+                }
+            }
+        }
     }
 
     #[test]

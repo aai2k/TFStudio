@@ -23,12 +23,12 @@
 //! magnitude is the transmittance a spectrum shows: by `sqrt(Re eta_s / Re eta_0)` for one
 //! coating, `T = (Re eta_s / Re eta_0) |t|^2` (Macleod, Thin-Film Optical Filters, 5th ed.,
 //! Eq. 2.125); and through the whole part by `sqrt(Re eta_e / Re eta_0 P)`, the substrate's
-//! admittance cancelling between the two coatings and `P = exp(-4 pi k d / (lambda cos
-//! theta_s))` its bulk transmittance per pass. The scaling is real and changes no phase.
+//! admittance cancelling between the two coatings and `P` the single-pass bulk transmittance.
+//! This real scale preserves the phase.
 
 use super::band::{Channel, ResponsePoint};
 use crate::phase::{Coefficient, PhaseEvaluator, PhaseSide, PolarizationChoice};
-use crate::total::{substrate_pass, substrate_ray};
+use crate::total::SubstratePass;
 use std::borrow::Cow;
 use std::f64::consts::PI;
 use tf_design::Design;
@@ -75,7 +75,7 @@ fn admittance_ratio(
     // Past the critical angle into a lossless medium the transmitted wave is evanescent and
     // carries no power: Re eta is zero, and only rounding in the complex cosine would make it
     // otherwise.
-    if n0.k == 0.0 && nm.k == 0.0 && n0.n * sin_theta0 >= nm.n {
+    if nm.k == 0.0 && n0.n > nm.n && (n0.n * sin_theta0).abs() >= nm.n {
         return 0.0;
     }
     let stack = Stack {
@@ -116,22 +116,16 @@ impl CoatingResponse {
                 thickness_mm,
             } => {
                 let (n0, ns) = (incident.nk(wavelength_nm), substrate.nk(wavelength_nm));
-                let sin_theta0 = (self.theta_deg * PI / 180.0).sin();
-                // Past the critical angle into the substrate, or out of it into the exit
-                // medium, the light is totally reflected; across a substrate millimetres
-                // thick nothing tunnels through.
-                let invariant = n0.n * sin_theta0;
-                if invariant >= ns.n || invariant >= exit.nk(wavelength_nm).n {
-                    return 0.0;
-                }
-                let ray = substrate_ray(n0.n, ns.n, sin_theta0);
+                let bulk = SubstratePass::new(
+                    n0.complex(), ns.complex(), self.theta_deg, *thickness_mm, wavelength_nm,
+                ).bulk;
                 admittance_ratio(
                     incident,
                     exit,
                     self.polarization,
                     self.theta_deg,
                     wavelength_nm,
-                ) * substrate_pass(ns.k, *thickness_mm, wavelength_nm, ray.cos_theta)
+                ) * bulk
             }
         }
     }

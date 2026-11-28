@@ -147,15 +147,13 @@ To build TFStudio, follow the platform prerequisites and commands in the [source
   (§2.2); results are identical, phases carry the opposite sign.
 - **Absorbing incident medium** (a cemented cube, an immersion liquid): every
   angle in the stack follows from $n_0 \sin\theta_0$ with $n_0$ the real part of the
-  index (Macleod §10.2). R is $|r|^2$, the reflected wave against the incident
+  index (Macleod §10.2). For one coating, R is $|r|^2$, the reflected wave against the incident
   wave at the surface. T is measured against the irradiance the incident
   medium alone would carry, Macleod's Eq. 2.83, which the book gives at normal
   incidence and TFStudio applies at every angle. With **Ignore other side** on,
-  A is what the coating's layers absorb, and $R + T + A$ differs from 1, either
-  way, by the interference of the incident and reflected waves inside the
-  absorbing medium: second order in $k_0$ on a bare interface, first order over a
-  coating, and able to reach tens of percent beyond the critical angle or near
-  grazing incidence. R alone can come out above 1. The
-  light the coating sends back is then $1 - T - A$, not R. With **Ignore other
-  side** off, A is $1 - R - T$, never below 0, and takes that term in.
+  A is the power absorbed in the coating. With it off, A includes both coatings
+  and the finite substrate. In both modes, interference between the incident
+  and reflected waves in the entrance medium can put $R+T+A$ above or below
+  one. The difference can reach tens of percentage points near grazing
+  incidence. A lossless part still absorbs zero. See [evaluation modes](/design/evaluation-modes/#theory).
 - **Layer 1** = layer touching the substrate (first deposited).

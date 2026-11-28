@@ -1,7 +1,7 @@
 // Records what the JavaScript TFStudio's Systematic Deviations window computes (computeDeviatedSpectrum
 // of utils/physics/systematicDeviations/spectrum.js), into crates/tf-optics/tests/data/
 // deviated_spectrum.json, with the design the Rust app's renderer writes for the same deviation
-// (app/src/utils/physics/systematicDeviations/perturb.js, `deviatedDesign`), so the Rust test of
+// (app/src/utils/physics/systematicDeviations/perturb.ts, `deviatedDesign`), so the Rust test of
 // tf-optics reads that design, shifted materials and all, and holds its spectrum to the JavaScript's.
 //
 //   node tools/reference/deviated_spectrum.mjs
@@ -10,6 +10,7 @@
 // from the folder in the TFSTUDIO_JS_DIR environment variable. It is only read.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -28,7 +29,13 @@ const { initWasmForTest, tmmWasmActive } = await load('tests/_wasmInit.mjs');
 const { computeDeviatedSpectrum } = await load('src/utils/physics/systematicDeviations.js');
 const { emptyDeviation } = await load('src/utils/physics/systematicDeviations.js');
 const { designMaterialLookup } = await load('src/utils/materials/designMaterials.js');
-const { deviatedDesign } = await import(pathToFileURL(join(REPO, 'app', 'src', 'utils', 'physics', 'systematicDeviations', 'perturb.js')).href);
+// Compile the renderer's TypeScript with the reference checkout's esbuild.
+const { buildSync } = createRequire(join(JS_DIR, 'package.json'))('esbuild');
+const { outputFiles } = buildSync({
+    entryPoints: [join(REPO, 'app/src/utils/physics/systematicDeviations/perturb.ts')],
+    bundle: true, platform: 'node', format: 'esm', write: false,
+});
+const { deviatedDesign } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 
 if (!await initWasmForTest()) throw new Error('the WASM kernel did not load');
 

@@ -35,6 +35,13 @@ fn design(
             "user:Low": constant(1.38, 0.0),
             "user:High": constant(2.1, 0.0),
             "user:Dark": constant(1.52, 1e-6),
+            "user:Incident": constant(1.5, 0.1),
+            "user:Film": constant(2.0, 0.0),
+            "user:Slab": constant(1.2, 0.5),
+            "user:DenseIncident": constant(1.65, 0.08),
+            "user:DenseFilm": constant(2.1, 0.02),
+            "user:LowSlab": constant(1.2, 0.35),
+            "user:Exit": constant(1.55, 0.03),
         },
     });
     Design::from_json(&file.to_string()).unwrap()
@@ -42,6 +49,145 @@ fn design(
 
 fn at(design: &Design, lambda: f64, angle: f64, mode: EvalMode) -> tf_optics::Spectrum {
     spectrum(design, &[lambda], angle, mode).unwrap()
+}
+
+#[test]
+fn an_absorbing_incident_medium_cannot_heat_a_lossless_part() {
+    let mut part = design("Air", 1.0, &[("user:Film", 100.0)], &[]);
+    part.incident_medium = Some("user:Incident".into());
+    let whole = at(&part, 550.0, 0.0, EvalMode::Total);
+    for side in [&whole.s, &whole.p] {
+        assert!((side.reflectance[0] - 0.11978014276305407).abs() < 1e-14);
+        assert!((side.transmittance[0] - 0.8424387486472146).abs() < 1e-14);
+        assert!(
+            side.absorptance[0].abs() < 1e-14,
+            "A = {}",
+            side.absorptance[0]
+        );
+    }
+}
+
+#[test]
+fn oblique_absorbing_slab_matches_byrnes_incoherent_solution() {
+    // inc_tmm and inc_absorp_in_each_layer, tmm 0.2.0, air | 150 nm | air.
+    let part = design("user:Slab", 0.00015, &[], &[]);
+    let whole = at(&part, 550.0, 78.0, EvalMode::Total);
+    for (side, r, t, a) in [
+        (
+            &whole.s,
+            0.5636130132774261,
+            0.02898504175410569,
+            0.40740194496846865,
+        ),
+        (
+            &whole.p,
+            0.27150084678507136,
+            0.048316443524344756,
+            0.6801827096905838,
+        ),
+    ] {
+        assert!(
+            (side.transmittance[0] - t).abs() < 1e-14,
+            "T = {}",
+            side.transmittance[0]
+        );
+        assert!((side.reflectance[0] - r).abs() < 1e-14);
+        assert!((side.absorptance[0] - a).abs() < 1e-14);
+    }
+}
+
+#[test]
+fn returning_light_from_a_lossless_plate_does_not_count_as_absorption() {
+    // Independent inc_tmm solution, with repeated round trips in the glass.
+    let mut part = design("user:Glass", 1.0, &[("user:Film", 100.0)], &[]);
+    part.incident_medium = Some("user:Incident".into());
+    let whole = at(&part, 550.0, 27.0, EvalMode::Total);
+    for (side, r, t) in [
+        (&whole.s, 0.13924675291991412, 0.8440086562160497),
+        (&whole.p, 0.04257497737991762, 0.9499660483275456),
+    ] {
+        assert!((side.reflectance[0] - r).abs() < 2e-13);
+        assert!((side.transmittance[0] - t).abs() < 2e-13);
+        assert!(side.absorptance[0].abs() < 2e-13);
+    }
+}
+
+fn coated_lossy_plate() -> Design {
+    let mut part = design(
+        "user:LowSlab",
+        0.00023,
+        &[("user:DenseFilm", 100.0)],
+        &[("user:Low", 77.0)],
+    );
+    part.incident_medium = Some("user:DenseIncident".into());
+    part.exit_medium = Some("user:Exit".into());
+    part
+}
+
+#[test]
+fn the_first_pulse_uses_one_transit_and_the_same_transverse_wavevector() {
+    use tf_optics::pulse::{Channel, ResponseOptions, ResponsePolarization, coating_responses};
+    use tf_optics::{Coefficient, PhaseSide};
+    // coh_tmm for each face times exp(-2 Im(kz) d), without the later reflected pulses.
+    let part = coated_lossy_plate();
+    for (polarization, expected) in [
+        (ResponsePolarization::S, 0.005498648285587713),
+        (ResponsePolarization::P, 0.005072975466413607),
+    ] {
+        let options = ResponseOptions {
+            side: PhaseSide::Whole,
+            target: Coefficient::Transmission,
+            polarization,
+            theta_deg: 58.0,
+        };
+        let response = coating_responses(&part, options).unwrap()[0].at(550.0);
+        assert!(response.valid, "{:?}", response.reason);
+        let first = response.re * response.re + response.im * response.im;
+        assert!((first - expected).abs() < 2e-13, "{first} vs {expected}");
+    }
+}
+
+#[test]
+fn a_lossy_substrate_carries_power_above_its_nominal_critical_angle() {
+    // tmm 0.2.0 inc_tmm; the angles are chosen so n0 sin(theta0) is real.
+    // Sum inc_absorp_in_each_layer over the two coatings and the finite slab.
+    let part = coated_lossy_plate();
+    let whole = at(&part, 550.0, 58.0, EvalMode::Total);
+    for (side, r, t, a) in [
+        (
+            &whole.s,
+            0.6076299428304497,
+            0.005498669633687073,
+            0.4945642995769075,
+        ),
+        (
+            &whole.p,
+            0.16773097465649767,
+            0.005072985146185663,
+            0.8820386743624574,
+        ),
+    ] {
+        for (got, expected) in [
+            (side.reflectance[0], r),
+            (side.transmittance[0], t),
+            (side.absorptance[0], a),
+        ] {
+            assert!((got - expected).abs() < 2e-13, "{got} vs {expected}");
+        }
+    }
+}
+
+#[test]
+fn a_lossless_plate_has_no_propagating_return_past_cutoff() {
+    let mut part = design("Air", 1.0, &[], &[]);
+    part.incident_medium = Some("user:Glass".into());
+    part.exit_medium = Some("user:Glass".into());
+    let whole = at(&part, 550.0, 60.0, EvalMode::Total);
+    for side in [&whole.s, &whole.p] {
+        assert!((side.reflectance[0] - 1.0).abs() < 1e-14);
+        assert!(side.transmittance[0].abs() < 1e-14);
+        assert!(side.absorptance[0].abs() < 1e-14);
+    }
 }
 
 #[test]

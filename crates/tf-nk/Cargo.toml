@@ -11,6 +11,7 @@ num-complex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tf-materials.workspace = true
+tf-optics.workspace = true
 tmmcore.workspace = true
 
 [lints]

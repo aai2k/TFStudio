@@ -1,0 +1,219 @@
+--- a/src/utils/physics/phaseDispersion/stackEvaluator.js
++++ b/src/utils/physics/phaseDispersion/stackEvaluator.js
+@@ -28,6 +28,7 @@
+     jetDerivatives,
+     jetDivide,
+     jetMultiply,
++    jetRealPart,
+     jetScale,
+     jetSqrt,
+     jetSubtract,
+@@ -149,8 +150,8 @@
+
+     const incidentSineJet = referenceIncident
+         ? jetDivide(
+-            jetScale(referenceIncident.response.jet, Math.sin(thetaDeg * Math.PI / 180)),
+-            incident.response.jet,
++            jetScale(jetRealPart(referenceIncident.response.jet), Math.sin(thetaDeg * Math.PI / 180)),
++            jetRealPart(incident.response.jet),
+         )
+         : null;
+     const quantities = phaseQuantities({
+@@ -211,7 +212,7 @@
+             ...continuity,
+         };
+     }
+-    const transverseIndex = jetScale(incident.jet, Math.sin(thetaDeg * Math.PI / 180));
++    const transverseIndex = jetScale(jetRealPart(incident.jet), Math.sin(thetaDeg * Math.PI / 180));
+     const substrateSine = jetDivide(transverseIndex, substrate.jet);
+     const substrateCosine = jetSqrt(jetSubtract(
+         jetConstant(1),
+--- a/src/utils/physics/pulsePropagation/coatingResponse.js
++++ b/src/utils/physics/pulsePropagation/coatingResponse.js
+@@ -86,9 +86,10 @@
+         // exit medium, the light is totally reflected; across a substrate
+         // millimetres thick nothing tunnels through.
+         const invariant = n0[0] * sinTheta0;
+-        if (invariant >= ns[0] || invariant >= exit.getNK(wavelengthNm)[0]) return 0;
+-        const { cosThetaSub } = substrateRay(n0, ns, sinTheta0);
+-        return ratio(wavelengthNm) * substratePass(ns[1], thicknessMm, wavelengthNm, cosThetaSub);
++        const ne = exit.getNK(wavelengthNm);
++        if ((ns[1] === 0 && invariant >= ns[0]) || (ne[1] === 0 && invariant >= ne[0])) return 0;
++        const { normalK } = substrateRay(n0, ns, sinTheta0);
++        return ratio(wavelengthNm) * substratePass(normalK, thicknessMm, wavelengthNm);
+     };
+ }
+
+--- a/src/utils/physics/thinFilmMath.js
++++ b/src/utils/physics/thinFilmMath.js
+@@ -177,8 +177,8 @@
+     return wasmKernel().rtaSpectrum(gridStack(n0List, nsList, layerNK, thick), lambdas, { angle });
+ }
+
+-function pushTotalSample(result, fwd, rev, back, P, polarization) {
+-    const { s, p } = totalSample(fwd, rev, back, P);
++function pushTotalSample(result, fwd, rev, back, P, polarization, absorbingEntrance = false) {
++    const { s, p } = totalSample(fwd, rev, back, P, absorbingEntrance);
+     pushSpectrumSample(result, s.R, s.T, s.A, p.R, p.T, p.A, polarization);
+ }
+
+@@ -196,12 +196,12 @@
+ export function tmmTotalAvg(lambda_nm, theta_deg, media, stacks, subThickness_mm) {
+     const { incident: n0, substrate: ns, exit: ne } = media;
+     const sinTheta0 = Math.sin(theta_deg * Math.PI / 180);
+-    const { cosThetaSub, thetaSub_deg } = substrateRay(n0, ns, sinTheta0);
++    const { normalK, thetaSub_deg } = substrateRay(n0, ns, sinTheta0);
+     const fwd = tmmAvg(lambda_nm, theta_deg, n0, ns, stacks.front);
+     const rev = tmmAvg(lambda_nm, thetaSub_deg, ns, n0, [...stacks.front].reverse());
+     const back = tmmAvg(lambda_nm, thetaSub_deg, ns, ne, stacks.back || []);
+-    const P = substratePass(ns[1], subThickness_mm, lambda_nm, cosThetaSub);
+-    const { s, p } = totalSample(fwd, rev, back, P);
++    const P = substratePass(normalK, subThickness_mm, lambda_nm);
++    const { s, p } = totalSample(fwd, rev, back, P, n0[1] !== 0);
+     return {
+         Rs: s.R, Ts: s.T, As: s.A,
+         Rp: p.R, Tp: p.T, Ap: p.A,
+@@ -223,7 +223,7 @@
+
+ // The s and p values of one wavelength of a pass, as pushTotalSample takes them.
+ const passSample = (pass, index) => ({
+-    Rs: pass.Rs[index], Ts: pass.Ts[index], Rp: pass.Rp[index], Tp: pass.Tp[index],
++    Rs: pass.Rs[index], Ts: pass.Ts[index], As: pass.As[index], Rp: pass.Rp[index], Tp: pass.Tp[index], Ap: pass.Ap[index],
+ });
+
+ /**
+@@ -247,7 +247,7 @@
+         lambdas.map(lam => exit.getNK(lam)), validBack);
+     lambdas.forEach((lam, index) => {
+         pushTotalSample(result, passSample(fwd, index), passSample(rev, index), passSample(back, index),
+-            substratePass(nsList[index][1], subThickness_mm, lam, rays[index].cosThetaSub), polarization);
++            substratePass(rays[index].normalK, subThickness_mm, lam), polarization, n0List[index][1] !== 0);
+     });
+     return result;
+ }
+@@ -683,7 +683,7 @@
+         lambdas.map(lam => exitMaterial.getNK(lam)), validBack);
+     const backPass = lambdas.map((_, li) => passSample(back, li));
+     const bulkPass = lambdas.map((lam, li) =>
+-        substratePass(nsList[li][1], subThickness_mm, lam, rays[li].cosThetaSub));
++        substratePass(rays[li].normalK, subThickness_mm, lam));
+
+     const out = new Array(N);
+     for (let step = 0; step < N; step++) {
+--- a/src/utils/physics/thinFilmMath/monitorEval.js
++++ b/src/utils/physics/thinFilmMath/monitorEval.js
+@@ -80,8 +80,7 @@
+             const ns = nsList[li];
+             const face = bareInterface(n0, ns, sinTheta0, cosTheta0);
+             backs[li] = { Rs: face.s.R, Ts: face.s.T, Rp: face.p.R, Tp: face.p.T };
+-            bulkP[li] = substratePass(ns[1], subThickMM, lambdas[li],
+-                substrateRay(n0, ns, sinTheta0[0]).cosThetaSub);
++            bulkP[li] = substratePass(substrateRay(n0, ns, sinTheta0[0]).normalK, subThickMM, lambdas[li]);
+         }
+     }
+
+@@ -134,8 +133,7 @@
+         const { sinTheta0, cosTheta0 } = incidence(theta_deg);
+         const face = bareInterface(n0, ns, sinTheta0, cosTheta0);
+         back = { Rs: face.s.R, Ts: face.s.T, Rp: face.p.R, Tp: face.p.T };
+-        P = substratePass(ns[1], subThickMM, lam,
+-            substrateRay(n0, ns, sinTheta0[0]).cosThetaSub);
++        P = substratePass(substrateRay(n0, ns, sinTheta0[0]).normalK, subThickMM, lam);
+     }
+
+     return {
+--- a/src/utils/physics/thinFilmMath/totalSystem.js
++++ b/src/utils/physics/thinFilmMath/totalSystem.js
+@@ -10,12 +10,9 @@
+     cadd, cabs2, cdiv, cmul, creal, csub, incidentCosTheta, snellCosTheta,
+ } from '../../../tmmcore.js';
+
+-// Substrate bulk transmittance for one pass: P = exp(-4π k d / (λ cosθ)),
+-// with the substrate thickness given in mm and λ in nm.
+-export function substratePass(k_sub, subThickness_mm, lam, cosThetaSub) {
+-    return (k_sub > 0 && cosThetaSub > 0)
+-        ? Math.exp(-4 * Math.PI * k_sub * subThickness_mm * 1e6 / (lam * cosThetaSub))
+-        : 1.0;
++// Equation 26 of Byrnes, with wavelengths in nm and thickness in mm.
++export function substratePass(normalK, thicknessMm, lambda) {
++    return Math.exp(-4 * Math.PI * normalK * thicknessMm * 1e6 / lambda);
+ }
+
+ /**
+@@ -30,23 +27,15 @@
+     return { sinTheta0: [Math.sin(rad), 0], cosTheta0: [Math.cos(rad), 0] };
+ }
+
+-/**
+- * Geometry of the ray inside the substrate, by real-part Snell's law.
+- *
+- * At or beyond the critical angle (n0·sinθ₀ ≥ ns, possible in immersed or
+- * cemented configurations where the incident medium is denser than the
+- * substrate) the real-angle model would set sinθ_sub = 1 → θ_sub = 90°, and the
+- * substrate-side passes then form cdiv(n,[0,0]) for p-polarization → R/T/A =
+- * NaN. Cap the ray JUST below grazing so the result stays defined: the passes
+- * saturate at approximately total reflection, the physical TIR limit, instead
+- * of emitting NaN.
+- */
+-const SIN_SUB_MAX = 0.999999;   // ≈ sin(89.92°); keeps cosθ_sub > 0
++// The archived designs use propagating substrate angles. Above-cutoff
++// absorbing cases have separate inc_tmm references in closed_forms.rs.
+ export function substrateRay(n0, ns, sinTheta0) {
+-    const sinThetaSub = ns[0] > 0 ? Math.min(SIN_SUB_MAX, n0[0] * sinTheta0 / ns[0]) : 0;
++    const q = n0[0] * sinTheta0;
++    if (Math.abs(q) >= ns[0] && ns[1] > 0) throw Error('outside the legacy reference corpus');
++    const cos = snellCosTheta([n0[0], 0], [sinTheta0, 0], ns, [Math.sqrt(1 - sinTheta0 ** 2), 0]);
+     return {
+-        cosThetaSub: Math.sqrt(1 - sinThetaSub * sinThetaSub),
+-        thetaSub_deg: Math.asin(sinThetaSub) * 180 / Math.PI,
++        normalK: ns[1] === 0 && Math.abs(q) >= ns[0] ? Infinity : cmul(ns, cos)[1],
++        thetaSub_deg: Math.abs(q) < ns[0] ? Math.asin(q / ns[0]) * 180 / Math.PI : 0,
+     };
+ }
+
+@@ -55,26 +44,20 @@
+ // transmittance. Shared by the spectrum builders, tmmTotalAvg and the monitor
+ // evaluators so each assembles results the same way.
+ //
+-// A here is 1 − R − T of the whole plate: what the front coating, the
+-// substrate bulk and the back coating absorb together, by energy balance over
+-// a transparent incident medium. It is a different quantity from the A of one
+-// coherent pass, which tmmcore reports as the absorptance of that pass's layers
+-// alone, so the passes' own A values are not used. Over an absorbing incident
+-// medium the incident and reflected waves interfere in its irradiance and R is
+-// not a defined quantity there (Macleod 5th ed., §2.3.4, Eqs. 2.79 to 2.81);
+-// the incoherent sum carries no term for that and A keeps the plain balance.
+-export function totalSample(fwd, rev, back, P) {
++// Net power entering on first illumination is Af + Tf (Byrnes, Appendix B).
++export function totalSample(fwd, rev, back, P, absorbingEntrance = false) {
+     const P2 = P * P;
+-    const combine = (Rf, Tf, Rf_r, Tf_r, Rb, Tb) => {
++    const combine = (Rf, Tf, Af, Rf_r, Tf_r, Rb, Tb) => {
+         const denom = 1 - Rf_r * Rb * P2;
+-        if (denom <= 1e-15) return { R: 1, T: 0, A: 0 };
++        if (P === 0 || denom <= 0) return { R: Rf, T: 0, A: Af + Tf };
+         const T = Math.max(0, Tf * P * Tb / denom);
+-        const R = Math.max(0, Rf + Tf * Tf_r * P2 * Rb / denom);
+-        return { R, T, A: Math.max(0, 1 - R - T) };
++        const returned = Tf * Tf_r * P2 * Rb / denom;
++        const R = Rf + returned;
++        return { R, T, A: Math.max(0, absorbingEntrance ? Af + (Tf - T) - returned : 1 - R - T) };
+     };
+     return {
+-        s: combine(fwd.Rs, fwd.Ts, rev.Rs, rev.Ts, back.Rs, back.Ts),
+-        p: combine(fwd.Rp, fwd.Tp, rev.Rp, rev.Tp, back.Rp, back.Tp),
++        s: combine(fwd.Rs, fwd.Ts, fwd.As ?? (1 - fwd.Rs - fwd.Ts), rev.Rs, rev.Ts, back.Rs, back.Ts),
++        p: combine(fwd.Rp, fwd.Tp, fwd.Ap ?? (1 - fwd.Rp - fwd.Tp), rev.Rp, rev.Tp, back.Rp, back.Tp),
+     };
+ }
+
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "tfstudio",
+-  "version": "2.1.0",
++  "version": "2.1.0-absorbing-plate-reference",
+   "description": "TFStudio - Optical Thin Film Coating Design",
+   "main": "src/main.js",
+   "desktopName": "tfstudio.desktop",
