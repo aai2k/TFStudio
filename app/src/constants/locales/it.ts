@@ -2411,6 +2411,10 @@ const locale: LocaleShape<typeof en> = {
   },
 
   batchMeasurements: {
+    zoomIn: "Ingrandisci",
+    zoomOut: "Riduci",
+    fitView: "Adatta vista",
+    resizeSubstrate: "Trascina il bordo del substrato per ridimensionarlo",
     nextFile: (count: number) => "File successivo (" + count + ")",
     clearQueue: "Svuota coda",
     positions: "Posizioni",

@@ -4,6 +4,7 @@ import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
 import { fitJobs } from './fitModel.js';
 import { inside, library, polarToXY, positionsFor, resolveRows, worksheet, xyToPolar, type Design, type Position } from './model.js';
 import { atWavelength, fitSurface, mesh, surfacePoints, type SurfaceRow } from './surfaceModel.js';
+import { dragEdge, plateFrame, zoomAt } from './plateViewport.js';
 
 const wavelengths = [450, 470, 490, 510, 530, 550, 570, 590, 610, 630];
 function curve(quantity: string, id: string, angle = 0) {
@@ -12,6 +13,19 @@ function curve(quantity: string, id: string, angle = 0) {
 const position: Position = { id: 'site', number: 1, xy: null, refs: { T: 'T', R: 'R', PSI: 'P', DEL: 'D' } };
 
 describe('measurement worksheet', () => {
+    it('keeps the coordinate under the zoom anchor and resizes around the substrate center', () => {
+        const geometry = { shape: 'rectangle' as const, width: 120, height: 80 };
+        const camera = { zoom: 1, offset: [0, 0] as [number, number] };
+        const anchor: [number, number] = [236, 57];
+        const before = plateFrame(geometry, camera).toWorld(anchor);
+        const after = plateFrame(geometry, zoomAt(camera, anchor, 2.5)).toWorld(anchor);
+        expect(after[0]).toBeCloseTo(before[0]);
+        expect(after[1]).toBeCloseTo(before[1]);
+        expect(dragEdge(geometry, 'x-', [-60, 10], [-73, 10])).toEqual({ ...geometry, width: 146 });
+        expect(dragEdge(geometry, 'y-', [5, -40], [5, -50])).toEqual({ ...geometry, height: 100 });
+        expect(dragEdge({ ...geometry, shape: 'circle' }, 'radius', [60, 0], [64, 48]).width).toBe(160);
+    });
+
     it('fits both families independently and invalidates edits without treating a rename as a data edit', () => {
         const design: Design = { ...makeDefaultDesign(), measuredCurves: [curve('T', 'T'), curve('R', 'R')],
             measuredEllipsometry: [curve('PSI', 'P', 70), curve('DEL', 'D', 70)] };

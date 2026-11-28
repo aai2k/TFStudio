@@ -2001,6 +2001,10 @@ const locale: LocaleShape<typeof en> = {
   },
 
   batchMeasurements: {
+    zoomIn: "Увеличить",
+    zoomOut: "Уменьшить",
+    fitView: "Вписать",
+    resizeSubstrate: "Перетащите край подложки, чтобы изменить размер",
     nextFile: (count: number) => "Следующий файл (" + count + ")",
     clearQueue: "Очистить очередь",
     positions: "Позиции",

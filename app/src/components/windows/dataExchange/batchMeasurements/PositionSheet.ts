@@ -1,4 +1,5 @@
-import { ActionButton, SelectField } from '../../analysis/chrome/controls.js';
+import { ActionButton } from '../../analysis/chrome/controls.js';
+import { PopoverButton } from '../../analysis/chrome/popover.js';
 import { CurvePicker } from '../nkCharacterization/CharacterizationControls.js';
 import { requestTool } from '../../../../utils/misc/toolRequest.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
@@ -79,17 +80,17 @@ function CoordinateCells({ row, polar, choose, place, t }: CoordinateProps) {
             onKeyDown: key, onBlur: commit })));
 }
 
-function SheetHeader({ t, c, polar, changePolar }: Pick<SheetProps, 't' | 'c' | 'polar' | 'changePolar'>) {
+function SheetHeader({ t, polar, changePolar }: Pick<SheetProps, 't' | 'polar' | 'changePolar'>) {
     const words = t.batchMeasurements;
     const coord = polar ? ['r (' + t.units.mm + ')', 'θ (°)'] : ['x (' + t.units.mm + ')', 'y (' + t.units.mm + ')'];
     return h('thead', null,
         h('tr', null,
             h('th', { scope: 'col', rowSpan: 2 }, words.position),
-            h('th', { scope: 'colgroup', colSpan: 2 }, h(SelectField, {
-                c, value: polar ? 'polar' : 'cartesian', width: '100%', title: words.coordinates,
-                onChange: id => changePolar(id === 'polar'),
-                options: [{ id: 'cartesian', label: words.cartesian }, { id: 'polar', label: words.polar }],
-            })),
+            h('th', { scope: 'colgroup', colSpan: 2 }, h('span', { className: 'bm-coordinate-mode' },
+                h('select', { value: polar ? 'polar' : 'cartesian', 'aria-label': words.coordinates,
+                    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => changePolar(event.currentTarget.value === 'polar') },
+                h('option', { value: 'cartesian' }, words.cartesian), h('option', { value: 'polar' }, words.polar)),
+                h('span', { 'aria-hidden': true }, '▾'))),
             h('th', { scope: 'colgroup', colSpan: 4 }, words.measuredCurves)),
         h('tr', null, ...[...coord, ...quantities.map(q => symbols[q])].map(name => h('th', { key: name, scope: 'col' }, name))));
 }
@@ -100,9 +101,9 @@ function SheetActions({ c, t, rows, add, remove, arrange }: Pick<SheetProps, 'c'
         h(ActionButton, { c, label: words.add, onClick: add }),
         h(ActionButton, { c, label: words.remove, disabled: !rows.length, onClick: remove }),
         h(ActionButton, { c, label: words.arrange, disabled: !rows.length, onClick: arrange }),
-        h(SelectField, { c, title: words.measuredData, value: '', onChange: id => { if (id) requestTool(id); },
-            options: [{ id: '', label: words.measuredData }, ...['spectrum-exchange', 'measured-ellipsometry'].map(id =>
-                ({ id, label: t.windowTitles[id as 'spectrum-exchange' | 'measured-ellipsometry'] }))] }));
+        h(PopoverButton, { c, label: words.measuredData, width: 190 },
+            h('div', { className: 'bm-data-actions' }, ...(['spectrum-exchange', 'measured-ellipsometry'] as const).map(id =>
+                h('button', { key: id, type: 'button', onClick: () => requestTool(id) }, t.windowTitles[id])))));
 }
 
 export function PositionSheet(props: SheetProps) {
@@ -119,7 +120,7 @@ export function PositionSheet(props: SheetProps) {
         else if (row.bottom > box.bottom) scroller.scrollTop += row.bottom - box.bottom;
     }, [selected]);
     return h('section', { className: 'bm-sheet', 'aria-labelledby': heading },
-        h('div', { className: 'bm-pane-header' }, h('span', { id: heading }, t.batchMeasurements.positions + ' · ' + rows.length),
+        h('div', { className: 'bm-pane-header' }, h('span', { id: heading }, t.batchMeasurements.positions + (rows.length ? ' · ' + rows.length : '')),
             h(SheetActions, props)),
         h('div', { ref: area, className: 'bm-sheet-scroll' },
             h('table', { 'aria-labelledby': heading },

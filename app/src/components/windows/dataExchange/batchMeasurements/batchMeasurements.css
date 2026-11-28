@@ -40,12 +40,32 @@
 }
 .bm-coordinate input { text-align: right; font-variant-numeric: tabular-nums; }
 .bm-coordinate input:focus, .bm-sheet td button:focus-visible { outline: 1px solid var(--bm-accent); background: var(--bm-field); }
+.bm-coordinate-mode { display: inline-flex; position: relative; align-items: center; }
+.bm-coordinate-mode select {
+    appearance: none; cursor: pointer; border: 0; border-radius: 3px; padding: 1px 14px 1px 4px;
+    font: inherit; color: inherit; background: transparent;
+}
+.bm-coordinate-mode option { background: var(--bm-panel); color: var(--bm-text); }
+.bm-coordinate-mode > span { position: absolute; right: 3px; pointer-events: none; }
+.bm-coordinate-mode select:hover, .bm-coordinate-mode select:focus-visible { background: var(--bm-hover); }
+.bm-data-actions { display: grid; gap: 2px; }
+.bm-data-actions button {
+    padding: 5px 8px; background: transparent; border: 0; border-radius: 3px;
+    color: var(--bm-text); font: inherit; text-align: left; cursor: pointer;
+}
+.bm-data-actions button:hover, .bm-data-actions button:focus-visible { background: var(--bm-hover); }
 .bm-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; min-height: 195px; }
 .bm-plot { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .bm-plots .bm-plot:first-child { border-right: 1px solid var(--bm-border); }
 .bm-plate, .bm-chart { display: block; flex: 1; min-height: 0; min-width: 0; width: 100%; }
-.bm-plate { font: 10px system-ui, sans-serif; touch-action: none; }
-.bm-plate [role=button] { cursor: grab; }
+.bm-plate { font: 10px system-ui, sans-serif; touch-action: none; user-select: none; cursor: grab; }
+.bm-edge { stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: ns-resize; }
+.bm-edge[data-edge^="x"] { cursor: ew-resize; }
+.bm-edge[data-edge="radius"] { cursor: move; }
+.bm-edge:hover { stroke: var(--bm-accent); stroke-opacity: .25; }
+.bm-plate [data-position] { cursor: grab; outline: none; }
+.bm-plate [data-position]:focus-visible .bm-marker-focus { visibility: visible; }
+.bm-marker-focus { visibility: hidden; }
 .bm-chart { position: relative; }
 .bm-empty { display: grid; place-items: center; height: 100%; padding: 10px; text-align: center; color: var(--bm-dim); }
 .bm-sheet-scroll .bm-empty { height: auto; }

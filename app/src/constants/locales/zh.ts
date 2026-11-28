@@ -2390,6 +2390,10 @@ const locale: LocaleShape<typeof en> = {
   },
 
   batchMeasurements: {
+    zoomIn: "放大",
+    zoomOut: "缩小",
+    fitView: "适合窗口",
+    resizeSubstrate: "拖动基底边缘可调整大小",
     nextFile: (count: number) => "下一文件 (" + count + ")",
     clearQueue: "清空队列",
     positions: "位置",

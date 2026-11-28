@@ -2041,6 +2041,10 @@ export default {
   },
 
   batchMeasurements: {
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    fitView: "Fit view",
+    resizeSubstrate: "Drag the substrate border to resize it",
     nextFile: (count: number) => "Next file (" + count + ")",
     clearQueue: "Clear queue",
     positions: "Positions",

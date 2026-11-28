@@ -5,30 +5,42 @@ import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import { dimensions, label, number, pairLabel, slots, type Family, type Geometry, type Row, type XY } from './model.js';
+import { usePlateViewport, type plateFrame } from './plateViewport.js';
 
 declare const React: typeof import('react');
-const { createElement: h, useRef, useState } = React;
+const { createElement: h, useState } = React;
 type Shared = { c: Palette; t: typeof en };
 type MapProps = Shared & {
     geometry: Geometry; rows: Row[]; selected: Row | undefined; armed: boolean;
     choose: (id: string) => void; place: (id: string, xy: XY) => boolean;
+    resize: (geometry: Geometry) => boolean;
     arm: () => void; clear: () => void;
 };
 
-function projection(geometry: Geometry) {
+type Frame = ReturnType<typeof plateFrame>;
+function PlateBorder({ c, t, geometry, frame }: Shared & { geometry: Geometry; frame: Frame }) {
     const [width, height] = dimensions(geometry);
-    const scale = Math.min(300 / width, 160 / height);
-    return { width, height, scale, x: (value: number) => 190 + scale * value, y: (value: number) => 103 - scale * value };
+    const { x, y, scale } = frame;
+    const title = h('title', null, t.batchMeasurements.resizeSubstrate);
+    if (geometry.shape === 'circle') {
+        const circle = { cx: x(0), cy: y(0), r: width * scale / 2 };
+        return h(React.Fragment, null, h('circle', { ...circle, fill: c.panel, stroke: c.textDim }),
+            h('circle', { ...circle, fill: 'none', className: 'bm-edge', 'data-edge': 'radius' }, title));
+    }
+    const left = x(-width / 2), right = x(width / 2), top = y(height / 2), bottom = y(-height / 2);
+    return h(React.Fragment, null,
+        h('rect', { x: left, y: top, width: right - left, height: bottom - top, fill: c.panel, stroke: c.textDim }),
+        h('line', { x1: left, x2: left, y1: top, y2: bottom, className: 'bm-edge', 'data-edge': 'x-' }, title),
+        h('line', { x1: right, x2: right, y1: top, y2: bottom, className: 'bm-edge', 'data-edge': 'x+' }, title),
+        h('line', { x1: left, x2: right, y1: top, y2: top, className: 'bm-edge', 'data-edge': 'y+' }, title),
+        h('line', { x1: left, x2: right, y1: bottom, y2: bottom, className: 'bm-edge', 'data-edge': 'y-' }, title));
 }
-
-function PlateGrid({ c, t, geometry }: Shared & { geometry: Geometry }) {
-    const g = projection(geometry), { width, height, scale, x, y } = g;
+function PlateGrid({ c, t, geometry, frame }: Shared & { geometry: Geometry; frame: Frame }) {
+    const [width, height] = dimensions(geometry);
+    const { x, y } = frame;
     const stroke = c.textDim;
-    const border = geometry.shape === 'circle'
-        ? h('circle', { cx: x(0), cy: y(0), r: width * scale / 2, fill: c.panel, stroke })
-        : h('rect', { x: x(-width / 2), y: y(height / 2), width: width * scale, height: height * scale, fill: c.panel, stroke });
     const ticks = [-0.5, -0.25, 0, 0.25, 0.5];
-    return h(React.Fragment, null, border,
+    return h('g', { pointerEvents: 'none' },
         h('line', { x1: x(-width / 2), x2: x(width / 2), y1: y(0), y2: y(0), stroke, strokeDasharray: '3 3' }),
         h('line', { x1: x(0), x2: x(0), y1: y(-height / 2), y2: y(height / 2), stroke, strokeDasharray: '3 3' }),
         ...ticks.map(v => h('text', { key: 'x' + v, x: x(v * width), y: y(-height / 2) + 14, textAnchor: 'middle', fill: c.textDim }, number(v * width, 2))),
@@ -37,45 +49,10 @@ function PlateGrid({ c, t, geometry }: Shared & { geometry: Geometry }) {
         h('text', { x: x(-width / 2), y: y(height / 2) - 8, fill: c.text }, 'y (' + t.units.mm + ')'));
 }
 
-type Drag = { id: string; client: XY };
-function usePlateGestures({ geometry, selected, armed, choose, place }: MapProps) {
-    const svg = useRef<SVGSVGElement>(null), drag = useRef<Drag | null>(null);
-    const [ghost, setGhost] = useState<{ id: string; xy: XY } | null>(null);
-    function coordinates(event: React.PointerEvent<SVGSVGElement>): XY {
-        const matrix = svg.current?.getScreenCTM();
-        const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix?.inverse());
-        const { scale } = projection(geometry);
-        return [Math.round((p.x - 190) / scale * 10) / 10, Math.round((103 - p.y) / scale * 10) / 10];
-    }
-    function down(event: React.PointerEvent<SVGSVGElement>) {
-        if (event.button !== 0) return;
-        const id = (event.target as SVGElement).closest<SVGGElement>('[data-position]')?.dataset.position;
-        if (armed && selected) { place(selected.id, coordinates(event)); return; }
-        if (!id) return;
-        drag.current = { id, client: [event.clientX, event.clientY] };
-        event.currentTarget.setPointerCapture(event.pointerId);
-    }
-    function moved(event: React.PointerEvent<SVGSVGElement>, start: Drag) {
-        return Math.hypot(event.clientX - start.client[0], event.clientY - start.client[1]) >= 4;
-    }
-    function move(event: React.PointerEvent<SVGSVGElement>) {
-        if (drag.current && moved(event, drag.current)) setGhost({ id: drag.current.id, xy: coordinates(event) });
-    }
-    function clear() { drag.current = null; setGhost(null); }
-    function up(event: React.PointerEvent<SVGSVGElement>) {
-        const start = drag.current;
-        clear();
-        if (!start) return;
-        if (moved(event, start)) place(start.id, coordinates(event));
-        else choose(start.id);
-    }
-    return { ghost, handlers: { ref: svg, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: clear } };
-}
-
-function Markers({ rows, selected, geometry, c, choose, ghost }: Pick<MapProps, 'rows' | 'selected' | 'geometry' | 'c' | 'choose'> & {
-    ghost: ReturnType<typeof usePlateGestures>['ghost'];
+function Markers({ rows, selected, frame, c, choose, ghost }: Pick<MapProps, 'rows' | 'selected' | 'c' | 'choose'> & {
+    ghost: ReturnType<typeof usePlateViewport>['ghost']; frame: Frame;
 }) {
-    const { x, y } = projection(geometry);
+    const { x, y } = frame;
     return rows.filter(row => row.xy).sort((a, b) => Number(a.id === selected?.id) - Number(b.id === selected?.id)).map(row => {
         const [px, py] = ghost?.id === row.id ? ghost.xy : row.xy!;
         const active = selected?.id === row.id;
@@ -86,6 +63,7 @@ function Markers({ rows, selected, geometry, c, choose, ghost }: Pick<MapProps, 
             } },
         h('title', null, label(row)),
         h('circle', { r: 10, fill: 'transparent' }),
+        h('circle', { r: 11, className: 'bm-marker-focus', stroke: c.accent, fill: 'none', pointerEvents: 'none' }),
         active && h('circle', { r: 8, stroke: c.text, fill: 'none' }),
         h('circle', { r: 4, fill: c.accent }),
         h('text', { x: 8, y: -6, fill: c.text, stroke: c.panel, strokeWidth: 2, paintOrder: 'stroke' }, label(row)));
@@ -93,16 +71,21 @@ function Markers({ rows, selected, geometry, c, choose, ghost }: Pick<MapProps, 
 }
 
 function Plate(props: MapProps) {
-    const { c, t, geometry, selected, armed, arm, clear } = props;
-    const { ghost, handlers } = usePlateGestures(props);
+    const { c, t, selected, armed, arm, clear } = props;
+    const { ghost, handlers, frame, outline, zoom, reset } = usePlateViewport(props);
     const w = t.batchMeasurements;
-    const [width, height] = dimensions(geometry);
-    const size = geometry.shape === 'circle' ? '⌀ ' + number(width) : number(width) + ' × ' + number(height);
+    const [width, height] = dimensions(outline);
+    const size = outline.shape === 'circle' ? '⌀ ' + number(width) : number(width) + ' × ' + number(height);
     return h('section', { className: 'bm-plot' },
-        h('div', { className: 'bm-pane-header' }, w.substrate + ' · ' + size + ' ' + t.units.mm),
+        h('div', { className: 'bm-pane-header' }, w.substrate + ' · ' + size + ' ' + t.units.mm,
+            h('div', { className: 'bm-sheet-actions' },
+                h(ActionButton, { c, label: '−', title: w.zoomOut, onClick: () => zoom(1 / 1.4) }),
+                h(ActionButton, { c, label: '+', title: w.zoomIn, onClick: () => zoom(1.4) }),
+                h(ActionButton, { c, label: w.fitView, onClick: reset }))),
         h('svg', { className: 'bm-plate', viewBox: '0 0 380 215', 'aria-label': w.substrate,
             style: { cursor: armed ? 'crosshair' : undefined }, ...handlers },
-            h(PlateGrid, { c, t, geometry }), h(Markers, { ...props, ghost })),
+            h(PlateBorder, { c, t, geometry: outline, frame }),
+            h(PlateGrid, { c, t, geometry: outline, frame }), h(Markers, { ...props, ghost, frame })),
         h('div', { className: 'bm-pane-header' }, h('span', { className: 'bm-dim' }, w.coatedFace),
             h('div', { className: 'bm-sheet-actions' },
                 h(ToggleButton, { c, active: armed, label: armed ? w.clickSubstrate : w.place, disabled: !selected, onClick: arm }),

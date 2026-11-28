@@ -10,6 +10,8 @@ Open **Production → Measured Data → Batch**. Use **Measured data…** to ope
 
 Add rows in the **Positions** worksheet and click their T, R, Ψ or Δ cells to assign curves. Each cell references a curve from the active design. You can enter coordinates in the row, click **Place on map**, or use **Arrange…** for a grid or ring. The map shows the coated face with x pointing right and y up. Polar angles increase counterclockwise from +x.
 
+Scroll over the substrate to zoom. Drag open space to pan, or drag an edge to resize the substrate around its center. **Fit view** resets the zoom and pan.
+
 Open **Settings** for the substrate dimensions, material, slab thickness, index model and starting film thickness. **Fit position** runs the single-film characterization for the selected row. **Fit all** runs each row, including unplaced rows. It fits T/R and Ψ/Δ separately when both families are assigned. **Cancel** keeps the fits already completed. The read-only **Fit results** strip shows thickness, RMS residuals and the reason for a failed or skipped fit.
 
 **Surface map** plots placed measurements at a wavelength or fitted film thickness. It offers a 2D heatmap and a rotatable 3D surface. Choose inverse-distance interpolation, a plane, a radial paraboloid or a quadratic. The plot ends at the convex hull of the samples. Equations use the worksheet's x and y in millimetres. A Δ map also needs a phase branch that keeps the measurements within an interval narrower than 180°.

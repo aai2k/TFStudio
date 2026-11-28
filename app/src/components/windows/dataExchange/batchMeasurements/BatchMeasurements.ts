@@ -61,8 +61,9 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
         return true;
     }
     function setGeometry(next: Geometry) {
-        if (positions.some(row => row.xy && !inside(next, row.xy))) { setError(w.outside); return; }
+        if (positions.some(row => row.xy && !inside(next, row.xy))) { setError(w.outside); return false; }
         save({ geometry: next }); setError('');
+        return true;
     }
     function add() {
         const id = crypto.randomUUID();
@@ -106,7 +107,7 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
                     assign: (row, q, id) => save({ positions: positions.map(position => position.id === row.id
                         ? { ...position, refs: { ...position.refs, [q]: id } } : position) }),
                     place: setLocation, add, remove, arrange: () => setArranging(true) }),
-                h(PositionPlots, { c, t, geometry, rows, selected, armed, choose, place: setLocation,
+                h(PositionPlots, { c, t, geometry, rows, selected, armed, choose, place: setLocation, resize: setGeometry,
                     arm: () => setArmed(value => !value), clear: () => { if (selected) setLocation(selected.id, null); } })),
         h(FitOutput, { c, t, rows: mapped, open: results, setOpen: setResults, run }),
         arranging && h(ArrangeDialog, { c, t, geometry, rows, apply: arrange, close: () => setArranging(false) })));
