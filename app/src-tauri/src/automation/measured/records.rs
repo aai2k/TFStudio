@@ -181,11 +181,18 @@ pub(in crate::automation) fn record(call: &str, curve: &Value) -> CallResult {
     if quantity == "DEL" {
         result["deltaConvention"] =
             json!(delta_convention.and_then(Value::as_str).unwrap_or("azzam"));
+        let cos_delta = fields
+            .get_key_value("cosDelta")
+            .map(|(key, value)| (key.clone(), value.clone()));
+        result
+            .as_object_mut()
+            .expect("curve record")
+            .extend(cos_delta);
     }
     Ok(result)
 }
 
-pub(super) fn curve_list<'a>(design: &'a Value, key: &str) -> &'a [Value] {
+pub(in crate::automation) fn curve_list<'a>(design: &'a Value, key: &str) -> &'a [Value] {
     design[key].as_array().map_or(&[], Vec::as_slice)
 }
 
@@ -239,12 +246,12 @@ pub(super) fn add(args: &[Value]) -> CallResult {
     Ok(result)
 }
 
-pub(super) struct Curve<'a> {
-    pub(super) name: &'a str,
-    pub(super) quantity: &'a str,
-    pub(super) aoi: f64,
-    pub(super) pol: &'a str,
-    pub(super) points: Vec<(f64, f64)>,
+pub(in crate::automation) struct Curve<'a> {
+    pub(in crate::automation) name: &'a str,
+    pub(in crate::automation) quantity: &'a str,
+    pub(in crate::automation) aoi: f64,
+    pub(in crate::automation) pol: &'a str,
+    pub(in crate::automation) points: Vec<(f64, f64)>,
 }
 
 impl<'a> From<&'a Value> for Curve<'a> {

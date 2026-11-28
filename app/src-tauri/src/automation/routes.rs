@@ -15,6 +15,8 @@ pub(super) enum Route {
     Measured,
     MeasuredDifference,
     MeasurementReaders,
+    BatchMeasurements,
+    MeasurementFit,
     RunHooks,
     Refine,
     Synthesize,
@@ -90,6 +92,11 @@ pub(super) const CALLS: &[(&str, Route)] = &[
     ("addMeasuredCurves", Measured),
     ("exportMeasuredCurves", Measured),
     ("fitMeasured", Measured),
+    ("batchMeasurements", BatchMeasurements),
+    ("setBatchMeasurements", BatchMeasurements),
+    ("batchMeasurementSurface", BatchMeasurements),
+    ("characterizeFilm", MeasurementFit),
+    ("fitBatchMeasurements", MeasurementFit),
     ("runHooks", RunHooks),
     ("refine", Refine),
     ("synthesize", Synthesize),
@@ -119,12 +126,13 @@ pub(super) fn hooks(method: &str) -> &'static [&'static str] {
         "needle" => &["signal", "onStart", "onProgress", "onGeneration"],
         "ge" | "structural" => &["signal", "onStart", "onProgress", "onRow"],
         "deep" => &["signal", "onStart", "onEvent"],
+        "characterizeFilm" | "fitBatchMeasurements" => &["signal", "onProgress"],
         _ => &[],
     }
 }
 
 impl Route {
     pub(super) fn is_job(self) -> bool {
-        matches!(self, Refine | Synthesize | Tolerancing)
+        matches!(self, Refine | Synthesize | Tolerancing | MeasurementFit)
     }
 }

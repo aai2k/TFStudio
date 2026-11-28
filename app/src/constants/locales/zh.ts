@@ -2592,6 +2592,7 @@ const locale: LocaleShape<typeof en> = {
     errors: {
       noCurves: '请至少选择一条实测曲线。',
       ellipsometryPair: '请选择同一次测量的 Ψ 与 Δ。',
+      cosDelta: '请先将 cos Δ 曲线转换为以度为单位的 Δ，再拟合。',
       ellipsometryNormalIncidence: '在正入射下 Ψ 与 Δ 不含薄膜信息。请在“实测椭偏”中把两条曲线的入射角设为椭偏仪实际使用的角度。',
       noOverlap: '所选曲线没有共同的波长范围。',
       tooFewPoints: '该范围内的实测点少于八个。',

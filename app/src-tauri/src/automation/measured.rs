@@ -12,6 +12,7 @@ mod records;
 
 pub(super) use fit::{Snapshot, snapshot};
 pub(super) use records::record as curve_record;
+pub(super) use records::{Curve as MeasuredCurve, curve_list};
 
 const SPECTRA: &str = "measuredCurves";
 const ELLIPSOMETRY: &str = "measuredEllipsometry";

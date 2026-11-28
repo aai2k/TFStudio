@@ -18,5 +18,7 @@ Open **Settings** for the substrate dimensions, material, slab thickness, index 
 
 The design file stores the worksheet and its settings. Fit results remain available while the design is open.
 
+Use the [automation API](/automation/api-reference/#batch-measurements-and-nk-characterization) to assign curves, fit positions and calculate surfaces from JavaScript, Python or MCP.
+
 <!-- shot: batch-measurements-surface | Rotatable 3D thickness surface with measured points, contours, and the fitted quadratic equation -->
 ![Fitted 3D thickness surface for the synthetic Ta₂O₅ witness data](/screenshots/batch-measurements-surface.png)

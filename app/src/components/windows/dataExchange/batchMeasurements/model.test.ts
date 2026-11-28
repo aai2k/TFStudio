@@ -42,6 +42,21 @@ describe('measurement worksheet', () => {
         expect(jobs()[1]!.prepare()).toEqual({ reason: 'ellipsometryPair' });
     });
 
+    it('uses only the curve still assigned to a slot after a quantity edit', () => {
+        const design: Design = { ...makeDefaultDesign(), measuredCurves: [curve('R', 'T'), curve('R', 'R')] };
+        const jobs = fitJobs(design, resolveRows([position], library(design)), worksheet(design).settings);
+        const prepared = jobs[0]!.prepare();
+        expect(prepared).toMatchObject({ request: { channels: [{ quantity: 'R' }] } });
+    });
+
+    it('skips fits and map samples for a delta curve marked as cos delta', () => {
+        const delta = { ...curve('DEL', 'D', 70), cosDelta: true };
+        const design: Design = { ...makeDefaultDesign(), measuredEllipsometry: [curve('PSI', 'P', 70), delta] };
+        const jobs = fitJobs(design, resolveRows([position], library(design)), worksheet(design).settings);
+        expect(jobs[0]!.prepare()).toEqual({ reason: 'cosDelta' });
+        expect(atWavelength(delta, 550)).toBeNull();
+    });
+
     it('keeps coordinates when changing convention and arranges rows in scan order', () => {
         const xy = polarToXY([12, 130]);
         expect(xyToPolar(xy)[0]).toBeCloseTo(12);

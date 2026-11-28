@@ -2613,6 +2613,7 @@ const locale: LocaleShape<typeof en> = {
     errors: {
       noCurves: 'Seleziona almeno una curva misurata.',
       ellipsometryPair: 'Seleziona sia Ψ sia Δ dalla stessa misura.',
+      cosDelta: 'Converti la curva cos Δ in Δ in gradi prima del fit.',
       ellipsometryNormalIncidence: "A incidenza normale Ψ e Δ non dicono nulla sul film. Imposta l'angolo di incidenza su entrambe le curve in Ellissometria misurata all'angolo usato dall'ellissometro.",
       noOverlap: "Le curve scelte non hanno alcun intervallo di lunghezze d'onda in comune.",
       tooFewPoints: "Meno di otto punti misurati nell'intervallo.",

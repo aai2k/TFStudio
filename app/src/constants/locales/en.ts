@@ -2243,6 +2243,7 @@ export default {
     errors: {
       noCurves:          'Select at least one measured curve.',
       ellipsometryPair:  'Select both Ψ and Δ from the same measurement.',
+      cosDelta: 'Convert the cos Δ curve to Δ in degrees before fitting.',
       ellipsometryNormalIncidence: 'Ψ and Δ carry nothing about the film at normal incidence. Set the angle of incidence on both curves in Measured Ellipsometry to the angle the ellipsometer used.',
       noOverlap:         'The chosen curves share no wavelength range.',
       tooFewPoints:      'Fewer than eight measured points in the range.',

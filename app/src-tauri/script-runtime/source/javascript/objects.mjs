@@ -14,6 +14,9 @@ var api_exports = {};
 __export(api_exports, {
   addEnvironment: () => addEnvironment,
   addMeasuredCurves: () => addMeasuredCurves,
+  batchMeasurementSurface: () => batchMeasurementSurface,
+  batchMeasurements: () => batchMeasurements,
+  characterizeFilm: () => characterizeFilm,
   admittance: () => admittance,
   applyEdgeFilter: () => applyEdgeFilter,
   bandFeature: () => bandFeature,
@@ -36,6 +39,7 @@ __export(api_exports, {
   exportProcess: () => exportProcess,
   findMaterials: () => findMaterials,
   fitMeasured: () => fitMeasured,
+  fitBatchMeasurements: () => fitBatchMeasurements,
   flipLayers: () => flipLayers,
   groupDelay: () => groupDelay,
   importCodevCoating: () => importCodevCoating,
@@ -71,6 +75,7 @@ __export(api_exports, {
   saveCodevCoating: () => saveCodevCoating,
   saveDesign: () => saveDesign,
   saveZemaxCoating: () => saveZemaxCoating,
+  setBatchMeasurements: () => setBatchMeasurements,
   scaleThicknesses: () => scaleThicknesses,
   setDesignSetup: () => setDesignSetup,
   setEnvironment: () => setEnvironment,
@@ -186,6 +191,21 @@ function readEllipsometryFile(...args) {
 }
 function addMeasuredCurves(...args) {
   return call("addMeasuredCurves", args);
+}
+function batchMeasurements(design) {
+  return call("batchMeasurements", [design]);
+}
+function setBatchMeasurements(design, worksheet) {
+  return call("setBatchMeasurements", [design, worksheet]);
+}
+function characterizeFilm(design, options, hooks) {
+  return job("characterizeFilm", [design, options], hooks);
+}
+function fitBatchMeasurements(design, options, hooks) {
+  return job("fitBatchMeasurements", [design, options], hooks);
+}
+function batchMeasurementSurface(design, options) {
+  return call("batchMeasurementSurface", [design, options]);
 }
 function fitMeasured(...args) {
   return call("fitMeasured", args);
@@ -13971,6 +13991,34 @@ var Design = class _Design {
    */
   addMeasuredCurves(curves) {
     this._data = worded({ method: "addMeasuredCurves", call: "addMeasuredCurves" }, () => addMeasuredCurves(this._data, curves));
+  }
+  /** Return the Batch Measurements worksheet and the design's assignable curves, with IDs. */
+  batchMeasurements() {
+    return batchMeasurements(this._data);
+  }
+  /** Replace the worksheet saved with the design. Use curve IDs in each position's refs. */
+  setBatchMeasurements(worksheet) {
+    this._data = setBatchMeasurements(this._data, worksheet);
+  }
+  /**
+   * Fit one film using the n,k Characterization solver.
+   * @param options Select the measured curve IDs in refs and optionally override settings, rangeNm or fixThickness.
+   * @param [hooks] onProgress and signal.
+   */
+  characterizeFilm(options, hooks) {
+    return characterizeFilm(this._data, options, hooks);
+  }
+  /**
+   * Fit every worksheet position, or the rows selected by options.positionIds.
+   * @param [options] Optional positionIds, settings, rangeNm, fixThickness and values.
+   * @param [hooks] onProgress and signal.
+   */
+  fitBatchMeasurements(options = {}, hooks) {
+    return fitBatchMeasurements(this._data, options, hooks);
+  }
+  /** Return surface points, hull, equation and optional mesh in worksheet coordinates. */
+  batchMeasurementSurface(options) {
+    return batchMeasurementSurface(this._data, options);
   }
   /**
    * Adds the merit rows the Fit… dialog adds for a measured curve the

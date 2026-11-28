@@ -18,5 +18,7 @@ description: 将测量曲线分配到基底位置，拟合单层薄膜并绘制�
 
 工作表及其设置保存在设计文件中。设计打开期间可查看拟合结果。
 
+可通过[自动化 API](/zh/automation/api-reference/) 在 JavaScript、Python 或 MCP 中关联曲线、拟合位置并计算曲面。
+
 <!-- shot: batch-measurements-surface | Rotatable 3D thickness surface with measured points, contours, and the fitted quadratic equation -->
 ![根据 Ta₂O₅ 合成样片数据拟合的三维膜厚曲面](/screenshots/batch-measurements-surface-zh.png)

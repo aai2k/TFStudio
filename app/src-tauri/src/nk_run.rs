@@ -79,7 +79,25 @@ impl CharacterizationRequest {
                 name: "channels".into(),
                 value: e.to_string(),
             })?;
-        let lambdas = channel_lambdas(&channels);
+        let sample = self.sample.sample_media(&design, &channels)?;
+        Ok(Request {
+            channels,
+            sample,
+            index_model: Some(self.index_model.clone()),
+            thickness_nm: self.thickness_nm.unwrap_or(f64::NAN),
+            fix_thickness: self.fix_thickness,
+            range_nm: self.range_nm,
+        })
+    }
+}
+
+impl WitnessRequest {
+    pub(crate) fn sample_media(
+        &self,
+        design: &Design,
+        channels: &[Channel],
+    ) -> Result<Sample, AppError> {
+        let lambdas = channel_lambdas(channels);
         let rows = |id: &str| -> Result<NkRows, AppError> {
             let material = design.material(id)?;
             let (n, k) = lambdas
@@ -91,25 +109,17 @@ impl CharacterizationRequest {
                 .unzip();
             Ok(NkRows { n, k })
         };
-        let sample = Sample {
-            incident: rows(&self.sample.incident)?,
-            substrate: rows(&self.sample.substrate)?,
-            exit: rows(&self.sample.exit)?,
+        Ok(Sample {
+            incident: rows(&self.incident)?,
+            substrate: rows(&self.substrate)?,
+            exit: rows(&self.exit)?,
             lambdas,
-            substrate_thickness_mm: Some(self.sample.substrate_thickness_mm),
-            geometry: if self.sample.geometry == "coating" {
+            substrate_thickness_mm: Some(self.substrate_thickness_mm),
+            geometry: if self.geometry == "coating" {
                 Geometry::Coating
             } else {
                 Geometry::Slab
             },
-        };
-        Ok(Request {
-            channels,
-            sample,
-            index_model: Some(self.index_model.clone()),
-            thickness_nm: self.thickness_nm.unwrap_or(f64::NAN),
-            fix_thickness: self.fix_thickness,
-            range_nm: self.range_nm,
         })
     }
 }
@@ -183,14 +193,13 @@ pub fn execute(
             },
         )
     });
-    let finished = |result: Option<Value>, end: &str, error: Option<String>| {
-        CharacterizationEvent::Finished {
+    let finished =
+        |result: Option<Value>, end: &str, error: Option<String>| CharacterizationEvent::Finished {
             run,
             result,
             end: end.into(),
             error,
-        }
-    };
+        };
     sink.send(match outcome {
         Ok(Ok(answer)) => match serde_json::to_value(&answer) {
             Ok(result) => finished(Some(result), "done", None),
@@ -247,7 +256,10 @@ mod tests {
         }
     }
 
-    fn run_of(request: &CharacterizationRequest, cancel: &AtomicBool) -> Vec<CharacterizationEvent> {
+    fn run_of(
+        request: &CharacterizationRequest,
+        cancel: &AtomicBool,
+    ) -> Vec<CharacterizationEvent> {
         let sink = Collector::default();
         execute(4, request, None, cancel, &sink);
         sink.0.into_inner().unwrap()
@@ -256,7 +268,10 @@ mod tests {
     #[test]
     fn a_run_tells_its_stages_and_ends_with_the_film() {
         let events = run_of(&request(), &AtomicBool::new(false));
-        assert_eq!(events.first(), Some(&CharacterizationEvent::Started { run: 4 }));
+        assert_eq!(
+            events.first(),
+            Some(&CharacterizationEvent::Started { run: 4 })
+        );
         let stages: Vec<&str> = events
             .iter()
             .filter_map(|e| match e {
@@ -279,7 +294,11 @@ mod tests {
         // The library's TiO2 is a table the model can follow to a few parts in a thousand, the
         // accuracy the JavaScript app's own synthetic cases hold for an 80 nm TiO2 film.
         let truth = Design::new("t").material("builtin:TiO2").unwrap().nk(550.0);
-        assert!((fit.nk(550.0).0 - truth.n).abs() < 5e-3, "{:?}", fit.nk(550.0));
+        assert!(
+            (fit.nk(550.0).0 - truth.n).abs() < 5e-3,
+            "{:?}",
+            fit.nk(550.0)
+        );
     }
 
     #[test]

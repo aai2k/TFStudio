@@ -24,6 +24,7 @@ The detailed signatures below are generated from the JavaScript and Python clien
 | Edge filters | `edgeFilter`, `applyEdgeFilter` |
 | Coating files | `saveZemaxCoating`, `readZemaxCoating`, `importZemaxCoating`, `saveCodevCoating`, `readCodevCoating`, `importCodevCoating` |
 | Measured curves | `readSpectrumFile`, `readEllipsometryFile`, `measuredDifference`, `addMeasuredCurves`, `exportMeasuredCurves`, `fitMeasured` |
+| Batch measurements and film characterization | `batchMeasurements`, `setBatchMeasurements`, `batchMeasurementSurface`, `characterizeFilm`, `fitBatchMeasurements` |
 | Refinement, synthesis and tolerancing | `runHooks`, `refine`, `synthesize`, `monteCarlo`, `estimateYield` |
 
 Merit supports photometric cone averaging, measured rows, PPEF and signed film force. Refinement and synthesis score enabled environments from a shared recipe, including temperature changes and material substitutions. Coned synthesis can follow a different numerical trajectory from the legacy app.
@@ -1573,7 +1574,54 @@ print(design.compare_measured({"quantity": "R", "wavelength": [450, 550, 650],
                                "values": [0.021, 0.009, 0.018]}).rms)
 ```
 
+### Batch measurements and n,k Characterization
+
+Import measured data with [the curve readers and addMeasuredCurves](#addmeasuredcurves--add_measured_curves). `batchMeasurements()` lists the curve IDs, names and acquisition conditions alongside the worksheet. Each row's `refs` maps `T`, `R`, `PSI` and `DEL` to curve IDs. Separate files for each channel work with the same assignments.
+
+| JavaScript | Python |
+| --- | --- |
+| `design.batchMeasurements()` | `design.batch_measurements()` |
+| `design.setBatchMeasurements(worksheet)` | `design.set_batch_measurements(worksheet)` |
+| `await design.characterizeFilm({ refs, settings, rangeNm, fixThickness, values }, hooks)` | `design.characterize_film(refs, settings=..., range_nm=..., fix_thickness=False, values=False, progress=..., stop=...)` |
+| `await design.fitBatchMeasurements({ positionIds, settings, rangeNm, fixThickness, values }, hooks)` | `design.fit_batch_measurements(position_ids=..., settings=..., range_nm=..., fix_thickness=False, values=False, progress=..., stop=...)` |
+| `design.batchMeasurementSurface(options)` | `design.batch_measurement_surface(**options)` |
+
+The worksheet has `geometry`, `positions` and `settings`. For a rectangle, give `shape: "rectangle"`, `width` and `height`. For a circle, give `shape: "circle"` and the diameter as `width`. Dimensions and row coordinates are in mm. Each row needs a stable `id`. Its `xy` is `[x, y]` from the substrate center, or `null` if unplaced. An omitted `number` uses the row index plus one. Saving the design writes the worksheet to its .tfs file.
+
+`characterizeFilm` fits one T/R selection or one Ψ/Δ pair with the n,k Characterization solver. `fitBatchMeasurements` fits every row unless you pass `positionIds`. A row with both families gets two independent fits. The settings are `substrateId`, `substrateThicknessMm`, `thicknessNm` and `indexModel`. Batch calls start with worksheet settings. A single fit starts with the design's substrate and estimated film thickness and the Cauchy model. Python also accepts snake_case keys for settings overrides.
+
+Results include a status, thickness in nm, the dispersion fit and per-channel residuals when available. Photometry residuals are fractions of 1 and angular residuals are degrees. Set `values: true` to include the complete solver result with measured and calculated arrays. Skipped or failed fits give a reason. Pass `{ onProgress, signal }` in JavaScript or `progress` and a `tfstudio.Stop` as `stop` in Python to follow and stop a run. A stopped batch returns its completed rows.
+
+Make a spectral map with `quantity` and `wavelengthNm`. When acquisition groups differ, give `conditions` with the required `angle`, `pol`, `side` or `deltaConvention`. For a Δ map, `phaseCenterDeg` defaults to 180°. Make a film-thickness map with `family` and the batch's `results` as `fitResults`. Use results from the same worksheet and fit inputs. Thickness maps include only resolved, fitted thicknesses.
+
+The surface returns measured points, the convex hull and units. `method` is `idw`, `plane`, `radial` or `quadratic`. Equation methods return coefficients in term order, using x and y in mm, and an RMS in the map units. `mesh: true` adds triangles for use in a heatmap, contour plot or 3D plot. Map values are in percent for T/R, degrees for Ψ/Δ and nm for thickness.
+
+```js
+const { worksheet } = design.batchMeasurements();
+worksheet.settings.thicknessNm = 250;
+design.setBatchMeasurements(worksheet);
+const batch = await design.fitBatchMeasurements({}, {
+  onProgress: ({ done, total }) => console.log(done, total),
+});
+const map = design.batchMeasurementSurface({
+  family: 'photometry', fitResults: batch.results,
+  method: 'plane', mesh: true,
+});
+console.log(map.equation);
+```
+
+```python
+batch = design.fit_batch_measurements(settings={"thickness_nm": 250})
+surface = design.batch_measurement_surface(
+    family="photometry", fit_results=batch["results"], method="plane", mesh=True,
+)
+print(surface["equation"])
+```
+
+In MCP, use `batchMeasurements`, `setBatchMeasurements`, `characterizeFilm`, `fitBatchMeasurements` and `batchMeasurementSurface` with a session design ID. The two fit tools return jobs. Call `jobStatus` for results or `stopJob` to stop. A live MCP session can write worksheet edits back with `applyToApp`.
+
 ### fitMeasured / fit_measured
+
 
 | JavaScript | Python |
 | ---------- | ------ |

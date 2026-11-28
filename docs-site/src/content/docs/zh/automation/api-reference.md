@@ -24,6 +24,7 @@ description: "TFStudio 脚本所用的对象，JavaScript 与 Python 两种写�
 | 边缘滤光片 | `edgeFilter`, `applyEdgeFilter` |
 | 镀膜文件 | `saveZemaxCoating`, `readZemaxCoating`, `importZemaxCoating`, `saveCodevCoating`, `readCodevCoating`, `importCodevCoating` |
 | 实测曲线 | `readSpectrumFile`, `readEllipsometryFile`, `measuredDifference`, `addMeasuredCurves`, `exportMeasuredCurves`, `fitMeasured` |
+| 批量测量与薄膜表征 | `batchMeasurements`, `setBatchMeasurements`, `batchMeasurementSurface`, `characterizeFilm`, `fitBatchMeasurements` |
 | 优化、综合与容差分析 | `runHooks`, `refine`, `synthesize`, `monteCarlo`, `estimateYield` |
 
 评价函数支持实测曲线、PPEF、光谱的光锥平均，以及带符号的薄膜力。膜厚优化和综合使用同一膜层方案，在各启用环境中评分，并考虑温度变化和材料替换。在光锥照明下，综合过程的数值轨迹可能与旧版不同。
@@ -1572,6 +1573,38 @@ design.add_measured_curves({"name": "Bench R", "quantity": "R",
 print(design.compare_measured({"quantity": "R", "wavelength": [450, 550, 650],
                                "values": [0.021, 0.009, 0.018]}).rms)
 ```
+
+### 批量测量与 n,k 表征
+
+用[曲线读取与添加接口](#addmeasuredcurves--add_measured_curves)导入实测数据。`batchMeasurements()` 返回工作表及实测曲线的 ID、名称和采集条件。每个位置的 `refs` 将 `T`、`R`、`PSI` 和 `DEL` 分别关联到对应的曲线 ID，也支持各通道来自不同文件。
+
+| JavaScript | Python |
+| --- | --- |
+| `design.batchMeasurements()` | `design.batch_measurements()` |
+| `design.setBatchMeasurements(worksheet)` | `design.set_batch_measurements(worksheet)` |
+| `await design.characterizeFilm({ refs, settings, rangeNm, fixThickness, values }, hooks)` | `design.characterize_film(refs, settings=..., range_nm=..., fix_thickness=False, values=False, progress=..., stop=...)` |
+| `await design.fitBatchMeasurements({ positionIds, settings, rangeNm, fixThickness, values }, hooks)` | `design.fit_batch_measurements(position_ids=..., settings=..., range_nm=..., fix_thickness=False, values=False, progress=..., stop=...)` |
+| `design.batchMeasurementSurface(options)` | `design.batch_measurement_surface(**options)` |
+
+工作表包含 `geometry`、`positions` 和 `settings`。矩形使用 `shape: "rectangle"`、`width` 和 `height`。圆形使用 `shape: "circle"`，以 `width` 指定直径。每个位置需要唯一的 `id`，`xy` 是相对于基片中心的 `[x, y]`，也可用 `null` 表示尚未定位。尺寸和坐标均以 mm 为单位。省略 `number` 时使用行序号加一。保存设计时，工作表随 .tfs 文件保存。
+
+`characterizeFilm` 使用 n,k 表征求解器拟合 T/R 或一对 Ψ/Δ。`fitBatchMeasurements` 拟合所有行，也可用 `positionIds` 指定行。两类曲线均已关联时，各自独立拟合。设置包括 `substrateId`、`substrateThicknessMm`、`thicknessNm` 和 `indexModel`。批量拟合默认使用工作表设置。单次拟合默认使用设计的基片、估计膜厚及柯西模型。Python 的设置覆盖值也接受下划线命名的键。
+
+结果包括状态、膜厚（nm）、色散拟合及各通道残差。T/R 残差为 0 到 1 的比例，Ψ/Δ 残差单位为度。将 `values` 设为真可获取包含实测和计算数组的完整结果。跳过或拟合失败的行给出原因。JavaScript 可传入 `{ onProgress, signal }`，Python 可传入 `progress` ，并将 `tfstudio.Stop` 对象传给 `stop`，以跟踪进度并停止运行。停止后仍返回已完成的行。
+
+光谱图使用 `quantity` 和 `wavelengthNm`。存在多个采集条件分组时，在 `conditions` 中指定 `angle`、`pol`、`side` 或 `deltaConvention`。Δ 图的 `phaseCenterDeg` 默认为 180°。膜厚图指定 `family`，将同一工作表和拟合输入得到的 `results` 作为 `fitResults`。只有求得膜厚的行参与膜厚图。
+
+曲面返回测量点、凸包和单位。`method` 可选 `idw`、`plane`、`radial` 或 `quadratic`。方程拟合按项给出系数，x 和 y 以 mm 为单位，RMS 使用图的数值单位。将 `mesh` 设为真可得到用于热图、等高线图或三维图的三角网格。T/R 图以百分数表示，Ψ/Δ 图以度表示，膜厚图以 nm 表示。
+
+```python
+batch = design.fit_batch_measurements(settings={"thickness_nm": 250})
+surface = design.batch_measurement_surface(
+    family="photometry", fit_results=batch["results"], method="plane", mesh=True,
+)
+print(surface["equation"])
+```
+
+MCP 使用会话中的设计 ID 调用 `batchMeasurements`、`setBatchMeasurements`、`characterizeFilm`、`fitBatchMeasurements` 和 `batchMeasurementSurface`。两项拟合调用均返回任务，可用 `jobStatus` 查询结果或用 `stopJob` 停止。实时 MCP 会话可通过 `applyToApp` 将工作表修改写入打开的设计。
 
 ### fitMeasured / fit_measured
 

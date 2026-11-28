@@ -229,7 +229,14 @@ fn call_tool(
     }
     let result = match name {
         "designMethod" => Ok(json!({"method": catalog.method})),
-        "refine" | "synthesize" | "monteCarlo" | "jobStatus" | "stopJob" | "listJobs" => {
+        "refine"
+        | "synthesize"
+        | "monteCarlo"
+        | "characterizeFilm"
+        | "fitBatchMeasurements"
+        | "jobStatus"
+        | "stopJob"
+        | "listJobs" => {
             return jobs.call(id, name, args, tools);
         }
         _ => tools.call(name, std::mem::take(args)),

@@ -19,6 +19,8 @@ const categories = {
   Measured: ['Measured curves', '实测曲线'],
   MeasuredDifference: ['Measured curves', '实测曲线'],
   MeasurementReaders: ['Measured curves', '实测曲线'],
+  BatchMeasurements: ['Batch measurements and film characterization', '批量测量与薄膜表征'],
+  MeasurementFit: ['Batch measurements and film characterization', '批量测量与薄膜表征'],
   RunHooks: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],
   Refine: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],
   Synthesize: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],

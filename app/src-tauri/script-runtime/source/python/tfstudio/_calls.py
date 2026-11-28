@@ -147,6 +147,21 @@ class Calls:
     def addMeasuredCurves(self, design, curves):
         return self._call("addMeasuredCurves", design, curves)
 
+    def batchMeasurements(self, design):
+        return self._call("batchMeasurements", design)
+
+    def setBatchMeasurements(self, design, worksheet):
+        return self._call("setBatchMeasurements", design, worksheet)
+
+    def characterizeFilm(self, design, options, hooks=None):
+        return self._run("characterizeFilm", design, options, hooks)
+
+    def fitBatchMeasurements(self, design, options, hooks=None):
+        return self._run("fitBatchMeasurements", design, options, hooks)
+
+    def batchMeasurementSurface(self, design, options):
+        return self._call("batchMeasurementSurface", design, options)
+
     def fitMeasured(self, design, curve, options=None):
         return self._call("fitMeasured", design, curve, options)
 

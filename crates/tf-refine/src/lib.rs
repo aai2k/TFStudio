@@ -61,7 +61,7 @@ pub use engine::{Engine, Options, Refinement, refine, refine_in_environments};
 pub use error::RefineError;
 pub use grouped::{EnvironmentGroup, score_in_environments};
 pub use method::Method;
-pub use qr::solve_least_squares;
+pub use qr::{solve_full_rank_least_squares, solve_least_squares};
 pub use rng::Rng;
 pub use run::{
     DEFAULT_PERTURB_PERCENT, DEFAULT_RESTARTS, Hooks, MethodRecord, Progress, Quiet, RunEnd,

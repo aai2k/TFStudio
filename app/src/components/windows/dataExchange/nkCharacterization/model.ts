@@ -177,6 +177,7 @@ export function characterizationRequest(design: Design | null | undefined, setti
     if (measurementMode === 'ellipsometry' && chosen.length < 2) {
         return { error: 'ellipsometryPair' };
     }
+    if (chosen.some(curve => curve.quantity === 'DEL' && curve.cosDelta)) return { error: 'cosDelta' };
     const materialIds = unresolvedSampleMaterials(design, settings);
     if (materialIds.length > 0) return { error: 'materialMissing', materialIds };
 

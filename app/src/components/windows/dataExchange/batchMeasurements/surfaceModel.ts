@@ -32,6 +32,7 @@ export function surfaceFields(rows: SurfaceRow[], text: FieldText) {
         fields.set(family, { id: family, family, label: text.thickness + ' · ' + pair, unit: text.nm });
     }
     for (const row of rows) for (const curve of Object.values(row.curves)) {
+        if (curve.quantity === 'DEL' && curve.cosDelta) continue;
         const field = curveField(curve, text);
         fields.set(field.id, field);
     }
@@ -41,6 +42,7 @@ export function surfaceFields(rows: SurfaceRow[], text: FieldText) {
 export const wrapDegrees = (value: number, center: number) => center + ((value - center + 180) % 360 + 360) % 360 - 180;
 
 export function atWavelength(curve: Curve, nm: number) {
+    if (curve.quantity === 'DEL' && curve.cosDelta) return null;
     const { x, y } = measuredCurveData(curve);
     if (!x.length || nm < x[0]! || nm > x.at(-1)!) return null;
     let low = 0, high = x.length - 1;
@@ -62,11 +64,8 @@ function valueFor(row: SurfaceRow, field: Field, nm: number, center: number) {
     if (!curve || JSON.stringify(conditions(curve)) !== field.conditions) return null;
     const value = atWavelength(curve, nm);
     if (value == null) return null;
-    switch (field.quantity) {
-        case 'DEL': return wrapDegrees(value, center);
-        case 'PSI': return value;
-        default: return 100 * value;
-    }
+    if (field.quantity === 'DEL') return wrapDegrees(value, center);
+    return field.quantity === 'PSI' ? value : 100 * value;
 }
 
 export function surfacePoints(rows: SurfaceRow[], field: Field, nm: number, center: number) {

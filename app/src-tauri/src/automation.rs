@@ -1,6 +1,7 @@
 //! The headless automation server. One UTF-8 JSON message travels per line.
 
 mod analysis_reports;
+mod batch_measurements;
 mod coating_files;
 mod design;
 mod design_edit;
@@ -266,6 +267,7 @@ fn dispatch(call: &Call, catalogs: &Arc<Catalogs>) -> CallResult {
         Route::EdgeFilter => edge_filter::call,
         Route::Coatings => coating_files::call,
         Route::Measured => measured::call,
+        Route::BatchMeasurements => batch_measurements::call,
         Route::MeasuredDifference => measured_difference::call,
         Route::MeasurementReaders => return measurement_readers::call(&call.name, &call.args),
         Route::Live => return live::disabled(&call.name),
@@ -360,6 +362,7 @@ pub(crate) fn run_job(
         Some(Route::Refine) => refine::run(args, catalogs, stop, emit),
         Some(Route::Synthesize) => synthesis::run(args, catalogs, stop, emit),
         Some(Route::Tolerancing) => tolerancing::run(name, args, catalogs, stop, emit),
+        Some(Route::MeasurementFit) => batch_measurements::fit::run(name, args, catalogs, stop, emit),
         _ => Err(error("This call is not a job")),
     }
 }

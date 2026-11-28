@@ -64,6 +64,7 @@ struct Progress {
     last_post: Option<Instant>,
     rows: usize,
     closed: bool,
+    replace_readouts: bool,
 }
 
 impl Progress {
@@ -85,6 +86,9 @@ impl Progress {
             _ => return,
         };
         if let Value::Object(readouts) = patch {
+            if self.replace_readouts {
+                self.latest.clear();
+            }
             self.latest.extend(
                 readouts
                     .into_iter()
@@ -261,7 +265,10 @@ impl Jobs {
         let design = Arc::clone(tools.designs.get(&source_id)?);
         let id = self.entries.len();
         let stop = Arc::new(AtomicBool::new(false));
-        let progress = Arc::new(Mutex::new(Progress::default()));
+        let progress = Arc::new(Mutex::new(Progress {
+            replace_readouts: matches!(name, "characterizeFilm" | "fitBatchMeasurements"),
+            ..Progress::default()
+        }));
         let worker = Job {
             id,
             kind: name.into(),
@@ -331,7 +338,14 @@ impl Jobs {
             return;
         }
         match result {
-            Ok(value) if job.kind == "monteCarlo" => job.result = Some(value),
+            Ok(value)
+                if matches!(
+                    job.kind.as_str(),
+                    "monteCarlo" | "characterizeFilm" | "fitBatchMeasurements"
+                ) =>
+            {
+                job.result = Some(value);
+            }
             Ok(mut value) => {
                 let answer = value["design"].take();
                 if !answer.is_null() {

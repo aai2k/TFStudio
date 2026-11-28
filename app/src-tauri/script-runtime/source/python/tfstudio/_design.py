@@ -1647,6 +1647,35 @@ class Design:
         with worded(Words("addMeasuredCurves", "add_measured_curves")):
             self._data = self._calls.addMeasuredCurves(self._data, curves_argument(curves))
 
+    def batch_measurements(self):
+        """Return the worksheet and assignable curves, including their IDs."""
+        return self._calls.batchMeasurements(self._data)
+
+    def set_batch_measurements(self, worksheet):
+        """Replace the worksheet stored with the design."""
+        self._data = self._calls.setBatchMeasurements(self._data, worksheet)
+
+    def characterize_film(self, refs, *, progress=None, stop=None, **options):
+        """Fit one film. Refs maps T/R or PSI/DEL to measured curve IDs."""
+        settings = api_names(options.pop("settings", None) or {})
+        return self._calls.characterizeFilm(
+            self._data, api_names(dict(refs=refs, settings=settings, **options)),
+            dict(onProgress=progress, signal=stop))
+
+    def fit_batch_measurements(self, position_ids=None, *, progress=None, stop=None, **options):
+        """Fit the worksheet, or the selected position IDs, with one result per family and position."""
+        settings = api_names(options.pop("settings", None) or {})
+        return self._calls.fitBatchMeasurements(
+            self._data, api_names(dict(position_ids=position_ids, settings=settings, **options)),
+            dict(onProgress=progress, signal=stop))
+
+    def batch_measurement_surface(self, **options):
+        """Return map points, a hull, the equation for an equation fit, and an optional mesh."""
+        given = api_names(options)
+        if "conditions" in given:
+            given["conditions"] = api_names(given["conditions"])
+        return self._calls.batchMeasurementSurface(self._data, given)
+
     def fit_measured(self, curve, **options):
         """Adds the merit rows the Fit... dialog adds for a measured curve the
         design holds: Measured Spectra's for R, T and A, Measured

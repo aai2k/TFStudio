@@ -79,13 +79,56 @@ pub fn solve_least_squares(a: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
     let n = a[0].len();
     let mut r: Vec<Vec<f64>> = a.to_vec();
     let mut c = b.to_vec();
+    triangularize(&mut r, &mut c, n);
+    back_substitute(&r, &c)
+}
+
+fn triangularize(r: &mut [Vec<f64>], c: &mut [f64], n: usize) {
     for k in 0..n {
-        let Some((v, vtv)) = householder(&r, k) else {
+        let Some((v, vtv)) = householder(r, k) else {
             continue;
         };
-        apply(&mut r, &mut c, &v, vtv, k);
+        apply(r, c, &v, vtv, k);
     }
-    back_substitute(&r, &c)
+}
+
+/// Least squares for undamped data. Return none when the columns do not determine a solution.
+pub fn solve_full_rank_least_squares(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
+    let n = a.first()?.len();
+    if n == 0 || a.len() < n || b.len() != a.len() {
+        return None;
+    }
+    if a.iter().any(|row| row.len() != n) || b.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
+    let norms: Vec<_> = (0..n)
+        .map(|col| a.iter().map(|row| row[col].powi(2)).sum::<f64>().sqrt())
+        .collect();
+    if norms.iter().any(|norm| !norm.is_finite() || *norm == 0.0) {
+        return None;
+    }
+    let mut r: Vec<Vec<_>> = a
+        .iter()
+        .map(|row| {
+            row.iter()
+                .zip(&norms)
+                .map(|(value, norm)| value / norm)
+                .collect()
+        })
+        .collect();
+    let mut c = b.to_vec();
+    triangularize(&mut r, &mut c, n);
+    let tolerance = f64::EPSILON * a.len() as f64;
+    if (0..n).any(|col| r[col][col].abs() <= tolerance) {
+        return None;
+    }
+    Some(
+        back_substitute(&r, &c)
+            .into_iter()
+            .zip(norms)
+            .map(|(value, norm)| value / norm)
+            .collect(),
+    )
 }
 
 #[cfg(test)]

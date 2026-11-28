@@ -263,6 +263,13 @@ impl Tools {
         let design = Arc::clone(self.designs.get(id)?);
         match name {
             "addMeasuredCurves" => self.add_measured(id, &design, opts),
+            "setBatchMeasurements" => {
+                let next = self.run(name, vec![(*design).clone(), opts["worksheet"].clone()])?;
+                let report = self.run("batchMeasurements", vec![next.clone()])?;
+                self.designs
+                    .replace(id, next)
+                    .map(|view| merge(view, report))
+            }
             "fitMeasured" => self.fit_measured(id, &design, opts),
             "setPulseSpectrum" => self.pulse(id, &design, opts),
             "saveDesign"
@@ -361,9 +368,13 @@ impl Tools {
             "spectrum" => reports::per_environment(env_all, result, |raw| {
                 self.spectrum_report(raw, &bands, values)
             })?,
-            "bandFeature" | "layerSensitivity" | "merit" | "checkSpecification" | "stress" => {
-                result
-            }
+            "bandFeature"
+            | "layerSensitivity"
+            | "merit"
+            | "checkSpecification"
+            | "stress"
+            | "batchMeasurements"
+            | "batchMeasurementSurface" => result,
             _ => reports::per_environment(env_all, result, |result| {
                 Ok(reports::adapt(name, result, values))
             })?,

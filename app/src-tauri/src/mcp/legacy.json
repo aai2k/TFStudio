@@ -2477,6 +2477,297 @@
       }
     },
     {
+      "name": "batchMeasurements",
+      "title": "Read the measurement worksheet",
+      "description": "Returns the saved substrate geometry, positions and fit settings, and lists the measured curve IDs and acquisition conditions. Use addMeasuredCurves to import files before assigning curves.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": { "type": "string", "description": "The ID of a design in this session." }
+        },
+        "required": [
+          "designId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "setBatchMeasurements",
+      "title": "Set the measurement worksheet",
+      "description": "Replaces the Batch Measurements worksheet on a design. The .tfs file and desktop window use these same positions, curve IDs and settings. In a live session use applyToApp to write the worksheet back to the open design.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": { "type": "string", "description": "The ID of a design in this session." },
+          "worksheet": {
+            "type": "object",
+            "properties": {
+              "geometry": {
+                "type": "object",
+                "properties": {
+                  "shape": {
+                    "type": "string",
+                    "enum": [
+                      "rectangle",
+                      "circle"
+                    ]
+                  },
+                  "width": { "type": "number", "description": "Rectangle width or circle diameter in mm." },
+                  "height": { "type": "number", "description": "Rectangle height in mm." }
+                },
+                "required": [
+                  "shape",
+                  "width"
+                ],
+                "additionalProperties": false
+              },
+              "positions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "description": "A unique position ID." },
+                    "number": { "type": "integer", "description": "Position label number. Defaults to row index plus one." },
+                    "xy": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": { "type": "number" },
+                      "description": "[x, y] in mm from the substrate center, or null for an unplaced row."
+                    },
+                    "refs": {
+                      "type": "object",
+                      "properties": {
+                        "T": { "type": "string", "description": "The T curve ID from batchMeasurements." },
+                        "R": { "type": "string", "description": "The R curve ID from batchMeasurements." },
+                        "PSI": { "type": "string", "description": "The PSI curve ID from batchMeasurements." },
+                        "DEL": { "type": "string", "description": "The DEL curve ID from batchMeasurements." }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "settings": {
+                "type": "object",
+                "properties": {
+                  "substrateId": { "type": "string", "description": "Substrate material ID." },
+                  "substrateThicknessMm": { "type": "number", "description": "Substrate thickness in mm." },
+                  "thicknessNm": { "type": "number", "description": "Starting or fixed film thickness in nm." },
+                  "indexModel": {
+                    "type": "string",
+                    "enum": [
+                      "cauchy",
+                      "sellmeier",
+                      "drude-lorentz"
+                    ]
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "substrateId",
+                  "substrateThicknessMm",
+                  "thicknessNm",
+                  "indexModel"
+                ]
+              }
+            },
+            "required": [
+              "geometry",
+              "positions",
+              "settings"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "designId",
+          "worksheet"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "characterizeFilm",
+      "title": "Characterize one measured film",
+      "description": "Runs n,k Characterization on T, R or both, or a Ψ/Δ pair, selected by measured curve IDs. Returns a job. Read its result for thickness in nm, dispersion fit and per-channel residuals as fractions for T/R and degrees for Ψ/Δ. Use jobStatus or stopJob while it runs.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": { "type": "string", "description": "The ID of a design in this session." },
+          "refs": {
+            "type": "object",
+            "properties": {
+              "T": { "type": "string", "description": "The T curve ID from batchMeasurements." },
+              "R": { "type": "string", "description": "The R curve ID from batchMeasurements." },
+              "PSI": { "type": "string", "description": "The PSI curve ID from batchMeasurements." },
+              "DEL": { "type": "string", "description": "The DEL curve ID from batchMeasurements." }
+            },
+            "additionalProperties": false
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "substrateId": { "type": "string", "description": "Substrate material ID." },
+              "substrateThicknessMm": { "type": "number", "description": "Substrate thickness in mm." },
+              "thicknessNm": { "type": "number", "description": "Starting or fixed film thickness in nm." },
+              "indexModel": {
+                "type": "string",
+                "enum": [
+                  "cauchy",
+                  "sellmeier",
+                  "drude-lorentz"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "rangeNm": {
+            "type": "array",
+            "items": { "type": "number" },
+            "description": "Optional [first, last] wavelength in nm."
+          },
+          "fixThickness": { "type": "boolean", "description": "Hold film thickness at settings.thicknessNm." },
+          "values": { "type": "boolean", "description": "Include the full solver result with the wavelength arrays. Default false." },
+          "waitSeconds": { "type": "number", "description": "Seconds to wait for the job. From 0 to 50, default 30." }
+        },
+        "required": [
+          "designId",
+          "refs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "fitBatchMeasurements",
+      "title": "Fit films at measurement positions",
+      "description": "Runs independent single-film fits for the worksheet positions. Returns a job with completed count, total, active position and solver stage. jobStatus returns the finished rows under result.results. stopJob keeps completed rows.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": { "type": "string", "description": "The ID of a design in this session." },
+          "positionIds": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Fit these worksheet position IDs. Omit to fit all rows."
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "substrateId": { "type": "string", "description": "Substrate material ID." },
+              "substrateThicknessMm": { "type": "number", "description": "Substrate thickness in mm." },
+              "thicknessNm": { "type": "number", "description": "Starting or fixed film thickness in nm." },
+              "indexModel": {
+                "type": "string",
+                "enum": [
+                  "cauchy",
+                  "sellmeier",
+                  "drude-lorentz"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "rangeNm": {
+            "type": "array",
+            "items": { "type": "number" },
+            "description": "Optional [first, last] wavelength in nm."
+          },
+          "fixThickness": { "type": "boolean", "description": "Hold film thickness at settings.thicknessNm." },
+          "values": { "type": "boolean", "description": "Include the full solver result with the wavelength arrays. Default false." },
+          "waitSeconds": { "type": "number", "description": "Seconds to wait for the job. From 0 to 50, default 30." }
+        },
+        "required": [
+          "designId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "batchMeasurementSurface",
+      "title": "Calculate a measurement surface",
+      "description": "Returns the samples and convex hull in x and y mm, fitted equation coefficients and RMS for equation methods, and an optional triangular mesh for a heatmap, contours or 3D plot. Map values are T/R in percent, Ψ/Δ in degrees or thickness in nm. Give a quantity and wavelengthNm, or a family and the fitted rows from fitBatchMeasurements.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": { "type": "string", "description": "The ID of a design in this session." },
+          "quantity": {
+            "type": "string",
+            "enum": [
+              "T",
+              "R",
+              "PSI",
+              "DEL"
+            ]
+          },
+          "wavelengthNm": { "type": "number", "description": "Wavelength in nm for optical maps." },
+          "conditions": {
+            "type": "object",
+            "properties": {
+              "angle": { "type": "number", "description": "Incidence angle in degrees." },
+              "pol": {
+                "type": "string",
+                "enum": [
+                  "avg",
+                  "s",
+                  "p"
+                ]
+              },
+              "side": {
+                "type": "string",
+                "enum": [
+                  "front",
+                  "back"
+                ]
+              },
+              "deltaConvention": {
+                "type": "string",
+                "enum": [
+                  "azzam",
+                  "reversed"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "phaseCenterDeg": { "type": "number", "description": "Branch center for Δ in degrees. Default 180." },
+          "family": {
+            "type": "string",
+            "enum": [
+              "photometry",
+              "ellipsometry"
+            ]
+          },
+          "fitResults": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Use result.results from the batch job on the same worksheet."
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "idw",
+              "plane",
+              "radial",
+              "quadratic"
+            ]
+          },
+          "mesh": { "type": "boolean", "description": "Include a triangular mesh. Default false." }
+        },
+        "required": [
+          "designId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "fitMeasured",
       "title": "Add fit rows for a measured curve",
       "description": "Adds the merit rows the Fit dialog adds for a measured curve the design holds, by its name: Measured Spectra's for R, T and A, Measured Ellipsometry's for Psi and Delta. The MCURVE block holds the curve sampled on the dialog's grid and kept to the span every material of the design has data for; a Psi or Delta block is scored on the front side alone, at an angle above 0. With constraints, an MNT and an MXT row over every layer follow it. measuredDifference on the same curve with the same settings gives the block's value; refine then fits the design. Answers with the design and the block's points, from and to (nm).",

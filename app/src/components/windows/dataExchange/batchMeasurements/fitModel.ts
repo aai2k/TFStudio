@@ -17,10 +17,16 @@ export type FitJob = Pick<FitRecord, 'rowId' | 'family' | 'signature'> & { prepa
 type Preparation = { request: Omit<CharacterizationRequest, 'design'> } | { reason: string; detail?: string };
 export const jobKey = ({ rowId, family }: Pick<FitRecord, 'rowId' | 'family'>) => rowId + '/' + family;
 
+function ellipsometryIssue(curves: Curve[]) {
+    if (curves.length !== 2) return 'ellipsometryPair';
+    if (curves.some(curve => curve.quantity === 'DEL' && curve.cosDelta)) return 'cosDelta';
+    return (curves[0]!.aoi ?? 0) !== (curves[1]!.aoi ?? 0) ? 'differentAngles' : null;
+}
+
 function selectionIssue(curves: Curve[], family: Family) {
     if (!curves.length) return 'noCurves';
-    if (family === 'ellipsometry' && curves.length !== 2) return 'ellipsometryPair';
-    if (family === 'ellipsometry' && (curves[0]!.aoi ?? 0) !== (curves[1]!.aoi ?? 0)) return 'differentAngles';
+    const issue = family === 'ellipsometry' ? ellipsometryIssue(curves) : null;
+    if (issue) return issue;
     if (curves.some(curve => (curve.side || 'front') !== 'front')) return 'coatedFaceOnly';
     return curves.some(curve => measuredCurveData(curve).x.length < 8) ? 'tooFewPoints' : null;
 }
@@ -28,9 +34,9 @@ function selectionIssue(curves: Curve[], family: Family) {
 function prepare(design: Design, row: Row, settings: FitSettings, family: Family): Preparation {
     const issue = selectionIssue(slots(row, family), family);
     if (issue) return { reason: issue };
-    const ids = row.refs;
+    const ids = row.curves;
     const answer = characterizationRequest(design, { ...settings, measurementMode: family,
-        transmittanceId: ids.T, reflectanceId: ids.R, psiId: ids.PSI, deltaId: ids.DEL });
+        transmittanceId: ids.T?.id, reflectanceId: ids.R?.id, psiId: ids.PSI?.id, deltaId: ids.DEL?.id });
     if (!answer.request) return { reason: answer.error ?? 'failed', detail: answer.materialIds?.join(', ') };
     return { request: answer.request as Omit<CharacterizationRequest, 'design'> };
 }
@@ -44,7 +50,7 @@ export function fitJobs(design: Design, rows: Row[], settings: FitSettings): Fit
     const media = mediaIds.map(id => [id, design.materials?.[id]]);
     return rows.flatMap(row => jobFamilies(row).map(family => {
         const data = slots(row, family).map(curve =>
-            [curve.id, curve.quantity, curve.aoi, curve.pol, curve.side, curve.deltaConvention, measuredCurveData(curve)]);
+            [curve.id, curve.quantity, curve.aoi, curve.pol, curve.side, curve.deltaConvention, curve.cosDelta, measuredCurveData(curve)]);
         return {
             rowId: row.id, family, signature: JSON.stringify([settings, media, data]),
             prepare: () => prepare(design, row, settings, family),
