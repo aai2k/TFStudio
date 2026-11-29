@@ -89,9 +89,11 @@ class ReleaseDraftTests(unittest.TestCase):
                 state["assets"].append({"name": file.name, "digest": "sha256:" + digest(file)})
 
         with patch.dict("os.environ", GITHUB_REPOSITORY="test/example", PREVIOUS_SHA=""), \
-                patch("release_draft.release_for", side_effect=lambda *_: state), \
-                patch("release_draft.gh", side_effect=fake_gh), patch("subprocess.check_output", return_value=""):
+                patch("release_draft.release_for", side_effect=[None, None, state, state]), \
+                patch("release_draft.gh", side_effect=fake_gh), patch("subprocess.check_output", return_value=""), \
+                patch("release_draft.sleep") as wait:
             upload(VERSION, COMMIT, self.output)
+        wait.assert_called_once_with(1)
         self.assertEqual(len(state["assets"]), 6)
 
     def test_replace_only_the_previously_reviewed_draft(self):

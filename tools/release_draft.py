@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from time import sleep
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "SHA256SUMS.txt"
@@ -59,6 +60,18 @@ def ensure_candidate(release, version, sha):
         raise ValueError(f"Release {version} is published or belongs to a different commit")
 
 
+def wait_for_draft(repo, version, sha):
+    # The releases list can lag a successful create or retarget request.
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            sleep(delay)
+        release = release_for(repo, version)
+        if release and (not release.get("draft") or release.get("target_commitish") == sha):
+            ensure_candidate(release, version, sha)
+            return release
+    raise ValueError(f"GitHub has not listed draft {version} for {sha} after writing it")
+
+
 def upload(version, sha, folder):
     repo = os.environ["GITHUB_REPOSITORY"]
     tag = "refs/tags/" + version
@@ -69,7 +82,7 @@ def upload(version, sha, folder):
     release = release_for(repo, version)
     if not release:
         gh("release", "create", version, "-R", repo, "--target", sha, "--draft", "--title", "TFStudio " + version, "--notes", "")
-        release = release_for(repo, version)
+        release = wait_for_draft(repo, version, sha)
     previous = os.environ.get("PREVIOUS_SHA")
     replace_source = previous and previous != sha
     existing_source = release.get("target_commitish") if release and release.get("draft") else None
@@ -77,7 +90,7 @@ def upload(version, sha, folder):
         if any(asset["name"] == MANIFEST for asset in release["assets"]):
             gh("release", "delete-asset", version, MANIFEST, "-R", repo, "--yes")
         gh("release", "edit", version, "-R", repo, "--target", sha)
-        release = release_for(repo, version)
+        release = wait_for_draft(repo, version, sha)
     ensure_candidate(release or {}, version, sha)
     wanted = {file.name: "sha256:" + digest(file) for file in folder.iterdir()}
     uploaded = {asset["name"]: asset.get("digest") for asset in release["assets"]}
