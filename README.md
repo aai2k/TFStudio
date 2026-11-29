@@ -194,7 +194,7 @@ npm --prefix app run tauri build -- --no-bundle -- --locked
 
 </details>
 
-The executable is `target/release/tf-app.exe` on Windows and `target/release/tf-app` on Linux. See [Building packages](./CONTRIBUTING.md#building-packages) for the installer, Linux bundles, and offline material catalogs.
+The executable is `target/release/TFStudio.exe` on Windows and `target/release/tfstudio` on Linux. See [Building packages](./CONTRIBUTING.md#building-packages) for the installer, Linux bundles, and offline material catalogs.
 
 The [user manual](https://docs.tfstudio.xyz) is maintained in [`docs-site/`](./docs-site).
 

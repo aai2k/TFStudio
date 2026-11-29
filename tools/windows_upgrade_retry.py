@@ -61,10 +61,26 @@ def check_redirected_retry(setup, other, scope):
     try:
         setup(other)
     except subprocess.CalledProcessError as error:
-        if pending(scope) != old_marker or (other / "tf-app.exe").exists():
+        if pending(scope) != old_marker or (other / "TFStudio.exe").exists():
             raise AssertionError("A rejected redirect changed the installation") from error
         return {"exitCode": error.returncode, "protected": verify_install_tree(other, before)}
     raise AssertionError("An interrupted installation was allowed to resume in a different directory")
+
+
+def check_previous_rust_name(exe, scope, reinstall):
+    """Recreate the native preview's registered filename on the isolated upgrade runner."""
+    rows = [row for row in registrations() if row["scope"] == scope and row["binary"] == exe.name]
+    if len(rows) != 1 or rows[0]["mainSha256"].lower() != sha256(exe):
+        raise AssertionError("Expected the registered native program before testing its previous name")
+    hive = winreg.HKEY_CURRENT_USER if scope == "user" else winreg.HKEY_LOCAL_MACHINE
+    previous = exe.with_name("tf-app.exe")
+    key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TFStudio"
+    with winreg.OpenKey(hive, key, access=winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as registration:
+        exe.rename(previous)
+        winreg.SetValueEx(registration, "MainBinaryName", 0, winreg.REG_SZ, previous.name)
+    reinstall()
+    if previous.exists() or sha256(exe) != rows[0]["mainSha256"].lower():
+        raise AssertionError("Setup failed to replace the registered preview executable")
 
 
 def check_locked(path, action):

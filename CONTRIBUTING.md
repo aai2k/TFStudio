@@ -103,6 +103,6 @@ npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis --config s
 npm run tauri build -- --target x86_64-unknown-linux-gnu --bundles deb,appimage --config src-tauri/tauri.rehearsal.conf.json -- --locked
 ```
 
-Look in `target/<target>/release/bundle/` for the packages. The Windows portable executable is `tf-app.exe` one directory above `bundle/`.
+Look in `target/<target>/release/bundle/` for the packages. The Windows portable executable is `TFStudio.exe` one directory above `bundle/`.
 
 To build the Flatpak bundle, install `flatpak` and `flatpak-builder` and run `bash tools/build-flatpak.sh <package.deb> <output.flatpak>` from the repository root.

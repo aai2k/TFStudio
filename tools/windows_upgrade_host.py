@@ -51,8 +51,9 @@ def installed(version, install, scope):
     directory = record["dir"].strip('"')
     if uninstaller.parent != install or (directory and Path(directory).resolve() != install):
         raise AssertionError(f"Installer did not keep the previous install location {install}: {record}")
-    filename = record["binary"] or ("TFStudio.exe" if version == "2.1.0" else "tf-app.exe")
-    exe = (install / filename.strip('"')).with_suffix(".exe").resolve(strict=True)
+    if version != "2.1.0" and record["binary"] != "TFStudio.exe":
+        raise AssertionError(f"Unexpected registered Windows executable: {record}")
+    exe = (install / "TFStudio.exe").resolve(strict=True)
     if exe.parent != install:
         raise AssertionError(f"Unexpected registered application outside its installation: {record}")
     return exe, uninstaller

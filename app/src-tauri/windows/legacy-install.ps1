@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('Check', 'Finish', 'Uninstall')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Check', 'Install', 'Finish', 'Uninstall')][string]$Action,
     [Parameter(Mandatory)][ValidateSet('CurrentUser', 'AllUsers')][string]$Scope,
     [Parameter(Mandatory)][string]$InstallDir
 )
@@ -77,27 +77,43 @@ function Get-LegacyFolder($hive) {
     return $folder
 }
 
-function Protect-TargetFiles($target, $registered) {
+function Get-OwnedFile($path, $hashes) {
+    Use-LegacyFiles
+    if (![LegacyFiles]::HasOneLink($path)) { throw "The installed file has another hard link: $path" }
+    $size = ([IO.FileInfo]$path).Length
+    if (![LegacyFiles]::Matches($path, $size, $hashes, $false)) { throw "Unrecognized or busy file: $path" }
+    [pscustomobject]@{ Path = $path; Size = $size; Hashes = $hashes }
+}
+
+function Get-NativeFiles($target, $registered, $mainName, $packageHash) {
     if (!(Has-PlainParents $target)) { throw "The installation path contains a link: $target" }
-    Test-Closed ([IO.Path]::Combine($target, 'tf-app.exe'))
-    foreach ($entry in @(@('tf-app.exe', 'MainSHA256'), @('uninstall.exe', 'UninstallerSHA256'))) {
-        $path = [IO.Path]::Combine($target, $entry[0])
+    $files = @{ 'uninstall.exe' = 'UninstallerSHA256' }
+    if ($mainName) {
+        Test-Closed "$target\$mainName"
+        $files[$mainName] = 'MainSHA256'
+    }
+    foreach ($name in $files.Keys) {
+        $path = [IO.Path]::Combine($target, $name)
         $attr = Get-Attributes $path
         if ($null -eq $attr) { continue }
         if ($target -ne $registered -or $attr.HasFlag([IO.FileAttributes]::Directory) -or
             $attr.HasFlag([IO.FileAttributes]::ReparsePoint)) { throw "File already exists: $path" }
-        Use-LegacyFiles
-        if (![LegacyFiles]::HasOneLink($path)) { throw "The installed file has another hard link: $path" }
-        $expected = Read-Value $selectedHive "$uninstallKey\TFStudio" $entry[1]
+        $expected = Read-Value $selectedHive "$uninstallKey\TFStudio" $files[$name]
         if (!$expected) {
             if ([Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductName -ne 'TFStudio') {
                 throw "Unrecognized installed file: $path"
             }
             $expected = Read-Sha256 $path
         }
-        $size = ([IO.FileInfo]$path).Length
-        if (![LegacyFiles]::Matches($path, $size, @($expected), $false)) { throw "The installed file changed: $path" }
-        [pscustomobject]@{ Path = $path; Size = $size; Hash = $expected }
+        $hashes = @($expected)
+        if ($packageHash -and $name -eq 'TFStudio.exe') { $hashes += $packageHash }
+        Get-OwnedFile $path $hashes
+    }
+}
+
+function Remove-OwnedFile($file) {
+    if (![LegacyFiles]::Matches($file.Path, $file.Size, $file.Hashes, $true)) {
+        throw "Could not remove the verified installed file: $($file.Path)"
     }
 }
 
@@ -127,6 +143,42 @@ function Match-LegacyFile($folder, $name, $known, [bool]$remove) {
     return [LegacyFiles]::Matches($path, $length, $known[$name][$length], $remove)
 }
 
+# An in-place Electron upgrade shares the destination executable with 2.1.0.
+function Get-MainDestination($target, $folder, $mainName, $known, $resuming, $packageHash) {
+    $path = "$target\TFStudio.exe"
+    Test-Closed $path
+    $attr = Get-Attributes $path
+    if ($null -eq $attr) {
+        if ($target -eq $folder -and !$resuming) { throw "Missing 2.1.0 executable: $path" }
+        return
+    }
+    if ($attr.HasFlag([IO.FileAttributes]::Directory) -or $attr.HasFlag([IO.FileAttributes]::ReparsePoint)) {
+        throw "File already exists: $path"
+    }
+    $hashes = @()
+    if ($target -eq $folder) {
+        $size = ([IO.FileInfo]$path).Length
+        if ($known['TFStudio.exe'].ContainsKey($size)) { $hashes += $known['TFStudio.exe'][$size] }
+    }
+    # A retry can encounter the new file before setup has updated the native registration.
+    if ($mainName -eq 'tf-app.exe' -or $resuming) { $hashes += $packageHash }
+    if (!$hashes.Count) { throw "File already exists: $path" }
+    Get-OwnedFile $path $hashes
+}
+
+function Install-Main($target, $destination, $obsolete) {
+    [void][IO.Directory]::CreateDirectory($target)
+    $temp = [IO.Path]::Combine($target, [IO.Path]::GetRandomFileName())
+    [IO.File]::Copy("$PSScriptRoot\package.exe", $temp, $false)
+    try {
+        if ($destination) { Remove-OwnedFile $destination }
+        [IO.File]::Move($temp, "$target\TFStudio.exe")
+        if ($obsolete) { Remove-OwnedFile $obsolete }
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
+}
+
 function Save-PackageHashes($target) {
     $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($selectedHive, 'Registry64')
     try {
@@ -134,8 +186,8 @@ function Save-PackageHashes($target) {
         if ($null -eq $key) { throw 'The installed app has no registration.' }
         try {
             if ((Full-Path $key.GetValue('InstallLocation')) -ne $target -or
-                $key.GetValue('MainBinaryName') -ne 'tf-app.exe') { throw 'The new application registration changed.' }
-            $key.SetValue('MainSHA256', (Read-Sha256 "$target\tf-app.exe"))
+                $key.GetValue('MainBinaryName') -ne 'TFStudio.exe') { throw 'The new application registration changed.' }
+            $key.SetValue('MainSHA256', (Read-Sha256 "$target\TFStudio.exe"))
             $key.SetValue('UninstallerSHA256', (Read-Sha256 "$target\uninstall.exe"))
         } finally { $key.Dispose() }
     } finally { $base.Dispose() }
@@ -180,15 +232,16 @@ try {
     $stage = 'validate-directory'
     $target = Full-Path $InstallDir
     $registered = Full-Path (Read-Value $selectedHive "$uninstallKey\TFStudio" 'InstallLocation')
+    $mainName = $null
+    if ($target -eq $registered) {
+        $mainName = Read-Value $selectedHive "$uninstallKey\TFStudio" 'MainBinaryName'
+        if ($mainName -notin @('TFStudio.exe', 'tf-app.exe')) { throw 'Unrecognized registered TFStudio executable.' }
+    }
     if ($Action -eq 'Uninstall') {
         $stage = 'verify-uninstall'
         if ($registered -ne $target) { throw 'This folder does not match the registered installation.' }
-        $owned = @(Protect-TargetFiles $target $registered)
-        foreach ($file in $owned) {
-            if (![LegacyFiles]::Matches($file.Path, $file.Size, @($file.Hash), $true)) {
-                throw "Could not remove the verified installed file: $($file.Path)"
-            }
-        }
+        $owned = @(Get-NativeFiles $target $registered $mainName)
+        foreach ($file in $owned) { Remove-OwnedFile $file }
         exit 0
     }
     $stage = 'read-other-installation'
@@ -197,8 +250,6 @@ try {
     if ($target -eq $otherNative -or $target -eq $otherLegacy) {
         throw 'This folder belongs to the other Windows installation scope.'
     }
-    $stage = 'verify-target'
-    if ($Action -eq 'Check') { [void](Protect-TargetFiles $target $registered) }
     $stage = 'validate-upgrade-location'
     $folder = Get-LegacyFolder $selectedHive
     $stored = Read-Value $selectedHive $maintenanceKey 'PendingElectronUpgrade'
@@ -215,36 +266,53 @@ try {
     if ($folder -and ($folder -eq $otherNative -or $folder -eq $otherLegacy)) {
         throw 'The registered 2.1.0 folder is shared by both Windows installation scopes.'
     }
-    if ($Action -eq 'Check') {
-        [IO.File]::WriteAllLines("$PSScriptRoot\legacy-folder.ini", @('[Legacy]', "Directory=$folder"), [Text.Encoding]::Unicode)
-    }
-    if ($Action -eq 'Finish') {
-        $stage = 'record-installed-hashes'
-        Save-PackageHashes $target
-    }
-    if (!$folder) { exit 0 }
-    $version = Read-Value $selectedHive "$uninstallKey\$legacyId" 'DisplayVersion'
-    if ($version -ne '2.1.0' -and !($resuming -and !$version)) {
-        throw 'Update the older installation to 2.1.0 first.'
-    }
-    $stage = 'verify-electron-files'
-    Test-Closed ([IO.Path]::Combine($folder, 'TFStudio.exe'))
-    Use-LegacyFiles
-    $known = Get-KnownFiles
-    $required = @('Uninstall TFStudio.exe', 'TFStudio.exe')
-    if (!$resuming) {
-        foreach ($name in $required) {
-            if (!(Match-LegacyFile $folder $name $known $false)) { throw "Unrecognized or busy file: $folder\$name" }
+    $known = $null
+    if ($folder) {
+        $version = Read-Value $selectedHive "$uninstallKey\$legacyId" 'DisplayVersion'
+        if ($version -ne '2.1.0' -and !($resuming -and !$version)) {
+            throw 'Update the older installation to 2.1.0 first.'
+        }
+        $stage = 'verify-electron-files'
+        Use-LegacyFiles
+        $known = Get-KnownFiles
+        $required = @('Uninstall TFStudio.exe')
+        if ($target -ne $folder) {
+            Test-Closed "$folder\TFStudio.exe"
+            $required += 'TFStudio.exe'
+        }
+        if (!$resuming) {
+            foreach ($name in $required) {
+                if (!(Match-LegacyFile $folder $name $known $false)) { throw "Unrecognized or busy file: $folder\$name" }
+            }
         }
     }
-    if ($Action -eq 'Finish') {
+    if ($Action -ne 'Finish') {
+        $stage = 'verify-target'
+        $packageHash = Read-Sha256 "$PSScriptRoot\package.exe"
+        $owned = @(Get-NativeFiles $target $registered $mainName $packageHash)
+        $destination = $owned | Where-Object { $_.Path -eq "$target\TFStudio.exe" }
+        if ($mainName -ne 'TFStudio.exe') {
+            $destination = Get-MainDestination $target $folder $mainName $known $resuming $packageHash
+        }
+        [IO.File]::WriteAllLines("$PSScriptRoot\legacy-folder.ini", @('[Legacy]', "Directory=$folder"), [Text.Encoding]::Unicode)
+        if ($Action -eq 'Install') {
+            $stage = 'install-executable'
+            if ($target -eq $folder -and !$resuming) { Start-Retirement $folder $target }
+            $obsolete = $owned | Where-Object { $_.Path -eq "$target\tf-app.exe" }
+            Install-Main $target $destination $obsolete
+        }
+        exit 0
+    }
+    $stage = 'record-installed-hashes'
+    Save-PackageHashes $target
+    if ($folder) {
         $stage = 'retire-electron-files'
         if (!$resuming) { Start-Retirement $folder $target }
         $uninstaller = 'Uninstall TFStudio.exe'
         $removed = Match-LegacyFile $folder $uninstaller $known $true
         if (!$removed -and !$resuming) { throw "Could not retire $folder\$uninstaller" }
         foreach ($name in $known.Keys) {
-            if ($name -eq $uninstaller) { continue }
+            if ($name -eq $uninstaller -or ($name -eq 'TFStudio.exe' -and $folder -eq $target)) { continue }
             try { [void](Match-LegacyFile $folder $name $known $true) }
             catch { Write-Output "Kept $name" }
         }

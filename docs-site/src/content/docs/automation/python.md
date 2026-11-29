@@ -3,7 +3,7 @@ title: Python
 description: Run TFStudio's Rust executable from a standalone Python program.
 ---
 
-The existing `tfstudio` Python package starts a separate copy of `tf-app.exe` without opening a window. Use it to open and save designs, edit layers, and run the calculations listed as available in the [API Reference](/automation/api-reference/).
+The existing `tfstudio` Python package starts a separate copy of `TFStudio.exe` without opening a window. Use it to open and save designs, edit layers, and run the calculations listed as available in the [API Reference](/automation/api-reference/).
 
 ## Set up the package
 
@@ -23,7 +23,7 @@ Give `TFStudio` the full path to the Rust executable built as described on the [
 from pathlib import Path
 from tfstudio import TFStudio
 
-exe = Path("target/release/tf-app.exe").resolve()
+exe = Path("target/release/TFStudio.exe").resolve()
 
 with TFStudio(exe=exe) as tf:
     design = tf.new_design(name="Mirror")

@@ -11,7 +11,7 @@ description: 通过 MCP 将 AI 助手连接到 TFStudio，以设计和检查光�
 {
   "mcpServers": {
     "tfstudio": {
-      "command": "C:\\Program Files\\TFStudio\\tf-app.exe",
+      "command": "C:\\Program Files\\TFStudio\\TFStudio.exe",
       "args": ["--mcp"]
     }
   }

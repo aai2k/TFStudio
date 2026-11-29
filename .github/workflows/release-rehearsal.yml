@@ -136,7 +136,7 @@ jobs:
             setups=("$release"/bundle/nsis/*-setup.exe)
             test "${#setups[@]}" -eq 1 && test -f "${setups[0]}"
             cp "${setups[0]}" rehearsal/
-            cp "$release/tf-app.exe" "rehearsal/TFStudio-$TFSTUDIO_VERSION-Portable.exe"
+            cp "$release/TFStudio.exe" "rehearsal/TFStudio-$TFSTUDIO_VERSION-Portable.exe"
           else
             debs=("$release"/bundle/deb/*.deb)
             images=("$release"/bundle/appimage/*.AppImage)
@@ -165,9 +165,9 @@ jobs:
           if (!$setup.WaitForExit(120000)) { $setup.Kill(); throw 'NSIS installer timed out' }
           if ($setup.ExitCode -ne 0) {
             Get-ChildItem -LiteralPath $env:TEMP -Filter 'TFStudio-setup-*.log' | Get-Content
-            throw "NSIS setup exited with $($setup.ExitCode) (native executable present: $(Test-Path -LiteralPath "$installDir/tf-app.exe"))"
+            throw "NSIS setup exited with $($setup.ExitCode) (native executable present: $(Test-Path -LiteralPath "$installDir/TFStudio.exe"))"
           }
-          python tools/check-rehearsal-package.py "$installDir/tf-app.exe" "$env:RUNNER_TEMP/tfstudio-seed"
+          python tools/check-rehearsal-package.py "$installDir/TFStudio.exe" "$env:RUNNER_TEMP/tfstudio-seed"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test installed Debian package
         if: runner.os == 'Linux'

@@ -385,12 +385,15 @@ Function PageLeaveReinstall
     ClearErrors
 
     ${If} $WixMode = 1
+      StrCpy $R4 "$INSTDIR\${MAINBINARYNAME}.exe"
       ReadRegStr $R1 HKLM "$R6" "UninstallString"
       ExecWait '$R1' $0
     ${Else}
       ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
       InitPluginsDir
       ClearErrors
+      ReadRegStr $R4 SHCTX "${UNINSTKEY}" "MainBinaryName"
+      StrCpy $R4 "$4\$R4"
       CopyFiles /SILENT "$4\uninstall.exe" "$PLUGINSDIR\previous-uninstall.exe"
       ${If} ${Errors}
         SetErrorLevel 2
@@ -408,7 +411,7 @@ Function PageLeaveReinstall
     ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
 
     ${If} $0 <> 0
-    ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${OrIf} ${FileExists} "$R4"
       ; User cancelled wix uninstaller? return to select un/reinstall page
       ${If} $WixMode = 1
       ${AndIf} $0 = 1602
@@ -721,9 +724,6 @@ Section Install
   SetOutPath $INSTDIR
 
   StrCpy $TFStudioSetupPhase "install-files"
-  ; Copy main executable
-  File "${MAINBINARYSRCPATH}"
-
   ; Copy resources
   {{#each resources_dirs}}
     CreateDirectory "$INSTDIR\\{{this}}"
@@ -895,7 +895,7 @@ Section Uninstall
   ; Delete app associations
   {{#each file_associations as |association| ~}}
     {{#each association.ext as |ext| ~}}
-      ReadRegStr $7 SHCTX "Software\Classes\{{or association.name ext}}\shell\open\command" ""
+      ReadRegStr $7 SHCTX "Software\Classes\\{{or association.name ext}}\shell\open\command" ""
       ${If} $7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
         ReadRegStr $7 SHCTX "Software\Classes\.{{ext}}" ""
         ${If} $7 == "{{or association.name ext}}"
@@ -908,7 +908,7 @@ Section Uninstall
           ${EndIf}
         ${EndIf}
         DeleteRegValue SHCTX "Software\Classes\.{{ext}}" "{{or association.name ext}}_backup"
-        DeleteRegKey SHCTX "Software\Classes\{{or association.name ext}}"
+        DeleteRegKey SHCTX "Software\Classes\\{{or association.name ext}}"
       ${EndIf}
     {{/each}}
   {{/each}}

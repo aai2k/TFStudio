@@ -11,7 +11,7 @@ If your client uses an `mcpServers` JSON configuration, add an entry like this a
 {
   "mcpServers": {
     "tfstudio": {
-      "command": "C:\\Program Files\\TFStudio\\tf-app.exe",
+      "command": "C:\\Program Files\\TFStudio\\TFStudio.exe",
       "args": ["--mcp"]
     }
   }

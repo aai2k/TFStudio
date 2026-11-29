@@ -48,10 +48,20 @@ Var TFStudioHelperExit
   StrCpy $TFStudioSetupPhase "verify-${ACTION}"
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
+  !if "${ACTION}" == "Install"
+    File "/oname=package.exe" "${MAINBINARYSRCPATH}"
+  !else if "${ACTION}" == "Check"
+    File "/oname=package.exe" "${MAINBINARYSRCPATH}"
+  !endif
   File "${TFSTUDIO_SETUP_SOURCE}\legacy-install.ps1"
   File "/oname=legacy-files.dll" "${TFSTUDIO_LEGACY_DLL}"
   File "${TFSTUDIO_SETUP_SOURCE}\electron-2.1.0.sha256"
-  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-install.ps1" -Action ${ACTION} -Scope $MultiUser.InstallMode -InstallDir "$INSTDIR\."'
+  ; Native PowerShell can identify the path of a running 64-bit TFStudio.
+  StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  ${If} ${FileExists} "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    StrCpy $0 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  ${EndIf}
+  nsExec::ExecToStack '"$0" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-install.ps1" -Action ${ACTION} -Scope $MultiUser.InstallMode -InstallDir "$INSTDIR\."'
   Pop $0
   Pop $1
   StrCpy $TFStudioHelperExit $0
@@ -64,7 +74,7 @@ Var TFStudioHelperExit
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro TFStudioCheckFiles Check
+  !insertmacro TFStudioCheckFiles Install
   ReadINIStr $TFStudioLegacyDir "$PLUGINSDIR\legacy-folder.ini" "Legacy" "Directory"
   StrCpy $TFStudioDesktopShortcut ""
   ${If} $TFStudioLegacyDir != ""

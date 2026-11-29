@@ -196,7 +196,7 @@ npm --prefix app run tauri build -- --no-bundle -- --locked
 
 </details>
 
-Windows 可执行文件位于 `target/release/tf-app.exe`，Linux 可执行文件位于 `target/release/tf-app`。安装包与离线材料库的构建步骤见[贡献指南](./CONTRIBUTING.md#building-packages)。
+Windows 可执行文件位于 `target/release/TFStudio.exe`，Linux 可执行文件位于 `target/release/tfstudio`。安装包与离线材料库的构建步骤见[贡献指南](./CONTRIBUTING.md#building-packages)。
 
 用户文档位于 [docs.tfstudio.xyz](https://docs.tfstudio.xyz)，源码位于 [`docs-site/`](./docs-site)。
 

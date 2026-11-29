@@ -44,7 +44,7 @@ def verify_install_tree(folder, before):
 
 
 def check_install_collisions(work, install, registrations, record):
-    for filename in ("tf-app.exe", "uninstall.exe"):
+    for filename in ("TFStudio.exe", "uninstall.exe"):
         dest = work / (filename + " test")
         user_file = write(dest / filename, b"user-owned content with an installer filename")
         before = snapshot([dest])

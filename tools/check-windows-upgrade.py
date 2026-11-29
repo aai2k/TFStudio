@@ -92,8 +92,15 @@ def repair(setup, options, exe, before, record):
         record("repair-with-missing-program", missing=str(exe), heldSha256=expected)
     run_setup(setup, *(["/allusers"] if options.scope == "machine" else []))
     exe, uninstaller = installed("2.2.0", exe.parent, options.scope)
-    if expected is not None and sha256(exe) != expected:
-        raise AssertionError("Repair did not restore the missing program byte for byte")
+    if expected is not None:
+        if sha256(exe) != expected:
+            raise AssertionError("Repair did not restore the missing program byte for byte")
+        from windows_upgrade_retry import check_previous_rust_name
+
+        flag = "/allusers" if options.scope == "machine" else "/currentuser"
+        check_previous_rust_name(exe, options.scope, lambda: run_setup(setup, flag))
+        installed("2.2.0", exe.parent, options.scope)
+        record("previous-native-executable-renamed", filename=exe.name)
     return uninstaller
 
 

@@ -27,11 +27,9 @@ PACKAGE_HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # TFStudio's executable in its install folder.
 EXE_NAME = "TFStudio.exe" if sys.platform == "win32" else "tfstudio"
 
-# The registry key the TFStudio installer records the install folder under, as
-# InstallLocation: in HKEY_CURRENT_USER for an install for one user, in
-# HKEY_LOCAL_MACHINE for one for all users. The name is electron-builder's
-# key for the app id com.tfstudio.app.
-INSTALL_KEY = r"Software\f8b21802-5f9b-588f-acb9-fd29df71c7a1"
+# The Windows installers record InstallLocation under HKCU or HKLM.
+INSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TFStudio"
+ELECTRON_INSTALL_KEY = r"Software\f8b21802-5f9b-588f-acb9-fd29df71c7a1"
 
 # The file an open TFStudio writes in its settings folder while it listens
 # for programs, after Interactive is clicked on its Optimization tab. It says
@@ -112,20 +110,23 @@ def _installed():
     for, its executable or None)."""
     if sys.platform != "win32":
         return []
-    return [("the install folder the registry records in " + name, _registered(root))
+    return [("the install folder in " + name + "\\" + subkey, _registered(root, subkey))
             for name, root in (("HKEY_CURRENT_USER", winreg.HKEY_CURRENT_USER),
-                               ("HKEY_LOCAL_MACHINE", winreg.HKEY_LOCAL_MACHINE))]
+                               ("HKEY_LOCAL_MACHINE", winreg.HKEY_LOCAL_MACHINE))
+            for subkey in (INSTALL_KEY, ELECTRON_INSTALL_KEY)]
 
 
-def _registered(root):
-    """TFStudio.exe in the install folder the registry records under `root`,
-    or None."""
+def _registered(root, subkey):
+    """Read a Windows installer registration, including the earlier Rust package name."""
     try:
-        with winreg.OpenKey(root, INSTALL_KEY, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
-            folder = winreg.QueryValueEx(key, "InstallLocation")[0]
+        with winreg.OpenKey(root, subkey, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            folder = winreg.QueryValueEx(key, "InstallLocation")[0].strip('"')
+            name = winreg.QueryValueEx(key, "MainBinaryName")[0] if subkey == INSTALL_KEY else EXE_NAME
     except OSError:
         return None
-    return os.path.join(folder, "TFStudio.exe")
+    if not os.path.isabs(folder) or name not in (EXE_NAME, "tf-app.exe"):
+        return None
+    return os.path.join(folder, name)
 
 
 def _is_checkout(folder):

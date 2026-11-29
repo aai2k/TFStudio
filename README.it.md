@@ -194,7 +194,7 @@ npm --prefix app run tauri build -- --no-bundle -- --locked
 
 </details>
 
-L'eseguibile si trova in `target/release/tf-app.exe` su Windows e in `target/release/tf-app` su Linux. La [guida per contribuire](./CONTRIBUTING.md#building-packages) descrive i pacchetti e i cataloghi offline.
+L'eseguibile si trova in `target/release/TFStudio.exe` su Windows e in `target/release/tfstudio` su Linux. La [guida per contribuire](./CONTRIBUTING.md#building-packages) descrive i pacchetti e i cataloghi offline.
 
 La documentazione è su [docs.tfstudio.xyz](https://docs.tfstudio.xyz). I sorgenti sono in [`docs-site/`](./docs-site).
 

@@ -3,7 +3,7 @@ title: Python
 description: 从独立的 Python 程序调用 TFStudio 的 Rust 可执行文件。
 ---
 
-现有的 `tfstudio` Python 包会启动独立的 `tf-app.exe` 进程，无需打开窗口。可以用它打开和保存设计、编辑膜层，并运行 [API 参考](/zh/automation/api-reference/) 中标为可用的计算。
+现有的 `tfstudio` Python 包会启动独立的 `TFStudio.exe` 进程，无需打开窗口。可以用它打开和保存设计、编辑膜层，并运行 [API 参考](/zh/automation/api-reference/) 中标为可用的计算。
 
 ## 安装 Python 包
 
@@ -23,7 +23,7 @@ python install.py
 from pathlib import Path
 from tfstudio import TFStudio
 
-exe = Path("target/release/tf-app.exe").resolve()
+exe = Path("target/release/TFStudio.exe").resolve()
 
 with TFStudio(exe=exe) as tf:
     design = tf.new_design(name="Mirror")
