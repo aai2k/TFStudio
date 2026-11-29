@@ -1,15 +1,47 @@
 name: Release packages
+run-name: ${{ inputs.version && format('Draft {0} at {1}', inputs.version, inputs.expected_sha) || format('Rehearse {0}', github.sha) }}
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Draft version (leave blank for a package rehearsal)'
+        type: string
+      expected_sha:
+        description: 'Full reviewed main commit for the draft'
+        type: string
+      previous_sha:
+        description: 'Current draft commit when replacing a previous build'
+        type: string
   push:
-    tags: ['v[0-9]*']
+    tags: ['v[0-9]*', '[0-9]*']
 
 permissions:
   contents: read
 
 jobs:
+  candidate:
+    name: Check release source
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test draft preparation
+        run: python3 -m unittest discover -s tools -p test_release_draft.py
+      - name: Check version and reviewed commit
+        env:
+          VERSION: ${{ inputs.version }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          version=$(node tools/check-release-version.mjs)
+          if [[ -n "$VERSION$EXPECTED_SHA" ]]; then
+            [[ "$GITHUB_REF" == refs/heads/main && "$VERSION" == "$version" && "$EXPECTED_SHA" == "$GITHUB_SHA" ]] ||
+              { echo 'Draft version or reviewed main commit does not match this run'; exit 1; }
+          fi
+
   demo:
+    needs: candidate
     name: Static browser demo
     runs-on: ubuntu-24.04
     steps:
@@ -34,40 +66,34 @@ jobs:
           test -s demo/dist/index.html
           find demo/dist -name '*.wasm' -type f -size +0c | tee "$RUNNER_TEMP/demo-wasm.txt"
           test -s "$RUNNER_TEMP/demo-wasm.txt"
+          node -e "require('node:fs').writeFileSync('demo/dist/release.json', JSON.stringify({version:require('./package.json').version,commit:process.env.GITHUB_SHA}))"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: TFStudio-demo-${{ github.sha }}
           path: app/demo/dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 90
 
   seed:
+    needs: candidate
     name: Material seed
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: aai2k/TFStudio
-          ref: 7c9762f8830ee7ea7e2a147f50b46cbe7d274ab9
-          submodules: true
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24.18.0'
       - name: Generate seed from the pinned database
         run: |
-          export TFS_RII_SOURCE="$PWD/refractiveindex-db/database"
-          git -C refractiveindex-db diff --exit-code
-          test "$(git -C refractiveindex-db rev-parse HEAD)" = "$(git rev-parse HEAD:refractiveindex-db)"
-          test -s "$TFS_RII_SOURCE/catalog-nk.yml"
-          seed_date=$(git -C refractiveindex-db show -s --format=%cs HEAD)
-          node tools/gen_material_seed.mjs "$seed_date"
-          cd build/seed
+          node tools/prepare-material-seed.mjs "$RUNNER_TEMP/tfstudio-seed"
+          cd "$RUNNER_TEMP/tfstudio-seed"
           sha256sum agf/schott2025.AGF library/*.catalog.json rii-db.zip rii-db.manifest.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: material-seed-${{ github.sha }}
-          path: build/seed/
+          path: ${{ runner.temp }}/tfstudio-seed/
           if-no-files-found: error
           retention-days: 7
 
@@ -256,3 +282,61 @@ jobs:
           path: rehearsal/
           if-no-files-found: error
           retention-days: 7
+
+  draft:
+    name: Verify and prepare draft release
+    if: github.event_name == 'workflow_dispatch' && inputs.version != '' && github.ref == 'refs/heads/main'
+    needs: [candidate, demo, seed, package, windows-upgrade, flatpak]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: release-draft-${{ inputs.version }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      PREVIOUS_SHA: ${{ inputs.previous_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Require passing main CI for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow ci.yml --branch main --event push --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          test -n "$run" || { echo "Missing CI run for $GITHUB_SHA"; exit 1; }
+          while true; do
+            status=$(gh run view "$run" --json status --jq .status)
+            [[ "$status" == completed ]] && break
+            sleep 15
+          done
+          [[ $(gh run view "$run" --json conclusion --jq .conclusion) == success ]]
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: TFStudio-*-${{ github.sha }}
+          path: artifacts
+      - name: Verify five packages and assemble SHA256SUMS.txt
+        run: python3 tools/release_draft.py collect "$VERSION" "$GITHUB_SHA" artifacts release
+      - name: Attest the release files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: release/*
+      - name: Verify published GitHub attestations for the reviewed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in release/*; do
+            for attempt in 1 2 3 4; do
+              if gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-rehearsal.yml"; then break; fi
+              [[ "$attempt" != 4 ]] || exit 1
+              sleep 5
+            done
+          done
+      - name: Create or complete the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release_draft.py draft "$VERSION" "$GITHUB_SHA" release

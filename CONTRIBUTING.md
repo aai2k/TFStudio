@@ -88,21 +88,14 @@ To start a language the app does not have yet, pick it in the editor's draft lan
 
 ## Building packages
 
-The native build prepares the Schott catalog, coating and substrate catalogs, and offline refractiveindex.info mirror from pinned revisions. The first build needs Git access to the sources. Later builds reuse the seed in `target/material-seed/`. For offline packaging with a prepared seed, set `TFSTUDIO_SEED_DIR` to its absolute path.
+From the repository root, run the script for your platform.
 
-Install the renderer and manual dependencies and run the native packaging command from `app/`:
+| Build | Command | Output |
+|---|---|---|
+| Windows x64 installer and portable | `.\build-windows.ps1` | `target/release-packages/windows/` |
+| Ubuntu x64 Debian, AppImage and Flatpak packages | `bash build-linux.sh` | `target/release-packages/linux/` |
+| Linux packages from Windows via WSL | `.\build-linux.ps1 -Distro Ubuntu` | `target/release-packages/linux/` |
 
-```bash
-npm ci
-npm --prefix ../docs-site ci
+Each script shows its progress and writes SHA256SUMS.txt beside the packages. If a build tool is missing, choose to install it or enter its path. For unattended runs use `-NonInteractive` in PowerShell or `--non-interactive` in Bash.
 
-# Windows x64
-npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis --config src-tauri/tauri.rehearsal.conf.json -- --locked
-
-# Linux x64
-npm run tauri build -- --target x86_64-unknown-linux-gnu --bundles deb,appimage --config src-tauri/tauri.rehearsal.conf.json -- --locked
-```
-
-Look in `target/<target>/release/bundle/` for the packages. The Windows portable executable is `TFStudio.exe` one directory above `bundle/`.
-
-To build the Flatpak bundle, install `flatpak` and `flatpak-builder` and run `bash tools/build-flatpak.sh <package.deb> <output.flatpak>` from the repository root.
+The first build checks out the pinned refractiveindex.info data and packages it with the Schott glass, coating and substrate catalogs, the offline manual and the Script Console runtime. Later builds reuse the material seed. Set `TFSTUDIO_SEED_DIR` to use an existing seed. The WSL build copies the working tree to the Linux filesystem and keeps its build cache there.

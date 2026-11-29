@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "release:build": "node ../tools/build-release.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "types": "node scripts/types.mjs",

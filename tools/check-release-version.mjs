@@ -20,7 +20,7 @@ for (const directory of ['app', 'app/demo', 'docs-site', 'tools/locale-editor'])
 if (json('app/src-tauri/tauri.conf.json').version !== version) {
     throw new Error(`Tauri version must match Cargo.toml (${version})`);
 }
-if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== `v${version}`) {
-    throw new Error(`Expected tag v${version}, found ${process.env.GITHUB_REF_NAME}`);
+if (process.env.GITHUB_REF_TYPE === 'tag' && ![version, `v${version}`].includes(process.env.GITHUB_REF_NAME)) {
+    throw new Error(`Expected release tag ${version}, found ${process.env.GITHUB_REF_NAME}`);
 }
 console.log(version);

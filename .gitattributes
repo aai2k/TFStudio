@@ -1,3 +1,7 @@
 # The recorded design files are read as bytes: a line-end conversion would change
 # what the encoding tests are about (a UTF-16 file, a UTF-8 file with CRLF).
 crates/tf-design/tests/data/designs/* -text
+
+# Bash must also read these directly from a Windows checkout under WSL.
+*.sh text eol=lf
+*.desktop text eol=lf
