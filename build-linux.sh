@@ -80,7 +80,7 @@ if $snapshot; then
     mkdir "$work/files" "$work/objects"
     (
         cd "$root"
-        git_src() { git -c safe.directory="$root" -c core.filemode=false -c core.autocrlf=input "$@"; }
+        git_src() { git -c safe.directory="$root" -c core.filemode=false -c core.autocrlf=input -c core.safecrlf=false "$@"; }
         # Use Git's file modes and line endings, even with a CRLF Windows checkout.
         # The temporary index and objects include local edits without touching the user's index.
         export GIT_INDEX_FILE="$work/index"

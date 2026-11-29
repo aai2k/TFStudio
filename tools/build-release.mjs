@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream, copyFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { stagePackages } from './stage-release-packages.mjs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -52,19 +52,5 @@ if (!windows) {
     packages.push([bundle, names.flatpak[0]]);
 }
 stage('Copying packages and calculating SHA-256');
-mkdirSync(output, { recursive: true });
-const sums = [];
-for (const [source, name] of packages) {
-    if (!statSync(source).size) throw new Error('Empty package: ' + source);
-    const file = join(output, name), temp = file + '.' + process.pid + '.tmp';
-    copyFileSync(source, temp);
-    const hash = createHash('sha256');
-    for await (const chunk of createReadStream(temp)) hash.update(chunk);
-    renameSync(temp, file);
-    sums.push(hash.digest('hex') + '  ' + name);
-    console.log(file);
-}
-const manifest = join(output, 'SHA256SUMS.txt');
-writeFileSync(manifest + '.' + process.pid, sums.join('\n') + '\n');
-renameSync(manifest + '.' + process.pid, manifest);
+const manifest = await stagePackages(packages, output);
 stage('Ready: ' + manifest);
