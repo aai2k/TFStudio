@@ -34,13 +34,13 @@ use crate::scan::{
     optimal_needle_thickness_within, scan_needles,
 };
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 use tf_design::{Design, Layer, Side, cleanup_layers, mirror_layers};
 use tf_merit::{
     Context as MeritContext, Kind, NeedleScanSpec, Operand, calc_mf, calc_omf, densify_for_run,
     evaluate_in,
 };
 use tf_refine::{Engine, Method, Options, Rng};
+use web_time::{Duration, Instant};
 
 /// The kinds of change a proposal makes to a stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

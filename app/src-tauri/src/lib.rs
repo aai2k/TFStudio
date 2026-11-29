@@ -1,33 +1,41 @@
-//! TFStudio desktop app: the Rust side of the Tauri shell.
-//!
-//! Every computation and every disk access the UI needs is a command in
-//! [`commands`]. The UI calls them only through `app/src/backend/`.
+//! TFStudio calculations and application hosts.
+
+#![cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "The browser exports selected operations from the shared desktop engine"))]
 
 mod admittance_view;
 mod analysis;
 mod automation;
 mod benchmark_run;
 mod color_view;
+#[cfg(not(target_arch = "wasm32"))]
 mod commands;
 mod deep_run;
 mod delay_view;
+#[cfg(not(target_arch = "wasm32"))]
 mod drag_ghost;
 mod ellipsometry_view;
 mod error;
 mod field_view;
+#[cfg(not(target_arch = "wasm32"))]
 mod float_windows;
 mod gradual_run;
 mod gradual_view;
+#[cfg(not(target_arch = "wasm32"))]
 mod host;
+#[cfg(not(target_arch = "wasm32"))]
 mod live_link;
+#[cfg(not(target_arch = "wasm32"))]
 mod main_window;
 mod material_view;
+#[cfg(not(target_arch = "wasm32"))]
 mod mcp;
 mod merit_view;
 mod nk_run;
 mod refine_view;
 mod refinement_run;
+#[cfg(not(target_arch = "wasm32"))]
 mod script_console;
+#[cfg(not(target_arch = "wasm32"))]
 mod session;
 mod spectrum_view;
 mod structural_run;
@@ -35,236 +43,15 @@ mod synthesis_run;
 mod synthesis_view;
 mod view;
 
-use commands::design::AppState;
-use host::instance::Start;
-use host::portable::Places;
-use std::path::PathBuf;
-use tauri::Manager;
-
-/// The environment variable that names another Materials folder than the data folder's, for
-/// checking the app against a folder of catalogs made for the check.
-const MATERIALS_DIR_VARIABLE: &str = "TFSTUDIO_MATERIALS_DIR";
-
-/// The folder the catalogs are read from: the Materials folder of the data folder this run uses,
-/// unless the environment names another.
-fn materials_dir(host: &commands::host::HostState) -> PathBuf {
-    std::env::var_os(MATERIALS_DIR_VARIABLE).map_or_else(|| host.materials_dir(), PathBuf::from)
-}
-
-/// What a later start of this copy of the app asked of the running one: the design file it was
-/// given is opened, and the window comes to the front.
-fn come_forward(app: &tauri::AppHandle, open: Option<PathBuf>) {
-    if let Some(file) = open {
-        app.state::<commands::host::HostState>()
-            .deliver_open_file(app, file.to_string_lossy().into_owned());
-    }
-    if let Some(window) = app.get_webview_window(float_windows::MAIN_LABEL) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
-
-pub fn run() {
-    if mcp::start_if_requested() || automation::start_if_requested() {
-        return;
-    }
-    let places = match Places::detect() {
-        Ok(places) => places,
-        Err(error) => {
-            eprintln!("TFStudio: {error}");
-            return;
-        }
-    };
-    // A second start of this copy hands the design it was asked to open to the first and leaves.
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let open = host::instance::design_file_from_args(std::env::args_os().skip(1), &cwd);
-    let Start::First(instance) = host::instance::acquire(&places.user_data_dir, open.as_deref())
-    else {
-        return;
-    };
-    // Every web view of the app, the main window, the tools torn out of it and the drag preview,
-    // keeps its profile in the folder WebView2 reads from this variable. It is named here, once,
-    // and not on each window, so that the windows are made as they always were.
-    //
-    // SAFETY: nothing but this thread exists yet; the other threads of the app (the instance
-    // listener, the seeding of the materials, the runs) are started after this line.
-    unsafe { std::env::set_var(host::portable::WEBVIEW_VARIABLE, &places.webview_dir) };
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
-        .manage(AppState::default())
-        .manage(std::sync::Arc::new(refinement_run::RunRegistry::default()))
-        .manage(script_console::RunRegistry::default())
-        .manage(host::manual::Manual::default())
-        .manage(live_link::LiveBridge::new(
-            places.user_data_dir.join(live_link::LINK_FILE),
-        ))
-        .manage(float_windows::FloatWindows::default())
-        .manage(drag_ghost::DragGhost::default())
-        .manage(main_window::Reveal::default())
-        .manage(places.clone())
-        .on_window_event(float_windows::close_with_main)
-        .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) {
-                stop_window_sessions(window, window.label());
-            }
-        })
-        .on_page_load(|webview, payload| {
-            if payload.event() == tauri::webview::PageLoadEvent::Started {
-                stop_window_sessions(webview, webview.label());
-            }
-        })
-        .setup(move |app| {
-            let host = commands::host::HostState::new(&places)?;
-            let materials = materials_dir(&host);
-            app.manage(host);
-            let state = app.state::<AppState>();
-            state.load_catalogs(&materials);
-            state.open_command_line_file(std::env::args_os().skip(1));
-            let handle = app.handle().clone();
-            instance.serve(move |request| come_forward(&handle, request.open));
-            // The main window is made here, not by the configuration, so that it can answer the
-            // `window.open` of a tool torn out of the layout. It is made hidden, in the colour of
-            // the theme, and shown when its page has drawn (`main_window`).
-            let main = app.config().app.windows[0].clone();
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
-                .background_color(main_window::background(app.handle()))
-                .visible(false)
-                .on_new_window(float_windows::on_new_window(app.handle().clone()))
-                .build()?;
-            main_window::reveal_after_fallback(app.handle().clone());
-            drag_ghost::prepare(app.handle());
-            Ok(())
-        })
-        .invoke_handler(tauri::generate_handler![
-            live_link::desktop::live_listen,
-            live_link::desktop::live_interactive,
-            live_link::desktop::live_terminate,
-            live_link::desktop::live_answer,
-            live_link::desktop::live_reply,
-            script_console::script_console_run,
-            script_console::script_console_stop,
-            script_console::script_console_find_python,
-            script_console::files::script_console_open,
-            script_console::files::script_console_save,
-            script_console::files::script_console_choose_python,
-            commands::app_info::app_info,
-            main_window::host_window_ready,
-            main_window::host_set_window_background,
-            commands::host::host_analysis_evaluate,
-            commands::host::host_import_design_files,
-            commands::host::host_pick_macleod_database,
-            commands::process_files::host_pick_process_dir,
-            commands::process_files::host_save_process_files,
-            commands::report_export::host_save_report_html,
-            commands::report_export::host_export_report_pdf,
-            commands::report_export::host_load_report_logo,
-            commands::host::host_rii_fetch_yaml,
-            commands::host::host_rii_read_local,
-            commands::host::host_rii_write_local,
-            commands::host::host_rii_status,
-            commands::host::host_rii_update,
-            commands::host::host_list_user_paths,
-            commands::host::host_take_data_folder_notices,
-            commands::host::host_choose_user_path,
-            commands::host::host_set_user_path,
-            commands::host::host_reset_user_path,
-            commands::host::host_reveal_user_path,
-            commands::host::host_load_catalogs,
-            commands::host::host_save_catalog,
-            commands::host::host_record_agf_source,
-            commands::host::host_delete_catalog,
-            commands::host::host_catalogs_dir,
-            commands::host::host_scan_agf_dir,
-            commands::host::host_import_catalog_agf,
-            commands::host::host_import_material_files,
-            commands::host::host_load_settings,
-            commands::host::host_save_settings,
-            commands::host::host_load_preferences,
-            commands::host::host_save_preferences_block,
-            commands::host::host_load_folders,
-            commands::host::host_save_design,
-            commands::host::host_take_pending_open_file,
-            commands::host::host_open_tfs_path,
-            commands::host::host_import_tfs,
-            commands::host::host_delete_item,
-            commands::host::host_rename_item,
-            commands::host::host_move_item,
-            commands::host::host_create_folder,
-            commands::host::host_rename_folder,
-            commands::host::host_delete_folder,
-            commands::host::host_show_in_folder,
-            commands::host::host_open_external,
-            commands::host::host_open_help,
-            commands::host::host_check_for_updates,
-            commands::host::host_toggle_devtools,
-            commands::presets::host_preset_list,
-            commands::presets::host_preset_load,
-            commands::presets::host_preset_save,
-            commands::presets::host_preset_delete,
-            commands::presets::host_report_list_presets,
-            commands::presets::host_report_load_preset,
-            commands::presets::host_report_save_preset,
-            commands::presets::host_report_delete_preset,
-            commands::presets::host_report_load_branding,
-            commands::presets::host_report_save_branding,
-            commands::presets::host_integrals_load_all,
-            commands::presets::host_integrals_save,
-            commands::presets::host_integrals_delete,
-            commands::presets::host_spectrum_pick_file,
-            commands::presets::host_spectrum_save_file,
-            commands::presets::host_zemax_pick_coating_file,
-            commands::presets::host_zemax_save_coating_file,
-            commands::presets::host_codev_pick_coating_file,
-            commands::presets::host_codev_save_coating_file,
-            float_windows::host_float_claim,
-            float_windows::host_float_control,
-            float_windows::host_float_move,
-            drag_ghost::host_drag_ghost_show,
-            drag_ghost::host_drag_ghost_move,
-            drag_ghost::host_drag_ghost_hide,
-            commands::design::startup_state,
-            commands::design::new_design,
-            commands::design::open_design,
-            commands::design::open_design_dialog,
-            commands::design::save_design,
-            commands::design::save_design_as,
-            commands::design::edit_design,
-            commands::design::list_materials,
-            commands::materials::material_curves,
-            commands::optics::optical_spectrum,
-            commands::optics::delay_spectrum,
-            commands::optics::electric_field,
-            commands::optics::color_report,
-            commands::optics::admittance_diagram,
-            commands::optics::ellipsometry,
-            commands::refine::refine_design,
-            commands::refinement::start_refinement,
-            commands::refinement::stop_refinement,
-            commands::synthesis::needle_synthesis,
-            commands::synthesis::gradual_evolution,
-            commands::synthesis::start_needle,
-            commands::synthesis::start_gradual,
-            commands::synthesis::start_structural,
-            commands::synthesis::start_deep,
-            commands::synthesis::stop_synthesis,
-            commands::characterization::start_characterization,
-            commands::characterization::stop_characterization,
-            commands::benchmark::start_benchmark,
-            commands::benchmark::stop_benchmark,
-            commands::merit::merit_values,
-        ])
-        .run(tauri::generate_context!())
-        .expect("the Tauri runtime failed to start");
-}
-
-fn stop_window_sessions(window: &impl Manager<tauri::Wry>, label: &str) {
-    if let Some(runs) = window.try_state::<script_console::RunRegistry>() {
-        runs.stop_owner(label);
-    }
-    if label == float_windows::MAIN_LABEL
-        && let Some(bridge) = window.try_state::<live_link::LiveBridge>()
-    {
-        bridge.stop();
-    }
-}
+#[cfg(not(target_arch = "wasm32"))]
+mod desktop;
+#[cfg(not(target_arch = "wasm32"))]
+pub use desktop::run;
+#[cfg(target_arch = "wasm32")]
+mod browser;
+#[cfg(target_arch = "wasm32")]
+#[path = "host/design_file.rs"]
+mod design_file;
+#[cfg(target_arch = "wasm32")]
+#[path = "host/text.rs"]
+mod text;

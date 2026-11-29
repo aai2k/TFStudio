@@ -1,8 +1,10 @@
 use serde_json::{Value, json};
 use std::hash::{BuildHasher, RandomState};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, Write};
 use std::sync::OnceLock;
 
+#[cfg(not(target_arch = "wasm32"))]
 use super::{
     CallResult, error,
     routes::{self, Route},
@@ -48,6 +50,7 @@ pub(super) fn wire_number(number: f64) -> Value {
     Value::String(format!("{marker}{token}"))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn send(output: &mut impl Write, message: Value) -> io::Result<()> {
     if let Some(marker) = NUMBER_MARKER.get() {
         let mut json = serde_json::to_string(&message)?;
@@ -64,6 +67,7 @@ pub(super) fn send(output: &mut impl Write, message: Value) -> io::Result<()> {
     output.flush()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn answer(id: Value, result: CallResult) -> Value {
     match result {
         Ok(result) => json!({ "id": id, "result": result }),
@@ -71,6 +75,7 @@ pub(super) fn answer(id: Value, result: CallResult) -> Value {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) struct Call {
     pub(super) id: Value,
     pub(super) name: String,
@@ -80,11 +85,13 @@ pub(super) struct Call {
     pub(super) stopped: bool,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) enum Request {
     Call(Call),
     Stop(Value),
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn parse_request(line: &str) -> Result<Request, Value> {
     let message = read_message(line)?;
     let Value::Object(mut fields) = message else {
@@ -129,10 +136,12 @@ pub(super) fn parse_request(line: &str) -> Result<Request, Value> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn valid_id(id: &Value) -> bool {
     id.is_string() || id.as_f64().is_some_and(|number| number.fract() == 0.0)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn read_message(line: &str) -> Result<Value, Value> {
     if let Ok(message) = serde_json::from_str(line) {
         return Ok(message);
@@ -164,6 +173,7 @@ fn read_message(line: &str) -> Result<Value, Value> {
     Err(answer(id, Err(error("This call requires finite numbers"))))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn normalize_nonfinite(line: &str) -> Option<Value> {
     let bytes = line.as_bytes();
     let tokens: [(&[u8], f64); 3] = [
@@ -201,6 +211,7 @@ fn normalize_nonfinite(line: &str) -> Option<Value> {
     serde_json::from_slice(&normalized).ok()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn invalid_request() -> Value {
     answer(
         Value::Null,
@@ -210,6 +221,7 @@ fn invalid_request() -> Value {
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn requested_hooks(
     name: &str,
     route: Route,

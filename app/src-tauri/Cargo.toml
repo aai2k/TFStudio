@@ -16,26 +16,12 @@ tauri-build = { version = "2", features = [] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [dependencies]
-# devtools: the developer tools in the release exe too, as the app menu offers them in every build.
-tauri = { version = "2", features = ["devtools"] }
-tauri-plugin-dialog = "2"
 num-complex.workspace = true
-serde.workspace = true
-# The designs of the project tree travel as the JSON the design files hold, so a
-# key keeps its place (preserve_order) and a double its digits (float_roundtrip).
-serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
-dirs = "7"
-chrono = "0.4"
 encoding_rs = "0.8"
-base64 = "0.23"
-regex = "1"
-# Deleted designs and folders go to the Recycle Bin.
-trash = "5"
-# The RefractiveIndex.info pages are YAML fetched over HTTPS, and its database and the bundled
-# materials come as zip archives.
+serde.workspace = true
 serde_yaml = "0.9"
-ureq = "3"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
+regex = "1"
 thiserror.workspace = true
 tf-color.workspace = true
 tf-design = { workspace = true, features = ["ts"] }
@@ -51,6 +37,22 @@ tf-stress.workspace = true
 tf-synth.workspace = true
 tmmcore.workspace = true
 ts-rs.workspace = true
+web-time.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+js-sys = "=0.3.107"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The app menu offers developer tools in every desktop build.
+tauri = { version = "2", features = ["devtools"] }
+tauri-plugin-dialog = "2"
+dirs = "7"
+chrono = "0.4"
+base64 = "0.23"
+trash = "5"
+ureq = "3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4"
 ring = "0.17"

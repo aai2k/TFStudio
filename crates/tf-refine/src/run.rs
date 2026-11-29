@@ -16,9 +16,9 @@ use crate::method::Method;
 use crate::rng::Rng;
 use crate::stopping::StopReason;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 use tf_design::{Design, mirror_layers};
 use tf_merit::{Context, Kind, Operand, densify_for_run, evaluate_in};
+use web_time::{Duration, Instant};
 
 /// The merit under which a run is said to have reached its target (the six decimals the window
 /// shows).

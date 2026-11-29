@@ -52,8 +52,8 @@ impl Control {
 
 /// A seed for a run that was not given one, from the clock.
 fn random_seed() -> u32 {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    let now = web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
         .unwrap_or_default();
     1 + (now.subsec_nanos() ^ (now.as_secs() as u32)) % u32::MAX
 }
@@ -148,6 +148,11 @@ fn evaluate_chunk(
         .map_or(1, usize::from)
         .min(drawn.len())
         .max(1);
+    if threads == 1 {
+        return drawn.iter().enumerate()
+            .map(|(k, draws)| evaluate_trial(context, spreads, draws, first + k + 1, spectrum_at))
+            .collect();
+    }
     let per_thread = drawn.len().div_ceil(threads);
     std::thread::scope(|scope| {
         let handles: Vec<_> = drawn
@@ -232,7 +237,15 @@ fn theories(
 /// # Errors
 /// A material that does not resolve, or a stack the kernel refuses.
 pub fn run(request: Request, control: &Control) -> Result<Value, MonteCarloError> {
-    run_controlled(request, control, None, spectrum_in_cone, |_, _| {})
+    run_with_control(request, control, |_, _| {})
+}
+
+pub fn run_with_control(
+    request: Request,
+    control: &Control,
+    progress: impl FnMut(usize, usize),
+) -> Result<Value, MonteCarloError> {
+    run_controlled(request, control, None, spectrum_in_cone, progress)
 }
 
 /// Runs with an external Stop flag and reports the folded trials after each chunk. A stopped run

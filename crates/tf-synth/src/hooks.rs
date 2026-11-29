@@ -102,21 +102,39 @@ impl Observer for Silent {}
 /// The flag a run is stopped by, read between the iterations of a refinement and between the
 /// steps of a cycle.
 #[derive(Clone, Copy, Default)]
-pub struct Stop<'a>(Option<&'a AtomicBool>);
+pub struct Stop<'a> {
+    flag: Option<&'a AtomicBool>,
+    #[cfg(target_arch = "wasm32")]
+    poll: Option<fn() -> bool>,
+}
 
 impl<'a> Stop<'a> {
     /// A flag that is never set.
     pub fn never() -> Stop<'static> {
-        Stop(None)
+        Stop::default()
     }
 
     /// The run stops once `flag` is set.
     pub fn when(flag: &'a AtomicBool) -> Stop<'a> {
-        Stop(Some(flag))
+        Stop {
+            flag: Some(flag),
+            ..Stop::default()
+        }
+    }
+
+    /// Sample the browser's stop flag during a calculation.
+    #[cfg(target_arch = "wasm32")]
+    pub fn with_poll(mut self, poll: fn() -> bool) -> Self {
+        self.poll = Some(poll);
+        self
     }
 
     /// Whether the run has been asked to stop.
     pub fn requested(self) -> bool {
-        self.0.is_some_and(|flag| flag.load(Ordering::Relaxed))
+        #[cfg(target_arch = "wasm32")]
+        if self.poll.is_some_and(|poll| poll()) {
+            return true;
+        }
+        self.flag.is_some_and(|flag| flag.load(Ordering::Relaxed))
     }
 }

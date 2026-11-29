@@ -3925,6 +3925,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "js-sys",
  "libc",
  "lopdf",
  "num-complex",
@@ -3954,6 +3955,8 @@ dependencies = [
  "trash",
  "ts-rs",
  "ureq",
+ "wasm-bindgen",
+ "web-time",
  "webkit2gtk",
  "webview2-com",
  "windows",
@@ -3979,6 +3982,7 @@ dependencies = [
  "tf-materials",
  "thiserror 2.0.21",
  "ts-rs",
+ "web-time",
 ]
 
 [[package]]
@@ -3993,6 +3997,7 @@ dependencies = [
  "tf-refine",
  "thiserror 2.0.21",
  "tmmcore",
+ "web-time",
 ]
 
 [[package]]
@@ -4047,6 +4052,7 @@ dependencies = [
  "tf-optics",
  "tf-refine",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -4084,6 +4090,7 @@ dependencies = [
  "tf-materials",
  "tf-merit",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -4108,6 +4115,7 @@ dependencies = [
  "tf-merit",
  "tf-refine",
  "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]

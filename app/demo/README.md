@@ -1,30 +1,35 @@
 # TFStudio browser demo
 
-Run these commands from `app/`:
+Install the Rust target and the matching wasm-bindgen CLI. Get the CLI version
+from the wasm-bindgen entry in `Cargo.lock`.
 
 ```sh
+rustup target add wasm32-unknown-unknown
+cargo install --locked wasm-bindgen-cli --version 0.2.130
+cd app
 npm ci
-npm ci --prefix demo
+npm run --prefix demo build:wasm
+npm test --prefix demo
 npm exec -- tsc -p demo/tsconfig.json
 npm exec -- vite build --config vite.demo.config.ts
 ```
 
-Serve the contents of `demo/dist/` at `/demo/`. The static host should serve
-`.wasm` files as `application/wasm`. For a local check, run
-`npm exec -- vite preview --config vite.demo.config.ts` and open `/demo/`.
+Serve `demo/dist/` at `/demo/`. Serve `.wasm` as `application/wasm` and set
+`Cross-Origin-Opener-Policy: same-origin` and
+`Cross-Origin-Embedder-Policy: require-corp` on the demo and its worker assets.
+These headers let Stop signal the running calculation and return the results
+already accepted. Vite's preview uses these headers.
 
-Select an example and open **Analysis → T/R/A** to plot either coating or
-the total response of both coatings and the substrate. Optical Evaluation
-supports collimated and cone illumination, including uniform, Lambertian,
-and user-defined cone distributions.
+```sh
+npm exec -- vite preview --config vite.demo.config.ts
+```
 
-The browser uses the same tmmcore 0.5.1 WASM package as legacy TFStudio at
-`7c9762f8830ee7ea7e2a147f50b46cbe7d274ab9`. The incoherent plate calculation
-and cone quadrature follow that revision's `thinFilmMath/totalSystem.js`
-and `optimizer/coneAngle/` under `src/utils/physics/`.
+Open `/demo/`, choose an example design, then use Analysis, Optimization or
+Production. The worker runs the same Rust analysis, refinement, synthesis and
+monitoring calculations as the desktop app, with one compute thread per job.
+Use Open to import a `.tfs` and Save to keep it in browser storage. On first use, the browser copies saved
+designs, materials and presets from the 2.1.0 demo on the same site.
 
-Designs and preferences are stored in this browser's site data. The spectrum
-can be downloaded as CSV.
-
-Other backend analyses, optimization, design-file import, native windows,
-scripting, and desktop automation require the desktop app.
+The desktop app provides native windows, runs JavaScript and Python scripts,
+imports designs that need local material databases, and connects to other
+programs through Interactive. The browser can open and download script files.

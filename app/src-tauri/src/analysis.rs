@@ -133,9 +133,9 @@ const MAX_POINTS: usize = 100_000;
 /// The wavelengths whose wavenumbers 10^7 / lambda (cm^-1, lambda in nm) are evenly spaced
 /// `step_cm1` apart, ascending, with the ends of the range as given (`buildWavenumberGrid` of the
 /// JavaScript app).
-fn wavenumber_grid(start_nm: f64, end_nm: f64, step_cm1: f64) -> Result<Vec<f64>, String> {
+fn wavenumber_grid(start_nm: f64, end_nm: f64, step_cm1: f64, limit: usize) -> Result<Vec<f64>, String> {
     let first = 1e7 / start_nm;
-    let offsets = wavelength_grid_up_to(0.0, first - 1e7 / end_nm, step_cm1, MAX_POINTS).map_err(|e| e.to_string())?;
+    let offsets = wavelength_grid_up_to(0.0, first - 1e7 / end_nm, step_cm1, limit).map_err(|e| e.to_string())?;
     let mut lambdas: Vec<f64> = offsets.iter().map(|o| (1e7 / (first - o) * 1e9).round() / 1e9).collect();
     if let Some(head) = lambdas.first_mut() {
         *head = (start_nm * 1e9).round() / 1e9;
@@ -169,19 +169,20 @@ fn optical_spectra(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Va
         .get("lambdas")
         .and_then(Value::as_array)
         .map(|list| list.iter().filter_map(Value::as_f64).collect());
+    let limit = MAX_POINTS / thetas.len();
     let lambdas = if let Some(list) = listed {
         if list.is_empty() {
             return Err("The list of wavelengths is empty.".into());
         }
-        if list.len() * thetas.len() > MAX_POINTS {
+        if list.len() > limit {
             return Err(format!("That range and step give more than {MAX_POINTS} points, counting every angle. Use a larger step."));
         }
         list
     } else if params.get("evenIn").and_then(Value::as_str) == Some("wavenumber") {
-        wavenumber_grid(start, end, number(params.get("wavenumberStep"), 100.0))?
+        wavenumber_grid(start, end, number(params.get("wavenumberStep"), 100.0), limit)?
     } else {
         let step = number(params.get("lambdaStep"), 5.0);
-        wavelength_grid_up_to(start, end, step, MAX_POINTS / thetas.len()).map_err(|e| e.to_string())?
+        wavelength_grid_up_to(start, end, step, limit).map_err(|e| e.to_string())?
     };
     let mut answers = Vec::new();
     for (k, raw) in designs.iter().enumerate() {
@@ -253,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_wavenumber_grid_keeps_the_ends_of_the_range() {
-        let grid = wavenumber_grid(400.0, 800.0, 2500.0).unwrap();
+        let grid = wavenumber_grid(400.0, 800.0, 2500.0, MAX_POINTS).unwrap();
         assert_eq!(grid.first(), Some(&400.0));
         assert_eq!(grid.last(), Some(&800.0));
         assert!(grid.windows(2).all(|w| w[0] < w[1]));

@@ -11,6 +11,9 @@ where
     R: Send,
     F: Fn(&T) -> R + Sync,
 {
+    if cfg!(target_arch = "wasm32") {
+        return items.iter().map(work).collect();
+    }
     let mut answers = Vec::with_capacity(items.len());
     for chunk in items.chunks(threads.max(1)) {
         if let [only] = chunk {

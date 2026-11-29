@@ -15,6 +15,9 @@ mod seed_archive;
 const SEED_VARIABLE: &str = "TFSTUDIO_SEED_DIR";
 
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
+        return;
+    }
     tauri_build::build();
     embed_seed();
     embed_script_runtime();

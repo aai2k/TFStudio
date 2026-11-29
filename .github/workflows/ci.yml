@@ -9,6 +9,10 @@ permissions:
   contents: read
 
 jobs:
+  demo:
+    name: Browser demo
+    uses: ./.github/workflows/browser-demo.yml
+
   app:
     name: Rust, numerical references and renderer
     runs-on: windows-2022

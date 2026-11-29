@@ -44,6 +44,10 @@ impl Run {
     pub fn update(&self, done: usize, total: usize) {
         self.job.done.store(done, Ordering::Relaxed);
         self.job.total.store(total, Ordering::Relaxed);
+        #[cfg(target_arch = "wasm32")]
+        if crate::browser::report_progress(done, total) {
+            self.job.stopped.store(true, Ordering::Relaxed);
+        }
     }
 
     pub fn stop_flag(&self) -> &AtomicBool {

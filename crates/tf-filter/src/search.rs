@@ -360,8 +360,8 @@ pub fn global_integer_search(
         .rng_seed
         .map(|s| if s == 0 { 1 } else { s })
         .unwrap_or_else(|| {
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let now = web_time::SystemTime::now()
+                .duration_since(web_time::UNIX_EPOCH)
                 .unwrap_or_default();
             now.subsec_nanos() | 1
         });

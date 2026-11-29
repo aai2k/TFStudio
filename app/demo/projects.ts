@@ -1,35 +1,51 @@
 import { exampleDesigns } from "./examples.js";
+import { mergeLegacyProjects, readLegacyProjects } from "./legacyProjects.js";
+import { change as updateRecord, read, write } from "./browserStorage.js";
 import type { SavedDesign } from "../src/utils/io/newDesign.js";
 
 type Item = { id: string; name: string; design: SavedDesign; mtime: number };
-type Folder = { id: string; name: string; expanded: boolean; items: Item[] };
-const KEY = "tfstudio:browser-demo:projects:v1";
+export type Folder = { id: string; name: string; expanded: boolean; items: Item[] };
+const KEY = "projects:v1";
 const newFolder = (id: string): Folder => ({ id, name: id.split("/").at(-1)!, expanded: true, items: [] });
 const row = (design: SavedDesign, mtime: number): Item => ({
   id: design.id, name: design.name!, design, mtime,
 });
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-function readFolders(): Folder[] {
-  const json = localStorage.getItem(KEY);
-  if (json !== null) {
-    const folders = JSON.parse(json) as Folder[];
-    if (!Array.isArray(folders)) throw new Error("The stored project list is invalid.");
-    return folders;
-  }
-  const folders = [
+function initialFolders(): Folder[] {
+  return [
     { ...newFolder("Examples"), items: exampleDesigns.map(design => row(design, 0)) },
     newFolder("My Designs"),
   ];
-  localStorage.setItem(KEY, JSON.stringify(folders));
+}
+
+function validFolders(folders: Folder[]) {
+  if (!Array.isArray(folders)) throw new Error("The stored project list is invalid.");
   return folders;
+}
+
+const LEGACY_DONE = "projects-from-2.1";
+let migration: Promise<void> | undefined;
+
+function loadLegacy() {
+  migration ??= migrateLegacy().catch(error => {
+    migration = undefined;
+    throw error;
+  });
+  return migration;
+}
+
+async function migrateLegacy() {
+  if (await read(LEGACY_DONE, () => false)) return;
+  const legacy = await readLegacyProjects();
+  await updateRecord(KEY, initialFolders, folders => mergeLegacyProjects(validFolders(folders), legacy));
+  await write(LEGACY_DONE, true);
 }
 
 async function change(edit: (folders: Folder[]) => object | void) {
   try {
-    const folders = readFolders();
-    const data = edit(folders);
-    localStorage.setItem(KEY, JSON.stringify(folders));
+    await loadLegacy();
+    const data = await updateRecord(KEY, initialFolders, folders => edit(validFolders(folders)));
     return { success: true, ...data };
   } catch (error) {
     return { success: false, error: errorText(error) };
@@ -67,7 +83,8 @@ const inside = (candidate: string, folder: string) => candidate === folder || ca
 export const projects = {
   async loadFolders() {
     try {
-      return { success: true, folders: readFolders(), unreadable: 0 };
+      await loadLegacy();
+      return { success: true, folders: validFolders(await read(KEY, initialFolders)), unreadable: 0 };
     } catch (error) {
       return { success: false, error: errorText(error) };
     }

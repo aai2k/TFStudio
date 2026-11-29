@@ -1,5 +1,4 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": { "allowJs": true },
-  "include": ["./*.ts", "./cone/*.js", "../src/vite-env.d.ts", "../vite.demo.config.ts"]
+  "include": ["./*.ts", "./generated/*.d.ts", "../src/vite-env.d.ts", "../vite.demo.config.ts"]
 }

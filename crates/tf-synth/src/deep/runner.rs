@@ -27,7 +27,11 @@ impl<'a> Runner<'a> {
         environments: Option<NeedleEnvironments<'a>>,
     ) -> Self {
         Runner {
-            threads: threads.max(1),
+            threads: if cfg!(target_arch = "wasm32") {
+                1
+            } else {
+                threads.max(1)
+            },
             stop,
             environments,
         }

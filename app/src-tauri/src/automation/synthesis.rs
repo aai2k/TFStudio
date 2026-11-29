@@ -11,6 +11,7 @@ mod deep;
 mod history;
 pub(super) mod manual_groups;
 mod run;
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) use run::run;
 
 fn options<'a>(

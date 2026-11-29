@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_merit::Operand;
@@ -174,6 +174,7 @@ pub trait Sink: Send + Sync {
     fn send(&self, event: BenchmarkEvent);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl<R: tauri::Runtime> Sink for tauri::AppHandle<R> {
     fn send(&self, event: BenchmarkEvent) {
         use tauri::Emitter;
@@ -208,6 +209,9 @@ fn answer(
     on_best: &mut dyn FnMut(&BenchTick),
 ) -> Result<Answer, SynthError> {
     let rows = request.rows();
+    let stop = Stop::when(cancel);
+    #[cfg(target_arch = "wasm32")]
+    let stop = stop.with_poll(crate::browser::should_stop);
     match job {
         Job::Synthesis { start, settings } => {
             let outcome = run_bench_synthesis(
@@ -215,7 +219,7 @@ fn answer(
                 &rows,
                 &request.pool,
                 &settings,
-                Stop::when(cancel),
+                stop,
                 on_best,
             )?;
             Ok(Answer {
@@ -233,7 +237,7 @@ fn answer(
                 request.min_thickness_nm,
                 request.method().unwrap_or_default(),
                 request.refine_iterations as usize,
-                Stop::when(cancel),
+                stop,
             )?;
             Ok(Answer {
                 merit: best.as_ref().map_or(f64::INFINITY, |b| b.merit),

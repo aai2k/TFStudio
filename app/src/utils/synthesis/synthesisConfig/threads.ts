@@ -16,8 +16,11 @@
  */
 const THREADS_KEY = 'tfstudio-worker-threads';
 
+type Host = Window & { electronAPI?: { optimizerThreads?: number } };
+
 export function detectCores() {
-    return (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+    const host = typeof window === 'undefined' ? undefined : (window as Host).electronAPI;
+    return host?.optimizerThreads ?? ((typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4);
 }
 
 // Default thread budget — leave the main thread + headroom free, scale with cores:

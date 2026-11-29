@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+web-time.workspace = true
 tf-design.workspace = true
 tf-materials.workspace = true
 tf-merit.workspace = true

@@ -155,6 +155,7 @@ pub trait Sink: Send + Sync {
     fn send(&self, event: CharacterizationEvent);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl<R: tauri::Runtime> Sink for tauri::AppHandle<R> {
     fn send(&self, event: CharacterizationEvent) {
         use tauri::Emitter;

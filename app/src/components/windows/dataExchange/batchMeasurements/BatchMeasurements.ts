@@ -28,10 +28,6 @@ function withResults(rows: Row[], jobs: FitJob[], records: Record<string, FitRec
     return [...byRow.values()];
 }
 
-function canFit() {
-    return (window as Window & { electronAPI?: { nativeWindows?: boolean } }).electronAPI?.nativeWindows !== false;
-}
-
 function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
     const { checkpoint, updateDesign } = useDesign();
     const w = t.batchMeasurements;
@@ -96,8 +92,8 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
             h(ChoiceGroup, { c, activeId: view, onSelect: setView, items: [{ id: 'positions', label: w.positions }, { id: 'surface', label: w.surface }] }),
             h(Divider, { c }),
             h(ActionButton, { c, label: w.fitPosition, title: selected ? w.fitPosition + ' · ' + label(selected) : w.fitPosition,
-                disabled: !selected || !canFit() || running, onClick: () => start(false) }),
-            h(ActionButton, { c, label: w.fitAll, title: canFit() ? w.fitAll : w.desktop, disabled: !jobs.length || !canFit() || running,
+                disabled: !selected || running, onClick: () => start(false) }),
+            h(ActionButton, { c, label: w.fitAll, title: w.fitAll, disabled: !jobs.length || running,
                 onClick: () => start(true) })),
         error && h('div', { className: 'bm-error', role: 'alert', style: { color: c.warning } }, error),
         view === 'surface'

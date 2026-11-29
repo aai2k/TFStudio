@@ -155,6 +155,10 @@ pub(super) fn filter_search_run(
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         slot.iteration = iteration;
         slot.candidates = found.iter().map(candidate_json).collect();
+        #[cfg(target_arch = "wasm32")]
+        if crate::browser::report(json!({ "iteration": iteration, "candidates": slot.candidates })) {
+            run.stop.store(true, Ordering::Relaxed);
+        }
     });
     if let Some(id) = &id {
         runs().remove(id);

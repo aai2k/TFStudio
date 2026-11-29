@@ -4,3 +4,4 @@ node_modules/
 /app/dist
 .VSCodeCounter
 /tools/locale-editor/backups/
+/app/demo/generated/

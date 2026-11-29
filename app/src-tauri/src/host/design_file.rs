@@ -23,7 +23,12 @@ pub fn parse_design_bytes(bytes: &[u8]) -> Result<Value, String> {
 /// on-disk version key is dropped.
 pub fn read_design_file(path: &Path) -> Result<Value, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("Could not read design: {e}"))?;
-    let mut design = parse_design_bytes(&bytes).map_err(|e| format!("Could not read design: {e}"))?;
+    read_design_bytes(&bytes)
+}
+
+/// Checks the contents of a .tfs selected by the user and applies the load fixups.
+pub fn read_design_bytes(bytes: &[u8]) -> Result<Value, String> {
+    let mut design = parse_design_bytes(bytes).map_err(|e| format!("Could not read design: {e}"))?;
     if let Some(invalid) = validate_design(&mut design) {
         return Err(invalid);
     }

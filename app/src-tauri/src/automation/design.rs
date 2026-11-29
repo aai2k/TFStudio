@@ -1,15 +1,23 @@
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
+#[cfg(not(target_arch = "wasm32"))]
 use tf_materials::Catalogs;
 
-use super::{CallResult, error};
+use super::error;
+#[cfg(not(target_arch = "wasm32"))]
+use super::CallResult;
 
+#[cfg(not(target_arch = "wasm32"))]
 mod file;
+#[cfg(not(target_arch = "wasm32"))]
 mod layer;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) use file::write_new;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn call(name: &str, args: &[Value], catalogs: &Arc<Catalogs>) -> CallResult {
     match name {
         "openDesign" => file::open(args.first(), catalogs),

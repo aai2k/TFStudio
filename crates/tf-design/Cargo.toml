@@ -11,6 +11,7 @@ publish.workspace = true
 ts = ["dep:ts-rs"]
 
 [dependencies]
+web-time.workspace = true
 serde.workspace = true
 sha2 = "0.10"
 ts-rs = { workspace = true, optional = true }

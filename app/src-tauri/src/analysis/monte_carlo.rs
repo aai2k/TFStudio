@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use tf_materials::Catalogs;
-use tf_montecarlo::{Control, Request, run, trial_curve};
+use tf_montecarlo::{Control, Request, run_with_control, trial_curve};
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Control>>>> = LazyLock::new(Mutex::default);
 
@@ -34,7 +34,12 @@ pub(super) fn monte_carlo_run(
     if let Some(id) = &id {
         runs().insert(id.clone(), control.clone());
     }
-    let result = run(request, &control).map_err(|e| e.to_string());
+    let result = run_with_control(request, &control, |_done, _total| {
+        #[cfg(target_arch = "wasm32")]
+        if crate::browser::report(json!({ "i": _done, "total": _total })) {
+            control.stop();
+        }
+    }).map_err(|e| e.to_string());
     if let Some(id) = &id {
         runs().remove(id);
     }

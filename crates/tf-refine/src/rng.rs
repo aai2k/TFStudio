@@ -21,8 +21,8 @@ impl Rng {
 
     /// A seed from the clock, for a run that was not given one.
     pub(crate) fn clock_seed() -> u32 {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let now = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
             .unwrap_or_default();
         (now.as_secs() as u32) ^ now.subsec_nanos()
     }

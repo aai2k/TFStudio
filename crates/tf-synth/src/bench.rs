@@ -21,10 +21,10 @@ use crate::scan::{
     needle_profile, optical_merit, optimal_needle_thickness_within, scan_insertions,
 };
 use std::cmp::Ordering;
-use std::time::{Duration, Instant};
 use tf_design::{Design, Side, cleanup_layers};
 use tf_merit::Operand;
 use tf_refine::{Engine, Method, Options};
+use web_time::{Duration, Instant};
 
 /// The needle the scan differences with, nm.
 const SCAN_DELTA_NM: f64 = 0.5;

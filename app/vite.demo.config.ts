@@ -4,7 +4,14 @@ import { defineConfig } from "vite";
 
 const demoFile = (path: string) => fileURLToPath(new URL(`./demo/${path}`, import.meta.url));
 
+const headers = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+};
+
 export default defineConfig({
+  server: { headers },
+  preview: { headers },
   root: demoFile(""),
   base: "/demo/",
   plugins: [react()],

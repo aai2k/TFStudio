@@ -4,9 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:wasm": "node ../../tools/build-browser-engine.mjs",
     "test": "node --test"
-  },
-  "dependencies": {
-    "tmmcore": "0.5.1"
   }
 }
