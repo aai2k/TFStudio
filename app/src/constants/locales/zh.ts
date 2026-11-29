@@ -570,7 +570,6 @@ const locale: LocaleShape<typeof en> = {
   },
   welcome: {
     title: '欢迎使用 TFStudio',
-    subtitle: '专业光学薄膜设计。让我们开始吧。',
     newTitle: '新建设计',
     newDesc: '从裸基底开始，逐层构建膜系。',
     tutorialsTitle: '教程',

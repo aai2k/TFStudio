@@ -477,3 +477,58 @@ html.tf-split-resizing-v * {
   cursor: row-resize !important;
   user-select: none !important;
 }
+
+@font-face {
+    font-family: 'Selawik';
+    src: url('./assets/fonts/selawik/selawk.woff2') format('woff2');
+    font-weight: 400;
+}
+
+@font-face {
+    font-family: 'Selawik';
+    src: url('./assets/fonts/selawik/selawksb.woff2') format('woff2');
+    font-weight: 600;
+}
+
+@font-face {
+    font-family: 'Selawik';
+    src: url('./assets/fonts/selawik/selawkb.woff2') format('woff2');
+    font-weight: 700;
+}
+
+.tf-welcome-panel {
+    --tf-welcome-header-gap: 22px;
+    --tf-welcome-section-gap: 26px;
+    --tf-welcome-footer-gap: 28px;
+    --tf-welcome-footer-padding: 18px;
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    padding: 32px;
+    font-family: 'Segoe UI', 'Selawik', system-ui, sans-serif;
+}
+
+.tf-welcome-panel :is(button, select) {
+    font-family: inherit;
+}
+
+.tf-welcome-card {
+    min-height: 108px;
+    padding: 16px;
+    gap: 8px;
+}
+
+@media (max-height: 680px) {
+    .tf-welcome-panel {
+        --tf-welcome-header-gap: 12px;
+        --tf-welcome-section-gap: 14px;
+        --tf-welcome-footer-gap: 12px;
+        --tf-welcome-footer-padding: 10px;
+        padding: 18px 24px;
+    }
+
+    .tf-welcome-card {
+        min-height: 0;
+        padding: 10px 16px;
+        gap: 5px;
+    }
+}

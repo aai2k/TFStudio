@@ -573,7 +573,6 @@ const locale: LocaleShape<typeof en> = {
   },
   welcome: {
     title: 'Benvenuto in TFStudio',
-    subtitle: 'Progettazione professionale di film sottili ottici. Iniziamo.',
     newTitle: 'Nuovo design',
     newDesc: 'Parti da un substrato nudo e costruisci lo stack strato per strato.',
     tutorialsTitle: 'Tutorial',

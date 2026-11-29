@@ -71,42 +71,47 @@ export function TutorialsBrowser({ c, t, lessons = [], doneKeys, onStart, onClos
             style: {
                 backgroundColor: c.panel, border: `1px solid ${c.border}`, borderRadius: 14,
                 boxShadow: '0 12px 48px rgba(0,0,0,0.55)', width: 660, maxWidth: '94vw',
-                maxHeight: '88vh', overflowY: 'auto', padding: 28,
+                maxHeight: '88vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 28,
                 fontFamily: 'system-ui, -apple-system, sans-serif',
             },
         },
             // Header
-            h('div', { style: { marginBottom: 20 } },
-                h('h2', { style: { margin: 0, fontSize: 21, fontWeight: 700, color: c.text } }, tu.title),
+            h('div', { style: { flexShrink: 0, marginBottom: 20 } },
+                h('h2', { id: 'tf-tutorials-title', style: { margin: 0, fontSize: 21, fontWeight: 700, color: c.text } }, tu.title),
                 h('div', { style: { fontSize: 12.5, color: c.textDim, marginTop: 5 } }, tu.subtitle),
             ),
 
             // Lessons grouped by level
-            byLevel.map(g =>
-                h('div', { key: g.level, style: { marginBottom: 18 } },
-                    h('div', {
-                        style: {
-                            display: 'flex', alignItems: 'center', gap: 8, marginBottom: 9,
-                            fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
-                            color: LEVEL_COLOR[g.level] || c.textDim,
+            h('div', {
+                role: 'region', 'aria-labelledby': 'tf-tutorials-title', tabIndex: 0,
+                style: { minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: 2 },
+            },
+                byLevel.map(g =>
+                    h('div', { key: g.level, style: { marginBottom: 18 } },
+                        h('div', {
+                            style: {
+                                display: 'flex', alignItems: 'center', gap: 8, marginBottom: 9,
+                                fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
+                                color: LEVEL_COLOR[g.level] || c.textDim,
+                            },
                         },
-                    },
-                        h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: LEVEL_COLOR[g.level] || c.textDim } }),
-                        tu.levels[g.level],
-                    ),
-                    g.items.map(lesson =>
-                        h(LessonRow, {
-                            key: lesson.key, lesson,
-                            text: (tu.lessons as Record<string, { title: string; summary: string }>)[lesson.key] || { title: lesson.key, summary: '' },
-                            done: done.has(lesson.key), c, t, onStart,
-                        })
-                    ),
-                )
+                            h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: LEVEL_COLOR[g.level] || c.textDim } }),
+                            tu.levels[g.level],
+                        ),
+                        g.items.map(lesson =>
+                            h(LessonRow, {
+                                key: lesson.key, lesson,
+                                text: (tu.lessons as Record<string, { title: string; summary: string }>)[lesson.key] || { title: lesson.key, summary: '' },
+                                done: done.has(lesson.key), c, t, onStart,
+                            })
+                        ),
+                    )
+                ),
             ),
 
             // Footer
             h('div', {
-                style: { display: 'flex', justifyContent: 'flex-end', marginTop: 14, paddingTop: 16, borderTop: `1px solid ${c.border}` },
+                style: { flexShrink: 0, display: 'flex', justifyContent: 'flex-end', marginTop: 14, paddingTop: 16, borderTop: `1px solid ${c.border}` },
             },
                 h('button', {
                     onClick: onClose,

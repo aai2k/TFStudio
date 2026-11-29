@@ -851,7 +851,7 @@ export function ProjectExplorer({
           fontFamily: 'system-ui, -apple-system, sans-serif'
         }
       },
-        h('div', { style: { marginBottom: 8, opacity: 0.5 } }, '📄'),
+        h('div', { 'aria-hidden': true, style: { marginBottom: 8 } }, h(FileIcon, { color: c.iconFile })),
         h('div', null, t.explorer.emptyState),
         h('div', { style: { marginTop: 4 } },
           h('span', {

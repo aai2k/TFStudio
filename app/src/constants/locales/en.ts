@@ -581,7 +581,6 @@ export default {
   // First-run welcome screen
   welcome: {
     title: 'Welcome to TFStudio',
-    subtitle: 'Professional optical thin-film design. Let’s get you started.',
     newTitle: 'New design',
     newDesc: 'Start from a bare substrate and build your stack layer by layer.',
     tutorialsTitle: 'Tutorials',

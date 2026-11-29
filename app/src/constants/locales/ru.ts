@@ -575,7 +575,6 @@ const locale: LocaleShape<typeof en> = {
   // Экран приветствия при первом запуске
   welcome: {
     title: 'Добро пожаловать в TFStudio',
-    subtitle: 'Дизайн оптических покрытий',
     newTitle: 'Новый проект',
     newDesc: 'Начните с подложки и создайте покрытие.',
     tutorialsTitle: 'Уроки',
