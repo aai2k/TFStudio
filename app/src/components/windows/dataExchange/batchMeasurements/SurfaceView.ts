@@ -4,15 +4,17 @@ import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import { fitSurface, mesh, surfaceFields, surfacePoints, terms, type Method, type SurfaceRow } from './surfaceModel.js';
 import { SurfacePlot } from './SurfacePlot.js';
-import type { Geometry } from './model.js';
+import { symbols, type Geometry } from './model.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useMemo, useState } = React;
-const rounded = (v: number) => Number(v.toPrecision(6)).toString();
+const rounded = (value: number, digits: number) => Number(value.toPrecision(digits)).toString();
 
-function equation(coefficients: number[], model: keyof typeof terms, symbol: string) {
-    const tail = coefficients.slice(1).map((value, i) => (value < 0 ? ' − ' : ' + ') + rounded(Math.abs(value)) + ' ' + terms[model][i + 1]);
-    return symbol + ' = ' + rounded(coefficients[0]!) + tail.join('');
+export function SurfaceEquation({ coefficients, model, symbol }: { coefficients: number[]; model: keyof typeof terms; symbol: string }) {
+    return h('p', { className: 'bm-equation' },
+        h('span', null, symbol + ' = ' + rounded(coefficients[0]!, 5)),
+        coefficients.slice(1).map((value, i) => h('span', { key: terms[model][i + 1] },
+            (value < 0 ? ' − ' : ' + ') + rounded(Math.abs(value), 4) + ' ' + terms[model][i + 1])));
 }
 
 export function SurfaceView({ c, t, rows, geometry, reference }: {
@@ -24,6 +26,7 @@ export function SurfaceView({ c, t, rows, geometry, reference }: {
     const [three, setThree] = useState(false), [contours, setContours] = useState(true), [markers, setMarkers] = useState(true);
     const fields = useMemo(() => surfaceFields(rows, { thickness: w.filmThickness, nm: t.units.nm, front: w.coatedFace, back: w.backFace, average: w.average }), [rows, w, t]);
     const field = fields.find(candidate => candidate.id === fieldId) ?? fields[0]!;
+    const symbol = field.quantity ? symbols[field.quantity] : 'd';
     const samples = useMemo(() => surfacePoints(rows, field, nm, phase), [rows, field, nm, phase]);
     const fitted = useMemo(() => fitSurface(samples.points, method), [samples, method]);
     const error = samples.ambiguous ? 'phaseSpan' : fitted.error;
@@ -42,13 +45,14 @@ export function SurfaceView({ c, t, rows, geometry, reference }: {
             h('div', { className: 'bm-surface-options' },
                 h('label', null, h('input', { type: 'checkbox', checked: contours, onChange: event => setContours(event.target.checked) }), w.contours),
                 h('label', null, h('input', { type: 'checkbox', checked: markers, onChange: event => setMarkers(event.target.checked) }), w.points)),
-            h('p', { className: 'bm-dim' }, w.sampleCount(samples.points.length, samples.count)),
-            !error && fitted.coefficients && method !== 'idw' && h(React.Fragment, null,
-                h('p', { className: 'bm-equation' }, equation(fitted.coefficients, method, field.quantity ?? 'd')),
-                h('p', null, 'x, y (' + t.units.mm + ') · ' + field.unit),
-                h('p', null, w.rms + ' ' + rounded(fitted.rms) + ' ' + field.unit),
+            h('p', { className: 'bm-sample-count bm-dim' }, w.sampleCount(samples.points.length, samples.count)),
+            !error && fitted.coefficients && method !== 'idw' && h('div', { className: 'bm-surface-fit' },
+                h(SurfaceEquation, { coefficients: fitted.coefficients, model: method, symbol }),
+                h('p', { className: 'bm-dim' }, symbol + ' (' + field.unit + ') · x, y (' + t.units.mm + ')'),
+                h('dl', { className: 'bm-fit-residual' },
+                    h('dt', null, w.rms), h('dd', { title: String(fitted.rms) }, rounded(fitted.rms, 3) + ' ' + field.unit)),
                 fitted.coefficients.length === samples.points.length && h('p', { className: 'bm-dim' }, w.exact)),
-            h('p', { className: 'bm-dim' }, w.hull)),
+            h('p', { className: 'bm-hull-note bm-dim' }, w.hull)),
         h('section', { className: 'bm-plot' },
             h('div', { className: 'bm-pane-header' }, field.label + (field.quantity ? ' · ' + nm + ' ' + t.units.nm : '')),
             error ? h('div', { className: 'bm-empty', role: 'status' }, w[error])

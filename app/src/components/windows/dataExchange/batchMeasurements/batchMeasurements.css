@@ -78,10 +78,18 @@
 .bm-progress { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .bm-progress progress { width: 130px; accent-color: var(--bm-accent); }
 .bm-surface { display: grid; grid-template-columns: 263px minmax(0, 1fr); flex: 1; min-height: 280px; }
-.bm-surface-settings { overflow: auto; padding: 8px; background: var(--bm-panel); border-right: 1px solid var(--bm-border); }
-.bm-surface-options { display: flex; gap: 8px; padding-top: 5px; }
+.bm-surface-settings { overflow: auto; padding: 8px 12px; background: var(--bm-panel); border-right: 1px solid var(--bm-border); }
+.bm-surface-options { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 8px 0 12px; }
+.bm-surface-options label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.bm-surface-options input { margin: 0; accent-color: var(--bm-accent); }
+.bm-sample-count { border-top: 1px solid var(--bm-border); padding-top: 12px; }
+.bm-surface-fit { display: grid; gap: 6px; margin-top: 8px; }
+.bm-fit-residual { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; margin: 4px 0 0; }
+.bm-fit-residual dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bm-hull-note { margin-top: 12px; line-height: 1.45; }
 .bm-surface-canvas { display: block; flex: 1; width: 100%; min-height: 0; }
-.bm-equation { overflow-wrap: anywhere; font-family: monospace; }
+.bm-equation { display: flex; flex-wrap: wrap; gap: 2px 0.5em; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.bm-equation span { white-space: nowrap; }
 @media (max-width: 550px) {
     .bm-plots { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(155px, 1fr)); min-height: 310px; }
     .bm-surface { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(220px, 1fr); }

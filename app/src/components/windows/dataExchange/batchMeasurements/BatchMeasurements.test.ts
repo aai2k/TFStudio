@@ -7,6 +7,7 @@ import { getPalette } from '../../../../constants/colorPalettes.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
+import { SurfaceEquation } from './SurfaceView.js';
 import { BatchMeasurements } from './BatchMeasurements.js';
 import { worksheet, type Design } from './model.js';
 import type { CharacterizationEvent } from '../../../../backend/types/CharacterizationEvent.js';
@@ -75,4 +76,14 @@ it('writes curve and coordinate edits to the design and keeps a completed fit on
     await waitFor(() => expect(within(screen.getByRole('status')).getByText('Cancelled')).toBeTruthy());
     expect(screen.getByText('124')).toBeTruthy();
     expect(screen.getByText('0.1000')).toBeTruthy();
+});
+
+it('keeps each signed surface term and its variable together when the equation wraps', () => {
+    const { container } = render(h(SurfaceEquation, {
+        coefficients: [253.886, 0.0150521, 0.0180455, -0.00160722, 0.000750202, -0.00402118],
+        model: 'quadratic', symbol: 'd',
+    }));
+    expect([...container.querySelectorAll('span')].map(term => term.textContent?.trim())).toEqual([
+        'd = 253.89', '+ 0.01505 x', '+ 0.01805 y', '− 0.001607 x²', '+ 0.0007502 xy', '− 0.004021 y²',
+    ]);
 });
