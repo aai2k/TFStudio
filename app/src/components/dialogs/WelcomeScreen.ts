@@ -2,8 +2,8 @@
 //
 // Shown automatically the first time TFStudio launches (tracked by the
 // `welcomeSeen` setting) and re-openable any time from Help ▸ Welcome / Tour.
-// Offers the four canonical entry points — new design, sample design, guided
-// tour, documentation — plus a short list of built-in starter designs.
+// Offers a new design, tutorials, guided tour, and documentation, plus a short
+// list of built-in starter designs.
 //
 // Pure presentation: every action is a callback supplied by the renderer; this
 // component owns no app state. All display text comes from `t.welcome.*`.
@@ -68,18 +68,20 @@ function Card({ icon, title, desc, c, onClick }: { icon: import('react').ReactNo
         onMouseEnter: () => setHov(true),
         onMouseLeave: () => setHov(false),
         style: {
-            display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8,
-            textAlign: 'left', padding: '16px 16px', borderRadius: 10, cursor: off ? 'default' : 'pointer',
+            display: 'flex', alignItems: 'center', gap: 12,
+            textAlign: 'left', padding: '8px 12px', borderRadius: 10, cursor: off ? 'default' : 'pointer',
             background: hov && !off ? c.hover : 'transparent',
             border: `1px solid ${hov && !off ? c.accent : c.border}`,
             color: c.text, transition: 'background-color 0.12s, border-color 0.12s',
-            fontFamily: 'system-ui, -apple-system, sans-serif', minHeight: 108,
+            fontFamily: 'system-ui, -apple-system, sans-serif',
             opacity: off ? 0.4 : 1,
         },
     },
-        h('span', { style: { color: c.accent, display: 'flex' } }, icon),
-        h('span', { style: { fontSize: 14, fontWeight: 600 } }, title),
-        h('span', { style: { fontSize: 11.5, color: c.textDim, lineHeight: 1.35 } }, desc),
+        h('span', { style: { color: c.accent, display: 'flex', flexShrink: 0 } }, icon),
+        h('span', { style: { display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0, overflowWrap: 'anywhere' } },
+            h('span', { style: { fontSize: 14, fontWeight: 600 } }, title),
+            h('span', { style: { fontSize: 11.5, color: c.textDim, lineHeight: 1.35 } }, desc),
+        ),
     );
 }
 
@@ -92,7 +94,7 @@ function SampleRow({ name, desc, c, onClick }: { name: string; desc: string; c: 
         onMouseLeave: () => setHov(false),
         style: {
             display: 'flex', alignItems: 'center', gap: 12, width: '100%',
-            padding: '9px 12px', borderRadius: 7, cursor: 'pointer', textAlign: 'left',
+            padding: '6px 12px', borderRadius: 7, cursor: 'pointer', textAlign: 'left',
             background: hov ? c.hover : 'transparent',
             border: `1px solid ${hov ? c.accent : 'transparent'}`,
             color: c.text, fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -131,39 +133,38 @@ export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, set
         h('div', {
             style: {
                 backgroundColor: c.panel, border: `1px solid ${c.border}`, borderRadius: 14,
-                boxShadow: '0 12px 48px rgba(0,0,0,0.55)', width: 720, maxWidth: '94vw',
-                maxHeight: '90vh', overflowY: 'auto', padding: 32,
+                boxShadow: '0 12px 48px rgba(0,0,0,0.55)', width: 760, maxWidth: '94vw',
+                maxHeight: 'calc(100vh - 24px)', overflowY: 'auto', padding: 'clamp(16px, 3vh, 24px)',
                 fontFamily: 'system-ui, -apple-system, sans-serif',
             },
         },
             // ── Header ──────────────────────────────────────────────────────────
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 16, marginBottom: 6, justifyContent: 'space-between' } },
-                h('div', { style: { display: 'flex', alignItems: 'center', gap: 16, minWidth: 0 } },
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginBottom: 16 } },
+                h('div', { style: { display: 'flex', flex: '1 1 310px', alignItems: 'center', gap: 12, minWidth: 0 } },
                     h('img', {
                         src: APP_ICON, alt: '',
-                        style: { width: 64, height: 64, objectFit: 'contain', flexShrink: 0 },
+                        style: { width: 48, height: 48, objectFit: 'contain', flexShrink: 0 },
                     }),
                     h('div', null,
-                        h('h2', { style: { margin: 0, fontSize: 24, fontWeight: 700, color: c.text } }, w.title),
+                        h('h2', { style: { margin: 0, fontSize: 22, fontWeight: 700, color: c.text } }, w.title),
                         h('div', { style: { fontSize: 13, color: c.textDim, marginTop: 4 } }, w.subtitle),
+                        version && h('div', {
+                            style: { fontSize: 11, color: c.textDim, marginTop: 4 },
+                        }, `${t.dialogs.about.version} ${version}`),
                     ),
                 ),
                 // Quick theme + language pickers (same options as Settings) so a
                 // first-run user can set look & language before doing anything.
-                showPrefs && h('div', { style: { display: 'flex', gap: 10, flexShrink: 0 } },
+                showPrefs && h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10 } },
                     h(PrefSelect, { label: t.settings.colorTheme, value: theme, onChange: (e) => setTheme!(e.target.value), c },
                         getPaletteNames().map(name => h('option', { key: name, value: name }, name))),
                     h(PrefSelect, { label: t.settings.language, value: locale, onChange: (e) => setLocale!(e.target.value), c },
                         availableLocales.map(loc => h('option', { key: loc.code, value: loc.code }, loc.name))),
                 ),
             ),
-            version && h('div', {
-                style: { fontSize: 11, color: c.textDim, marginBottom: 22, marginLeft: 80, marginTop: -2 },
-            }, `${t.dialogs.about.version} ${version}`),
-
             // ── Primary action cards (2×2) ──────────────────────────────────────
             h('div', {
-                style: { display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12, marginBottom: 26 },
+                style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, marginBottom: 14 },
             },
                 h(Card, { icon: ICON.new,   title: w.newTitle,      desc: w.newDesc,      c, onClick: onNewDesign }),
                 h(Card, { icon: ICON.learn, title: w.tutorialsTitle, desc: w.tutorialsDesc, c, onClick: onTutorials }),
@@ -194,7 +195,7 @@ export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, set
             h('div', {
                 style: {
                     display: 'flex', justifyContent: 'flex-end', alignItems: 'center',
-                    marginTop: 28, paddingTop: 18, borderTop: `1px solid ${c.border}`,
+                    marginTop: 14, paddingTop: 10, borderTop: `1px solid ${c.border}`,
                 },
             },
                 h('button', {
