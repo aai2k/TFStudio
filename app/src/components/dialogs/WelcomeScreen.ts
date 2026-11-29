@@ -147,7 +147,7 @@ export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, set
                         h('h2', { style: { margin: 0, fontSize: 24, fontWeight: 700, color: c.text } }, w.title),
                         version && h('div', {
                             style: { fontSize: 11, color: c.textDim, marginTop: 4 },
-                        }, `D__{t.dialogs.about.version} ${version}`),
+                        }, t.dialogs.about.version, ' ', version),
                     ),
                 ),
                 // Quick theme + language pickers (same options as Settings) so a
