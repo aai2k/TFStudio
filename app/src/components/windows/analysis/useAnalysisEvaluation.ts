@@ -113,19 +113,20 @@ function watchedEvaluation(operation: string, payload: Payload | null, report: (
  * drops the answer to the stale one. While the answer for a new payload is computed, the
  * last answer of the same operation stays on screen, so a plot that follows a running
  * optimization does not blank between its steps; `busy` is reported only when there is
- * nothing to show yet.
+ * nothing to show yet. Pass a retention key when the previous answer applies
+ * only to a particular view, such as one side of a coating.
  */
 export function useAnalysisEvaluation<Data = unknown, Request extends object | null = object | null>(
-    active: boolean, operation: string, payload: Request,
+    active: boolean, operation: string, payload: Request, retentionKey?: string,
 ): Evaluation<Data, Request> {
-    const [state, setState] = useState<Evaluation<Data, Request>>({ data: null, error: null, busy: false, payload: null, operation: null });
+    const [state, setState] = useState<Evaluation<Data, Request> & { retentionKey?: string }>({ data: null, error: null, busy: false, payload: null, operation: null });
 
     useEffect(() => (active
-        ? watchedEvaluation(operation, payload as Payload | null, next => setState({ ...next, data: next.data as Data | null, payload, operation }))
-        : undefined), [active, operation, payload]);
+        ? watchedEvaluation(operation, payload as Payload | null, next => setState({ ...next, data: next.data as Data | null, payload, operation, retentionKey }))
+        : undefined), [active, operation, payload, retentionKey]);
 
-    if (!active || state.payload === payload) return state;
-    return state.data != null && state.operation === operation
+    if (!active || (state.payload === payload && state.retentionKey === retentionKey)) return state;
+    return state.data != null && state.operation === operation && state.retentionKey === retentionKey
         ? { data: state.data, error: null, busy: false }
         : { data: null, error: null, busy: true };
 }

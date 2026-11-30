@@ -29,6 +29,8 @@ The chart under the table is the run as the monitor sees it: signal against cumu
 
 ## Controls and settings
 
+Use **Front** or **Back** to choose the coating to monitor. A side with no layers is disabled. Each side keeps its own chip assignments and monitoring wavelengths.
+
 **Layers per chip** assigns the run to chips in deposition order, the first control to reach for when the numbers come out badly. **Auto λ** picks one wavelength per chip, the one at which its worst layer terminates most precisely; a layer with no signal at any wavelength, one of the chip's own index, is left out of the choice and goes to the crystal. **Set all** puts one wavelength on every layer. **Reset plan** discards hand-entered chips and wavelengths. The **Chip** and **λ** cells are editable; a wavelength belongs to the chip, so typing it in one row moves the whole chip, and layers with the same chip number are on the same piece even when not deposited one after another.
 
 | Setting | Meaning |

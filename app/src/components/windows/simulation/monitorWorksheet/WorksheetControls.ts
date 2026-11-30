@@ -14,18 +14,25 @@ declare const React: typeof import('react');
 type Props = { c: Palette; t: typeof en; state: ReturnType<typeof useMonitorWorksheet>; exportOutput: ReturnType<typeof useWorksheetExport>; trailing?: ReactNode[] };
 const { createElement: h } = React;
 
-/**
- * How many layers go on a chip is the one control the answer turns on, so it
- * sits on the row with the two buttons that re-plan the run. Everything about
- * the monitor itself is a setting.
- */
 export function WorksheetControls({ c, t, state, exportOutput, trailing = [] }: Props) {
     const mw = t.monitorWorksheet;
     const { session } = state;
+    const sp = t.processSim;
+    const sideChoice = h(ChoiceGroup, {
+        c, ariaLabel: sp.activeSide, activeId: state.stepCount ? state.side : '',
+        items: [
+            { id: 'front', label: sp.front, disabled: !state.sideOffered.front },
+            { id: 'back', label: sp.back, disabled: !state.sideOffered.back },
+        ],
+        onSelect: side => state.setField('side', side === 'back' ? 'back' : 'front'),
+    });
+    if (!state.stepCount) return h(ControlRow, { c }, sideChoice);
+
     return h(ControlRow, {
         c,
         trailing: [...trailing, h(MonitorSetup, { key: 'setup', c, t, state, exportOutput })],
     },
+        sideChoice,
         h(FieldLabel, { c }, mw.layersPerChip),
         h(NumInput, {
             // A coater property, not a design one: the saved value must
@@ -39,7 +46,7 @@ export function WorksheetControls({ c, t, state, exportOutput, trailing = [] }: 
         }),
         h(ActionButton, {
             label: mw.autoLambda, c, title: mw.autoLambdaTip, tour: 'auto-lambda',
-            disabled: !state.stepCount, onClick: state.autoLambda,
+            onClick: state.autoLambda,
         }),
         h(FieldLabel, { c }, mw.bulkLambda),
         h(NumInput, {
@@ -48,7 +55,7 @@ export function WorksheetControls({ c, t, state, exportOutput, trailing = [] }: 
         }),
         h(ActionButton, {
             label: mw.setAllLambda, c, title: mw.setAllLambdaTip,
-            disabled: !state.stepCount, onClick: state.applyLambdaToAll,
+            onClick: state.applyLambdaToAll,
         }),
         h(ActionButton, {
             label: mw.resetPlan, c, title: mw.resetPlanTip,

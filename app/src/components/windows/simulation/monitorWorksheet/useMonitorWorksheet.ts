@@ -1,4 +1,3 @@
-import { useDesign } from '../../../../state/DesignContext.js';
 import { resolveColor } from '../../../../utils/materials/catalogManager.js';
 import { designMaterialLookup } from '../../../../utils/materials/designMaterials.js';
 import { useCatalogRevision } from '../../../../utils/materials/useCatalogRevision.js';
@@ -6,8 +5,9 @@ import { assignChips } from '../../../../utils/monitoring/monoSim.ts';
 import { depositedAsFront } from '../../../../utils/monitoring/depositedSide.ts';
 import { matName } from '../wizardShared.ts';
 import { usableChipGlass } from './chipGlass.js';
-import { monitorWorksheetSession } from './sessionState.js';
+import { monitorWorksheetSession, patchLayerPlan, planForSteps } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
+import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
 
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -17,13 +17,6 @@ type Worksheet = { rows: MonitorWorksheetRow[]; chips: object[]; xEnd: number; e
 const { useCallback, useMemo } = React;
 
 const EMPTY: Worksheet = { rows: [], chips: [], xEnd: 0 };
-
-// A plan entered by hand is only meaningful while it still has one entry per
-// deposited layer; after the stack is edited it is dropped and the chip size
-// takes over again. The Process Exporter reads the same plan with this rule.
-export function planForSteps(plan: number[] | null | undefined, stepCount: number) {
-    return Array.isArray(plan) && plan.length === stepCount ? plan : null;
-}
 
 // Swatch colour and display name per material id the design deposits.
 function materialMaps(design: SavedDesign | null | undefined, resolveMat: ReturnType<typeof designMaterialLookup>) {
@@ -45,12 +38,13 @@ function worksheetOf(evaluated: { data: unknown; error?: string | null }): Works
     return evaluated.error ? { ...EMPTY, error: new Error(evaluated.error) } : EMPTY;
 }
 
-export function useMonitorWorksheet() {
-    const { design } = useDesign();
+export function useMonitorWorksheet(design: SavedDesign) {
     const [session, setField, patch] = useWindowSession(monitorWorksheetSession, design);
-    // The run deposits the back of a design coated on the back alone.
-    const deposited = useMemo(() => depositedAsFront(design), [design]);
+    const sideOffered = offeredSides(design);
+    const side = resolveAvailableSide(session.side, sideOffered.front, sideOffered.back);
+    const deposited = useMemo(() => depositedAsFront(design, side), [design, side]);
     const stepCount = deposited?.frontLayers?.length || 0;
+    const layerPlan = session.plans[side];
     // The chip glass is not a design material, so an edit to its catalog
     // reaches this window only through the catalog revision.
     const catalogRevision = useCatalogRevision();
@@ -60,11 +54,11 @@ export function useMonitorWorksheet() {
         [design, session.chipMaterial, catalogRevision]);
 
     const chipByStep = useMemo(
-        () => planForSteps(session.chipByStep, stepCount) || assignChips(stepCount, session.layersPerChip),
-        [session.chipByStep, session.layersPerChip, stepCount]);
+        () => planForSteps(layerPlan.chipByStep, stepCount) || assignChips(stepCount, session.layersPerChip),
+        [layerPlan.chipByStep, session.layersPerChip, stepCount]);
     const lambdaByStep = useMemo(
-        () => planForSteps(session.lambdaByStep, stepCount),
-        [session.lambdaByStep, stepCount]);
+        () => planForSteps(layerPlan.lambdaByStep, stepCount),
+        [layerPlan.lambdaByStep, stepCount]);
 
     const options = useMemo(() => ({
         char: session.char,
@@ -84,21 +78,27 @@ export function useMonitorWorksheet() {
     const request = useMemo(
         () => (deposited?.frontLayers?.length ? { design: deposited, options } : null),
         [deposited, options]);
-    const evaluated = useAnalysisEvaluation(!!request, 'monitorWorksheet', request);
-    const result = useMemo(() => worksheetOf(evaluated), [evaluated]);
+    const evaluated = useAnalysisEvaluation(!!request, 'monitorWorksheet', request, side);
+    const result = useMemo(() => request ? worksheetOf(evaluated) : EMPTY, [request, evaluated]);
     const materials = useMemo(() => materialMaps(deposited, resolveMat), [deposited, resolveMat]);
+
+    const updatePlan = useCallback((changes: Partial<typeof layerPlan>) => {
+        patch(current => patchLayerPlan(current.plans, side, changes));
+    }, [patch, side]);
 
     // Changing the chip size re-plans the whole run, which is the point of the
     // control; a wavelength entered by hand is kept.
     const setLayersPerChip = useCallback((value: number) => {
-        patch({ layersPerChip: value, chipByStep: null });
-    }, [patch]);
+        patch(current => ({
+            ...patchLayerPlan(current.plans, side, { chipByStep: null }), layersPerChip: value,
+        }));
+    }, [patch, side]);
 
     const setChipForStep = useCallback((step: number, chip: number) => {
         const next = chipByStep.slice();
         next[step - 1] = Math.max(1, Math.round(chip) || 1);
-        setField('chipByStep', next);
-    }, [chipByStep, setField]);
+        updatePlan({ chipByStep: next });
+    }, [chipByStep, updatePlan]);
 
     // Every layer on a chip is monitored at one wavelength, so typing one into
     // any row moves the whole chip rather than being dropped on rebuild.
@@ -106,28 +106,29 @@ export function useMonitorWorksheet() {
         const next = (lambdaByStep || result.rows.map(row => row.lambda)).slice();
         const chip = chipByStep[step - 1];
         chipByStep.forEach((own, index) => { if (own === chip) next[index] = lambda; });
-        setField('lambdaByStep', next);
-    }, [chipByStep, lambdaByStep, result.rows, setField]);
+        updatePlan({ lambdaByStep: next });
+    }, [chipByStep, lambdaByStep, result.rows, updatePlan]);
 
     // With no index at the reference wavelength the run axis cannot be laid
     // out, so there is nothing to pick from; the worksheet already says why.
     const autoLambda = useCallback(async () => {
-        const answer = await evaluateOnAnalysisWorker('autoChipLambdas', { design: deposited, options }) as { lambdas?: number[] };
-        if (answer.lambdas) setField('lambdaByStep', answer.lambdas);
-    }, [deposited, options, setField]);
+        if (!request) return;
+        const answer = await evaluateOnAnalysisWorker('autoChipLambdas', request) as { lambdas?: number[] };
+        if (answer.lambdas) updatePlan({ lambdaByStep: answer.lambdas });
+    }, [request, updatePlan]);
 
     const bulkLambda = session.bulkLambda ?? (design?.referenceWavelength || 550);
     const setBulkLambda = useCallback((value: number | null) => setField('bulkLambda', value), [setField]);
     const applyLambdaToAll = useCallback(() => {
-        if (bulkLambda > 0) setField('lambdaByStep', new Array(stepCount).fill(bulkLambda));
-    }, [bulkLambda, stepCount, setField]);
+        if (bulkLambda > 0) updatePlan({ lambdaByStep: new Array(stepCount).fill(bulkLambda) });
+    }, [bulkLambda, stepCount, updatePlan]);
 
     const resetPlan = useCallback(() => {
-        patch({ chipByStep: null, lambdaByStep: null });
-    }, [patch]);
+        updatePlan({ chipByStep: null, lambdaByStep: null });
+    }, [updatePlan]);
 
     return {
-        design, stepCount, resolveMat,
+        design, stepCount, side, sideOffered, resolveMat,
         matColorMap: materials.colors, matNames: materials.names,
         rows: result.rows, xEnd: result.xEnd,
         error: result.error || null,
@@ -136,6 +137,6 @@ export function useMonitorWorksheet() {
         session, setField,
         setLayersPerChip, setChipForStep, setLambdaForStep, autoLambda, resetPlan,
         bulkLambda, setBulkLambda, applyLambdaToAll,
-        planned: !!(session.chipByStep || session.lambdaByStep),
+        planned: !!(layerPlan.chipByStep || layerPlan.lambdaByStep),
     };
 }

@@ -17,6 +17,7 @@ import { BUILTIN_TEMPLATES, DEFAULT_TEMPLATE_ID, blocksFromTemplate } from '../.
 import { gatherDesignData } from '../../../../utils/report/reportData.js';
 import { composeReport } from '../../../../utils/report/template.js';
 import { errorAnalysisSession } from '../../analysis/errorAnalysis/sessionState.js';
+import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { monitorWorksheetSession } from '../../simulation/monitorWorksheet/sessionState.js';
 import { useFineSpecification } from '../../design/specification/useSpecificationResults.js';
 import { reportSession, APP_LANGUAGE } from './sessionState.js';
@@ -74,7 +75,7 @@ function useStoreTick(store: { watch: (fn: () => void) => () => void }) {
 // typed) leaves the page alone. A Monte-Carlo run carries the settings it was
 // made with, so the run is all the report reads from that window.
 const MONTE_CARLO_KEYS = ['result'];
-const WORKSHEET_KEYS = ['char', 'theta', 'polarization', 'layersPerChip', 'witnessRatio', 'signalErrorPct', 'absSignalErrorPct', 'maxTerminationErrPct', 'chipMaterial', 'chipByStep', 'lambdaByStep'];
+const WORKSHEET_KEYS = ['char', 'theta', 'polarization', 'layersPerChip', 'witnessRatio', 'signalErrorPct', 'absSignalErrorPct', 'maxTerminationErrPct', 'chipMaterial'];
 
 const pick = (values: object, keys: string[]) => Object.fromEntries(keys.map(key => [key, (values as Record<string, unknown>)[key]]));
 const sameValues = (a: Record<string, unknown>, b: Record<string, unknown>) => Object.keys(a).every(key => a[key] === b[key]);
@@ -82,11 +83,16 @@ const sameValues = (a: Record<string, unknown>, b: Record<string, unknown>) => O
 // What the two windows hold for each covered design, read without touching
 // their stores.
 function readExternal(designs: SavedDesign[]): ExternalRow[] {
-    return designs.map(design => ({
-        id: design.id,
-        monteCarlo: pick(errorAnalysisSession.peek(design), MONTE_CARLO_KEYS),
-        worksheet: pick(monitorWorksheetSession.peek(design), WORKSHEET_KEYS),
-    }));
+    return designs.map(design => {
+        const worksheet = monitorWorksheetSession.peek(design);
+        const { front, back } = offeredSides(design);
+        const side = resolveAvailableSide(worksheet.side, front, back);
+        return {
+            id: design.id,
+            monteCarlo: pick(errorAnalysisSession.peek(design), MONTE_CARLO_KEYS),
+            worksheet: { ...pick(worksheet, WORKSHEET_KEYS), side, ...worksheet.plans[side] },
+        };
+    });
 }
 
 function sameExternal(a: ExternalRow[], b: ExternalRow[]) {

@@ -3,7 +3,6 @@ import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
 type Setup = ReturnType<typeof useSetupState>;
 type Deposition = ReturnType<typeof useDepositionState>;
-type Design = ReturnType<typeof useDesign>['design'];
 type Colors = ComponentProps<typeof ProcessControls>['c'];
 
 import { useDesign } from '../../../../state/DesignContext.js';
@@ -39,19 +38,12 @@ export function buildNotices({ sp, t, setup, deposition, chipMode, rangeNotice, 
     return notices;
 }
 
-// The chip plan is indexed over every layer of the side, zero-thickness ones
-// included, the way the Monitor Worksheet indexes it.
-function sideLayerCount(design: Design, activeSide: string) {
-    const layers = activeSide === 'front' ? design?.frontLayers : design?.backLayers;
-    return layers?.length || 0;
-}
-
 export function ProcessSimulator({ c, t }: { c: Colors; t: typeof en }) {
     const { design } = useDesign();
     const sp = t.processSim;
     const setup = useSetupState(DEFAULT_OUTPUT);
     const chipMode = setup.mode === 'chips';
-    const chips = useChipPlan(design, sideLayerCount(design, setup.activeSide), chipMode);
+    const chips = useChipPlan(design, setup.activeSide === 'front' ? 'front' : 'back', chipMode);
     const deposition = useDepositionState(design, setup, chips.plan);
     const spectra = useSpectra(design, setup, deposition, chips.plan);
     const save = useProcessSave(design, setup, deposition.N, sp, chips.plan);

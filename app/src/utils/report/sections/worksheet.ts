@@ -8,12 +8,13 @@
 import { escapeHtml } from '../svgChart.js';
 import { num, deg, tt as lookup, polText, blockTitle, wrap, table, note, subtitleOf, chip, cull } from './format.js';
 import { blockData } from './otherSections.js';
+import type { Side } from '../../../backend/types/Side.js';
 
 type Words = Record<string, string>;
-type Translation = { mw?: Words; aoi?: string; polAvg?: string; noLayers?: string; worksheetPoor?: (count: number) => string; worksheetOrder?: string; layersWord?: string; chipsWord?: string; sectionTitles?: Words };
+type Translation = { mw?: Words; aoi?: string; polAvg?: string; noLayers?: string; worksheetPoor?: (count: number) => string; worksheetOrder?: string; layersWord?: string; chipsWord?: string; sectionTitles?: Words; frontCoating?: string; backCoating?: string };
 type Row = { step: number; chip: string | number; onChip: string | number; material: string; materialName?: string; color?: string; lambda: number; signal?: number | null; turningPoints?: number | null; amplitude?: number | null; swingIn?: number | null; swingOut?: number | null; cutoffRatio?: number | null; terminationErrNm?: number | null; poor?: boolean; crystalNm?: number | null; initialLevel?: number | null };
 type Settings = { char: string; theta?: number | null; pol: string; chipGlass: string; witnessRatio: number; signalErrorPct: number; maxTerminationErrPct: number };
-type Context = { tr: Translation; data: { summary?: { front?: { materialId: string; color: string }[] } | null; blocks: Record<string, unknown> }; block: { id: string }; designName?: string; designLabel?: string };
+type Context = { tr: Translation; data: { summary?: Partial<Record<Side, { materialId: string; color: string }[]>> | null; blocks: Record<string, unknown> }; block: { id: string }; designName?: string; designLabel?: string };
 const tt = (tr: object | null | undefined, key: string, fallback: string) => lookup(tr as Partial<Record<string, string>> | null | undefined, key, fallback);
 const pctOf = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? num(null) : num(v * 100, 2));
 
@@ -57,12 +58,13 @@ function captionOf(s: Settings, tr: Translation) {
 export function buildWorksheet(ctx: Context) {
   const { tr, data } = ctx;
   const title = blockTitle(tr, 'worksheet', 'Monitoring worksheet');
-  const { d: result, fail } = blockData(ctx, 'worksheet', title) as { d?: { rows: Row[]; chips: unknown[]; settings: Settings }; fail?: string };
+  const { d: result, fail } = blockData<{ rows: Row[]; chips: unknown[]; settings: Settings; side: Side }>(ctx, 'worksheet', title);
   if (fail) return fail;
   const d = result!;
   if (!d.rows.length) return wrap('worksheet', title, note(escapeHtml(tt(tr, 'noLayers', 'No layers'))), { subtitle: subtitleOf(ctx) });
   const mw = tr?.mw || {};
-  const colorOf = Object.fromEntries((data.summary?.front || []).map(l => [l.materialId, l.color]));
+  const side = d.side === 'back' ? tt(tr, 'backCoating', 'Back coating') : tt(tr, 'frontCoating', 'Front coating');
+  const colorOf = Object.fromEntries((data.summary?.[d.side] || []).map(l => [l.materialId, l.color]));
   const rows = d.rows.map(r => ({ ...r, color: colorOf[r.material] }));
   const headers = KEYS.map(k => escapeHtml(COLUMNS[k]!.label(mw)));
   const body = rows.map(r => KEYS.map(k => COLUMNS[k]!.cell(r, mw)));
@@ -71,6 +73,6 @@ export function buildWorksheet(ctx: Context) {
   let inner = table(headers, body, { align: KEYS.map(k => COLUMNS[k]!.align), cls: 'tf-dense' }) + note(captionOf(d.settings, tr));
   if (poor) inner += note(`<span class="tf-fail">${escapeHtml(typeof tr?.worksheetPoor === 'function' ? tr.worksheetPoor(poor) : `${poor} layers exceed the allowed termination error`)}</span>`);
   inner += note(escapeHtml(tt(tr, 'worksheetOrder', 'Steps run in deposition order; step 1 is the layer next to the substrate.')));
-  const sub = `${d.rows.length} ${escapeHtml(tt(tr, 'layersWord', 'layers'))} · ${d.chips.length} ${escapeHtml(tt(tr, 'chipsWord', 'chips'))}`;
+  const sub = `${escapeHtml(side)} · ${d.rows.length} ${escapeHtml(tt(tr, 'layersWord', 'layers'))} · ${d.chips.length} ${escapeHtml(tt(tr, 'chipsWord', 'chips'))}`;
   return wrap('worksheet', title, inner, { subtitle: subtitleOf(ctx, sub), breakable: true });
 }

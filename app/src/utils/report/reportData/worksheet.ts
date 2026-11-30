@@ -9,32 +9,28 @@
 
 import { sessionDefaults } from '../../../constants/analysisDefaults.js';
 import { assignChips } from '../../monitoring/monoSim.ts';
-import { depositedAsFront } from '../../monitoring/depositedSide.ts';
+import { depositedAsFront, depositedSide } from '../../monitoring/depositedSide.ts';
 import { usableChipGlass } from '../../../components/windows/simulation/monitorWorksheet/chipGlass.js';
+import { planForSteps } from '../../../components/windows/simulation/monitorWorksheet/sessionState.js';
 import { evaluateOnAnalysisWorker } from '../../../components/windows/analysis/useAnalysisEvaluation.js';
 import { materialName } from './engines.js';
 import type { SavedDesign } from '../../io/newDesign.js';
-type Monitor = { char: string; theta: number; polarization: string; chipMaterial?: string; witnessRatio: number; signalErrorPct: number; absSignalErrorPct: number; maxTerminationErrPct: number; chipByStep?: number[] | null; lambdaByStep?: number[] | null; layersPerChip: number };
+import type { Side } from '../../../backend/types/Side.js';
+type Monitor = { side?: Side; char: string; theta: number; polarization: string; chipMaterial?: string; witnessRatio: number; signalErrorPct: number; absSignalErrorPct: number; maxTerminationErrPct: number; chipByStep?: number[] | null; lambdaByStep?: number[] | null; layersPerChip: number };
 type Row = { material: string } & Record<string, unknown>;
-
-// A chip plan entered by hand only holds while it still has one entry per
-// deposited layer; after the stack is edited the chip size takes over again.
-function planForSteps(plan: number[] | null | undefined, stepCount: number) {
-  return Array.isArray(plan) && plan.length === stepCount ? plan : null;
-}
 
 /**
  * @param {object} design
  * @param {object} [monitor]  the Monitor Worksheet window's values for the design, under
- *                            the window's own keys: `char`, `theta`, `polarization`,
+ *                            the window's own keys: `side`, `char`, `theta`, `polarization`,
  *                            `layersPerChip`, `witnessRatio`, `signalErrorPct`,
  *                            `absSignalErrorPct`, `maxTerminationErrPct`, `chipMaterial`,
  *                            `chipByStep`, `lambdaByStep`
  */
 export async function computeWorksheet(design: SavedDesign, monitor?: Partial<Monitor> | null) {
   const v = { ...sessionDefaults('monitorWorksheet'), ...(monitor || {}) } as Monitor;
-  // The run deposits the back of a design coated on the back alone.
-  const deposited = depositedAsFront(design);
+  const side = v.side ?? depositedSide(design);
+  const deposited = depositedAsFront(design, side);
   const stepCount = deposited?.frontLayers?.length || 0;
   // A chip glass that resolves nowhere gives way to the substrate, as it does in the window.
   const { chipMaterial } = usableChipGlass(design, v.chipMaterial);
@@ -43,7 +39,7 @@ export async function computeWorksheet(design: SavedDesign, monitor?: Partial<Mo
     char: v.char, theta: v.theta, pol: v.polarization, chipGlass, witnessRatio: v.witnessRatio,
     signalErrorPct: v.signalErrorPct, absSignalErrorPct: v.absSignalErrorPct, maxTerminationErrPct: v.maxTerminationErrPct,
   };
-  if (!stepCount) return { rows: [], chips: [], settings };
+  if (!stepCount) return { rows: [], chips: [], settings, side };
   const out = await evaluateOnAnalysisWorker('monitorWorksheet', {
     design: deposited,
     options: {
@@ -57,6 +53,6 @@ export async function computeWorksheet(design: SavedDesign, monitor?: Partial<Mo
   }) as { rows: Row[]; chips: unknown[] };
   return {
     rows: out.rows.map(row => ({ ...row, materialName: materialName(design, row.material) })),
-    chips: out.chips, settings,
+    chips: out.chips, settings, side,
   };
 }

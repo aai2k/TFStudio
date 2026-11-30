@@ -9,6 +9,7 @@
  * See utils/monitoring/monoSim/worksheet.js for what the columns mean.
  */
 
+import { useDesign } from '../../../../state/DesignContext.js';
 import { SplitPane } from '../../../docking/SplitPane.js';
 import { ExportMenu } from '../../../ui/ExportMenu.js';
 import { ResultsGrid } from '../../../ui/ResultsSection.js';
@@ -25,6 +26,7 @@ import { worksheetRows } from './worksheetRows.ts';
 import type { EChartsType } from 'echarts';
 import type { Palette } from '../../../../constants/colorPalettes.ts';
 import type en from '../../../../constants/locales/en.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { ChartRow } from './figure.js';
 import type { DockSplit } from '../../../docking/treeUtils.js';
 import type { WorksheetDisplayRow } from './worksheetRows.js';
@@ -33,6 +35,7 @@ const WorksheetGrid = ResultsGrid<WorksheetDisplayRow>;
 const { createElement: h, useRef } = React;
 
 const SPLIT_CHILDREN = [{ id: 'worksheet-table' }, { id: 'worksheet-chart' }];
+type Props = { c: Palette; t: typeof en };
 
 // A material with no index at a wavelength the worksheet needs, or one that
 // resolves nowhere, is named in the user's language; any other failure shows
@@ -48,8 +51,13 @@ function errorLabel(error: (Error & { code?: string; materialId?: string; lambda
     return error.message || String(error);
 }
 
-export function MonitorWorksheet({ c, t }: { c: Palette; t: typeof en }) {
-    const state = useMonitorWorksheet();
+export function MonitorWorksheet(props: Props) {
+    const { design } = useDesign();
+    return h(Worksheet, { ...props, design, key: design.id });
+}
+
+function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
+    const state = useMonitorWorksheet(design);
     const { rows, poorCount } = state;
     const mw = t.monitorWorksheet;
     const error = errorLabel(state.error, t, state.resolveMat);
@@ -61,8 +69,6 @@ export function MonitorWorksheet({ c, t }: { c: Palette; t: typeof en }) {
     const tableRows = worksheetRows(rows, state.matNames);
     const chartRef = useRef<EChartsType | null>(null);
     const exported = useWorksheetExport({ state, columns, tableRows, chartRef, t });
-
-    if (!state.stepCount) return h(CenteredMessage, { c, message: mw.noLayers });
 
     return h(AnalysisWindow, { c },
         h(WorksheetControls, {
@@ -90,7 +96,7 @@ export function MonitorWorksheet({ c, t }: { c: Palette; t: typeof en }) {
             ],
         }),
         h(PlotArea, null,
-            h(SplitPane, {
+            state.stepCount ? h(SplitPane, {
                 c,
                 node: { direction: 'v', sizes: state.session.splitSizes, children: SPLIT_CHILDREN } as DockSplit,
                 onSizesChange: sizes => state.setField('splitSizes', sizes),
@@ -102,7 +108,7 @@ export function MonitorWorksheet({ c, t }: { c: Palette; t: typeof en }) {
                     : h(WorksheetChart, {
                         rows: rows as ChartRow[], c, t, layersInView: state.session.layersInView, chartRef,
                     })],
-            }),
+            }) : h(CenteredMessage, { c, message: mw.noLayers }),
         ),
     );
 }

@@ -1,20 +1,23 @@
 import { registryKeys, sessionDefaults } from '../../../../constants/analysisDefaults.js';
 import { createWindowSession } from '../../windowSession.js';
+import type { Side } from '../../../../backend/types/Side.js';
+
+type LayerPlan = { chipByStep: number[] | null; lambdaByStep: number[] | null };
+const EMPTY_PLAN: LayerPlan = { chipByStep: null, lambdaByStep: null };
 
 type WorksheetState = {
     colors: Record<string, string>;
     layersPerChip: number; witnessRatio: number; signalErrorPct: number;
     absSignalErrorPct: number; maxTerminationErrPct: number; layersInView: number;
     theta: number; char: string; polarization: string;
-    chipByStep: number[] | null; lambdaByStep: number[] | null;
+    side: Side; plans: Record<Side, LayerPlan>;
     bulkLambda: number | null; chipMaterial: string | null; splitSizes: number[];
 };
 
-// The chip plan, the monitoring wavelengths and the chip glass belong to the
-// coating being planned, so each design keeps its own and none carries across
-// a design change. The plans start empty and are derived from the chip size
-// until the user overrides a row; the chip glass follows the design substrate
-// until another material is picked.
+// Each coating keeps its own chip assignments and monitoring wavelengths.
+// Until a row is overridden, the chip size sets the assignments and the design
+// reference wavelength sets the monitoring wavelength. Chip glass follows the
+// design substrate until another material is picked.
 //
 // The rest is the monitor itself: what it measures, how accurately, and the
 // termination error a layer is allowed. That is a property of the coater rather
@@ -23,7 +26,8 @@ type WorksheetState = {
 export const monitorWorksheetSession = createWindowSession(
     {
         ...sessionDefaults('monitorWorksheet'),
-        chipByStep: null, lambdaByStep: null, bulkLambda: null, chipMaterial: null,
+        side: 'front', plans: { front: EMPTY_PLAN, back: EMPTY_PLAN },
+        bulkLambda: null, chipMaterial: null,
         splitSizes: [58, 42],
     } as WorksheetState,
     {
@@ -44,3 +48,12 @@ export const monitorWorksheetSession = createWindowSession(
             : null),
     },
 );
+
+export function patchLayerPlan(plans: WorksheetState['plans'], side: Side, changes: Partial<LayerPlan>) {
+    return { plans: { ...plans, [side]: { ...plans[side], ...changes } } };
+}
+
+// Manual assignments only apply while they have one entry per deposited layer.
+export function planForSteps(plan: number[] | null | undefined, stepCount: number) {
+    return Array.isArray(plan) && plan.length === stepCount ? plan : null;
+}
