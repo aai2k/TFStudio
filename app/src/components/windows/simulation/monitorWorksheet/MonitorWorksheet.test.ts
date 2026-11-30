@@ -12,7 +12,10 @@ import { useReportWindow } from '../../information/report/useReportWindow.js';
 import { MonitorWorksheet } from './MonitorWorksheet.js';
 import { monitorWorksheetSession } from './sessionState.js';
 
-vi.mock('./WorksheetChart.js', () => ({ WorksheetChart: () => null }));
+vi.mock('./WorksheetChart.js', () => ({
+    WorksheetChart: ({ rows }: { rows: { material: string }[] }) =>
+        h('div', { 'data-testid': 'worksheet-chart', 'data-materials': rows.map(row => row.material).join(',') }),
+}));
 
 afterEach(() => {
     cleanup();
@@ -57,7 +60,7 @@ function stubAnalysis() {
 
 const button = (name: string) => screen.getByRole('button', { name });
 
-it('switches coating independently of Surface Mode and drops rows from the other side', async () => {
+it('keeps the worksheet visible and locks its results until the new coating is ready', async () => {
     const evaluate = stubAnalysis();
     const onDesignChange = vi.fn();
     const view = render(worksheet(design, onDesignChange));
@@ -72,7 +75,9 @@ it('switches coating independently of Surface Mode and drops rows from the other
 
     fireEvent.click(button('Back'));
     expect(button('Back').getAttribute('aria-pressed')).toBe('true');
-    expect(screen.queryByText('MgF2')).toBeNull();
+    expect(screen.getByText('MgF2').closest('[inert]')).toBeTruthy();
+    expect(screen.getByTestId('worksheet-chart').getAttribute('data-materials')).toBe('MgF2,TiO2');
+    expect(button(en.dataTable.export)).toHaveProperty('disabled', true);
     const requested = evaluate.mock.lastCall?.[1].design;
     expect(requested?.frontLayers).toEqual([...design.backLayers].reverse());
     expect(requested?.surfaceMode).toBe('back_only');
@@ -80,6 +85,9 @@ it('switches coating independently of Surface Mode and drops rows from the other
 
     await act(async () => finish());
     expect(screen.getByText('Ta2O5')).toBeTruthy();
+    expect(screen.queryByText('MgF2')).toBeNull();
+    expect(screen.getByTestId('worksheet-chart').getAttribute('data-materials')).toBe('Ta2O5,HfO2');
+    expect(button(en.dataTable.export)).toHaveProperty('disabled', false);
     view.rerender(worksheet({ ...design, surfaceMode: 'front_only' }, onDesignChange));
     expect(button('Back').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Ta2O5')).toBeTruthy();

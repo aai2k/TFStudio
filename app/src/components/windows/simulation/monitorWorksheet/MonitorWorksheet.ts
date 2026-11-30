@@ -58,7 +58,7 @@ export function MonitorWorksheet(props: Props) {
 
 function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
     const state = useMonitorWorksheet(design);
-    const { rows, poorCount } = state;
+    const { rows, poorCount, switchingSide } = state;
     const mw = t.monitorWorksheet;
     const error = errorLabel(state.error, t, state.resolveMat);
     const dt = t.dataTable;
@@ -87,28 +87,39 @@ function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
                 }),
                 h(ExportMenu, {
                     key: 'export', drop: 'down',
-                    c, enabled: tableRows.length > 0,
-                    items: exported.items, copied: exported.copied, saved: exported.saved, failed: exported.failed,
+                    c, enabled: !switchingSide && tableRows.length > 0,
+                    items: switchingSide ? [] : exported.items,
+                    copied: exported.copied, saved: exported.saved, failed: exported.failed,
                     labels: {
                         export: dt.export, copied: dt.csvCopied, saved: dt.csvSaved, failed: dt.saveFailed,
                     },
                 }),
             ],
         }),
-        h(PlotArea, null,
-            state.stepCount ? h(SplitPane, {
-                c,
-                node: { direction: 'v', sizes: state.session.splitSizes, children: SPLIT_CHILDREN } as DockSplit,
-                onSizesChange: sizes => state.setField('splitSizes', sizes),
-                children: [error
-                    ? h(CenteredMessage, { c, message: error })
-                    : h(WorksheetGrid, { columns, rows: tableRows, c, fill: true }),
-                error
-                    ? null
-                    : h(WorksheetChart, {
-                        rows: rows as ChartRow[], c, t, layersInView: state.session.layersInView, chartRef,
-                    })],
-            }) : h(CenteredMessage, { c, message: mw.noLayers }),
+        h(PlotArea, { relative: true },
+            h('div', {
+                inert: switchingSide,
+                style: { display: 'flex', flex: 1, minHeight: 0 },
+            },
+                state.stepCount ? h(SplitPane, {
+                    c,
+                    node: { direction: 'v', sizes: state.session.splitSizes, children: SPLIT_CHILDREN } as DockSplit,
+                    onSizesChange: sizes => state.setField('splitSizes', sizes),
+                    children: [error
+                        ? h(CenteredMessage, { c, message: error })
+                        : h(WorksheetGrid, { columns, rows: tableRows, c, fill: true }),
+                    error
+                        ? null
+                        : h(WorksheetChart, {
+                            rows: rows as ChartRow[], c, t, side: state.shownSide,
+                            layersInView: state.session.layersInView, chartRef,
+                        })],
+                }) : h(CenteredMessage, { c, message: mw.noLayers }),
+            ),
+            switchingSide && h('span', {
+                className: 'tf-delayed-show', role: 'status',
+                style: { position: 'absolute', top: 8, right: 12, padding: '4px 8px', background: c.panel, color: c.text },
+            }, mw.computing),
         ),
     );
 }

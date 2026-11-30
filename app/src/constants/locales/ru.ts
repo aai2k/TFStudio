@@ -1014,6 +1014,7 @@ const locale: LocaleShape<typeof en> = {
     'games':           'Игры',
   },
   monitorWorksheet: {
+    computing:  'Расчёт…',
     noLayers:   'В покрытии нет слоёв.',
     noIndex:    (material, lambda) => `У материала ${material} нет показателя преломления на длине волны ${lambda} нм, а листу мониторинга он там нужен.`,
     layersPerChip:    'Слоёв на свидетель',

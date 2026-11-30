@@ -48,7 +48,6 @@ export function useMonitorWorksheet(design: SavedDesign) {
     // The chip glass is not a design material, so an edit to its catalog
     // reaches this window only through the catalog revision.
     const catalogRevision = useCatalogRevision();
-    const resolveMat = useMemo(() => designMaterialLookup(design), [design, catalogRevision]);
     const chipGlass = useMemo(
         () => usableChipGlass(design, session.chipMaterial),
         [design, session.chipMaterial, catalogRevision]);
@@ -76,11 +75,15 @@ export function useMonitorWorksheet(design: SavedDesign) {
          session.maxTerminationErrPct, chipByStep, lambdaByStep]);
 
     const request = useMemo(
-        () => (deposited?.frontLayers?.length ? { design: deposited, options } : null),
-        [deposited, options]);
-    const evaluated = useAnalysisEvaluation(!!request, 'monitorWorksheet', request, side);
+        () => (deposited?.frontLayers?.length ? { design: deposited, options, side } : null),
+        [deposited, options, side]);
+    const evaluated = useAnalysisEvaluation(!!request, 'monitorWorksheet', request);
     const result = useMemo(() => request ? worksheetOf(evaluated) : EMPTY, [request, evaluated]);
-    const materials = useMemo(() => materialMaps(deposited, resolveMat), [deposited, resolveMat]);
+    const shown = request && (evaluated.payload ?? request);
+    const shownSide = shown?.side ?? side;
+    const shownDesign = shown?.design;
+    const resolveMat = useMemo(() => designMaterialLookup(shownDesign ?? design), [shownDesign, design, catalogRevision]);
+    const materials = useMemo(() => materialMaps(shownDesign, resolveMat), [shownDesign, resolveMat]);
 
     const updatePlan = useCallback((changes: Partial<typeof layerPlan>) => {
         patch(current => patchLayerPlan(current.plans, side, changes));
@@ -128,7 +131,7 @@ export function useMonitorWorksheet(design: SavedDesign) {
     }, [updatePlan]);
 
     return {
-        design, stepCount, side, sideOffered, resolveMat,
+        design, stepCount, side, sideOffered, resolveMat, shownSide, switchingSide: side !== shownSide,
         matColorMap: materials.colors, matNames: materials.names,
         rows: result.rows, xEnd: result.xEnd,
         error: result.error || null,

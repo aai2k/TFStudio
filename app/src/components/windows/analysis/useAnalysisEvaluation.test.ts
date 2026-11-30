@@ -33,12 +33,14 @@ describe("a display evaluation while its design changes", () => {
   });
 
   it("keeps the last answer on screen, not busy, while the next one is computed", async () => {
-    const { result, rerender } = render({ step: 1 });
+    const first = { step: 1 };
+    const { result, rerender } = render(first);
     await act(async () => answer(0).resolve("curve 1"));
     expect(result.current).toMatchObject({ data: "curve 1", busy: false });
 
     rerender({ operation: "opticalSpectra", payload: { step: 2 } });
     expect(result.current).toMatchObject({ data: "curve 1", busy: false });
+    expect(result.current.payload).toBe(first);
 
     await act(async () => answer(1).resolve("curve 2"));
     expect(result.current).toMatchObject({ data: "curve 2", busy: false });

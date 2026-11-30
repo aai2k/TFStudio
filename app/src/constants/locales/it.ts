@@ -1344,6 +1344,7 @@ const locale: LocaleShape<typeof en> = {
     'games':           'Giochi',
   },
   monitorWorksheet: {
+    computing: 'Calcolo in corso…',
     noLayers: 'Nessuno strato nel design.',
     noIndex: (material, lambda) => `${material} non ha indice di rifrazione a ${lambda} nm, e il foglio di monitoraggio ne ha bisogno lì.`,
     layersPerChip: 'Strati per vetrino',

@@ -4,12 +4,13 @@ import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js'
 
 import type { RefObject } from 'react';
 import type { EChartsType } from 'echarts';
+import type { Side } from '../../../../backend/types/Side.js';
 import type { Palette } from '../../../../constants/colorPalettes.ts';
 import type en from '../../../../constants/locales/en.js';
 import type { ChartRow } from './figure.js';
 declare const React: typeof import('react');
 type Args = Parameters<typeof buildWorksheetOption>[0];
-const { createElement: h, useEffect, useRef } = React;
+const { createElement: h, useLayoutEffect, useRef } = React;
 
 // Where along the run the chart is currently scrolled to, as a percentage of
 // the whole. ECharts keeps these up to date as the scrollbar is dragged.
@@ -24,13 +25,12 @@ function currentWindow(chart: EChartsType | null) {
  * Applying a new option resets the scrollbar to the opening window, which would
  * throw the view back to the first layer every time a wavelength is typed. The
  * position is carried across instead, and given up only when the run itself
- * changes length or the window size changes, since it no longer means the same
- * place.
+ * changes sides or length, or the window size changes.
  *
  * `chartRef`, when the window passes one, holds the chart so the window's
  * export can save its picture.
  */
-export function WorksheetChart({ rows, c, t, layersInView, chartRef: sharedRef }: { rows: ChartRow[]; c: Palette; t: typeof en; layersInView: number; chartRef?: RefObject<EChartsType | null> }) {
+export function WorksheetChart({ rows, c, t, side, layersInView, chartRef: sharedRef }: { rows: ChartRow[]; c: Palette; t: typeof en; side: Side; layersInView: number; chartRef?: RefObject<EChartsType | null> }) {
     const divRef = useRef<HTMLDivElement | null>(null);
     const ownRef = useRef<EChartsType | null>(null);
     const chartRef = sharedRef || ownRef;
@@ -41,8 +41,8 @@ export function WorksheetChart({ rows, c, t, layersInView, chartRef: sharedRef }
     argsRef.current = { rows, c, t, layersInView, colors };
     // Depends on the actual chart inputs: a render caused by anything else
     // must not rebuild and re-diff the option.
-    useEffect(() => {
-        const shape = `${rows.length}:${layersInView}`;
+    useLayoutEffect(() => {
+        const shape = `${side}:${rows.length}:${layersInView}`;
         const kept = shapeRef.current === shape ? currentWindow(chartRef.current) : null;
         shapeRef.current = shape;
         const chart = drawChart(divRef.current, chartRef,
@@ -53,7 +53,7 @@ export function WorksheetChart({ rows, c, t, layersInView, chartRef: sharedRef }
         if (chart && kept) {
             chart.dispatchAction({ type: 'dataZoom', dataZoomId: ZOOM_ID, ...kept });
         }
-    }, [rows, layersInView, colors, c, t]);
+    }, [rows, side, layersInView, colors, c, t]);
     // A declined draw is retried when the pane is opened back up: the
     // ResizeObserver is the only signal that arrives without a render.
     useChartTeardown(divRef, chartRef, () => {

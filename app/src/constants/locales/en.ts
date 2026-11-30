@@ -1030,6 +1030,7 @@ export default {
     'games':           'Games',
   },
   monitorWorksheet: {
+    computing:  'Computing…',
     noLayers:   'No layers in design.',
     noIndex:    (material: unknown, lambda: unknown) => `${material} has no refractive index at ${lambda} nm, and the worksheet needs one there.`,
     layersPerChip:    'Layers per chip',

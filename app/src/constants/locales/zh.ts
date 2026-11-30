@@ -1341,6 +1341,7 @@ const locale: LocaleShape<typeof en> = {
     'games':           '游戏',
   },
   monitorWorksheet: {
+    computing: '正在计算…',
     noLayers:   '设计中没有膜层。',
     noIndex:    (material, lambda) => `${material} 在 ${lambda} nm 处没有折射率，而监控工作表需要该处的折射率。`,
     layersPerChip:    '每片层数',
