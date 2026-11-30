@@ -246,6 +246,8 @@ export const electronApi = {
   spectrumSaveFile: (text: string, suggestedName?: string): Promise<Answer> =>
     invoke("host_spectrum_save_file", { text, suggestedName }),
 
+  saveChartPicture: (dataUrl: string, suggestedName: string, title: string): Promise<boolean> =>
+    invoke("host_save_chart_picture", { dataUrl, suggestedName, title }),
   saveReportHtml: (html: string, suggestedName: string): Promise<ReportFileAnswer> =>
     invoke("host_save_report_html", { html, suggestedName }),
   exportReportPdf: (html: string, suggestedName: string, options: object): Promise<ReportFileAnswer> =>

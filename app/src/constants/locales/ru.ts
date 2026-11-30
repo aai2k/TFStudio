@@ -1059,7 +1059,6 @@ const locale: LocaleShape<typeof en> = {
     saveTable:        'Сохранить таблицу',
     saveCurves:       'Сохранить кривые сигнала',
     saveChart:        'Сохранить рисунок графика',
-    chartNotShown:    'График не построен, сохранять нечего.',
     filesPerChip:     'По файлу на свидетель',
     headerNames:      'Названия столбцов',
     headerConditionsTip: 'Проект, свидетель, монитор и стекло свидетеля в строках # над названиями столбцов.',
@@ -4179,6 +4178,7 @@ const locale: LocaleShape<typeof en> = {
   chart: {
     resetZoom: 'Сбросить масштаб',
     saveImage: 'Сохранить рисунок',
+    notShown: 'График не построен, сохранять нечего.',
   },
 
   numberField: {

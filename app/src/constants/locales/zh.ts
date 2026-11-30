@@ -1386,7 +1386,6 @@ const locale: LocaleShape<typeof en> = {
     saveTable:        '保存表格',
     saveCurves:       '保存信号曲线',
     saveChart:        '保存图表图片',
-    chartNotShown:    '图表未绘制，没有可保存的图片。',
     filesPerChip:     '每片一个',
     headerNames:      '列名',
     headerConditionsTip: '在列名上方以 # 行写出设计、监控片、监控器和监控片玻璃。',
@@ -4871,6 +4870,7 @@ const locale: LocaleShape<typeof en> = {
   chart: {
     resetZoom: '重置缩放',
     saveImage: '保存为图片',
+    notShown: '图表未绘制，没有可保存的图片。',
   },
 
   numberField: {

@@ -1389,7 +1389,6 @@ const locale: LocaleShape<typeof en> = {
     saveTable: 'Salva tabella',
     saveCurves: 'Salva curve del segnale',
     saveChart: 'Salva immagine del grafico',
-    chartNotShown: 'Il grafico non è disegnato, quindi non c\'è un\'immagine da salvare.',
     filesPerChip: 'Uno per vetrino',
     headerNames: 'Nomi delle colonne',
     headerConditionsTip: 'Design, vetrino, monitor e vetro del testimone su righe # sopra i nomi delle colonne.',
@@ -4902,6 +4901,7 @@ const locale: LocaleShape<typeof en> = {
   chart: {
     resetZoom: 'Reimposta lo zoom',
     saveImage: 'Salva immagine',
+    notShown: 'Il grafico non è disegnato, quindi non c\'è un\'immagine da salvare.',
   },
 
   numberField: {

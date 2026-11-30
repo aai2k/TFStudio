@@ -1075,7 +1075,6 @@ export default {
     saveTable:        'Save table',
     saveCurves:       'Save signal curves',
     saveChart:        'Save chart picture',
-    chartNotShown:    'The chart is not drawn, so there is no picture to save.',
     filesPerChip:     'One per chip',
     headerNames:      'Column names',
     headerConditionsTip: 'Design, chip, monitor and chip glass on # lines above the column names.',
@@ -4260,6 +4259,7 @@ export default {
   chart: {
     resetZoom: 'Reset zoom',
     saveImage: 'Save picture',
+    notShown: 'The chart is not drawn, so there is no picture to save.',
   },
 
   numberField: {

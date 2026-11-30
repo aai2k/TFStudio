@@ -120,6 +120,7 @@ pub fn run() {
             commands::host::host_pick_macleod_database,
             commands::process_files::host_pick_process_dir,
             commands::process_files::host_save_process_files,
+            commands::chart_export::host_save_chart_picture,
             commands::report_export::host_save_report_html,
             commands::report_export::host_export_report_pdf,
             commands::report_export::host_load_report_logo,

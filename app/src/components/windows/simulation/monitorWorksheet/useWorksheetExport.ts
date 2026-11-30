@@ -122,7 +122,13 @@ export function useWorksheetExport({ state, columns, tableRows, chartRef, t }: {
         },
         {
             key: 'save-chart', label: mw.saveChart,
-            onClick: () => { if (!saveChartPicture(chartRef.current)) fail(mw.chartNotShown); },
+            onClick: async () => {
+                try {
+                    if (await saveChartPicture(chartRef.current)) acknowledge('saved');
+                } catch (error) {
+                    fail(error instanceof Error ? error.message : String(error));
+                }
+            },
         },
     ];
     return {

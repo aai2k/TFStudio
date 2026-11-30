@@ -246,10 +246,16 @@ export function chartToolbox(fileName: string, {
             pixelRatio: 2,
             // Loaded on the click: these options are plain data and load without
             // React, and the picture is drawn through plotSurface.js, which needs it.
-            onclick: (_model, api) => import('./chartPicture.js').then(({ saveChartPicture }) => {
-                // The public option type omits the API argument ECharts supplies on a custom click.
-                saveChartPicture(chartForToolbox(api!));
-            }),
+            onclick: async (_model, api) => {
+                try {
+                    const { saveChartPicture } = await import('./chartPicture.js');
+                    // The public option type omits the API supplied on a custom click.
+                    await saveChartPicture(chartForToolbox(api!));
+                } catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    window.alert(`${getLocale(getCurrentLocale()).dataTable.saveFailed}\n${message}`);
+                }
+            },
         },
     };
     // ECharts 6.1's native `restore` action recreates the toolbox model but
@@ -332,12 +338,14 @@ function themedTooltip(tooltip: TooltipComponentOption | undefined, colors?: Pal
     const axisPointer = tooltip.axisPointer ? {
         ...tooltip.axisPointer,
         lineStyle: {
-            color: palette.text, opacity: 0.5, width: 1,
+            opacity: 0.5, width: 1,
             ...(tooltip.axisPointer.lineStyle || {}),
+            color: palette.text,
         },
         crossStyle: {
-            color: palette.text, opacity: 0.5, width: 1,
+            opacity: 0.5, width: 1,
             ...(tooltip.axisPointer.crossStyle || {}),
+            color: palette.text,
         },
         label: {
             ...(tooltip.axisPointer.label || {}),

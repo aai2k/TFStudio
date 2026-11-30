@@ -10,7 +10,9 @@
  */
 
 import type { EChartsOption, EChartsType } from 'echarts';
+import type { electronApi } from '../../backend/electronApi.js';
 import { getPalette, type PaletteSeed } from '../../constants/colorPalettes.ts';
+import { getCurrentLocale, getLocale } from '../../constants/locales/index.js';
 import { currentPalette } from '../../utils/theme/appearance.ts';
 import { drawPicture } from './plotSurface.js';
 
@@ -24,6 +26,7 @@ const ROLES = [
 type PictureSaveFeature = { name: string; pixelRatio?: number };
 type PictureChart = Pick<EChartsType, 'getOption' | 'getWidth' | 'getHeight'> &
     Partial<Pick<EChartsType, 'isDisposed'>>;
+type PictureHost = Window & { electronAPI?: Pick<typeof electronApi, 'saveChartPicture'> };
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object'
     && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -74,21 +77,27 @@ export function lightOption(option: EChartsOption, from?: PaletteSeed | null): E
 
 /**
  * Save the chart's picture under the file name and scale its save icon carries.
- * Returns false when the chart is not drawn or has no save icon.
+ * Returns false when the desktop save dialog is canceled.
  */
-export function saveChartPicture(chart: PictureChart | null | undefined) {
-    if (!chart || chart.isDisposed?.()) return false;
+export async function saveChartPicture(chart: PictureChart | null | undefined) {
+    const text = getLocale(getCurrentLocale());
+    if (!chart || chart.isDisposed?.()) throw new Error(text.chart.notShown);
     const option = chart.getOption() as EChartsOption | undefined;
     const toolbox = option?.toolbox;
     const feature = (Array.isArray(toolbox) ? toolbox[0] : toolbox)?.feature;
     const save = feature?.mySaveAsImage as PictureSaveFeature | undefined;
-    if (!option || !save) return false;
-    const link = document.createElement('a');
-    link.href = drawPicture(lightOption(option, currentPalette()), {
+    if (!option || !save) throw new Error(text.chart.notShown);
+    const picture = drawPicture(lightOption(option, currentPalette()), {
         width: chart.getWidth(), height: chart.getHeight(), pixelRatio: save.pixelRatio,
         backgroundColor: getPalette('Light').panel, excludeComponents: ['toolbox'],
     });
-    link.download = `${save.name}.png`;
+    const name = `${save.name}.png`;
+    const host = (window as PictureHost).electronAPI;
+    if (host?.saveChartPicture) return host.saveChartPicture(picture, name, text.chart.saveImage);
+
+    const link = document.createElement('a');
+    link.href = picture;
+    link.download = name;
     link.click();
     return true;
 }
