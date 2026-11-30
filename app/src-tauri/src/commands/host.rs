@@ -246,14 +246,22 @@ pub fn host_show_in_folder(folder_id: String, item_name: Option<String>, state: 
 
 #[cfg(windows)]
 fn reveal(path: &std::path::Path, select: bool) -> std::io::Result<()> {
-    let mut command = std::process::Command::new("explorer.exe");
+    use std::{ffi::OsString, os::windows::process::CommandExt};
+
+    // Explorer treats unquoted commas as separators, including the one after /select.
+    let mut argument = OsString::new();
     if select {
-        command.arg(format!("/select,{}", path.display()));
-    } else {
-        command.arg(path);
+        argument.push("/select,");
     }
+    argument.push("\"");
+    argument.push(path);
+    argument.push("\"");
+
     // explorer.exe exits with 1 even when it opened the folder, so the status is not read.
-    command.spawn().map(|_| ())
+    std::process::Command::new("explorer.exe")
+        .raw_arg(argument)
+        .spawn()
+        .map(|_| ())
 }
 
 #[cfg(not(windows))]
