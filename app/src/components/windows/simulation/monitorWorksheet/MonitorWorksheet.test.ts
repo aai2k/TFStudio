@@ -62,6 +62,7 @@ it('switches coating independently of Surface Mode and drops rows from the other
     const onDesignChange = vi.fn();
     const view = render(worksheet(design, onDesignChange));
     await screen.findByText('MgF2');
+    expect(screen.getByRole('group', { name: en.eField.side }).contains(button('Front'))).toBe(true);
     expect(button('Front').getAttribute('aria-pressed')).toBe('true');
 
     let finish!: () => void;

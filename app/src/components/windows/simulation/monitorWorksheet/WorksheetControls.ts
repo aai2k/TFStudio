@@ -1,5 +1,6 @@
 import { ANALYSIS_DEFAULTS } from '../../../../constants/analysisDefaults.js';
 import { ActionButton, ChoiceGroup, FieldLabel, NumInput, ResponseChoice } from '../../analysis/chrome/controls.js';
+import { SideChoice } from '../../analysis/chrome/sideChoice.js';
 import { ControlRow } from '../../analysis/chrome/layout.js';
 import { SettingDivider, SettingRow, SettingsMenu } from '../../analysis/chrome/popover.js';
 import { decimalMarkRow, decimalsRow, delimiterRow } from '../../analysis/chrome/textTableRows.js';
@@ -17,14 +18,9 @@ const { createElement: h } = React;
 export function WorksheetControls({ c, t, state, exportOutput, trailing = [] }: Props) {
     const mw = t.monitorWorksheet;
     const { session } = state;
-    const sp = t.processSim;
-    const sideChoice = h(ChoiceGroup, {
-        c, ariaLabel: sp.activeSide, activeId: state.stepCount ? state.side : '',
-        items: [
-            { id: 'front', label: sp.front, disabled: !state.sideOffered.front },
-            { id: 'back', label: sp.back, disabled: !state.sideOffered.back },
-        ],
-        onSelect: side => state.setField('side', side === 'back' ? 'back' : 'front'),
+    const sideChoice = h(SideChoice, {
+        c, labels: t.eField, activeId: state.stepCount ? state.side : '',
+        offered: state.sideOffered, onSelect: side => state.setField('side', side),
     });
     if (!state.stepCount) return h(ControlRow, { c }, sideChoice);
 

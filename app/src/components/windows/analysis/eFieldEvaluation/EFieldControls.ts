@@ -1,4 +1,5 @@
 import { CheckField, ChoiceGroup, NumInput, SelectField } from '../chrome/controls.js';
+import { SideChoice } from '../chrome/sideChoice.js';
 import { ControlRow } from '../chrome/layout.js';
 import { NoticeBadge, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import { isOpticalUnit, X_UNIT_IDS } from './xScale.js';
@@ -10,10 +11,6 @@ import type { useEFieldState } from './useEFieldState.js';
 declare const React: typeof import('react');
 type Props = { c: Palette; t: typeof en; ef: typeof en.eField; state: ReturnType<typeof useEFieldState>; notices: Parameters<typeof NoticeBadge>[0]['notices'] };
 const { createElement: h } = React;
-
-// Front and back carry the same colours here as everywhere else a side is
-// chosen, so the two windows can be read side by side.
-const SIDE_COLORS = { front: '#1e88e5', back: '#e53935' };
 
 // Wide enough for the longest quantity, component and depth-unit name on one
 // line. A dropdown narrower than its text wraps the closed box and spills out
@@ -37,13 +34,8 @@ export function EFieldControls({ c, t, ef, state, notices }: Props) {
                 { id: 'p', label: ef.polP },
             ],
         }),
-        h(ChoiceGroup, {
-            label: ef.side, ariaLabel: ef.side,
-            activeId: state.side, onSelect: state.setSide, c,
-            items: [
-                { id: 'front', label: ef.front, color: SIDE_COLORS.front, disabled: !state.sideOffered.front },
-                { id: 'back', label: ef.back, color: SIDE_COLORS.back, disabled: !state.sideOffered.back },
-            ],
+        h(SideChoice, {
+            c, labels: ef, activeId: state.side, offered: state.sideOffered, onSelect: state.setSide,
         }),
     );
 }
