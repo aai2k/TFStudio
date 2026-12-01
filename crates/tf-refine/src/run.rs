@@ -628,7 +628,11 @@ pub fn run_refinement(
     if let Some(message) = first_row_error(design, rows) {
         return Ok(RunOutcome::ended(RunEnd::InvalidRow(message)));
     }
-    run_prepared(design, rows_of_run(design, rows), None, settings, hooks)
+    let merit = PreparedMerit::base(
+        rows_of_run(design, rows),
+        Workers::for_run(settings.threads),
+    );
+    run_prepared(design, merit, settings, hooks)
 }
 
 fn rows_for_group(rows: &[Operand], selected: &[usize]) -> Vec<Operand> {
@@ -704,37 +708,47 @@ pub fn run_refinement_in_environments(
     if let Some((_, message)) = first_error {
         return Ok(RunOutcome::ended(RunEnd::InvalidRow(message)));
     }
-    if uses_base && groups.len() == 1 {
-        let group = groups.pop().expect("one base environment");
-        run_prepared(design, group.rows, None, settings, hooks)
-    } else {
-        run_prepared(
-            design,
-            Vec::new(),
-            Some(Arc::new(Grouped(groups))),
-            settings,
-            hooks,
-        )
+    let merit = PreparedMerit::environments(groups, uses_base, workers);
+    run_prepared(design, merit, settings, hooks)
+}
+
+struct PreparedMerit {
+    rows: Vec<Operand>,
+    groups: Option<Arc<Grouped>>,
+    workers: Workers,
+}
+
+impl PreparedMerit {
+    fn base(rows: Vec<Operand>, workers: Workers) -> Self {
+        Self {
+            rows,
+            groups: None,
+            workers,
+        }
+    }
+
+    fn environments(mut groups: Vec<Group>, uses_base: bool, workers: Workers) -> Self {
+        if uses_base && groups.len() == 1 {
+            let group = groups.pop().expect("one base environment");
+            return Self::base(group.rows, workers);
+        }
+        Self {
+            rows: Vec::new(),
+            groups: Some(Arc::new(Grouped(groups))),
+            workers,
+        }
     }
 }
 
 fn run_prepared(
     design: &Design,
-    rows: Vec<Operand>,
-    groups: Option<Arc<Grouped>>,
+    merit: PreparedMerit,
     settings: &RunSettings,
     hooks: &mut dyn Hooks,
 ) -> Result<RunOutcome, RefineError> {
     if hooks.cancelled() {
         return Ok(RunOutcome::ended(RunEnd::Stopped));
     }
-    let workers = groups
-        .as_ref()
-        .and_then(|groups| groups.0.first())
-        .map_or_else(
-            || Workers::for_run(settings.threads),
-            |group| group.context.workers().clone(),
-        );
     let methods = settings.methods.clone();
     // A multi-start of one restart is a plain run of damped least squares, which draws nothing.
     let multi_alone =
@@ -745,9 +759,9 @@ fn run_prepared(
     let seed = draws.then(|| settings.seed.unwrap_or_else(|| Rng::clock_seed().max(1)));
     let mut flow = Flow {
         base: design.clone(),
-        rows,
-        groups,
-        workers,
+        rows: merit.rows,
+        groups: merit.groups,
+        workers: merit.workers,
         settings: settings.clone(),
         seed,
         hooks,
@@ -892,6 +906,26 @@ fn restarts_for(design: &Design, asked: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn base_only_environment_keeps_its_validation_pool() {
+        let workers = Workers::for_run(Some(4));
+        let context = Context::with_workers(&Design::new("base"), workers.clone()).unwrap();
+        let validation = context.workers().clone();
+        let group = Group {
+            context,
+            rows: Vec::new(),
+            factors: Vec::new(),
+            optical: true,
+        };
+        let prepared = PreparedMerit::environments(vec![group], true, workers);
+        assert!(prepared.groups.is_none());
+        assert_eq!(
+            validation.pool().map(std::ptr::from_ref),
+            prepared.workers.pool().map(std::ptr::from_ref)
+        );
+    }
     use serde_json::json;
     use tf_design::Layer;
     use tf_merit::{calc_mf, evaluate};
