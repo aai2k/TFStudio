@@ -9,7 +9,7 @@ use crate::error::MonteCarloError;
 use crate::request::{Environment, Request};
 use crate::run::{Control, TrialWorkers, ViewStage, ordered_chunk};
 use crate::trial::Context;
-use delay::{DelayParameters, DelaySample};
+use delay::{DelayParameters, DelaySample, PhaseAlignment};
 use field::{FieldAxis, FieldParameters};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -158,7 +158,9 @@ impl View {
                 geometry,
                 nominal.field_axis.as_ref().expect("field axis"),
             ),
-            Self::Delay { parameters, .. } => parameters.values(design, geometry, nominal, samples),
+            Self::Delay { parameters, .. } => {
+                parameters.on_grid(design, geometry, &nominal.x, samples)
+            }
         }
     }
 }
@@ -312,6 +314,35 @@ impl Replay {
         Ok(Some(saved))
     }
 
+    fn trial_statistics(
+        &self,
+        records: &[Value],
+        samples: &[Vec<DelaySample>],
+        mut after_batch: impl FnMut(usize) -> bool,
+    ) -> Result<Option<Vec<Point>>, MonteCarloError> {
+        let mut points: Vec<Point> = self.nominal.x.iter().map(|_| Point::default()).collect();
+        let mut phase = PhaseAlignment::for_view(&self.view, &self.nominal, records.len() > 1);
+        let mut done = 0;
+        for batch in records.chunks(self.workers.batch) {
+            for mut values in ordered_chunk(batch, self.workers, |index, record| {
+                let saved = samples.get(done + index).map_or(&[][..], Vec::as_slice);
+                self.values(record, saved)
+            })? {
+                if let Some(alignment) = &mut phase {
+                    alignment.apply(&mut values);
+                }
+                for (point, value) in points.iter_mut().zip(values) {
+                    point.add(value);
+                }
+            }
+            done += batch.len();
+            if !after_batch(done) {
+                return Ok(None);
+            }
+        }
+        Ok(Some(points))
+    }
+
     fn curves(&self) -> Value {
         let mut result = json!({
             "x": self.nominal.x,
@@ -393,18 +424,7 @@ pub fn monte_carlo_view(
     if control.is_stopped() {
         return Ok(Value::Null);
     }
-    let mut points: Vec<Point> = replay.nominal.x.iter().map(|_| Point::default()).collect();
-    let mut done = 0;
-    for batch in records.chunks(replay.workers.batch) {
-        for values in ordered_chunk(batch, replay.workers, |index, record| {
-            let saved = samples.get(done + index).map_or(&[][..], Vec::as_slice);
-            replay.values(record, saved)
-        })? {
-            for (point, value) in points.iter_mut().zip(values) {
-                point.add(value);
-            }
-        }
-        done += batch.len();
+    let Some(points) = replay.trial_statistics(records, &samples, |done| {
         let progress = if refine {
             control.view_finished(ViewStage::DelayTrials, done);
             (records.len() + done) / 2
@@ -413,10 +433,11 @@ pub fn monte_carlo_view(
         };
         control.finished(progress);
         on_progress(progress, records.len());
-        if control.is_stopped() {
-            return Ok(Value::Null);
-        }
-    }
+        !control.is_stopped()
+    })?
+    else {
+        return Ok(Value::Null);
+    };
     let mut result = replay.curves();
     result["mean"] = points
         .iter()
@@ -442,6 +463,10 @@ pub fn monte_carlo_trial_view(
         .and_then(|trials| trials.first())
         .map_or(&[][..], Vec::as_slice);
     let mut result = replay.curves();
-    result["values"] = json!(replay.values(record, saved)?);
+    let mut values = replay.values(record, saved)?;
+    if let Some(mut phase) = PhaseAlignment::for_view(&replay.view, &replay.nominal, false) {
+        phase.apply(&mut values);
+    }
+    result["values"] = json!(values);
     Ok(result)
 }

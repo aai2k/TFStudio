@@ -1,4 +1,4 @@
-use super::{Geometry, Nominal, Polarization, Side, request_error};
+use super::{Geometry, Nominal, Polarization, Side, View, request_error};
 use crate::error::MonteCarloError;
 use serde::Deserialize;
 use tf_design::Design;
@@ -91,21 +91,6 @@ impl DelayParameters {
         let refined = self.refine(design, g, true)?;
         let values = self.on_grid(design, g, &refined.wavelengths, &refined.samples)?;
         Ok((refined.wavelengths, values))
-    }
-
-    pub(super) fn values(
-        &self,
-        design: &Design,
-        g: Geometry,
-        nominal: &Nominal,
-        samples: &[DelaySample],
-    ) -> Result<Vec<f64>, MonteCarloError> {
-        let mut values = self.on_grid(design, g, &nominal.x, samples)?;
-        if matches!(self.quantity, Quantity::Phase) {
-            align_phase(&mut values, &nominal.values);
-            apply_reference(nominal.phase_reference, &mut values);
-        }
-        Ok(values)
     }
 
     pub(super) fn refine(
@@ -201,9 +186,13 @@ impl DelayParameters {
             .iter()
             .zip(nominal)
             .enumerate()
-            .filter(|(_, (_, phase))| phase.is_finite())
-            .min_by(|(_, (a, _)), (_, (b, _))| {
-                (*a - reference).abs().total_cmp(&(*b - reference).abs())
+            .min_by(|(_, (a, phase_a)), (_, (b, phase_b))| {
+                // Prefer a usable nominal phase. If the whole nominal is masked,
+                // the trials can still share the grid point nearest the reference.
+                phase_b
+                    .is_finite()
+                    .cmp(&phase_a.is_finite())
+                    .then_with(|| (*a - reference).abs().total_cmp(&(*b - reference).abs()))
             })
             .map(|(index, _)| index)
     }
@@ -220,23 +209,66 @@ pub(super) fn apply_reference(index: Option<usize>, values: &mut [f64]) {
     }
 }
 
-/// Unwrapping determines a continuous branch up to a whole turn. Choose that turn
-/// at the first wavelength each continuous trial segment shares with the nominal
-/// design. A hole in the nominal phase leaves the trial's own branch continuous.
-fn align_phase(values: &mut [f64], nominal: &[f64]) {
+pub(super) struct PhaseAlignment<'a> {
+    nominal: &'a Nominal,
+    trial_anchors: Vec<f64>,
+}
+
+impl<'a> PhaseAlignment<'a> {
+    pub(super) fn for_view(view: &View, nominal: &'a Nominal, ensemble: bool) -> Option<Self> {
+        let View::Delay { parameters, .. } = view else {
+            return None;
+        };
+        if !matches!(parameters.quantity, Quantity::Phase) {
+            return None;
+        }
+        let trial_anchors = if ensemble && nominal.values.iter().any(|v| !v.is_finite()) {
+            vec![f64::NAN; nominal.x.len()]
+        } else {
+            Vec::new()
+        };
+        Some(Self {
+            nominal,
+            trial_anchors,
+        })
+    }
+
+    pub(super) fn apply(&mut self, values: &mut [f64]) {
+        let reference = self.nominal.phase_reference;
+        if reference.is_some_and(|index| !values[index].is_finite()) {
+            values.fill(f64::NAN);
+            return;
+        }
+        align_phase(values, &self.nominal.values, &mut self.trial_anchors);
+        apply_reference(reference, values);
+    }
+}
+
+/// Each continuous segment has one free whole turn. Anchor it to the first
+/// overlap with the nominal phase, then to a previously aligned trial if the
+/// nominal has no overlap. The first usable trial keeps its own branch.
+fn align_phase(values: &mut [f64], nominal: &[f64], trial_anchors: &mut [f64]) {
     let mut start = 0;
     for segment in values.split_mut(|value| !value.is_finite()) {
-        let anchor = segment
-            .iter()
-            .zip(nominal.iter().skip(start))
-            .find(|(_, reference)| reference.is_finite());
-        let offset = anchor.map_or(f64::NAN, |(value, reference)| {
-            ((reference - value) / 360.0).round() * 360.0
-        });
+        let turn_to = |reference: &[f64]| {
+            segment
+                .iter()
+                .zip(reference.iter().skip(start))
+                .find(|(_, anchor)| anchor.is_finite())
+                .map(|(value, anchor)| ((anchor - value) / 360.0).round() * 360.0)
+        };
+        let offset = turn_to(nominal)
+            .or_else(|| turn_to(trial_anchors))
+            .unwrap_or(0.0);
         for value in segment.iter_mut() {
             *value += offset;
         }
         start += segment.len() + 1;
+    }
+    for (anchor, &value) in trial_anchors.iter_mut().zip(values.iter()) {
+        if !anchor.is_finite() {
+            *anchor = value;
+        }
     }
 }
 
@@ -248,7 +280,7 @@ mod tests {
     fn a_phase_turn_is_aligned_on_each_side_of_a_gap() {
         let nominal = [179.0, 181.0, f64::NAN, -175.0, -172.0];
         let mut trial = [-179.0, -177.0, f64::NAN, 191.0, 195.0];
-        align_phase(&mut trial, &nominal);
+        align_phase(&mut trial, &nominal, &mut []);
         assert_eq!(trial[..2], [181.0, 183.0]);
         assert!(trial[2].is_nan());
         assert_eq!(trial[3..], [-169.0, -165.0]);
@@ -258,8 +290,20 @@ mod tests {
     fn a_gap_in_only_the_nominal_phase_preserves_the_trial_branch() {
         let nominal = [179.0, 181.0, f64::NAN, -175.0, -172.0];
         let mut trial = [-179.0, -177.0, -171.0, -169.0, -165.0];
-        align_phase(&mut trial, &nominal);
+        align_phase(&mut trial, &nominal, &mut []);
         assert_eq!(trial, [181.0, 183.0, 189.0, 191.0, 195.0]);
+    }
+
+    #[test]
+    fn a_segment_prefers_the_nominal_branch_over_an_earlier_trial() {
+        let nominal = [f64::NAN, f64::NAN, f64::NAN, 181.0, 182.0];
+        let mut anchors = [-179.0, -175.0, f64::NAN, -170.0, -169.0];
+        let mut trial = [179.0, 183.0, f64::NAN, -179.0, -178.0];
+        align_phase(&mut trial, &nominal, &mut anchors);
+        assert_eq!(trial[..2], [-181.0, -177.0]);
+        assert!(trial[2].is_nan());
+        assert_eq!(trial[3..], [181.0, 182.0]);
+        assert_eq!(anchors[0], -179.0);
     }
 
     #[test]
@@ -281,6 +325,6 @@ mod tests {
         let mut trial_with_gap = [f64::NAN, 2.0, 6.0];
         apply_reference(reference, &mut trial_with_gap);
         assert!(trial_with_gap.iter().all(|value| value.is_nan()));
-        assert_eq!(settings.reference_index(&x, &trial_with_gap), None);
+        assert_eq!(settings.reference_index(&x, &trial_with_gap), Some(1));
     }
 }

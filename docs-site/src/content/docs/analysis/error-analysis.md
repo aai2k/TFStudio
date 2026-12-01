@@ -17,6 +17,8 @@ Monte Carlo estimates how a coating responds to random thickness and index error
 
 A wide corridor means the design is sensitive to manufacturing error. The mean can sit off the theoretical curve where the spectrum is curved: the mean reflectance at an antireflection minimum drifts upward, because every error raises R there.
 
+**Valid trials** counts the trials that give a value at each wavelength or layer depth. One valid trial gives a mean and min/max. The sample standard deviation and its corridor require at least two.
+
 ## Controls and settings
 
 Use **View** in the top toolbar to change the calculation. The side selector in Monte Carlo is independent of the surface mode in the [Design Editor](/design/design-editor/).
@@ -26,6 +28,8 @@ Use **View** in the top toolbar to change the calculation. The side selector in 
 - **GD/GDD** offers **Front** and **Back**. Choose the quantity, reflection or transmission, and polarization in the toolbar. Settings include the wavelength range, angle, vertical scale, and reference wavelength. All trials use the same wavelength grid, refined where the original or perturbed designs develop sharp features.
 
 At a node of a material table, the two sides can give different phase derivatives. Monte Carlo leaves the affected value blank at that wavelength. Linear interpolation can affect GD, GDD, TOD, and CDC. PCHIP preserves GD at its nodes. The standalone **Group Delay / GDD** window shows the one-sided limits.
+
+For phase, each continuous trial segment is aligned to the nominal curve wherever they overlap. Where the nominal phase is undefined throughout a segment, the first usable trial sets the branch for the spread. An individually inspected trial uses its own unwrapped phase there, which can differ by whole turns. With a phase reference enabled, each trial is zeroed at the same sampled wavelength. If the nominal phase is undefined across the range, Monte Carlo uses the sampled wavelength nearest the requested reference.
 
 **Run** draws errors using the current Errors settings. Switching the view, side, or environment evaluates those same trials. The **Monte Carlo** settings include **#trials** and the **corridor** width. **Stop** ends the active calculation.
 

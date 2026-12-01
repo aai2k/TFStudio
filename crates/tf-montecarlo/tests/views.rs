@@ -485,6 +485,52 @@ fn masked_delay_points_have_no_statistics_or_valid_trials() {
 }
 
 #[test]
+fn finite_trial_phase_survives_zero_nominal_reflection() {
+    let record = |thickness_error: f64, index_error: f64| json!({"dThkF": [thickness_error], "dnF": [index_error], "dkF": [0.0]});
+    let mut input = json!({
+        "design": {
+            "incidentMedium": "builtin:BK7", "substrate": {"material": "builtin:BK7"},
+            "frontLayers": [{"material": "builtin:BK7", "thickness": 100.0}]
+        },
+        "options": {"samplesOnly": true, "rmsReN": 0.02},
+        "view": {"kind": "delay", "side": "front", "theta": 0, "polarization": "s",
+                 "quantity": "phase", "response": "R", "lambdaStart": 550.4, "lambdaEnd": 550.4},
+        "record": record(0.0, 0.02)
+    });
+    let trial = monte_carlo_trial_view(&input, None).unwrap();
+    assert!(trial["theory"][0].is_null());
+    let phase = trial["values"][0].as_f64().unwrap();
+    assert!((phase - 169.3721).abs() < 0.001, "{phase}");
+
+    // Two thicknesses on opposite sides of a quarter wave straddle the principal phase cut.
+    let mut phases = Vec::new();
+    for thickness_error in [-11.5, -9.5] {
+        input["record"] = record(thickness_error, 0.02);
+        let trial = monte_carlo_trial_view(&input, None).unwrap();
+        phases.push(trial["values"][0].as_f64().unwrap());
+    }
+    let first = phases[0];
+    let second = phases[1];
+    assert!((first - second).abs() > 350.0);
+    input["records"] = json!([record(0.0, 0.0), record(-11.5, 0.02), record(-9.5, 0.02)]);
+    let spread = monte_carlo_view(&input, None, &Control::new(), |_, _| {}).unwrap();
+    let second = second + first.signum() * 360.0;
+    assert_eq!(spread["validCounts"][0], 2);
+    approx(&spread["mean"][0], (first + second) / 2.0);
+    approx(&spread["stdev"][0], (first - second).abs() / 2_f64.sqrt());
+    approx(&spread["envLower"][0], first.min(second));
+    approx(&spread["envUpper"][0], first.max(second));
+
+    input["view"]["referenceNm"] = json!(550.4);
+    let spread = monte_carlo_view(&input, None, &Control::new(), |_, _| {}).unwrap();
+    let trial = monte_carlo_trial_view(&input, None).unwrap();
+    assert_eq!(spread["referenceNm"], 550.4);
+    assert_eq!(spread["validCounts"][0], 2);
+    assert_eq!(spread["mean"][0], 0.0);
+    assert_eq!(trial["values"][0], 0.0);
+}
+
+#[test]
 fn a_cancelled_view_does_not_return_a_partial_spread() {
     let input = json!({
         "design": coated(), "options": { "samplesOnly": true },
