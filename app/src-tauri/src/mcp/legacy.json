@@ -4246,7 +4246,7 @@
     {
       "name": "applyToApp",
       "title": "Apply a design to TFStudio",
-      "description": "Writes a design of this session back to the TFStudio design it was read from (readAppDesign) as one step the user undoes with Ctrl+Z, and TFStudio shows a notice that names the design. The app's design takes everything but its name, and the change stays unsaved until the user saves it. Refused, with nothing written, when the design changed in TFStudio since it was read (an edit, an undo or a run there), when it is no longer the open design, or while a run is going in a TFStudio window: read it again and redo the change. Once applied, the session design is what TFStudio holds, at its new revision, so it can be edited and applied again.",
+      "description": "Writes a design of this session back to the TFStudio design it was read from (readAppDesign) as one step the user undoes with Ctrl+Z, and TFStudio shows a notice that names the design. The app's design takes everything but its name, and the change stays unsaved until the user saves it. Refused, with nothing written, when the design changed in TFStudio since it was read (an edit, an undo or a run there), when it is no longer the open design, or while a run is going in a TFStudio window: read it again and redo the change. The reply shows the design applied in TFStudio at its new revision. If the session design changed while the apply was pending, sessionChanged is true and the session retains its newer edits for another apply.",
       "inputSchema": {
         "type": "object",
         "properties": {

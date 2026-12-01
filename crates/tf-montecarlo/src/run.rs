@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tf_design::Design;
-use tf_optics::cone::{ConeSpectrum, spectrum_in_cone};
-use tf_optics::{EvalMode, OpticsError, spectrum};
+use tf_optics::EvalMode;
+use tf_optics::cone::spectrum_in_cone;
 use tf_refine::Rng;
 
 /// How many trials are drawn and then evaluated together, which is also how often a run looks
@@ -58,32 +58,10 @@ fn random_seed() -> u32 {
     1 + (now.subsec_nanos() ^ (now.as_secs() as u32)) % u32::MAX
 }
 
-type SpreadSpectrum = fn(&Design, &[f64], f64, EvalMode) -> Result<ConeSpectrum, OpticsError>;
-
-fn at_one_angle(
-    design: &Design,
-    wavelengths_nm: &[f64],
-    theta_deg: f64,
-    mode: EvalMode,
-) -> Result<ConeSpectrum, OpticsError> {
-    let result = spectrum(design, wavelengths_nm, theta_deg, mode)?;
-    Ok(ConeSpectrum {
-        average: result.average(),
-        s: result.s,
-        p: result.p,
-        rays: 1,
-    })
-}
-
 /// The requested quantity and polarization of the design in `mode`, on the run's grid.
-fn curve(
-    spectrum_at: SpreadSpectrum,
-    context: &Context,
-    design: &Design,
-    mode: EvalMode,
-) -> Result<Vec<f64>, MonteCarloError> {
+fn curve(context: &Context, design: &Design, mode: EvalMode) -> Result<Vec<f64>, MonteCarloError> {
     let request = &context.request;
-    let result = spectrum_at(design, &context.lambdas_nm, request.params.theta_deg, mode)?;
+    let result = spectrum_in_cone(design, &context.lambdas_nm, request.params.theta_deg, mode)?;
     let part = match request.params.polarization.as_str() {
         "s" => result.s,
         "p" => result.p,
@@ -109,14 +87,13 @@ fn evaluate_trial(
     spreads: &[Arc<Environment>],
     draws: &Draws,
     number: usize,
-    spectrum_at: SpreadSpectrum,
 ) -> Result<Evaluated, MonteCarloError> {
     let request = &context.request;
     let runs = spreads
         .iter()
         .map(|env| {
             let design = context.trial_design(draws, Some(env));
-            curve(spectrum_at, context, &design, env.eval_mode)
+            curve(context, &design, env.eval_mode)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let verdict = judge(context, draws);
@@ -142,15 +119,16 @@ fn evaluate_chunk(
     spreads: &[Arc<Environment>],
     drawn: &[Draws],
     first: usize,
-    spectrum_at: SpreadSpectrum,
 ) -> Result<Vec<Evaluated>, MonteCarloError> {
     let threads = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(drawn.len())
         .max(1);
     if threads == 1 {
-        return drawn.iter().enumerate()
-            .map(|(k, draws)| evaluate_trial(context, spreads, draws, first + k + 1, spectrum_at))
+        return drawn
+            .iter()
+            .enumerate()
+            .map(|(k, draws)| evaluate_trial(context, spreads, draws, first + k + 1))
             .collect();
     }
     let per_thread = drawn.len().div_ceil(threads);
@@ -169,7 +147,6 @@ fn evaluate_chunk(
                                 spreads,
                                 draws,
                                 first + part * per_thread + k + 1,
-                                spectrum_at,
                             )
                         })
                         .collect::<Result<Vec<_>, _>>()
@@ -203,7 +180,6 @@ fn spread_environments(request: &Request) -> Vec<Arc<Environment>> {
 fn theories(
     context: &Context,
     spreads: &[Arc<Environment>],
-    spectrum_at: SpreadSpectrum,
 ) -> Result<Vec<Spread>, MonteCarloError> {
     let request = &context.request;
     let zero = Draws {
@@ -218,7 +194,7 @@ fn theories(
         .iter()
         .map(|env| {
             let design = context.trial_design(&zero, Some(env));
-            let values = curve(spectrum_at, context, &design, env.eval_mode)?;
+            let values = curve(context, &design, env.eval_mode)?;
             Ok(Spread::open(
                 env.clone(),
                 context.lambdas_nm.clone(),
@@ -245,38 +221,30 @@ pub fn run_with_control(
     control: &Control,
     progress: impl FnMut(usize, usize),
 ) -> Result<Value, MonteCarloError> {
-    run_controlled(request, control, None, spectrum_in_cone, progress)
+    run_controlled(request, control, None, progress)
 }
 
 /// Runs with an external Stop flag and reports the folded trials after each chunk. A stopped run
-/// includes the trials already folded, at least one. Spreads use the requested angle, as in the
-/// scripting API, and specification checks retain their own geometry.
+/// includes the trials already folded, at least one. The requested angle sets the cone axis
+/// for the spread. Specification checks use their own angles.
 pub fn run_with_progress(
     request: Request,
     stop: &AtomicBool,
     on_progress: impl FnMut(usize, usize),
 ) -> Result<Value, MonteCarloError> {
-    run_controlled(
-        request,
-        &Control::new(),
-        Some(stop),
-        at_one_angle,
-        on_progress,
-    )
+    run_controlled(request, &Control::new(), Some(stop), on_progress)
 }
 
 fn run_controlled(
     request: Request,
     control: &Control,
     external_stop: Option<&AtomicBool>,
-    spectrum_at: SpreadSpectrum,
     mut on_progress: impl FnMut(usize, usize),
 ) -> Result<Value, MonteCarloError> {
     let seed = request.options.seed.unwrap_or_else(random_seed);
     let context = Context::new(request)?;
     let spreads = spread_environments(&context.request);
-    let mut statistics =
-        Statistics::open(&context.request, theories(&context, &spreads, spectrum_at)?);
+    let mut statistics = Statistics::open(&context.request, theories(&context, &spreads)?);
     let total = context.request.options.trials;
     control.total.store(total, Ordering::SeqCst);
     let mut rng = Rng::new(seed);
@@ -292,7 +260,7 @@ fn run_controlled(
             CHUNK.min(total - done)
         };
         let drawn: Vec<Draws> = (0..count).map(|_| context.draw(&mut rng)).collect();
-        for trial in evaluate_chunk(&context, &spreads, &drawn, done, spectrum_at)? {
+        for trial in evaluate_chunk(&context, &spreads, &drawn, done)? {
             statistics.fold(&trial.runs, trial.verdict.as_ref(), trial.record);
             done += 1;
             if cancelled() {
@@ -334,7 +302,7 @@ pub fn trial_curve(
         || !record.get("dnB").is_none_or(Value::is_null);
     let of = |held: &Value| -> Result<Vec<f64>, MonteCarloError> {
         let design = context.trial_design(&context.draws_from_record(held), environment.as_ref());
-        curve(spectrum_in_cone, &context, &design, mode)
+        curve(&context, &design, mode)
     };
     Ok(json!({ "lambda": context.lambdas_nm, "values": of(&record)?, "design": of(&json!({}))? }))
 }

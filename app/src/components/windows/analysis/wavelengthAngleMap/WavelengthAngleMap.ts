@@ -63,6 +63,7 @@ export function WavelengthAngleMap({ c, t }: { c: Colors; t: Translation }) {
         h(MapControls, { c, t, wam, state, notices: [rangeNotice].filter(Boolean) }),
         h(PlotArea, null,
             h(SurfaceChart, {
+                key: state.render,
                 result: state.result, spec: state.spec, design, c, t,
                 prompt: wam.computingFirst,
             }),

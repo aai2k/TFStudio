@@ -1,11 +1,13 @@
 import { mirrorLayers } from '../../../../utils/physics/optimizer.js';
+import { copyLayerWithFreshIds, newLayerId } from '../../../../utils/io/newDesign.js';
+import { materialDefinitionsForPaste } from './layerClipboard.js';
+import type { ClipboardLayer } from './layerClipboard.js';
 import { followingLayer } from './followingLayer.js';
 type Layer = { id: string; material: string; thickness: number; locked?: boolean; [key: string]: unknown };
 type Design = { frontLayers?: Layer[]; backLayers?: Layer[]; surfaceMode?: string; referenceWavelength?: number; materials?: Parameters<typeof followingLayer>[2]['designMaterials'] };
 type Update = (patch: Partial<Design>, options?: { transient?: boolean; compareDirty?: boolean }) => void;
 
 const keyOf = (side: string) => side === 'back' ? 'backLayers' : 'frontLayers';
-const newLayerId = () => `l-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
 /**
  * Add one layer at table row `displayIndex`, made to carry on the stack from
@@ -47,11 +49,10 @@ export function duplicateLayerAt(design: Design, updateDesign: Update, side: str
     const cur = design[key] || [];
     if (splicePos < 0 || splicePos >= cur.length) return null;
     const src = cur[splicePos]!;
-    const id  = newLayerId();
-    const copy = { ...src, id, locked: false };
+    const copy = copyLayerWithFreshIds({ ...src, locked: false });
     const next = [...cur.slice(0, splicePos + 1), copy, ...cur.slice(splicePos + 1)];
     applyLayers(design, updateDesign, side, next);
-    return id;
+    return copy.id;
 }
 
 /** Write one side's layers as a single design update; `opts` goes to updateDesign. */
@@ -77,20 +78,21 @@ export function removeLayers(design: Design, updateDesign: Update, side: string,
 }
 
 /** Insert copied layers at a display-order boundary and assign fresh ids. */
-export function pasteLayersAtDisplayIndex(design: Design, updateDesign: Update, side: string, displayIndex: number, sources: Layer[], reversed: boolean) {
+export function pasteLayersAtDisplayIndex(design: Design, updateDesign: Update, side: string, displayIndex: number, sources: ClipboardLayer[], reversed: boolean) {
     const key = keyOf(side);
     const current = design[key] || [];
     if (!Array.isArray(sources) || !sources.length) return [];
     const display = reversed ? [...current].reverse() : [...current];
-    const inserted = sources.map(source => ({
-        id: newLayerId(),
+    const { materials, remapLayer } = materialDefinitionsForPaste(sources, design.materials);
+    const inserted = sources.map(source => copyLayerWithFreshIds(remapLayer({
         material: source.material || 'SiO2',
         thickness: Number.isFinite(Number(source.thickness)) ? Number(source.thickness) : 100,
         locked: !!source.locked,
-    }));
+        ...(source.herpin ? { herpin: source.herpin } : {}),
+    })));
     const index = Math.max(0, Math.min(Number(displayIndex) || 0, display.length));
     display.splice(index, 0, ...inserted);
-    applyLayers(design, updateDesign, side, reversed ? display.reverse() : display);
+    applyLayers(design, patch => updateDesign({ ...patch, ...materials }), side, reversed ? display.reverse() : display);
     return inserted.map(layer => layer.id);
 }
 
@@ -180,7 +182,7 @@ const layerPatch = (design: Design, next: Design) => Object.fromEntries((['front
  * to the substrate. The design's surface mode is left as it is.
  */
 export function copiedToOtherSide(design: Design, side: string) {
-    const cloned = [...(design[keyOf(side)] || [])].reverse().map(l => ({ ...l, id: newLayerId() }));
+    const cloned = [...(design[keyOf(side)] || [])].reverse().map(copyLayerWithFreshIds);
     return { ...design, [side === 'front' ? 'backLayers' : 'frontLayers']: cloned };
 }
 

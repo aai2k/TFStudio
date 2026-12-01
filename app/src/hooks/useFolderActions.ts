@@ -11,15 +11,13 @@ import { designFileKey, isUnusableFileName } from '../utils/io/designNaming.js';
 import { persistThenCommit } from '../utils/io/projectPersistence.js';
 import {
     folderLeafName, folderSegment, isFolderWithin, joinFolderId,
-    moveExplorerItems, parentFolderId, rehomeExplorerFolder, rehomedFolderId, rowFileFailure,
+    moveExplorerRow, parentFolderId, rehomeExplorerFolder, rehomedFolderId, rowFileFailure, sameProjectRow,
 } from '../components/panels/projectExplorerModel.js';
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { useProjectPersistence } from './useProjectPersistence.js';
+import type { Folder, Item, ProjectRow } from './projectTreeLoad.js';
 declare const React: typeof import('react');
-type Item = { id: string; name: string; mtime?: number };
-type Folder = { id: string; name: string; expanded?: boolean; items: Item[] };
-type Move = { item: Item; sourceId: string };
 type Words = { dialogs: { folder: { pathTooLong: string; nameNotAllowed: string; newSubfolderTitle: (name: string) => string;
     newFolderTitle: string; newFolderName: string; folderNameEmpty: string; folderExists: string } };
     explorer: { notThisDesign: (name: string) => string; fileGone: (name: string) => string; moveNameTaken: (name: string, folder: string) => string; moveFailed: (name: string) => string;
@@ -27,7 +25,9 @@ type Words = { dialogs: { folder: { pathTooLong: string; nameNotAllowed: string;
 type Dialog = { title: string; defaultValue: string; validate: (name: string) => string;
     onConfirm: (name: string) => void; onCancel: () => void };
 type Tree = { foldersRef: MutableRefObject<Folder[]>; setFolders: Dispatch<SetStateAction<Folder[]>>;
-    selectedItem: Item | null; setSelectedFolder: Dispatch<SetStateAction<Folder | null>>;
+    selectedItem: ProjectRow | null; setSelectedFolder: Dispatch<SetStateAction<Folder | null>>;
+    setSelectedItem: Dispatch<SetStateAction<ProjectRow | null>>; setSelectedItems: Dispatch<SetStateAction<ProjectRow[]>>;
+    setLastClickedItem: Dispatch<SetStateAction<ProjectRow | null>>;
     rehomeUnreadNames: (folderId: string, newId: string) => void };
 type Inputs = { tree: Tree; persistChange: ReturnType<typeof useProjectPersistence>;
     setInputDialog: (dialog: Dialog | null) => void; setMessageNotification: (notice: { type: string; message: string }) => void; t: Words };
@@ -50,26 +50,15 @@ function folderWriteFailure(t: Words, error: string) {
     return null;
 }
 
-// The designs a move would actually shift: an id in no folder at all, and an id
-// already in the target, move nothing.
-function plannedMoves(folders: Folder[], itemIds: string[], targetFolderId: string) {
-    return (itemIds || []).map((itemId) => {
-        const source = folders.find(f => f.items.some(i => i.id === itemId));
-        if (!source || source.id === targetFolderId) return null;
-        const item = source.items.find(i => i.id === itemId);
-        return item ? { item, sourceId: source.id } : null;
-    }).filter((move): move is Move => move !== null);
-}
-
 // A design is addressed on disk by its filename, so a name already taken in the
 // target would put one design on top of another. Two designs in the batch can
 // carry the same name as well, having come from different folders, so each name
 // joins the taken set as it is checked. The first clash refuses the whole move
 // rather than half of it (see designNaming.js).
-function firstNameClash(moves: Move[], target: Folder) {
+function firstNameClash(moves: ProjectRow[], target: Folder) {
     const taken = new Set(target.items.map(i => designFileKey(i.name)));
     for (const move of moves) {
-        const key = designFileKey(move.item.name);
+        const key = designFileKey(move.name);
         if (taken.has(key)) return move;
         taken.add(key);
     }
@@ -134,17 +123,17 @@ async function createFolder(a: Actions, parentId: string | null, name: string) {
  * its unsaved edits and its undo history; the next save follows it, because
  * saveDesignToDisk looks its folder up by item id each time.
  */
-async function moveDesignsTo(a: Actions, itemIds: string[], targetFolderId: string) {
+async function moveDesignsTo(a: Actions, rows: ProjectRow[], targetFolderId: string) {
     const target = a.foldersRef.current.find(f => f.id === targetFolderId);
     if (!target) return false;
-    const moves = plannedMoves(a.foldersRef.current, itemIds, targetFolderId);
+    const moves = rows.filter(row => row.folderId !== targetFolderId);
     if (moves.length === 0) return false;
 
     const clash = firstNameClash(moves, target);
     if (clash) {
         a.setMessageNotification({
             type: 'error',
-            message: a.t.explorer.moveNameTaken(clash.item.name, target.id),
+            message: a.t.explorer.moveNameTaken(clash.name, target.id),
         });
         return false;
     }
@@ -156,32 +145,37 @@ async function moveDesignsTo(a: Actions, itemIds: string[], targetFolderId: stri
     // its own failures, so persistThenCommit is used directly and every design
     // that did not move is named. The design id goes with the name, so the main
     // process leaves alone a file that holds another design by now.
-    const movedIds = new Set<string>();
+    let moved = 0;
     const failed: { name: string; error: string }[] = [];
     for (const move of moves) {
         const result = await persistThenCommit(
             (window as Host).electronAPI?.moveItem
-                ? () => (window as Host).electronAPI!.moveItem!(move.sourceId, target.id, move.item.name, move.item.id)
+                ? () => (window as Host).electronAPI!.moveItem!(move.folderId, target.id, move.name, move.id)
                 : null,
             () => {
-                movedIds.add(move.item.id);
-                a.foldersRef.current = moveExplorerItems(a.foldersRef.current, [move.item.id], targetFolderId);
-                a.setFolders(prev => moveExplorerItems(prev, [move.item.id], targetFolderId));
+                moved++;
+                a.foldersRef.current = moveExplorerRow(a.foldersRef.current, move, targetFolderId);
+                a.setFolders(prev => moveExplorerRow(prev, move, targetFolderId));
+                moveRowSelection(a, move, target);
             },
         );
-        if (!result.success) failed.push({ name: move.item.name, error: result.error as string });
+        if (!result.success) failed.push({ name: move.name, error: result.error as string });
     }
-    reportMoveFailures(a, movedIds, failed);
-    if (movedIds.size === 0) return false;
-
-    // Selection follows the design the user was working on, so the folder shown
-    // as selected still holds the open design.
-    if (movedIds.has(a.selectedItem?.id!)) a.setSelectedFolder(target);
-    return true;
+    reportMoveFailures(a, moved, failed);
+    return moved > 0;
 }
 
-function reportMoveFailures(a: Actions, movedIds: Set<string>, failed: { name: string; error: string }[]) {
-    if (failed.length === 1 && movedIds.size === 0) {
+function moveRowSelection(a: Actions, source: ProjectRow, target: Folder) {
+    const moved = { ...source, folderId: target.id };
+    const rehome = (row: ProjectRow) => sameProjectRow(row, source) ? moved : row;
+    a.setSelectedItem(prev => prev && rehome(prev));
+    a.setSelectedItems(prev => prev.map(rehome));
+    a.setLastClickedItem(prev => prev && rehome(prev));
+    if (sameProjectRow(a.selectedItem, source)) a.setSelectedFolder(target);
+}
+
+function reportMoveFailures(a: Actions, moved: number, failed: { name: string; error: string }[]) {
+    if (failed.length === 1 && moved === 0) {
         const { name, error } = failed[0]!;
         a.setMessageNotification({
             type: 'error',
@@ -190,7 +184,7 @@ function reportMoveFailures(a: Actions, movedIds: Set<string>, failed: { name: s
     } else if (failed.length > 0) {
         a.setMessageNotification({
             type: 'error',
-            message: a.t.explorer.movedPartly(movedIds.size, failed.length),
+            message: a.t.explorer.movedPartly(moved, failed.length),
         });
     }
 }
@@ -206,6 +200,10 @@ function applyRehome(a: Actions, folderId: string, newId: string) {
     // above: a save committing in the same batch has its own update queued, and
     // replacing the list outright would drop it.
     a.setFolders(prev => rehomeExplorerFolder(prev, folderId, newId));
+    const rehome = (row: ProjectRow) => ({ ...row, folderId: rehomedFolderId(row.folderId, folderId, newId) });
+    a.setSelectedItem(prev => prev && rehome(prev));
+    a.setSelectedItems(prev => prev.map(rehome));
+    a.setLastClickedItem(prev => prev && rehome(prev));
     a.setSelectedFolder(prev => {
         if (!prev) return prev;
         const id = rehomedFolderId(prev.id, folderId, newId);
@@ -307,7 +305,7 @@ export function useFolderActions({ tree, persistChange, setInputDialog, setMessa
         createTopFolder:   useCallback((name: string) => createFolder(a.current, null, name), []),
         renameFolder:      useCallback((folderId: string, newName: string) => renameFolderTo(a.current, folderId, newName), []),
         moveFolder:        useCallback((folderId: string, parentId: string | null) => moveFolderTo(a.current, folderId, parentId), []),
-        moveItemsToFolder: useCallback((itemIds: string[], targetId: string) => moveDesignsTo(a.current, itemIds, targetId), []),
+        moveItemsToFolder: useCallback((rows: ProjectRow[], targetId: string) => moveDesignsTo(a.current, rows, targetId), []),
         // Null where the app has no files of its own to show, as in the web demo.
         showInFileManager: (window as Host).electronAPI?.showInFolder ? show : null,
     };

@@ -48,7 +48,7 @@ d_k &\ge 1\ \text{nm} \qquad \text{for every method; no upper limit without an M
 \end{aligned}
 $$
 
-Try all runs CG, DLS, Newton, Newton-CG, SQP, Trust-region Newton, DE, SA and DLS multi-start one after another, each from the same start and not from the one before, and keeps the lowest MF. DLS multi-start runs several restarts at once, one per thread the app uses; Differential Evolution scores each generation on several threads when four or more layers are free. Neither changes the result.
+Try all runs CG, DLS, Newton, Newton-CG, SQP, Trust-region Newton, DE, SA and DLS multi-start in order. Each method uses the same starting design. The run keeps the lowest MF. DLS multi-start refines one restart at a time. Differential Evolution scores the candidates of each generation in order.
 
 Needle Automatic leaves the `MNT` and `MXT` rows out, so run Refinement after it to bring them back.
 

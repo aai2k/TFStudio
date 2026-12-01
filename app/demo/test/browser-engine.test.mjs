@@ -43,6 +43,29 @@ test("the wavenumber grid caps wavelengths across all requested angles", () => {
   assert.ok(one.lambda.length > 2);
 });
 
+test("the browser cancels plot points and pulse jobs without retaining the run", () => {
+  const sweep = {
+    runId: "surface", designs: [ar], quantity: { family: "optical" },
+    points: Array.from({ length: 300 }, (_, index) => ({ lambda: 400 + index, theta: 10 })),
+  };
+  const progress = [];
+  assert.deepEqual(evaluate("plotPointsRun", sweep, update => {
+    if (update) progress.push(update.done);
+    return update?.done > 0;
+  }), { stopped: true });
+  assert.ok(progress[1] > 0 && progress[1] < sweep.points.length);
+  assert.deepEqual(evaluate("plotPointsRun", sweep), evaluate("plotPoints", sweep));
+
+  const pulse = {
+    runId: "pulse", design: ar,
+    request: { target: "T", pulse: { shape: "gaussian", centerWavelengthNm: 550, durationFs: 30, gddFs2: 0, todFs3: 0 } },
+  };
+  assert.deepEqual(evaluate("pulseAnalysisRun", pulse, () => true), { stopped: true });
+  const answer = evaluate("pulseAnalysisRun", pulse);
+  assert.equal(answer.valid, true);
+  assert.deepEqual(answer, evaluate("pulseAnalysis", pulse));
+});
+
 test("browser BBM and Mono match the committed monitoring reference", async () => {
   const fixture = JSON.parse(await readFile(new URL("../../../crates/tf-monitor/tests/data/monitoring-scenarios.json", import.meta.url), "utf8"));
   const design = fixture.design;

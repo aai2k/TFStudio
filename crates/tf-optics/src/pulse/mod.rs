@@ -21,7 +21,8 @@ mod spline;
 pub use band::{Band, Channel, ResponsePoint};
 pub use metrics::{Bandwidth, Metrics, Temporal};
 pub use propagate::{
-    BandView, DEFAULT_MAX_POINTS, Failure, Propagation, SpectrumPoint, propagate_pulse, spectrum_at,
+    BandView, DEFAULT_MAX_POINTS, Failure, Propagation, SpectrumPoint, propagate_pulse,
+    propagate_pulse_until, spectrum_at,
 };
 pub use response::{CoatingResponse, ResponseOptions, ResponsePolarization, coating_responses};
 pub use spectrum::{

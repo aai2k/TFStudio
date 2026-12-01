@@ -4,7 +4,7 @@
 //! `npm run types` writes their definitions to `app/src/backend/types/`.
 
 use crate::error::AppError;
-use crate::gradual_view::GradualRow;
+use crate::gradual_view::{GradualRow, row_of};
 use crate::deep_run::{DeepHeldView, DeepLayerView, DeepStepView};
 use crate::structural_run::{StructuralRowView, StructuralStepView};
 use crate::synthesis_view::{
@@ -13,16 +13,18 @@ use crate::synthesis_view::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 use tf_design::{Design, Layer, Side};
 use tf_materials::Catalogs;
 use tf_merit::Operand;
+use tf_refine::Engine;
 use tf_synth::{
-    Activity, Generation, NeedleSettings, Observer, Restart, Seed, Seeded, Stop, SynthError,
-    run_needle_in_environments, run_needle_with,
+    Activity, CandidatePreview, GeRow, Generation, NeedleSettings, Observer, Report, Restart,
+    RowInfo, Seed, Seeded, Stop, SynthError, run_needle_in_environments, run_needle_with,
 };
 use ts_rs::TS;
+use web_time::{Duration, Instant};
 
 /// The name of the event every message of a synthesis run is sent under.
 pub const EVENT: &str = "synthesis";
@@ -171,6 +173,14 @@ pub enum SynthesisEvent {
         phase: String,
         activity: ActivityView,
     },
+    /// An in-flight candidate, before the run decides whether to accept it.
+    CandidatePreview {
+        run: u32,
+        front_layers: Vec<SynthLayer>,
+        back_layers: Vec<SynthLayer>,
+        merit: Option<f64>,
+        optical_merit: Option<f64>,
+    },
     /// A generation was accepted, or the closing row of the final winner was recorded.
     Generation {
         run: u32,
@@ -298,13 +308,47 @@ impl<R: tauri::Runtime> Sink for tauri::AppHandle<R> {
 }
 
 /// Sends what a run tells to the sink.
-struct Reporter<'a> {
+pub(crate) struct Reporter<'a> {
     run: u32,
     sink: &'a dyn Sink,
+    last_preview: Mutex<Option<Instant>>,
+}
+
+impl<'a> Reporter<'a> {
+    pub(crate) fn new(run: u32, sink: &'a dyn Sink) -> Self {
+        Self {
+            run,
+            sink,
+            last_preview: Mutex::new(None),
+        }
+    }
+}
+
+impl CandidatePreview for Reporter<'_> {
+    fn iteration(&self, start: &Design, engine: &Engine) {
+        let Ok(mut last) = self.last_preview.try_lock() else {
+            return;
+        };
+        if last
+            .as_ref()
+            .is_some_and(|at| at.elapsed() < Duration::from_millis(100))
+        {
+            return;
+        }
+        *last = Some(Instant::now());
+        let design = engine.design(start);
+        self.sink.send(SynthesisEvent::CandidatePreview {
+            run: self.run,
+            front_layers: layers_of(&design.front_layers),
+            back_layers: layers_of(&design.back_layers),
+            merit: finite(engine.merit()),
+            optical_merit: finite(engine.optical_merit()),
+        });
+    }
 }
 
 /// The message that tells a run began ctivity.
-pub(crate) fn activity_event(run: u32, activity: &Activity) -> SynthesisEvent {
+fn activity_event(run: u32, activity: &Activity) -> SynthesisEvent {
     let label = |side: &Option<Side>| {
         side.map(|side| match side {
             Side::Front => "front",
@@ -343,6 +387,35 @@ pub(crate) fn activity_event(run: u32, activity: &Activity) -> SynthesisEvent {
 impl Observer for Reporter<'_> {
     fn activity(&mut self, activity: &Activity) {
         self.sink.send(activity_event(self.run, activity));
+    }
+
+    fn candidate_preview(&self) -> Option<&dyn CandidatePreview> {
+        Some(self)
+    }
+
+    fn row(&mut self, row: &GeRow, info: &RowInfo) {
+        self.sink.send(SynthesisEvent::Row {
+            run: self.run,
+            row: row_of(row),
+            replaces_last: info.replaces_last,
+            layer_count: count(info.layer_count),
+            best_merit: finite(info.best_merit),
+            optical_merit: info.optical_merit.and_then(finite),
+        });
+    }
+
+    fn reported(&mut self, report: &Report) {
+        self.sink.send(SynthesisEvent::Reported {
+            run: self.run,
+            front_layers: layers_of(&report.front_layers),
+            back_layers: layers_of(&report.back_layers),
+            merit: finite(report.merit),
+            optical_merit: report.optical_merit.and_then(finite),
+            best_merit: report.best_merit.and_then(finite),
+            best_optical_merit: report.best_optical_merit.and_then(finite),
+            layer_count: report.layer_count.map(count),
+            steps: report.steps.map(count),
+        });
     }
 
     fn generation(&mut self, generation: &Generation) {
@@ -402,7 +475,7 @@ pub fn execute(
     let outcome = request.design(catalogs).and_then(|design| {
         let rows = crate::automation::synthesis_rows(&design, request.rows(&design));
         let settings = request.settings()?;
-        let mut reporter = Reporter { run, sink };
+        let mut reporter = Reporter::new(run, sink);
         let stop = Stop::when(cancel);
         if let Some(environments) = crate::automation::synthesis_environments(&design) {
             return Ok(run_needle_in_environments(
@@ -493,6 +566,16 @@ mod tests {
             events[1],
             SynthesisEvent::Activity { ref phase, .. } if phase == "scanning"
         ));
+        let preview = events.iter().position(|event| matches!(
+            event,
+            SynthesisEvent::CandidatePreview { run: 4, front_layers, merit: Some(_), optical_merit: Some(_), .. }
+                if front_layers.len() > 1
+        )).expect("candidate preview");
+        assert!(
+            events[..preview]
+                .iter()
+                .all(|e| !matches!(e, SynthesisEvent::Generation { .. }))
+        );
         let generations = events
             .iter()
             .filter(|e| matches!(e, SynthesisEvent::Generation { .. }))

@@ -134,9 +134,9 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
 
     const copyLayers = useCallback((copied: Layer[]) => {
         if (!copied.length) return;
-        clipboardRef.current = writeLayerClipboard(copied);
+        clipboardRef.current = writeLayerClipboard(copied, design.materials);
         cellTextRef.current = '';
-    }, []);
+    }, [design.materials]);
 
     const copySelectedLayers = useCallback(() => copyLayers(selectedLayers()), [copyLayers, selectedLayers]);
 

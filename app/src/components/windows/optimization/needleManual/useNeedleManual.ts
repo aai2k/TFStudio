@@ -278,7 +278,8 @@ export function usePredictedOMF({ selected, scan, design, operands, dNew, reques
         () => ({ design, candidateDesign: inserted, operands }),
         [design, inserted, operands],
     );
-    const workerResult = useAnalysisEvaluation(coneActive, 'meritPair', meritPayload) as { data: { before?: { omf?: number | null }; after?: { omf?: number | null } } | null; busy: boolean };
+    type MeritPair = { before: { omf: number | null }; after: { omf: number | null } };
+    const workerResult = useAnalysisEvaluation<MeritPair, typeof meritPayload>(coneActive, 'meritPair', meritPayload);
     const here = picked && !coneActive;
     const rows = useMemo(() => enabledRows(design), [design]);
     const onDesignGrid = useMemo(() => sampledOn(design), [design]);
@@ -287,11 +288,12 @@ export function usePredictedOMF({ selected, scan, design, operands, dNew, reques
 
     if (!picked) return NO_PREDICTION;
     if (coneActive) {
+        const current = workerResult.payload === meritPayload;
         return {
             ...NO_PREDICTION,
-            omfNow: workerResult.data?.before?.omf ?? null,
-            predictedOMF: workerResult.data?.after?.omf ?? null,
-            predictedOMFBusy: workerResult.busy,
+            omfNow: current ? workerResult.data?.before.omf ?? null : null,
+            predictedOMF: current ? workerResult.data?.after.omf ?? null : null,
+            predictedOMFBusy: !current || workerResult.busy,
         };
     }
     return {

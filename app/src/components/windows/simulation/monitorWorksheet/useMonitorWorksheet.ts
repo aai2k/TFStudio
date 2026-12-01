@@ -11,12 +11,16 @@ import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide
 import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
 
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import type { Side } from '../../../../backend/types/Side.js';
 import type { MonitorWorksheetRow } from './worksheetRows.js';
 declare const React: typeof import('react');
 type Worksheet = { rows: MonitorWorksheetRow[]; chips: object[]; xEnd: number; error?: Error | null };
-const { useCallback, useMemo } = React;
+type Session = ReturnType<typeof monitorWorksheetSession.peek>;
+const { useCallback, useLayoutEffect, useMemo, useRef } = React;
 
 const EMPTY: Worksheet = { rows: [], chips: [], xEnd: 0 };
+const PLAN_INPUTS = ['layersPerChip', 'chipMaterial', 'char', 'theta', 'polarization',
+    'witnessRatio', 'signalErrorPct', 'absSignalErrorPct', 'maxTerminationErrPct'] as const;
 
 // Swatch colour and display name per material id the design deposits.
 function materialMaps(design: SavedDesign | null | undefined, resolveMat: ReturnType<typeof designMaterialLookup>) {
@@ -36,6 +40,32 @@ function materialMaps(design: SavedDesign | null | undefined, resolveMat: Return
 function worksheetOf(evaluated: { data: unknown; error?: string | null }): Worksheet {
     if (evaluated.data) return evaluated.data as Worksheet;
     return evaluated.error ? { ...EMPTY, error: new Error(evaluated.error) } : EMPTY;
+}
+
+// The search belongs to the side and plan that started it, even when another
+// side is now visible. A new search or an edit supersedes it.
+function useAutoLambda(design: SavedDesign, catalogRevision: number, request: { side: Side } | null,
+    session: Session, updatePlan: (changes: Partial<Session['plans'][Side]>) => void) {
+    const searches = useRef({ front: 0, back: 0 });
+    useLayoutEffect(() => () => {
+        searches.current.front++;
+        searches.current.back++;
+    }, [design, catalogRevision]);
+
+    return useCallback(async () => {
+        if (!request) return;
+        const { side } = request;
+        const search = ++searches.current[side];
+        try {
+            const { lambdas } = await evaluateOnAnalysisWorker('autoChipLambdas', request) as { lambdas?: number[] };
+            if (!lambdas || search !== searches.current[side]) return;
+            const current = monitorWorksheetSession.peek(design);
+            if (current.plans[side] !== session.plans[side] || PLAN_INPUTS.some(field => current[field] !== session[field])) return;
+            updatePlan({ lambdaByStep: lambdas });
+        } catch (error) {
+            console.error('[Monitor Worksheet] Auto wavelength search failed', error);
+        }
+    }, [request, design, session, updatePlan]);
 }
 
 export function useMonitorWorksheet(design: SavedDesign) {
@@ -70,7 +100,7 @@ export function useMonitorWorksheet(design: SavedDesign) {
         maxTerminationErrPct: session.maxTerminationErrPct,
         chipByStep,
         lambdaByStep,
-    }), [session.char, session.theta, session.polarization, chipGlass.chipMaterial,
+    }), [session.char, session.theta, session.polarization, chipGlass,
          session.witnessRatio, session.signalErrorPct, session.absSignalErrorPct,
          session.maxTerminationErrPct, chipByStep, lambdaByStep]);
 
@@ -78,6 +108,7 @@ export function useMonitorWorksheet(design: SavedDesign) {
         () => (deposited?.frontLayers?.length ? { design: deposited, options, side } : null),
         [deposited, options, side]);
     const evaluated = useAnalysisEvaluation(!!request, 'monitorWorksheet', request);
+    const updating = !!request && evaluated.payload !== request;
     const result = useMemo(() => request ? worksheetOf(evaluated) : EMPTY, [request, evaluated]);
     const shown = request && (evaluated.payload ?? request);
     const shownSide = shown?.side ?? side;
@@ -112,13 +143,7 @@ export function useMonitorWorksheet(design: SavedDesign) {
         updatePlan({ lambdaByStep: next });
     }, [chipByStep, lambdaByStep, result.rows, updatePlan]);
 
-    // With no index at the reference wavelength the run axis cannot be laid
-    // out, so there is nothing to pick from; the worksheet already says why.
-    const autoLambda = useCallback(async () => {
-        if (!request) return;
-        const answer = await evaluateOnAnalysisWorker('autoChipLambdas', request) as { lambdas?: number[] };
-        if (answer.lambdas) updatePlan({ lambdaByStep: answer.lambdas });
-    }, [request, updatePlan]);
+    const autoLambda = useAutoLambda(design, catalogRevision, request, session, updatePlan);
 
     const bulkLambda = session.bulkLambda ?? (design?.referenceWavelength || 550);
     const setBulkLambda = useCallback((value: number | null) => setField('bulkLambda', value), [setField]);
@@ -131,11 +156,11 @@ export function useMonitorWorksheet(design: SavedDesign) {
     }, [updatePlan]);
 
     return {
-        design, stepCount, side, sideOffered, resolveMat, shownSide, switchingSide: side !== shownSide,
+        design, stepCount, side, sideOffered, resolveMat, shownSide, updating,
         matColorMap: materials.colors, matNames: materials.names,
         rows: result.rows, xEnd: result.xEnd,
         error: result.error || null,
-        chipGlassMissing: chipGlass.missing,
+        chipMaterial: chipGlass.chipMaterial, chipGlassMissing: chipGlass.missing,
         poorCount: result.rows.filter(row => row.poor).length,
         session, setField,
         setLayersPerChip, setChipForStep, setLambdaForStep, autoLambda, resetPlan,

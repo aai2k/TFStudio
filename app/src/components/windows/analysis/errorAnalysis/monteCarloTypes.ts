@@ -1,5 +1,8 @@
 // Shapes emitted by tf-montecarlo. Spectral values are fractions and wavelengths
 // are in nanometres; thickness perturbations are also in nanometres.
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import type { monteCarloRequest } from '../../../../utils/physics/errorAnalysis/monteCarloRequest.js';
+
 export interface MonteCarloProgress { i: number; total: number }
 
 export interface MonteCarloSpread {
@@ -67,6 +70,8 @@ export interface MonteCarloResult extends MonteCarloSpread {
     environments: (MonteCarloEnvironment & MonteCarloSpread)[] | null;
 }
 
+export type RunResult = MonteCarloResult & { snapshot: ReturnType<typeof monteCarloRequest<SavedDesign>> };
+
 export interface ErrorAnalysisSession {
     lambdaStart: number;
     lambdaEnd: number;
@@ -87,5 +92,5 @@ export interface ErrorAnalysisSession {
     showEditor: boolean;
     showTable: boolean;
     seed: number | null;
-    result: MonteCarloResult | null;
+    result: RunResult | null;
 }

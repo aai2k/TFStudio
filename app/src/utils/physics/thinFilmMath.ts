@@ -122,6 +122,26 @@ export function computeRIProfile(n0: { n: number; k: number }, ns: { n: number; 
     };
 }
 
+const roundedGridValue = (value: number) => Math.round(value * 1e9) / 1e9;
+
+function lambdaGridLayout(lambdaStart: number, lambdaEnd: number, lambdaStep: number) {
+    const step = Number(lambdaStep) > 0 ? Number(lambdaStep) : 5;
+    const start = Number(lambdaStart);
+    const end = Number(lambdaEnd);
+    const span = (end - start) / step;
+    if (!(span >= 0)) return { start, step, last: end, count: 0, append: false };
+    const count = Math.floor(span + 1e-9 * Math.max(1, span)) + 1;
+    const last = roundedGridValue(end);
+    const append = last - roundedGridValue(start + (count - 1) * step) > 1e-6 * step;
+    return { start, step, last, count, append };
+}
+
+/** Counts the same points as buildLambdaGrid without allocating an array. */
+export function lambdaGridSampleCount(lambdaStart: number, lambdaEnd: number, lambdaStep: number) {
+    const { count, append } = lambdaGridLayout(lambdaStart, lambdaEnd, lambdaStep);
+    return count + Number(append);
+}
+
 /**
  * The wavelengths of a range at a step, nm: both ends included. The end wavelength is always the
  * last point. A step that does not divide the span stops short of it (300-2500 nm at 3 nm reaches
@@ -130,19 +150,12 @@ export function computeRIProfile(n0: { n: number; k: number }, ns: { n: number; 
  * instead of leaving a sliver interval before it. The same grid as `wavelength_grid` of tf-optics.
  */
 export function buildLambdaGrid(lambdaStart: number, lambdaEnd: number, lambdaStep: number) {
-    let step = Number(lambdaStep);
-    if (!(step > 0)) step = 5;
-    const start = Number(lambdaStart);
-    const end = Number(lambdaEnd);
-    const span = (end - start) / step;
-    if (!(span >= 0)) return [];
-    const count = Math.floor(span + 1e-9 * Math.max(1, span)) + 1;
+    const { start, step, last, count, append } = lambdaGridLayout(lambdaStart, lambdaEnd, lambdaStep);
     const lambdas = new Array(count);
     for (let i = 0; i < count; i++) {
-        lambdas[i] = Math.round((start + i * step) * 1e9) / 1e9;
+        lambdas[i] = roundedGridValue(start + i * step);
     }
-    const last = Math.round(end * 1e9) / 1e9;
-    if (last - lambdas[count - 1]! > 1e-6 * step) lambdas.push(last);
+    if (append) lambdas.push(last);
     else if (count > 1) lambdas[count - 1] = last;
     return lambdas;
 }

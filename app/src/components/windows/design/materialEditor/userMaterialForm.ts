@@ -476,7 +476,10 @@ export function UserMaterialForm({
     const [suggestion, setSuggestion] = useState<Context['suggestion']>(null);
 
     // Field / draft update helpers
-    const set: SetField = (field, value) => onChange({ ...draft, [field]: value });
+    const set: SetField = (field, value) => {
+        const rangeDeclared = draft.rangeDeclared || field === 'lambdaMinNm' || field === 'lambdaMaxNm';
+        onChange({ ...draft, [field]: value, rangeDeclared });
+    };
     const setName = (name: string) => set('name', name);
 
     // Row helpers — tabular data

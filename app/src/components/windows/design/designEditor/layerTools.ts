@@ -3,7 +3,8 @@ type Design = Omit<NonNullable<Parameters<typeof designMaterialLookup>[0]>, 'fro
 type Side = string;
 type Matrix = { a: number; b: number; c: number; d: number };
 type QuantizeOptions = { mode?: string; value?: number; referenceWavelength?: number };
-import { designMaterialLookup, designMaterialName } from '../../../../utils/materials/designMaterials.js';
+import { designMaterialLookup, designMaterialName, savedMaterialIds } from '../../../../utils/materials/designMaterials.js';
+import { copyLayerWithFreshIds } from '../../../../utils/io/newDesign.js';
 import { herpinMaterialRecord } from '../../../../utils/materials/herpinMaterial.js';
 import { mirrorLayers } from '../../../../utils/physics/optimizer.js';
 
@@ -221,7 +222,13 @@ export function expandHerpinLayer(design: Design, side: Side, layerIdToExpand: s
     const index = layers.findIndex(layer => layer.id === layerIdToExpand);
     const layer = layers[index];
     if (index < 0 || !isHerpinLayer(layer)) throw herpinError('HERPIN_SELECT_ONE');
-    const originals = layer.herpin.originalLayers.map(original => ({ ...original }));
+    const occupiedIds = new Set(layers.map(l => l.id));
+    const originals = layer.herpin.originalLayers.map(original => {
+        const restored = !original.id || occupiedIds.has(original.id)
+            ? copyLayerWithFreshIds(original) : { ...original };
+        occupiedIds.add(restored.id);
+        return restored;
+    });
     const nextLayers = [...layers.slice(0, index), ...originals, ...layers.slice(index + 1)];
     let materials = design.materials;
     // In symmetric mode the old back stack is about to be regenerated from the
@@ -229,8 +236,7 @@ export function expandHerpinLayer(design: Design, side: Side, layerIdToExpand: s
     // an otherwise-orphaned design-scoped material alive.
     const otherSide = design.surfaceMode === 'symmetric' && side === 'front'
         ? [] : side === 'front' ? design.backLayers || [] : design.frontLayers || [];
-    const stillUsed = [...nextLayers, ...otherSide]
-        .some(candidate => candidate.material === layer.material);
+    const stillUsed = savedMaterialIds({ frontLayers: nextLayers, backLayers: otherSide }).includes(layer.material);
     if (!stillUsed && materials?.[layer.material]) {
         materials = { ...materials };
         delete materials[layer.material];

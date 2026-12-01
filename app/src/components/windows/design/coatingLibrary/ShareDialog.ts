@@ -28,7 +28,7 @@ export function ShareDialog({ entry, c, t, onClose }: { entry: Entry | null; c: 
     const [status, setStatus] = useState('');
 
     async function pack() {
-        const result = await packCoating(entry!);
+        const result = await packCoating(entry!, ts.pack);
         if (result?.success) setStatus(ts.packed(result.filePath));
         else if (!result?.canceled) setStatus(ts.packFailed(failReason(result, t.coatingLibrary)));
     }

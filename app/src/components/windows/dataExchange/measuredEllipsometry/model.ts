@@ -113,8 +113,8 @@ export function measuredDocument(design: Design, { curves, xUnit = X_UNITS.NM }:
  * Δ is written in the convention the spectrum was asked for, so a file exported for an
  * instrument's software reads the same way that instrument's own files do.
  */
-export function calculatedDocument(design: Design, options: { thetaDeg: number; side: string; xUnit?: string }, spectrum: Spectrum) {
-    const { thetaDeg, side, xUnit } = options;
+export function calculatedDocument(design: Design, options: { thetaDeg: number; side: string; deltaConvention: string; xUnit?: string }, spectrum: Spectrum) {
+    const { thetaDeg, side, deltaConvention, xUnit } = options;
     const { delta } = spectrum;
     const unit = xUnit || X_UNITS.NM;
     const header = ['Wavelength (nm)', 'Psi (deg)', 'Delta (deg)'];
@@ -127,7 +127,7 @@ export function calculatedDocument(design: Design, options: { thetaDeg: number; 
         delta[index],
     ].join(','));
     return {
-        text: [`# ${design?.name || 'design'}`, `# AOI ${thetaDeg} deg, ${side} side`,
+        text: [`# ${design?.name || 'design'}`, `# AOI ${thetaDeg} deg, ${side} side`, `# Delta convention: ${deltaConvention}`,
             header.join(','), ...rows].join('\n') + '\n',
         fileName: `${safeBase(design)}_calculated_psi_delta.csv`,
     };

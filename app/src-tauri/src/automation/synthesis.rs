@@ -3,13 +3,12 @@ use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use tf_design::{Design, Layer, Side};
 use tf_materials::Catalogs;
-use tf_merit::NeedleScanSpec;
 use tf_synth::{Candidate, Place};
 
 pub(crate) mod candidate_environment;
 mod deep;
 mod history;
-pub(super) mod manual_groups;
+pub(crate) mod manual_groups;
 mod run;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use run::run;
@@ -107,12 +106,6 @@ fn scan_rows(design: &Design, raw: &Value) -> Result<Vec<Value>, Value> {
     Ok(rows)
 }
 
-fn has_environments(raw: &Value) -> bool {
-    raw["environments"]
-        .as_array()
-        .is_some_and(|environments| environments.len() > 1)
-}
-
 fn whole(value: &Value, lower: usize, upper: usize) -> Option<usize> {
     let number = value.as_f64()?;
     (number.fract() == 0.0 && number >= lower as f64 && number <= upper as f64)
@@ -136,40 +129,15 @@ fn profile(
         .ok_or_else(|| error("needleProfile: intraSamples is a whole number from 2 to 60"))?;
     let rows = scan_rows(design, raw)?;
     let pool = pool(design, given("pool"))?;
-    let scan = if has_environments(raw) {
-        let fractions: Vec<_> = (1..=inner).map(|i| i as f64 / (inner + 1) as f64).collect();
-        let spec = NeedleScanSpec::for_design(design, side, &pool, &fractions, 0.0);
-        let scan =
-            manual_groups::Groups::read(raw, design, &rows, &pool, catalogs)?.scan(&spec, step)?;
-        let candidates: Vec<_> = scan
-            .candidates
-            .into_iter()
-            .map(|candidate| {
-                let mut row =
-                    json!({ "materialId": candidate.material, "grad": candidate.gradient });
-                match candidate.site {
-                    Place::Gap(pos) => row["pos"] = json!(pos),
-                    Place::Inside { layer, fraction } => {
-                        row["intra"] = json!(true);
-                        row["layerK"] = json!(layer);
-                        row["frac"] = json!(fraction);
-                    }
-                }
-                row
-            })
-            .collect();
-        json!({ "mf0": scan.merit, "candidates": candidates })
-    } else {
-        crate::analysis::evaluate(
-            "needleProfile",
-            json!({
-                "design": raw, "operands": rows, "side": mode,
-                "poolIds": pool, "deltaNm": step, "nIntra": inner,
-            }),
-            Some(Arc::clone(catalogs)),
-        )
-        .map_err(error)?
-    };
+    let scan = crate::analysis::evaluate(
+        "needleProfile",
+        json!({
+            "design": raw, "operands": rows, "side": mode,
+            "poolIds": pool, "deltaNm": step, "nIntra": inner,
+        }),
+        Some(Arc::clone(catalogs)),
+    )
+    .map_err(error)?;
     let layers = layers(design, side);
     let depth: Vec<_> = std::iter::once(0.0)
         .chain(layers.iter().scan(0.0, |sum, layer| {
@@ -286,14 +254,6 @@ fn insert(
                     "insertNeedle: thickness must be from 1 to {limit} nm"
                 ))
             })?,
-        None if has_environments(raw) => manual_groups::Groups::read(
-            raw,
-            design,
-            &scan_rows(design, raw)?,
-            &[material.to_owned()],
-            catalogs,
-        )?
-        .start(side, site, limit),
         None => {
             let result = crate::analysis::evaluate(
                 "needleStart",

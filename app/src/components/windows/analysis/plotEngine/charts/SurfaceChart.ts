@@ -9,6 +9,7 @@ import { chartColors, tooltipContainer } from '../../../../ui/chartOptions.js';
 import { plotMargin } from '../../chrome/plot.js';
 import { rasteriseHeatmap } from '../heatmapImage.js';
 import { colorScale } from './colorScales.js';
+import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
 import {
     buildSurfaceOption, DEFAULT_BAR_HEIGHT, heatmapExtent, heatmapScale,
     readoutLines, surfaceErrorText, surfacePlotAxisLabel, surfaceZTitle,
@@ -70,8 +71,8 @@ const READOUT_GAP = 14;
  * The value under the pointer.
  *
  * The flat map is one image, so there is no per-cell element for ECharts to
- * hover. The grid is already here, and the chart converts a pixel to the two
- * axis indices, so the readout is looked up directly.
+ * hover. The chart converts the pointer to the two axis values, and the
+ * readout looks up which cell contains them.
  *
  * Drawn into the same container the charts give their own tooltips, for the
  * same reason: the plot pane clips what leaves it, and a readout near its edge
@@ -96,31 +97,33 @@ function HeatmapReadout({ at, c, container }: { at: Readout; c: Palette; contain
 }
 
 /**
- * The axis indices under a pixel of the plot, or null when it is outside one.
+ * The axis values under a pixel of the plot, or null when it is outside one.
  *
  * The conversion throws while the chart is between options, which is a pointer
  * that has landed nowhere rather than a failure worth reporting.
  */
-function gridIndexAt(chart: EChartsType, left: number, top: number) {
+function gridPointAt(chart: EChartsType, left: number, top: number) {
     try {
         if (!chart.containPixel({ gridIndex: 0 }, [left, top])) return null;
-        const point = chart.convertFromPixel({ gridIndex: 0 }, [left, top]);
-        return point ? { column: Math.round(point[0]!), row: Math.round(point[1]!) } : null;
+        return chart.convertFromPixel({ gridIndex: 0 }, [left, top]);
     } catch (_) {
         return null;
     }
 }
 
 /** Pixel inside the plot to the grid cell under it, or null when outside. */
-function cellAt(chart: EChartsType | null, result: SurfaceResult | null, spec: SurfaceSpec, event: MouseEvent<HTMLDivElement>, element: HTMLDivElement | null) {
-    if (!chart || !result?.ok || spec.render !== 'heatmap') return null;
-    const box = element!.getBoundingClientRect();
+function cellAt(chart: EChartsType | null, result: SurfaceResult | null, edges: { x: number[]; y: number[] } | null, event: MouseEvent<HTMLDivElement>, element: HTMLDivElement | null) {
+    if (!chart || !result?.ok || !edges || !element) return null;
+    const box = element.getBoundingClientRect();
     const left = event.clientX - box.left;
     const top = event.clientY - box.top;
-    const at = gridIndexAt(chart, left, top);
-    const value = at ? result.z?.[at.row]?.[at.column] : undefined;
+    const point = gridPointAt(chart, left, top);
+    if (!point) return null;
+    const column = heatmapSample(edges.x, point[0]!);
+    const row = heatmapSample(edges.y, point[1]!);
+    const value = result.z[row]?.[column];
     if (!Number.isFinite(value)) return null;
-    return { left, top, clientX: event.clientX, clientY: event.clientY, ...at!, value: value! };
+    return { left, top, clientX: event.clientX, clientY: event.clientY, column, row, value: value! };
 }
 
 /**
@@ -152,9 +155,11 @@ function useBarHeight(divRef: DivRef, chartRef: ChartRef) {
 /** The readout the flat map draws for itself, as the pointer moves over it. */
 function useHeatmapReadout(divRef: DivRef, chartRef: ChartRef, { result, spec, design, tracking, t }: { result: SurfaceResult | null; spec: SurfaceSpec; design: SavedDesign; tracking: boolean; t: typeof en }) {
     const [readout, setReadout] = useState<Readout | null>(null);
+    const edges = useMemo(() => (result?.ok && tracking ? { x: heatmapEdges(result.x), y: heatmapEdges(result.y) } : null),
+        [result, tracking]);
     const clear = () => setReadout(null);
     const onPointer = (event: MouseEvent<HTMLDivElement>) => {
-        const cell = cellAt(chartRef.current, result, spec, event, divRef.current);
+        const cell = cellAt(chartRef.current, result, edges, event, divRef.current);
         setReadout(cell && {
             ...cell,
             lines: readoutLines([
@@ -165,7 +170,7 @@ function useHeatmapReadout(divRef: DivRef, chartRef: ChartRef, { result, spec, d
         });
     };
     return {
-        readout,
+        readout: tracking ? readout : null,
         handlers: tracking ? { onMouseMove: onPointer, onMouseLeave: clear } : {},
     };
 }

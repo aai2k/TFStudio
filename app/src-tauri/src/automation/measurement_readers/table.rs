@@ -16,6 +16,7 @@ pub(in crate::automation) struct Table {
     pub(super) aoi: Option<f64>,
     pub(super) pol: Option<&'static str>,
     pub(super) side: Option<&'static str>,
+    pub(super) delta_convention: Option<&'static str>,
     pub(super) skipped: usize,
 }
 
@@ -85,6 +86,7 @@ pub(super) fn parse(text: &str) -> Option<Table> {
         aoi,
         pol: conditions::polarization(&header_lines),
         side: conditions::side(&header_lines),
+        delta_convention: conditions::delta_convention(&header_lines),
         skipped,
     })
 }

@@ -9,6 +9,16 @@ import subprocess
 from upgrade_files import entry as entry, sha256 as sha256, snapshot, verify
 
 
+def locations(layout, scope, work, default):
+    if layout == "default":
+        base = Path(os.environ["ProgramFiles"]) if scope == "machine" else Path(os.environ["LOCALAPPDATA"]) / "Programs"
+        return base / "TFStudio", default
+    install = work / "TFStudio custom install"
+    if layout == "relocated-install":
+        return install, install / "Field coatings"
+    return install, (install / "a/b/Coating data" if layout == "inside" else work / "User coating data")
+
+
 def write(path, contents):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(contents)

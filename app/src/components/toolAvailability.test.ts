@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { isToolAvailable } from "./toolAvailability.js";
+import { settingsCategoryIds } from "./dialogs/settings/categories.js";
 import { WINDOW_REGISTRY } from "./docking/windowRegistry.js";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -55,5 +56,15 @@ describe("which ribbon buttons do something", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("shows host settings when the matching services are available", () => {
+    vi.stubGlobal("electronAPI", { checkForUpdates: vi.fn(), listUserPaths: vi.fn() });
+    expect(settingsCategoryIds()).toEqual(expect.arrayContaining(["performance", "folders"]));
+
+    vi.stubGlobal("electronAPI", { nativeWindows: false });
+    expect(settingsCategoryIds()).not.toContain("performance");
+    expect(settingsCategoryIds()).not.toContain("folders");
+    expect(settingsCategoryIds()).toContain("appearance");
   });
 });

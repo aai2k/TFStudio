@@ -29,7 +29,7 @@ type Sampler = ((nm: number) => [number, number]) & { tabData?: number[][]; rang
 type Material = { id?: string; originalId?: string; name?: string; formulaNum?: number; getNK?: Sampler; tabData?: number[][]; kTable?: { lam_um: number; k: number }[]; coefficients?: number[]; dispersionFit?: Fit | null; dataPath?: string | null; sourceUrl?: string | null; comment?: string; rangeDeclared?: boolean; color?: string; lambdaMin?: number; lambdaMax?: number; interp?: string; mechanical?: Record<string, unknown> | null };
 
 export { buildNKFromDraft, draftRangeNm } from './nkSamplers.js';
-import { draftRangeNm, parsedRows, readOnce } from './nkSamplers.js';
+import { buildNKFromDraft, draftRangeNm, parsedRows, readOnce } from './nkSamplers.js';
 
 /**
  * Fit models worth offering for a table.
@@ -368,5 +368,11 @@ export function validateDraft(draft: MaterialDraft, catalogs: { id: string; mate
     if (!draft.name.trim()) return me.validationNoName;
     const idTrimmed = draft.id.trim();
     if (!idTrimmed) return me.validationBadId;
+    if (draft.type === 'tabular' && !buildNKFromDraft(draft)) return me.validationNoNkRows;
+    if (draft.type === 'formula' && draft.rangeDeclared) {
+        const low = parseNumberStrict(draft.lambdaMinNm);
+        const high = parseNumberStrict(draft.lambdaMaxNm);
+        if (!(low > 0 && high > low)) return me.validationWavelengthRange;
+    }
     return (draft.isNew && newIdProblem(idTrimmed, draft, catalogs, me)) || validateMechanical(draft.mechanical, me);
 }

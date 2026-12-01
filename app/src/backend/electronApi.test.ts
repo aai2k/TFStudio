@@ -245,14 +245,34 @@ describe("the electronAPI bridge", () => {
   });
 
   it("shows, moves and hides the drag preview window", () => {
-    electronApi.dragGhost.show({ x: 1, y: 2, title: "T" });
-    electronApi.dragGhost.move({ x: 30, y: 40 });
-    electronApi.dragGhost.hide();
+    electronApi.dragGhost!.show({ x: 1, y: 2, title: "T" });
+    electronApi.dragGhost!.move({ x: 30, y: 40 });
+    electronApi.dragGhost!.hide();
     expect(invoke.mock.calls).toEqual([
       ["host_drag_ghost_show", { opts: { x: 1, y: 2, title: "T" } }],
       ["host_drag_ghost_move", { x: 30, y: 40 }],
       ["host_drag_ghost_hide"],
     ]);
+  });
+
+  it("uses the child's native drag and withholds the desktop preview on Wayland", async () => {
+    vi.stubGlobal("__TFSTUDIO_NATIVE_WINDOW_DRAG__", true);
+    try {
+      expect(electronApi.nativeWindowDrag).toBe(true);
+      expect(electronApi.dragGhost).toBeUndefined();
+      const child: { electronAPI?: { startWindowDrag(): void } } = {};
+      globalThis.window.open = vi.fn(() => child as unknown as Window);
+      installElectronApi();
+      invoke.mockResolvedValue("float-7");
+      globalThis.window.open("", "tfstudio-float-7");
+      child.electronAPI!.startWindowDrag();
+      await vi.waitFor(() => expect(invoke.mock.calls).toEqual([
+        ["host_float_claim"],
+        ["host_float_control", { label: "float-7", action: "drag" }],
+      ]));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("offers the development items, and toggles the main window's developer tools in Rust", async () => {

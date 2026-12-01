@@ -3,9 +3,17 @@
 import ctypes
 from ctypes import wintypes
 import os
+from pathlib import Path
 import subprocess
 
 user = ctypes.windll.user32
+kernel = ctypes.windll.kernel32
+kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+kernel.OpenProcess.restype = wintypes.HANDLE
+kernel.QueryFullProcessImageNameW.argtypes = [
+    wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD),
+]
+kernel.CloseHandle.argtypes = [wintypes.HANDLE]
 # PrintWindow draws physical pixels, including when the desktop scales the dialog.
 user.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
 user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
@@ -43,6 +51,30 @@ def owner(hwnd):
     return pid.value
 
 
+def process_image(pid):
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        path = ctypes.create_unicode_buffer(32768)
+        length = wintypes.DWORD(len(path))
+        return path.value if kernel.QueryFullProcessImageNameW(handle, 0, path, ctypes.byref(length)) else ""
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def active_page(pid, allow_uninstaller):
+    for hwnd in windows():
+        window_pid = owner(hwnd)
+        previous = allow_uninstaller and window_pid != pid and (
+            Path(process_image(window_pid)).name.casefold() == "previous-uninstall.exe")
+        if (window_pid == pid or previous) and control(hwnd)["class"] == "#32770":
+            controls = [control(h) for h in windows(hwnd)]
+            if any(c["class"] == "Button" and c["enabled"] and c["id"] in (1, 6) for c in controls):
+                return hwnd, controls, previous
+    return None
+
+
 def message(hwnd, code, param=0, pointer=0):
     result = ctypes.c_size_t()
     user.SendMessageTimeoutW(hwnd, code, param, pointer, 2, 1200, ctypes.byref(result))
@@ -65,6 +97,23 @@ def control(hwnd):
 def click(item):
     if not item["enabled"] or not user.PostMessageW(item["handle"], 0x00F5, 0, 0):  # BM_CLICK
         raise RuntimeError("Could not click wizard button " + item["text"])
+
+
+def required_radio(label, mode):
+    if any(text in label for text in ("for me only", "only for me", "just for me", "just me", "current user")):
+        return "currentUser"
+    if mode == "native-upgrade" and label == "uninstall before installing":
+        return "maintenance"
+    return None
+
+
+def advance_uninstaller(controls):
+    for button in controls:
+        label = button["text"].lower()
+        if button["class"] == "Button" and button["id"] == 1 and button["enabled"] and label in ("uninstall", "close"):
+            click(button)
+            return label == "uninstall"
+    raise AssertionError("Previous uninstaller offered neither Uninstall nor Close")
 
 
 def screenshot(hwnd, path):

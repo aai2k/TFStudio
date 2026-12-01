@@ -7,7 +7,7 @@
  * thickened by there, the mode it is scored in).
  */
 
-import { embedDesignMaterials, designMaterialLookup } from '../../materials/designMaterials.js';
+import { embedDesignMaterials, designMaterialLookup, unresolvedMaterials } from '../../materials/designMaterials.js';
 import {
     BASE_ENVIRONMENT, environmentById, environmentDesign, environmentLayerFactors, environmentsInAll,
     environmentsOf, hasEnvironments, isEnvironmentOn,
@@ -16,7 +16,7 @@ import { resolveEvalMode } from '../evalMode.js';
 type Design = NonNullable<Parameters<typeof embedDesignMaterials>[0]> & { mfEvalMode?: string; qualifiers?: Qualifier[] | null };
 type Qualifier = { env?: string | null; [key: string]: unknown };
 type Grid = { lambdaStart?: number; lambdaEnd?: number; lambdaStep?: number; theta?: number | null; polarization?: string | null };
-type Settings = { evalMode?: string; qualifiers?: Qualifier[] | null; environments?: string[]; [key: string]: unknown };
+type Settings = { char?: string; evalMode?: string; qualifiers?: Qualifier[] | null; environments?: string[]; [key: string]: unknown };
 type Resolver = ReturnType<typeof designMaterialLookup>;
 const layerFactors = environmentLayerFactors as unknown as (design: Design, id: string, layers: NonNullable<Design['frontLayers']>, resolve: Resolver) => ReturnType<typeof environmentLayerFactors>;
 
@@ -89,6 +89,7 @@ export function monteCarloRequest<T>(design: T, params: unknown, options: unknow
     const qualifiers = settings.qualifiers || (design as Design).qualifiers || [];
     return {
         design: embedded,
+        useEmbeddedMaterials: unresolvedMaterials(embedded).length === 0,
         params: gridOf(params as Grid),
         options: { ...settings, qualifiers },
         environments: hasEnvironments(embedded)
@@ -98,16 +99,15 @@ export function monteCarloRequest<T>(design: T, params: unknown, options: unknow
 }
 
 /**
- * The request for the curve of the trial `record` holds, in environment `environment` (a run's
- * id, environment 1 by default), `evalMode` being environment 1's mode.
+ * The request for a trial curve uses the original run's design, grid and materialized environment.
  */
-export function trialCurveRequest<T>(design: T, params: unknown, { char, evalMode, record, environment: id = BASE_ENVIRONMENT }: { char: unknown; evalMode: unknown; record: unknown; environment?: string }) {
-    const embedded = embedDesignMaterials(design as T & Design);
+export function trialCurveRequest<T>(run: ReturnType<typeof monteCarloRequest<T>>, record: unknown, id = BASE_ENVIRONMENT) {
     return {
-        design: embedded,
-        params: gridOf(params as Grid),
-        options: { char, evalMode },
+        design: run.design,
+        useEmbeddedMaterials: run.useEmbeddedMaterials,
+        params: run.params,
+        options: { char: run.options.char, evalMode: run.options.evalMode },
         record,
-        environment: id === BASE_ENVIRONMENT ? null : environmentInput(embedded, id, evalMode as string, designMaterialLookup(embedded)),
+        environment: id === BASE_ENVIRONMENT ? null : run.environments?.list.find(entry => entry.id === id),
     };
 }

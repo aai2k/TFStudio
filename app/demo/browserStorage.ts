@@ -1,42 +1,65 @@
 const prefix = "tfstudio:browser-demo:";
 const store = "values";
-const memory = new Map<string, unknown>();
 let opened: Promise<IDBDatabase | null> | undefined;
 
 function database() {
   opened ??= new Promise(resolve => {
-    if (typeof indexedDB === "undefined") {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open("tfstudio-browser", 1);
+    } catch {
       resolve(null);
       return;
     }
-    const request = indexedDB.open("tfstudio-browser", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(store);
+    let unavailable = false;
+    const fail = () => {
+      unavailable = true;
+      resolve(null);
+    };
+    request.onupgradeneeded = () => {
+      if (unavailable) request.transaction?.abort();
+      else request.result.createObjectStore(store);
+    };
     request.onsuccess = () => {
       const db = request.result;
+      if (unavailable) {
+        db.close();
+        return;
+      }
       db.onversionchange = () => {
         db.close();
         opened = undefined;
       };
       resolve(db);
     };
-    request.onerror = () => resolve(null);
+    request.onerror = fail;
+    request.onblocked = fail;
   });
   return opened;
 }
 
 function local<T>(key: string, fallback: () => T): T {
-  const previous = localStorage.getItem(prefix + key);
+  let previous: string | null;
+  try { previous = localStorage.getItem(prefix + key); }
+  catch { return fallback(); }
   return previous === null ? fallback() : JSON.parse(previous) as T;
+}
+
+function writeLocal(key: string, value: unknown) {
+  // An inaccessible database may contain existing work. Do not fork it in another store.
+  if (typeof indexedDB !== "undefined") throw new Error("The browser database is unavailable. Reopen the demo and try again.");
+  try {
+    localStorage.setItem(prefix + key, JSON.stringify(value));
+  } catch {
+    throw new Error("The browser could not save this data. Check that site storage is enabled and has space.");
+  }
 }
 
 type Use<T, R> = (value: T, put: (value: T) => void) => R;
 
 async function access<T, R>(key: string, fallback: () => T, mode: IDBTransactionMode, use: Use<T, R>): Promise<R> {
   const db = await database();
-  if (!db) {
-    const previous = memory.has(key) ? structuredClone(memory.get(key)) as T : local(key, fallback);
-    return use(previous, value => memory.set(key, structuredClone(value)));
-  }
+  if (!db) return use(local(key, fallback), value => writeLocal(key, value));
   return new Promise((resolve, reject) => {
     const tx = db.transaction(store, mode);
     const records = tx.objectStore(store);

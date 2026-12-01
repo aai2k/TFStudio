@@ -30,6 +30,17 @@ pub(super) fn side(lines: &[&str]) -> Option<&'static str> {
     })
 }
 
+pub(super) fn delta_convention(lines: &[&str]) -> Option<&'static str> {
+    lines.iter().find_map(|line| {
+        let hit = re!(r"(?i)^\s*#\s*Delta convention:\s*(azzam|reversed)\s*$").captures(line)?;
+        Some(if hit[1].eq_ignore_ascii_case("azzam") {
+            "azzam"
+        } else {
+            "reversed"
+        })
+    })
+}
+
 fn valid_angle(angle: f64) -> bool {
     (0.0..=90.0).contains(&angle)
 }

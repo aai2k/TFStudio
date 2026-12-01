@@ -475,6 +475,7 @@ fn a_needle_put_in_and_refined_comes_to_what_the_javascript_worker_gets() {
                     Refiner {
                         rows: &needle_rows,
                         candidate_merit: None,
+                        preview: None,
                         method: Method::TrustRegionNewton,
                         d_min_nm: needle.d_min_nm,
                         stop: Stop::never(),
@@ -488,6 +489,7 @@ fn a_needle_put_in_and_refined_comes_to_what_the_javascript_worker_gets() {
                     Refiner {
                         rows: &ge_rows,
                         candidate_merit: None,
+                        preview: None,
                         method: Method::ConjugateGradient,
                         d_min_nm: ge.d_min_nm,
                         stop: Stop::never(),

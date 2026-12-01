@@ -169,7 +169,6 @@ export const App = () => {
                     addItem:              project.addItem,
                     duplicateItem:        project.duplicateItem,
                     removeSelectedItems:  project.removeSelectedItems,
-                    removeItem:           project.removeItem,
                     addFolder:            project.addFolder,
                     renameFolder:         project.renameFolder,
                     renameItem:           project.renameItem,

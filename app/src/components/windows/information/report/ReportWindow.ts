@@ -76,7 +76,7 @@ export function ReportWindow({ c, t }: { c: Palette; t: typeof en }) {
                 onToggleAdd: () => { setAddOpen(open => !open); setSelectedId(null); },
             }),
             hasDesigns
-                ? h(Preview, { c, W, html: r.html, error: r.error, paper: r.paper })
+                ? h(Preview, { c, W, html: r.html, error: r.error, paper: r.previewPaper })
                 : h(CenteredMessage, { c, message: t.windowChrome.noDesign }),
             selected && h(BlockSettingsPanel, {
                 c, W, t, block: selected, index: selectedIndex, count: r.blocks.length, design: r.design,
@@ -86,7 +86,7 @@ export function ReportWindow({ c, t }: { c: Palette; t: typeof en }) {
             addOpen && h(AddBlockMenu, { c, W, units: t.units, design: r.design as Parameters<typeof AddBlockMenu>[0]['design'], onAdd: r.addBlock, onClose: () => setAddOpen(false) }),
         ),
         h(ExportBar, {
-            c, W, summary: W.status(onCount, r.chosen.length), status: r.status, enabled: hasDesigns && !!r.html && !r.error,
+            c, W, summary: W.status(onCount, r.chosen.length), status: r.status, enabled: hasDesigns && r.exportReady,
             onPdf: r.exportPdf, onHtml: r.exportHtml, onCopy: r.copyTables,
         }),
     );

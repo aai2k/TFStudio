@@ -10,7 +10,7 @@
 **An open-source design, analysis, and optimization environment for optical thin-film coatings.**
 
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-![Version](https://img.shields.io/badge/version-2.2.0-informational)
+![Version](https://img.shields.io/badge/version-2.2.1-informational)
 [![Downloads](https://img.shields.io/github/downloads/aai2k/TFStudio/total?label=downloads&color=informational)](https://github.com/aai2k/TFStudio/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-2ea44f)
 [![Maintainability](https://qlty.sh/gh/aai2k/projects/TFStudio/maintainability.svg)](https://qlty.sh/gh/aai2k/projects/TFStudio)
@@ -137,7 +137,7 @@ When upgrading from 2.1.0, save open designs before closing the old app. The new
 Windows 10 or newer with Microsoft Edge WebView2.
 
 - **Installer:** Run `*-setup.exe`.
-- **Portable:** Run `TFStudio-2.2.0-Portable.exe` from a writable folder. To upgrade a portable copy, place the new executable beside its existing `AppData` folder so it can read your settings.
+- **Portable:** Run `TFStudio-2.2.1-Portable.exe` from a writable folder. To upgrade a portable copy, place the new executable beside its existing `AppData` folder so it can read your settings.
 - **Windows 7 and 8.1:** Use the Win7 installer or portable build from [TFStudio 2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0).
 
 ### Linux x64
@@ -162,7 +162,7 @@ chmod +x TFStudio_*_amd64.AppImage
 <summary>Install the Flatpak bundle</summary>
 
 ```bash
-flatpak install --user ./TFStudio-2.2.0-x86_64.flatpak
+flatpak install --user ./TFStudio-2.2.1-x86_64.flatpak
 flatpak run xyz.tfstudio.TFStudio
 ```
 

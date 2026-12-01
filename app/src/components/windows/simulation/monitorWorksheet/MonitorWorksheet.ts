@@ -58,7 +58,7 @@ export function MonitorWorksheet(props: Props) {
 
 function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
     const state = useMonitorWorksheet(design);
-    const { rows, poorCount, switchingSide } = state;
+    const { rows, poorCount, updating } = state;
     const mw = t.monitorWorksheet;
     const error = errorLabel(state.error, t, state.resolveMat);
     const dt = t.dataTable;
@@ -87,8 +87,8 @@ function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
                 }),
                 h(ExportMenu, {
                     key: 'export', drop: 'down',
-                    c, enabled: !switchingSide && tableRows.length > 0,
-                    items: switchingSide ? [] : exported.items,
+                    c, enabled: !updating && tableRows.length > 0,
+                    items: updating ? [] : exported.items,
                     copied: exported.copied, saved: exported.saved, failed: exported.failed,
                     labels: {
                         export: dt.export, copied: dt.csvCopied, saved: dt.csvSaved, failed: dt.saveFailed,
@@ -98,7 +98,7 @@ function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
         }),
         h(PlotArea, { relative: true },
             h('div', {
-                inert: switchingSide,
+                inert: updating,
                 style: { display: 'flex', flex: 1, minHeight: 0 },
             },
                 state.stepCount ? h(SplitPane, {
@@ -116,7 +116,7 @@ function Worksheet({ c, t, design }: Props & { design: SavedDesign }) {
                         })],
                 }) : h(CenteredMessage, { c, message: mw.noLayers }),
             ),
-            switchingSide && h('span', {
+            updating && h('span', {
                 className: 'tf-delayed-show', role: 'status',
                 style: { position: 'absolute', top: 8, right: 12, padding: '4px 8px', background: c.panel, color: c.text },
             }, mw.computing),

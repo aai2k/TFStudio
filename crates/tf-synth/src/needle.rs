@@ -280,6 +280,7 @@ impl Run<'_> {
         Refiner {
             rows: &self.rows,
             candidate_merit: self.environments.map(|env| env.merit),
+            preview: None,
             method: self.settings.inner_method,
             d_min_nm: self.settings.d_min_nm,
             stop: self.stop,
@@ -533,7 +534,10 @@ fn scan_cycle(run: &mut Run<'_>) -> Result<Scanned, SynthError> {
             back,
         });
     }
-    let mut queue: Vec<Candidate> = candidates.into_iter().filter(|c| c.d_merit < 0.0).collect();
+    let mut queue: Vec<Candidate> = candidates
+        .into_iter()
+        .filter(|c| c.d_merit < 0.0 && c.can_insert(layers_on(&snap, c.side)))
+        .collect();
     order_candidates(&mut queue);
     let queue = cull_marginal(queue, run.settings.sensitivity_floor);
     if queue.is_empty() {
@@ -620,7 +624,10 @@ fn refine_batches(run: &mut Run<'_>, queue: &[Candidate]) -> Result<Phase, Synth
         });
         let best = run.best.as_ref().expect("a best design");
         let snap = run.snap(&best.front, &best.back);
-        let refiner = run.refiner();
+        let refiner = Refiner {
+            preview: run.observer.candidate_preview(),
+            ..run.refiner()
+        };
         let iterations = run.settings.refine_iterations;
         let results = map_parallel(batch, run.settings.threads, |candidate| {
             try_candidate(&refiner, &snap, candidate, iterations, 0)
@@ -852,20 +859,21 @@ fn run_needle_on(
 /// best of them.
 fn smart_seed(run: &mut Run<'_>) -> Result<(), SynthError> {
     let settings = run.settings;
-    if settings.seeds.is_empty() {
+    let designs: Vec<Design> = settings
+        .seeds
+        .iter()
+        .filter(|seed| seed.preserves_locked_layers(run.start))
+        .map(|seed| run.snap(&seed.front_layers, &seed.back_layers))
+        .collect();
+    if designs.is_empty() {
         return Ok(());
     }
     run.observer.activity(&Activity::SmartSeeding {
-        count: settings.seeds.len(),
+        count: designs.len(),
     });
     run.check_stop()?;
     let mut picked: Option<Scored> = None;
     let refiner = run.refiner();
-    let designs: Vec<Design> = settings
-        .seeds
-        .iter()
-        .map(|seed| run.snap(&seed.front_layers, &seed.back_layers))
-        .collect();
     let refined = map_parallel(&designs, settings.threads, |design| {
         refiner
             .engine(design, settings.refine_iterations)

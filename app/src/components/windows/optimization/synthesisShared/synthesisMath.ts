@@ -76,19 +76,22 @@ export function minOmfOf(gens: Array<{ omf?: number | null } | null> | null | un
 // entries — NO refinement here, so the seed step can only match or improve the
 // current starting point.
 export function buildARSeedCandidates({ design, pool, maxLayers = Infinity }: { design: Design; pool: Parameters<typeof generateARSeeds>[0]['pool']; maxLayers?: number }) {
-    const lambda0 = design?.referenceWavelength || 550;
-    const seeds = generateARSeeds({ pool, lambda0, baseDesign: design, maxLayers });
-    const out = [{
+    const current = {
         name: 'current',
         frontLayers: (design?.frontLayers || []).map(l => ({ ...l })),
         backLayers:  (design?.backLayers  || []).map(l => ({ ...l })),
-    }];
+    };
     // Templates are front stacks, stored air to substrate. On a design coated on
     // the back alone the template goes on the back, substrate to exit, which is
     // the same stack reversed, and the front coating stays as it is. On any
     // other design the template is the front stack and the back stays as the
     // design has it.
     const backOnly = design?.surfaceMode === 'back_only';
+    const active = backOnly ? current.backLayers : current.frontLayers;
+    const out = [current];
+    if (active.some(layer => layer.locked === true)) return out;
+    const lambda0 = design?.referenceWavelength || 550;
+    const seeds = generateARSeeds({ pool, lambda0, baseDesign: design, maxLayers });
     const own = (layers: Layer[] | undefined) => (layers || []).map(l => ({ ...l }));
     for (const s of seeds) {
         out.push(backOnly

@@ -41,7 +41,6 @@ function installBridge() {
     }),
     saveDesign: answer({ mtime: 2 }),
     importDesignFiles: vi.fn().mockResolvedValue({ success: false, canceled: true }),
-    takePendingOpenFile: vi.fn().mockResolvedValue(null),
     onOpenFile: vi.fn(() => () => {}),
     analysisEvaluate: vi.fn().mockRejectedValue(new Error("not asked in this test")),
   };

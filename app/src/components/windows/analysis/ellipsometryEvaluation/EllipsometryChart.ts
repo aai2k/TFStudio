@@ -26,7 +26,7 @@ const { createElement: h, useEffect, useRef } = React;
 // CompleteEASE in -90 to 270°, and a reading of -12° is 348° on this axis
 // rather than a point below it. A curve that runs past the top of the axis
 // comes back at the bottom, measured and calculated alike.
-const onDeltaAxis = (values: (number | null)[]) => (values || []).map(value => ((Number(value) % 360) + 360) % 360);
+const onDeltaAxis = (values: (number | null)[]) => values.map(value => value == null ? null : ((value % 360) + 360) % 360);
 
 // A drawn curve's legend name. A fit target drawn from its snapshot is named as
 // a target, not as a measurement. `names` is t.legendNames; without it a curve

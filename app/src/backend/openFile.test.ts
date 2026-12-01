@@ -14,21 +14,47 @@ describe("a design file another start of the app hands over", () => {
     listen.mockReset();
   });
 
-  it("reaches the callback as the open-file event says, until the listener is dropped", async () => {
+  it("waits for the listener before draining the startup queue", async () => {
     const unlisten = vi.fn();
-    let deliver: (event: { payload: string }) => void = () => {};
-    listen.mockImplementation((_name: string, handler: typeof deliver) => {
-      deliver = handler;
-      return Promise.resolve(unlisten);
-    });
+    let register = () => {};
+    listen.mockImplementation(() => new Promise<() => void>((resolve) => {
+      register = () => resolve(unlisten);
+    }));
+    invoke.mockResolvedValue(["first.tfs", "second.tfs"]);
     const opened: string[] = [];
-    const stop = electronApi.onOpenFile((file: string) => opened.push(file));
+    const stop = electronApi.onOpenFile((file) => { opened.push(file); });
     expect(listen).toHaveBeenCalledWith("open-file", expect.any(Function));
-    deliver({ payload: "C:\\designs\\AR.tfs" });
-    expect(opened).toEqual(["C:\\designs\\AR.tfs"]);
-    await Promise.resolve();
+    expect(invoke).not.toHaveBeenCalled();
+    register();
+    await vi.waitFor(() => {
+      expect(invoke).toHaveBeenCalledExactlyOnceWith("host_take_pending_open_files");
+      expect(opened).toEqual(["first.tfs", "second.tfs"]);
+    });
     stop();
     expect(unlisten).toHaveBeenCalledTimes(1);
+  });
+
+  it("drains a later request after finishing the previous batch", async () => {
+    let notify = () => {};
+    listen.mockImplementation((_name, handler: () => void) => {
+      notify = handler;
+      return Promise.resolve(vi.fn());
+    });
+    invoke.mockResolvedValueOnce(["first.tfs"]).mockResolvedValueOnce(["second.tfs"]);
+    const opened: string[] = [];
+    let finishFirst = () => {};
+    const first = new Promise<void>((resolve) => { finishFirst = resolve; });
+    const stop = electronApi.onOpenFile(async (file) => {
+      opened.push(file);
+      if (file === "first.tfs") await first;
+    });
+    await vi.waitFor(() => expect(opened).toEqual(["first.tfs"]));
+    notify();
+    await Promise.resolve();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    finishFirst();
+    await vi.waitFor(() => expect(opened).toEqual(["first.tfs", "second.tfs"]));
+    stop();
   });
 
   it("is dropped even when the listener was asked to stop before it was in place", async () => {
@@ -38,11 +64,6 @@ describe("a design file another start of the app hands over", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(unlisten).toHaveBeenCalledTimes(1);
-  });
-
-  it("is asked for the file of the start through the command that keeps it", async () => {
-    invoke.mockResolvedValue("C:\\designs\\AR.tfs");
-    await expect(electronApi.takePendingOpenFile()).resolves.toBe("C:\\designs\\AR.tfs");
-    expect(invoke).toHaveBeenCalledWith("host_take_pending_open_file");
+    expect(invoke).not.toHaveBeenCalled();
   });
 });

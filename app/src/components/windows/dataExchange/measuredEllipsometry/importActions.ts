@@ -25,6 +25,13 @@ const { useCallback, useMemo } = React;
 
 // Opening a file and putting what it says into the session: its columns, its
 // wavelength unit, and the conditions its header states.
+function applyFileConditions(stated: ReturnType<typeof ellipsometryFileConditions>, setField: Options['setField']) {
+    setField('xUnit', stated.xUnit);
+    if (stated.aoi !== undefined) setField('aoi', stated.aoi);
+    if (stated.side) setField('side', stated.side);
+    if (stated.deltaConvention) setField('deltaConvention', stated.deltaConvention);
+}
+
 function useImportFile({ flash, mx, setField, setLoading, clearStatus }: Options, pick: ReturnType<typeof useMeasuredFileQueue>['pick']) {
     return useCallback(async () => {
         setLoading(true);
@@ -48,10 +55,7 @@ function useImportFile({ flash, mx, setField, setLoading, clearStatus }: Options
             setField('colIdx', 0);
             setField('selectedCurveId', null);
             setField('ov', {});
-            setField('xUnit', stated.xUnit);
-            if (stated.aoi !== undefined) setField('aoi', stated.aoi);
-            // The calculated Psi/Delta export names the side it was taken from.
-            if (stated.side) setField('side', stated.side);
+            applyFileConditions(stated, setField);
             flash(stated.aoi !== undefined ? 'success' : 'warning',
                 stated.aoi !== undefined
                     ? mx.loaded(result.fileName || '', next.nRows, stated.aoi)

@@ -10,11 +10,13 @@ export type Completed = { source: SavedDesign; settings: Settings; layers: Layer
 export function useSimulation() {
     const job = useAnalysisJob<SimulationResult>('monitoring');
     const snapshot = useRef<Omit<Completed, 'layers'> | null>(null);
+    const runs = useRef(0);
     const result = job.result?.layers && snapshot.current ? { ...snapshot.current, layers: job.result.layers } : null;
     const start = (source: SavedDesign, simulator: Simulator, settings: Settings) => {
         if (job.busy) return;
-        snapshot.current = { source, settings };
-        return job.start(simulationRequest(source, simulator, settings), storedLayers(source).length);
+        const runSettings = { ...settings, seed: (settings.seed ^ Math.imul(++runs.current, 0x9E3779B1)) >>> 0 };
+        snapshot.current = { source, settings: runSettings };
+        return job.start(simulationRequest(source, simulator, runSettings), storedLayers(source).length);
     };
     return { ...job, result, start };
 }

@@ -8,6 +8,8 @@
 
 import { sweptLayersKey } from './axisVars.js';
 import { phaseMember, quantityFamily } from './quantities.js';
+import { ALL_ENVIRONMENTS, BASE_ENVIRONMENT, environmentDesign, hasEnvironments, oneEnvironmentDesign } from '../../environments/environments.js';
+import { rowsOfEnvironmentsOn, rowsScoredIn } from '../../environments/environmentMerit.js';
 import type { SavedDesign } from '../../io/newDesign.js';
 import type { Axis } from '../../../components/windows/analysis/plotEngine/curveEdits.js';
 type Point = { lambda: number; theta: number; thk?: Record<string, number> };
@@ -59,19 +61,44 @@ export function valueOf(quantity: string, value: unknown) {
     return number == null ? NaN : number;
 }
 
+function meritRows(design: SavedDesign, environment: string) {
+    const operands = design.meritOperands || [];
+    return environment === ALL_ENVIRONMENTS
+        ? rowsOfEnvironmentsOn(design, operands)
+        : rowsScoredIn(operands, environment);
+}
+
+export function plotMeritError(design: SavedDesign, environment = ALL_ENVIRONMENTS) {
+    if (!design.meritOperands?.some(operand => operand?.enabled)) return 'errNoOperands';
+    if (!hasEnvironments(design) || meritRows(design, environment).some(operand => operand.enabled)) return null;
+    return environment === ALL_ENVIRONMENTS ? 'errNoRowsOn' : 'errNoRowsHere';
+}
+
+// Thickness axes are in recipe units. Apply the environment after moving the
+// recipe so the changed layer is deposited with the environment's own factor.
+function pointDesigns(design: SavedDesign, request: Request, environment?: string | null) {
+    const merit = request.family === 'merit';
+    const id = environment ?? (merit ? ALL_ENVIRONMENTS : BASE_ENVIRONMENT);
+    if (!hasEnvironments(design) || id === ALL_ENVIRONMENTS) return (point: SavedDesign) => point;
+    if (!merit) return (point: SavedDesign) => environmentDesign(point, id);
+    const operands = meritRows(design, id);
+    return (point: SavedDesign) => ({ ...oneEnvironmentDesign(point, id), meritOperands: operands });
+}
+
 /**
  * The raw values of `request` (quantityRequest) at `points`, in order, each
  * `{ lambda, theta, thk? }` with `thk` the layer thicknesses of that point, { layerIndex: nm }.
  * `run(operation, payload)` asks the backend.
  */
-export async function readPoints(run: Run, design: SavedDesign, points: Point[], request: Request): Promise<unknown[]> {
+export async function readPoints(run: Run, design: SavedDesign, points: Point[], request: Request, environment?: string | null): Promise<unknown[]> {
     const designs: SavedDesign[] = [];
     const slots = new Map<string, number>();
+    const project = pointDesigns(design, request, environment);
     const named = points.map((point) => {
         const key = point.thk ? JSON.stringify(point.thk) : '';
         if (!slots.has(key)) {
             slots.set(key, designs.length);
-            designs.push(point.thk ? withThicknesses(design, point.thk) : design);
+            designs.push(project(point.thk ? withThicknesses(design, point.thk) : design));
         }
         return { design: slots.get(key), lambda: point.lambda, theta: point.theta };
     });

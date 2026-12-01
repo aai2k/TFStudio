@@ -5,19 +5,26 @@ description: 从独立的 Python 程序调用 TFStudio 的 Rust 可执行文件�
 
 现有的 `tfstudio` Python 包会启动独立的 `TFStudio.exe` 进程，无需打开窗口。可以用它打开和保存设计、编辑膜层，并运行 [API 参考](/zh/automation/api-reference/) 中标为可用的计算。
 
-## 安装 Python 包
+## 设置 Python 客户端
 
-使用 Python 3.8 或更高版本。在[用于检查兼容性的 JavaScript 版 TFStudio 源码](https://github.com/aai2k/TFStudio/tree/7c9762f8830ee7ea7e2a147f50b46cbe7d274ab9/python)的 `python` 文件夹中运行：
+使用 Python 3.8 或更高版本。从 [TFStudio 发布页面](https://github.com/aai2k/TFStudio/releases)下载与可执行文件版本一致的源码压缩包，或检出相应的 Git 标签。在源码根目录打开终端，将随附的 Python 客户端目录加入 Python 搜索路径。
 
 ```powershell
-python install.py
+$client = (Resolve-Path 'app/src-tauri/script-runtime/source/python').Path
+$env:PYTHONPATH = if ($env:PYTHONPATH) { "$client;$env:PYTHONPATH" } else { $client }
 ```
 
-安装程序会在该 Python 的 site-packages 文件夹中写入 `tfstudio.pth`，并显示其路径。该文件指向源码文件夹，请保留源码文件夹的位置。要安装到虚拟环境中，请用该环境的 Python 运行。删除 `.pth` 文件即可卸载。
+在 Linux 上，运行以下命令。
+
+```bash
+export PYTHONPATH="$PWD/app/src-tauri/script-runtime/source/python${PYTHONPATH:+:$PYTHONPATH}"
+```
+
+在同一终端中用 Python 运行脚本。该客户端支持批量测量，仅依赖 Python 标准库。
 
 ## 启动 Rust 可执行文件
 
-按照[首页](/zh/)的说明构建 Rust 版，然后将可执行文件的完整路径传给 `TFStudio`。也可把路径写入 `TFSTUDIO_EXE`，再调用 `TFStudio()`。如果两处都未指定，Python 包可能会找到同一台电脑上的 JavaScript 版。
+将安装版、便携版或自行构建的可执行文件的完整路径传给 `TFStudio`。也可以将该路径设为 `TFSTUDIO_EXE` 环境变量，再调用 `TFStudio()`。对于在 Linux 上本地构建的版本，请在下方示例中使用 `target/release/tfstudio`。
 
 ```python
 from pathlib import Path

@@ -5,7 +5,7 @@
  * environment 1's is the design itself. The backend computes it.
  */
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
-import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import { shownReports } from './colorModel.js';
 import type { ReportEntry } from './colorModel.js';
@@ -33,12 +33,15 @@ export function useColorReports(design: SavedDesign, options: Options) {
     const evalModes = useMemo(() => views.map(view => view.mode), [views]);
     const materials = useMemo(
         () => views.flatMap(view => rangeMaterials(view.design, view.mode)), [views]);
-    const payload = useMemo(() => ({ designs, options, evalModes }), [designs, options, evalModes]);
-    const result = useAnalysisEvaluation<ReportEntry[][]>(true, 'colorReports', payload);
-    const reports = useMemo(() => shownReports(result.data, every, views), [result.data, every, views]);
+    const viewKey = environmentViewKey(every, views);
+    const payload = useMemo(() => ({ designs, options, evalModes, viewKey }), [designs, options, evalModes, viewKey]);
+    const result = useAnalysisEvaluation<ReportEntry[][], typeof payload>(true, 'colorReports', payload);
+    const compatible = result.payload?.viewKey === viewKey && result.payload?.options === options;
+    const data = compatible && result.data?.length === views.length ? result.data : null;
+    const reports = useMemo(() => shownReports(data, every, views), [data, every, views]);
     return {
         environment, reports, materials, coneActive: true,
-        busy: result.busy,
+        busy: !compatible || result.busy,
         error: result.error,
     };
 }

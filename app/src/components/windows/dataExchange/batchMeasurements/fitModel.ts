@@ -1,4 +1,5 @@
 import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
+import { savedMaterialRecord } from '../../../../utils/materials/designMaterials.js';
 import { characterizationRequest } from '../nkCharacterization/model.js';
 import type { CharacterizationRequest } from '../../../../backend/types/CharacterizationRequest.js';
 import { families, slots, type Curve, type Design, type Family, type FitSettings, type Quantity, type Row } from './model.js';
@@ -47,7 +48,7 @@ function jobFamilies(row: Row): Family[] {
 }
 export function fitJobs(design: Design, rows: Row[], settings: FitSettings): FitJob[] {
     const mediaIds = [design.incidentMedium || 'Air', settings.substrateId, design.exitMedium || 'Air'];
-    const media = mediaIds.map(id => [id, design.materials?.[id]]);
+    const media = mediaIds.map(id => [id, savedMaterialRecord(design, id)]);
     return rows.flatMap(row => jobFamilies(row).map(family => {
         const data = slots(row, family).map(curve =>
             [curve.id, curve.quantity, curve.aoi, curve.pol, curve.side, curve.deltaConvention, curve.cosDelta, measuredCurveData(curve)]);

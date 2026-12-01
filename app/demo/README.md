@@ -30,6 +30,9 @@ monitoring calculations as the desktop app, with one compute thread per job.
 Use Open to import a `.tfs` and Save to keep it in browser storage. On first use, the browser copies saved
 designs, materials and presets from the 2.1.0 demo on the same site.
 
+Import AGF catalogs and material files from the Material Editor. The Process Exporter downloads a ZIP
+of its files. The Monitor Worksheet also uses a ZIP when an export contains more than one file.
+
 The desktop app provides native windows, runs JavaScript and Python scripts,
 imports designs that need local material databases, and connects to other
 programs through Interactive. The browser can open and download script files.

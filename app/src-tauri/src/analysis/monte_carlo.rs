@@ -22,13 +22,19 @@ fn run_id(payload: &Value) -> Option<&str> {
     payload.get("runId").and_then(Value::as_str)
 }
 
+fn request_catalogs(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Option<Arc<Catalogs>> {
+    // A complete snapshot uses the same material definitions when the run is replayed.
+    catalogs.filter(|_| payload["useEmbeddedMaterials"] != true)
+}
+
 /// The run `payload` asks for, `{ runId, design, params, options, environments }`, answered with
 /// its result when it ends.
 pub(super) fn monte_carlo_run(
     payload: Value,
     catalogs: Option<Arc<Catalogs>>,
 ) -> Result<Value, String> {
-    let request = Request::from_json(&payload, catalogs).map_err(|e| e.to_string())?;
+    let request = Request::from_json(&payload, request_catalogs(&payload, catalogs))
+        .map_err(|error| error.to_string())?;
     let control = Arc::new(Control::new());
     let id = run_id(&payload).map(str::to_string);
     if let Some(id) = &id {
@@ -39,7 +45,8 @@ pub(super) fn monte_carlo_run(
         if crate::browser::report(json!({ "i": _done, "total": _total })) {
             control.stop();
         }
-    }).map_err(|e| e.to_string());
+    })
+    .map_err(|e| e.to_string());
     if let Some(id) = &id {
         runs().remove(id);
     }
@@ -66,13 +73,15 @@ pub(super) fn stop(payload: &Value) -> Value {
 
 /// The curve of the trial a record holds beside the design's own, `{ lambda, values, design }`.
 pub(super) fn trial(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
-    trial_curve(payload, catalogs).map_err(|e| e.to_string())
+    trial_curve(payload, request_catalogs(payload, catalogs)).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use crate::analysis::evaluate;
     use serde_json::json;
+    use std::sync::Arc;
+    use tf_materials::{Catalog, Catalogs};
 
     fn payload(id: &str, trials: u32) -> serde_json::Value {
         json!({
@@ -121,5 +130,36 @@ mod tests {
         assert_eq!(curve["values"].as_array().unwrap().len(), 4);
         assert_ne!(curve["values"], curve["design"]);
         assert_eq!(curve["design"], run["theory"]);
+    }
+
+    #[test]
+    fn a_replayed_trial_uses_its_saved_material_after_the_catalog_changes() {
+        let mut request = payload("material-snapshot", 1);
+        request["useEmbeddedMaterials"] = json!(true);
+        request["design"]["frontLayers"][0]["material"] = json!("user_glass:Film");
+        request["design"]["materials"] = json!({
+            "user_glass:Film": { "id": "Film", "catalogUid": "catalog", "formulaNum": 102, "coefficients": [1.4] },
+        });
+        let run = evaluate("monteCarloRun", request.clone(), None).unwrap();
+        request["record"] = run["trials"][0].clone();
+
+        let mut catalogs = Catalogs::new();
+        catalogs.insert(
+            Catalog::from_value(json!({
+                "id": "user_glass", "source": "user", "uid": "catalog",
+                "materials": { "Film": { "id": "Film", "formulaNum": 102, "coefficients": [2.4] } },
+            }))
+            .unwrap(),
+        );
+        let catalogs = Some(Arc::new(catalogs));
+        let replay = evaluate("trialCurve", request.clone(), catalogs.clone()).unwrap();
+        assert_eq!(replay["design"], run["theory"]);
+        let mean = run["mean"].as_array().unwrap();
+        for (value, wanted) in replay["values"].as_array().unwrap().iter().zip(mean) {
+            assert!((value.as_f64().unwrap() - wanted.as_f64().unwrap()).abs() < 1e-12);
+        }
+        request["useEmbeddedMaterials"] = json!(false);
+        let live_catalog = evaluate("trialCurve", request, catalogs).unwrap();
+        assert_ne!(live_catalog["design"], run["theory"]);
     }
 }

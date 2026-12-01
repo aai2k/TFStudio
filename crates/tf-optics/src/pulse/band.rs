@@ -130,30 +130,35 @@ pub(crate) fn zero_frequency_share(model: &SpectrumModel) -> f64 {
 /// cover is measured afterwards.
 pub(crate) fn sample_band(
     channels: &[&dyn Channel],
-    omega0: f64,
-    step: f64,
+    (omega0, step): (f64, f64),
     (first, last): (i64, i64),
     previous: Option<(&[Vec<ResponsePoint>], i64)>,
-) -> Vec<Vec<ResponsePoint>> {
+    stopped: &(impl Fn() -> bool + Sync),
+) -> Option<Vec<Vec<ResponsePoint>>> {
     channels
         .iter()
         .enumerate()
         .map(|(channel, response)| {
             let indices: Vec<i64> = (first..=last).collect();
-            let sample = |&j: &i64| -> ResponsePoint {
+            let sample = |&j: &i64| -> Option<ResponsePoint> {
+                if j.rem_euclid(64) == 0 && stopped() {
+                    return None;
+                }
                 if let Some((values, previous_first)) = previous
                     && j.rem_euclid(2) == 0
                     && let Some(reused) = usize::try_from(j / 2 - previous_first)
                         .ok()
                         .and_then(|at| values[channel].get(at))
                 {
-                    return reused.clone();
+                    return Some(reused.clone());
                 }
-                response
-                    .at(wavelength_from_omega(omega0 + j as f64 * step))
-                    .checked()
+                Some(
+                    response
+                        .at(wavelength_from_omega(omega0 + j as f64 * step))
+                        .checked(),
+                )
             };
-            parallel_map(&indices, sample)
+            parallel_map(&indices, sample).into_iter().collect()
         })
         .collect()
 }

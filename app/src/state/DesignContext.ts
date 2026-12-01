@@ -17,7 +17,7 @@ import { designMaterialIds, isBuiltinId, withHerpinRecords } from '../utils/mate
 import { useCatalogRevision } from '../utils/materials/useCatalogRevision.js';
 import { REFRESH_ALL, useRefreshRevision } from './refreshAll.js';
 import { decideDesignApply, type DesignState, type RunDesignStart } from './runDesignApply.js';
-import { makeDefaultDesign, ensureLayerIds, newLayerId } from '../utils/io/newDesign.js';
+import { makeDefaultDesign, ensureLayerIds, copyLayerWithFreshIds } from '../utils/io/newDesign.js';
 
 type Design = SavedDesign;
 type Designs = Record<string, Design>;
@@ -238,7 +238,7 @@ function duplicatedLayers(layers: SavedLayer[], layerId: string) {
     const idx = layers.findIndex(l => l.id === layerId);
     if (idx < 0) return layers;
     const out = [...layers];
-    out.splice(idx + 1, 0, { ...layers[idx], id: newLayerId() });
+    out.splice(idx + 1, 0, copyLayerWithFreshIds(layers[idx]!));
     return out;
 }
 

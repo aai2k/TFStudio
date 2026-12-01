@@ -15,18 +15,19 @@ import { writeDesignFile, copyDesignWithFreshIds } from '../utils/io/designFiles
 import { embedDesignMaterials } from '../utils/materials/designMaterials.js';
 import { updateDirtyDesigns } from '../utils/io/projectPersistence.js';
 import { sameMaterialCopies } from '../utils/io/sessionMerge.js';
-import { rowFileFailure, updateExplorerItemMtime } from '../components/panels/projectExplorerModel.js';
+import { rowFileFailure, sameProjectRow, updateExplorerItemMtime } from '../components/panels/projectExplorerModel.js';
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { SavedDesign } from '../utils/io/newDesign.js';
 import type { useDesignStore } from './useDesignStore.js';
 import type { useProjectPersistence } from './useProjectPersistence.js';
-import type { Item, Folder } from './projectTreeLoad.js';
+import type { Item, Folder, ProjectRow } from './projectTreeLoad.js';
 declare const React: typeof import('react');
 type Tree = {
     foldersRef: MutableRefObject<Folder[]>; setFolders: Dispatch<SetStateAction<Folder[]>>;
-    selectedFolder: Folder | null; setSelectedItem: Dispatch<SetStateAction<Item | null>>;
-    setSelectedItems: Dispatch<SetStateAction<Item[]>>;
+    selectedFolder: Folder | null; setSelectedItem: Dispatch<SetStateAction<ProjectRow | null>>;
+    setSelectedItems: Dispatch<SetStateAction<ProjectRow[]>>;
+    setLastClickedItem: Dispatch<SetStateAction<ProjectRow | null>>;
     existingDesignNames: (folderId: string) => string[];
     commitNewDesign: (design: SavedDesign, folder: Folder, mtime?: number) => void;
 };
@@ -270,12 +271,14 @@ function renameInStore(a: Actions, itemId: string, newName: string) {
     a.scheduleSessionSave(itemId);
 }
 
-function renameDesign(a: Actions, folderId: string, itemId: string, newName: string) {
+function renameDesign(a: Actions, row: ProjectRow, newName: string) {
+    const { folderId, id: itemId, name: oldName } = row;
     const folder = a.foldersRef.current.find(f => f.id === folderId);
-    const item   = folder?.items.find(i => i.id === itemId);
+    const matches = (item: Item) => item.id === itemId && item.name === oldName;
+    const item   = folder?.items.find(matches);
     if (!item) return;
     const collides = folder!.items.some(candidate =>
-        candidate.id !== itemId && designFileKey(candidate.name) === designFileKey(newName));
+        !matches(candidate) && designFileKey(candidate.name) === designFileKey(newName));
     if (collides) {
         a.setMessageNotification({ type: 'error', message: a.t.dialogs.saveAs.exists });
         return false;
@@ -284,7 +287,6 @@ function renameDesign(a: Actions, folderId: string, itemId: string, newName: str
         a.setMessageNotification({ type: 'error', message: a.t.dialogs.saveAs.unusable });
         return false;
     }
-    const oldName = item.name;
     const onDisk = !!(window as Host).electronAPI?.renameItem;
     return a.persistChange(
         onDisk ? () => (window as Host).electronAPI!.renameItem!(folder!.id, oldName, newName, itemId, item.mtime) : null,
@@ -293,12 +295,15 @@ function renameDesign(a: Actions, folderId: string, itemId: string, newName: str
             // file's from now on; with no disk there is no file to time.
             const updated = { ...item, name: newName, mtime: onDisk ? result?.mtime : item.mtime };
             const withRow = (folders: Folder[]) => folders.map(f => f.id === folderId
-                ? { ...f, items: f.items.map(i => i.id === itemId ? updated : i) }
+                ? { ...f, items: f.items.map(i => matches(i) ? updated : i) }
                 : f);
             a.foldersRef.current = withRow(a.foldersRef.current);
             a.setFolders(withRow);
-            a.setSelectedItem(prev => (prev?.id === itemId ? updated : prev));
-            a.setSelectedItems(prev => prev.map(i => (i.id === itemId ? updated : i)));
+            const renamed = { ...updated, folderId };
+            const replace = (prev: ProjectRow) => sameProjectRow(prev, row) ? renamed : prev;
+            a.setSelectedItem(prev => prev && replace(prev));
+            a.setSelectedItems(prev => prev.map(replace));
+            a.setLastClickedItem(prev => prev && replace(prev));
             renameInStore(a, itemId, newName);
         },
         (error) => rowFileFailure(a.t, error, oldName),
@@ -335,6 +340,6 @@ export function useDesignActions({ store, tree, persistChange, setInputDialog, s
         addItem:          useCallback((folder?: Folder | null) => addDesign(a.current, folder), []),
         duplicateItem:    useCallback((item: Item, folder: Folder) => duplicateDesign(a.current, item, folder), []),
         saveDesignAs:     useCallback(() => askSaveAs(a.current), []),
-        renameItem:       useCallback((folderId: string, itemId: string, name: string) => renameDesign(a.current, folderId, itemId, name), []),
+        renameItem:       useCallback((row: ProjectRow, name: string) => renameDesign(a.current, row, name), []),
     };
 }

@@ -24,7 +24,7 @@ export function OpticalEvaluation({ c, theme, t }: { c: Palette; theme?: unknown
         state.rangeMaterials, state.params.lambdaStart, state.params.lambdaEnd, t, fixRange);
     const oe = t.opticalEval;
     const exportMenu = h(ExportMenu, {
-        c, enabled: !!state.data,
+        c, enabled: !!state.exportData,
         copied: state.copied, copyCSV: state.copyCSV,
         saved: state.saved, saveCSV: state.saveCSV,
         labels: {

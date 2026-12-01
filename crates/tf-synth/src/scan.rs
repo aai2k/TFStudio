@@ -11,7 +11,7 @@
 use crate::error::SynthError;
 use crate::hooks::Stop;
 use crate::needle::{EnvironmentNeedleProfile, INTRA_SAMPLES};
-use tf_design::{Design, Side};
+use tf_design::{Design, Layer, Side};
 use tf_merit::{
     Context, NeedleScanSpec, NeedleSite, Operand, calc_omf, evaluate_in, needle_slopes,
 };
@@ -53,6 +53,16 @@ impl Candidate {
     /// Whether the needle goes inside a layer.
     pub fn is_inside(&self) -> bool {
         matches!(self.site, Place::Inside { .. })
+    }
+
+    /// Whether an automatic insertion leaves the locked layers intact.
+    pub(crate) fn can_insert(&self, layers: &[Layer]) -> bool {
+        match self.site {
+            Place::Gap(_) => true,
+            Place::Inside { layer, .. } => {
+                layers.get(layer).is_some_and(|l| l.locked != Some(true))
+            }
+        }
     }
 
     /// The design with the needle `thickness_nm` thick put in.

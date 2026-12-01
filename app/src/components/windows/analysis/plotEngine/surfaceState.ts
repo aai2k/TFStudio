@@ -74,37 +74,39 @@ function useSurfaceCompute(state: ReturnType<typeof useStoredSurfaceState>, desi
     const { surfaceSpec, surfaceResult, setSurfaceResult } = state;
     const [computing, setComputing] = useState(false);
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-    const requestRef = useRef(0);
+    const active = useRef<AbortController | null>(null);
     const inputRef = useRef<{ surfaceSpec: SurfaceSpec; design: SavedDesign } | null>(null);
     if (inputRef.current?.surfaceSpec !== surfaceSpec || inputRef.current?.design !== design) {
         inputRef.current = { surfaceSpec, design };
     }
 
-    // Abandons the sweep in flight: whatever it would still report is no longer current.
-    const abandon = useCallback(() => {
-        requestRef.current += 1;
+    const abortSweep = useCallback(() => {
+        active.current?.abort();
+        active.current = null;
     }, []);
 
     useEffect(() => {
-        abandon();
+        abortSweep();
         setComputing(false);
         setProgress(null);
-    }, [surfaceSpec, design]);
+    }, [surfaceSpec, design, abortSweep]);
 
-    useEffect(() => () => {
-        requestRef.current += 1;
-    }, []);
+    useEffect(() => abortSweep, [abortSweep]);
 
     const startSweep = useCallback(() => {
+        abortSweep();
+        const controller = new AbortController();
+        active.current = controller;
         setComputing(true);
         setProgress(null);
-        const requestId = ++requestRef.current;
         const requestInput = inputRef.current;
+        const isCurrent = () => !controller.signal.aborted && inputRef.current === requestInput;
         runSurfaceSweep({
-            surfaceSpec, design, setProgress, setSurfaceResult, setComputing,
-            isCurrent: () => requestRef.current === requestId && inputRef.current === requestInput,
+            surfaceSpec, design, setSurfaceResult, setComputing,
+            signal: controller.signal, isCurrent,
+            setProgress: progress => { if (isCurrent()) setProgress(progress); },
         });
-    }, [surfaceSpec, design]);
+    }, [surfaceSpec, design, abortSweep]);
 
     const computeSurfaceNow = useCallback(() => {
         if (!computing) startSweep();
@@ -113,10 +115,10 @@ function useSurfaceCompute(state: ReturnType<typeof useStoredSurfaceState>, desi
     // Ends the sweep in flight. Nothing of it is drawn, since a grid is only set
     // once every row is in; a surface already on screen stays.
     const stop = useCallback(() => {
-        abandon();
+        abortSweep();
         setComputing(false);
         setProgress(null);
-    }, [abandon]);
+    }, [abortSweep]);
 
     // After Refresh all a surface on screen, or one being computed, is computed
     // again against the files just read. The design changed in the same render,
@@ -124,7 +126,6 @@ function useSurfaceCompute(state: ReturnType<typeof useStoredSurfaceState>, desi
     // still holds its value from before, which is why the guard is bypassed.
     useAfterRefreshAll(() => {
         if (!surfaceResult && !computing) return;
-        abandon();
         startSweep();
     });
 

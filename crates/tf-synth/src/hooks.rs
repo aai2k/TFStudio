@@ -3,7 +3,8 @@
 use crate::ge::GeRow;
 use crate::needle::Generation;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tf_design::{Layer, Side};
+use tf_design::{Design, Layer, Side};
+use tf_refine::Engine;
 
 /// What a run is doing now. A side is named only where a design with independent sides is
 /// scanned on both.
@@ -82,6 +83,10 @@ pub struct Report {
 pub trait Observer {
     /// The run has begun a new kind of work.
     fn activity(&mut self, _activity: &Activity) {}
+    /// Receives candidate refinement iterations, which can run on multiple threads.
+    fn candidate_preview(&self) -> Option<&dyn CandidatePreview> {
+        None
+    }
     /// A needle generation was accepted, or the closing row of the final winner was recorded.
     fn generation(&mut self, _generation: &Generation) {}
     /// The run left a stall for a thicker design.
@@ -92,6 +97,11 @@ pub trait Observer {
     fn row(&mut self, _row: &GeRow, _info: &RowInfo) {}
     /// A gradual evolution run moved to another design.
     fn reported(&mut self, _report: &Report) {}
+}
+
+/// Receives the engine's current iterate for an in-flight candidate.
+pub trait CandidatePreview: Sync {
+    fn iteration(&self, start: &Design, engine: &Engine);
 }
 
 /// An observer that ignores everything.

@@ -340,6 +340,17 @@ struct Best {
     method: Option<RunMethod>,
 }
 
+impl Best {
+    fn at_engine(engine: &Engine, design: &Design) -> Self {
+        Self {
+            merit: engine.merit(),
+            optical_merit: Some(engine.optical_merit()),
+            design: engine.design(design),
+            method: None,
+        }
+    }
+}
+
 struct Flow<'h> {
     base: Design,
     rows: Vec<Operand>,
@@ -374,15 +385,15 @@ impl Flow<'_> {
         }
     }
 
-    /// The merit and optical merit of `design` as the damped least squares engine scores it.
-    fn score(&self, design: &Design) -> Result<(f64, f64), RefineError> {
+    /// The projected design and merit that the damped least squares engine starts from.
+    fn score_start(&self, design: &Design) -> Result<Best, RefineError> {
         let engine = Engine::with_groups(
             design,
             &self.rows,
             self.options(Method::DampedLeastSquares, 1),
             self.groups.clone(),
         )?;
-        Ok((engine.merit(), engine.optical_merit()))
+        Ok(Best::at_engine(&engine, design))
     }
 
     fn emit(&mut self, run: &RunProgress, engine: &Engine, force: bool) {
@@ -426,6 +437,10 @@ impl Flow<'_> {
             self.options(method, max_iterations),
             self.groups.clone(),
         )?;
+        // A single SQP run compares feasible designs within its own thickness box.
+        if self.single() && method == Method::Sqp {
+            self.best = Best::at_engine(&engine, start);
+        }
         let mut history = vec![(0, engine.merit())];
         if let Some(run) = run {
             self.emit(run, &engine, true);
@@ -742,13 +757,14 @@ fn run_prepared(
         last_emit: None,
     };
     flow.hooks.started(seed);
-    let start = flow.score(design).ok();
     let mut initial = None;
-    if let Some((merit, optical)) = start {
-        flow.best.merit = merit;
-        flow.best.optical_merit = Some(optical);
-        flow.hooks.start_values(merit, optical);
-        initial = Some((merit, optical));
+    if let Ok(start) = flow.score_start(design) {
+        let optical = start
+            .optical_merit
+            .expect("the engine scored the optical merit");
+        flow.hooks.start_values(start.merit, optical);
+        initial = Some((start.merit, optical));
+        flow.best = start;
     }
     let mut records = Vec::new();
     let mut last_hit_cap = false;
@@ -872,6 +888,56 @@ fn restarts_for(design: &Design, asked: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use tf_design::Layer;
+    use tf_merit::{calc_mf, evaluate};
+
+    fn reflectance_target() -> Operand {
+        Operand::from_value(&json!({"id":"r", "type":"R", "enabled":true,
+            "lambdaStart":530, "aoi":0, "pol":"avg", "target":1, "weight":1}))
+    }
+
+    fn assert_scored_answer(
+        thickness: f64,
+        expected: f64,
+        rows: &[Operand],
+        settings: &RunSettings,
+    ) {
+        let mut design = Design::new("Thickness floor");
+        design.front_layers = vec![Layer::new("builtin:MgF2", thickness)];
+        let answer = run_refinement(&design, rows, settings, &mut Quiet).unwrap();
+        assert!(answer.completed);
+        let result = answer.design.unwrap();
+        assert_eq!(result.front_layers[0].thickness_nm(), expected);
+        assert_eq!(
+            answer.records[0].design.front_layers[0].thickness_nm(),
+            expected
+        );
+        let merit = calc_mf(rows, &evaluate(&result, rows).unwrap(), false);
+        assert!((merit - answer.merit.unwrap()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_tied_dls_finish_returns_the_projected_start() {
+        let rows = [reflectance_target()];
+        let mut settings = RunSettings::new(vec![RunMethod::Engine(Method::DampedLeastSquares)]);
+        settings.max_iterations = Some(3);
+        assert_scored_answer(0.1, 1.0, &rows, &settings);
+        settings.min_thickness_nm = Some(30.0);
+        assert_scored_answer(0.1, 30.0, &rows, &settings);
+    }
+
+    #[test]
+    fn a_single_sqp_finish_keeps_its_hard_bound_even_when_the_start_scores_lower() {
+        let rows = [
+            reflectance_target(),
+            Operand::from_value(&json!({"id":"m", "type":"MNT",
+            "enabled":true, "lambdaStart":1, "lambdaEnd":1, "target":30, "weight":1e-6})),
+        ];
+        let mut settings = RunSettings::new(vec![RunMethod::Engine(Method::Sqp)]);
+        settings.max_iterations = Some(5);
+        assert_scored_answer(10.0, 30.0, &rows, &settings);
+    }
 
     #[test]
     fn the_names_of_the_methods_round_trip() {

@@ -22,14 +22,16 @@ export function defaultCurveName(fileName: string, parsed: Parsed, column: Colum
 /**
  * What a read table states about itself, which the import panel takes over:
  * the angle of incidence from its header or its first column that names one,
- * the side its header names, both undefined where it states none, and the
- * unit of its wavelength column, nm where that could not be told.
+ * the side and Δ convention its header names, and the unit of its wavelength
+ * column, nm where that could not be told.
  */
 export function ellipsometryFileConditions(parsed: Parsed) {
     const aoi = parsed.aoi ?? parsed.columns.find(column => Number.isFinite(column.aoi))?.aoi;
+    const deltaConvention = /^\s*#\s*Delta convention:\s*(azzam|reversed)\s*$/im.exec(parsed.headerText)?.[1]?.toLowerCase();
     return {
         aoi: Number.isFinite(aoi) ? aoi : undefined,
         side: parsed.side || undefined,
+        deltaConvention,
         xUnit: parsed.xUnit === X_UNITS.UNKNOWN ? X_UNITS.NM : parsed.xUnit,
     };
 }

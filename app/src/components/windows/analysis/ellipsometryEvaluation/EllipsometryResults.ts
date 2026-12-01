@@ -16,6 +16,7 @@ type Row = { x: number; [key: string]: number | null | undefined };
 type Table = { columns: ResultsColumn<Row>[]; rows: Row[] };
 type State = { data: Sweep | null; sets: Set[] | null; mode: string; showPsi: boolean; showDelta: boolean;
     environment: ComponentProps<typeof BadgeRow>['environment']; showTable: boolean;
+    busy: boolean; error: string | null;
     setShowTable: ComponentProps<typeof ResultsSection>['setOpen'] };
 type Props = { c: Palette; t: typeof en; text: typeof en.ellipsometry; state: State; table: Table;
     hasData: boolean; overlays: ComponentProps<typeof EllipsometryChart>['overlays']; xLabel: string; exportMenu?: ReactNode };
@@ -36,11 +37,12 @@ export function buildEllipsometryTable(mode: string, data: Sweep | null, xLabels
     const parts = sets || [{ env: null, data }];
     const key = (name: string, k: number) => (k ? `${name}${k}` : name);
     const suffix = (env: Environment | null) => (env ? ` (${env.label})` : '');
+    const formatAngle = (value: number | null | undefined) => value == null ? '' : value.toFixed(4);
     const columns: ResultsColumn<Row>[] = [
         xColumn,
         ...parts.flatMap(({ env }, k) => [
-            { key: key('psi', k), label: `Ψ (°)${suffix(env)}`, fmt: (value: number | null | undefined) => value!.toFixed(4) },
-            { key: key('delta', k), label: `Δ (°)${suffix(env)}`, fmt: (value: number | null | undefined) => value!.toFixed(4) },
+            { key: key('psi', k), label: `Ψ (°)${suffix(env)}`, fmt: formatAngle },
+            { key: key('delta', k), label: `Δ (°)${suffix(env)}`, fmt: formatAngle },
         ]),
     ];
     const rows = (data && data.x)
@@ -62,6 +64,7 @@ export function buildEllipsometryTable(mode: string, data: Sweep | null, xLabels
  */
 export function EllipsometryResults({ c, t, text, state, table, hasData, overlays, xLabel, exportMenu }: Props) {
     const dt = t.dataTable;
+    const empty = state.error ? t.analysisEvaluation.failed : state.busy ? t.analysisEvaluation.computing : text.noLayers;
     return h(PlotArea, null,
         h('div', { style: { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' } },
             hasData
@@ -69,7 +72,7 @@ export function EllipsometryResults({ c, t, text, state, table, hasData, overlay
                     data: state.data, sets: state.sets, c, overlays, xLabel, spectral: state.mode === 'spectral', names: t.legendNames,
                     show: { psi: state.showPsi, delta: state.showDelta },
                 })
-                : h(CenteredMessage, { c, message: text.noLayers }),
+                : h(CenteredMessage, { c, message: empty }),
         ),
         h(BadgeRow, { c, t, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {

@@ -80,6 +80,11 @@ export function environmentViews<T extends Design>(design: T, choice: string, cu
     return [view(design, list[index]!, index + 1)];
 }
 
+/** Identifies the environment labels and order that belong to a result. */
+export function environmentViewKey(every: boolean, views: readonly ReturnType<typeof view>[]) {
+    return JSON.stringify([views[0]?.design?.id, every, views.map(({ id, number, label, mode }) => [id, number, label, mode])]);
+}
+
 /**
  * The merit rows a window draws: every row when it draws every environment
  * and on a design with one environment, otherwise the rows scored in the

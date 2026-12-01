@@ -9,12 +9,12 @@ import { isLogYScale, yScaleReadsQuantity } from './yScale.js';
 import { useWindowSession } from '../../windowSession.js';
 import { gridEvenIn, switchSpectralUnit } from '../../../../utils/physics/spectralAxis.js';
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
-import { rowsShown, useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { environmentViewKey, rowsShown, useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { useCsvExport } from '../../../ui/ExportMenu.js';
 import type { SetStateAction } from 'react';
 import type { EvalParams } from '../../../../state/evalParamsSession.js';
 import type { SavedDesign, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import type { Curves } from '../../../../backend/types/Curves.js';
-import type { electronApi } from '../../../../backend/electronApi.js';
 
 declare const React: typeof import('react');
 type Environment = ReturnType<typeof useEnvironmentChoice<SavedDesign>>;
@@ -23,9 +23,7 @@ type DesignContext = ReturnType<typeof useDesign>;
 type PatchParams = (value: Partial<EvalParams> | ((current: EvalParams) => Partial<EvalParams>)) => void;
 type TargetLine = { x0: number; x1: number; y0: number; y1: number };
 type TargetMeta = { opId?: string | number | null; kind: string };
-type OpticalWindow = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'spectrumSaveFile'>> };
-
-const { useState, useCallback, useMemo } = React;
+const { useCallback, useMemo } = React;
 
 // What the window draws of `spectra`, one per environment it computes: that
 // environment's spectrum, or under All one spectrum holding each environment's
@@ -41,7 +39,7 @@ function shownSpectrum(spectra: Spectrum[] | null, every: boolean, views: Enviro
 // environment computes, in that environment's evaluation mode; environment
 // 1's is the design itself.
 function useSpectrumEvaluation({ environment, params }: { environment: Environment; params: EvalParams }) {
-    const { views } = environment;
+    const { every, views } = environment;
     // Narrowed to what the spectrum is actually computed from. The display unit
     // moves the points only between a wavelength unit and a reciprocal one: nm
     // and µm sample the same wavelengths, as do cm⁻¹, THz and eV, so a switch
@@ -53,16 +51,17 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
         [lambdaStart, lambdaEnd, lambdaStep, wavenumberStep, evenIn, thetas]);
     const designs = useMemo(() => views.map(view => view.design), [views]);
     const evalModes = useMemo(() => views.map(view => view.mode), [views]);
+    const viewKey = environmentViewKey(every, views);
     const payload = useMemo(
-        () => ({ designs, params: spectrumParams, evalModes }),
-        [designs, spectrumParams, evalModes],
+        () => ({ designs, params: spectrumParams, evalModes, viewKey }),
+        [designs, spectrumParams, evalModes, viewKey],
     );
-    // The spectra are computed by the backend, whatever the incidence.
-    const result = useAnalysisEvaluation<Spectrum[]>(true, 'opticalSpectra', payload);
-    const spectra = result.data;
-    const { every } = environment;
+    const result = useAnalysisEvaluation<Spectrum[], typeof payload>(true, 'opticalSpectra', payload);
+    const compatible = result.payload?.viewKey === viewKey && result.payload?.params === spectrumParams;
+    const spectra = compatible && result.data?.length === views.length ? result.data : null;
     const data = useMemo(() => shownSpectrum(spectra, every, views), [spectra, every, views]);
-    return { data, error: result.error, busy: result.busy };
+    const exportData = result.payload === payload ? data : null;
+    return { data, exportData, error: result.error, busy: !compatible || result.busy };
 }
 
 // `shownRows` are the merit rows the plot draws, the ones a drawn or dragged
@@ -149,25 +148,6 @@ function useDisplayOptions(params: EvalParams, setParams: PatchParams, design: S
     };
 }
 
-function useCsvActions({ data, showCurves, yScale, spectralUnit, design }: { data: Spectrum | null | undefined; showCurves: Record<string, boolean>; yScale: string; spectralUnit: string; design: SavedDesign }) {
-    const [copied, setCopied] = useState(false);
-    const [saved, setSaved] = useState(false);
-    const copyCSV = () => {
-        const csv = buildCSV(data, showCurves, yScale, spectralUnit);
-        if (navigator.clipboard) navigator.clipboard.writeText(csv);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-    };
-    const saveCSV = async () => {
-        const csv = buildCSV(data, showCurves, yScale, spectralUnit);
-        if (!csv || !(window as OpticalWindow).electronAPI?.spectrumSaveFile) return;
-        const base = (design.name || 'spectrum').replace(/[^\w.-]+/g, '_');
-        const result = await (window as OpticalWindow).electronAPI!.spectrumSaveFile!(csv, `${base}_spectrum.csv`);
-        if (result?.success) { setSaved(true); setTimeout(() => setSaved(false), 1500); }
-    };
-    return { copied, saved, copyCSV, saveCSV };
-}
-
 // The stack's totals, and whether the window shows its empty state: every
 // environment shown (`views`) computes the front alone, which has no layer,
 // and there is no spectrum.
@@ -210,10 +190,10 @@ export function useOpticalEvaluation() {
     const targets = useTargetEditor({
         design, updateDesign, yScale: display.yScale, thetas: params.thetas, shownRows: shown.targets,
     });
-    const csv = useCsvActions({
-        data: spectrum.data, showCurves: display.showCurves, yScale: display.yScale,
-        spectralUnit: display.spectralUnit, design,
-    });
+    const csv = useCsvExport(
+        () => buildCSV(spectrum.exportData, display.showCurves, display.yScale, display.spectralUnit),
+        () => `${(design.name || 'spectrum').replace(/[^\w.-]+/g, '_')}_spectrum.csv`,
+    );
     return {
         design, evalMode, params, setParams, environment,
         ...display, ...spectrum, ...shown, ...targets, ...csv,

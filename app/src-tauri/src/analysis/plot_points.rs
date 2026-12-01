@@ -18,6 +18,7 @@ use crate::merit_view::{MeritRequest, MeritView};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_optics::cone::spectrum_in_cone;
@@ -28,6 +29,36 @@ use tf_optics::{
 
 /// The most points one request may hold.
 const MAX_POINTS: usize = 1_000_000;
+
+/// Keep the interval between Stop checks short without rebuilding a spectrum per point.
+const POINTS_PER_BATCH: usize = 256;
+
+struct SweepProgress<'a> {
+    run: Option<&'a super::progress::Run>,
+    done: usize,
+    total: usize,
+}
+
+impl SweepProgress<'_> {
+    fn advance(&mut self, points: usize) -> Result<(), String> {
+        if let Some(run) = self.run {
+            self.done += points;
+            run.update(self.done, self.total);
+            if run.stop_flag().load(Ordering::Relaxed) {
+                return Err("Analysis stopped.".into());
+            }
+        }
+        Ok(())
+    }
+
+    fn batch_size(&self, len: usize) -> usize {
+        if self.run.is_some() {
+            POINTS_PER_BATCH
+        } else {
+            len.max(1)
+        }
+    }
+}
 
 /// A number as JSON: null where it is not one.
 fn number(x: f64) -> Value {
@@ -72,7 +103,12 @@ fn text<'a>(spec: &'a Value, key: &str, default: &'a str) -> &'a str {
     spec.get(key).and_then(Value::as_str).unwrap_or(default)
 }
 
-fn optical(designs: &[Design], points: &[Point], spec: &Value) -> Result<Vec<Value>, String> {
+fn optical(
+    designs: &[Design],
+    points: &[Point],
+    spec: &Value,
+    progress: &mut SweepProgress<'_>,
+) -> Result<Vec<Value>, String> {
     let mode = match text(spec, "side", "front") {
         "back" => EvalMode::Back,
         "total" => EvalMode::Total,
@@ -81,25 +117,34 @@ fn optical(designs: &[Design], points: &[Point], spec: &Value) -> Result<Vec<Val
     let polarization = text(spec, "polarization", "avg");
     let mut values = vec![Value::Null; points.len()];
     for group in groups(points) {
-        let result = spectrum_in_cone(&designs[group.design], &group.lambdas, group.theta, mode)
-            .map_err(|e| e.to_string())?;
-        let series = match polarization {
-            "s" => &result.s,
-            "p" => &result.p,
-            _ => &result.average,
-        };
-        for (k, &index) in group.at.iter().enumerate() {
-            values[index] = json!({
-                "T": number(series.transmittance[k]),
-                "R": number(series.reflectance[k]),
-                "A": number(series.absorptance[k]),
-            });
+        let size = progress.batch_size(group.at.len());
+        for (lambdas, indices) in group.lambdas.chunks(size).zip(group.at.chunks(size)) {
+            let result = spectrum_in_cone(&designs[group.design], lambdas, group.theta, mode)
+                .map_err(|e| e.to_string())?;
+            let series = match polarization {
+                "s" => &result.s,
+                "p" => &result.p,
+                _ => &result.average,
+            };
+            for (k, &index) in indices.iter().enumerate() {
+                values[index] = json!({
+                    "T": number(series.transmittance[k]),
+                    "R": number(series.reflectance[k]),
+                    "A": number(series.absorptance[k]),
+                });
+            }
+            progress.advance(indices.len())?;
         }
     }
     Ok(values)
 }
 
-fn phase(designs: &[Design], points: &[Point], spec: &Value) -> Result<Vec<Value>, String> {
+fn phase(
+    designs: &[Design],
+    points: &[Point],
+    spec: &Value,
+    progress: &mut SweepProgress<'_>,
+) -> Result<Vec<Value>, String> {
     let transmitted = text(spec, "response", "R") == "T";
     let side = match text(spec, "side", "front") {
         "back" => PhaseSide::Back,
@@ -120,8 +165,12 @@ fn phase(designs: &[Design], points: &[Point], spec: &Value) -> Result<Vec<Value
     for group in groups(points) {
         let evaluator = PhaseEvaluator::new(&designs[group.design], side, coefficient, group.theta)
             .map_err(|e| e.to_string())?;
-        for (k, &index) in group.at.iter().enumerate() {
-            at[index] = Some(evaluator.evaluate(group.lambdas[k], polarization));
+        let size = progress.batch_size(group.at.len());
+        for (lambdas, indices) in group.lambdas.chunks(size).zip(group.at.chunks(size)) {
+            for (&lambda, &index) in lambdas.iter().zip(indices) {
+                at[index] = Some(evaluator.evaluate(lambda, polarization));
+            }
+            progress.advance(indices.len())?;
         }
     }
     let at: Vec<PhasePoint> = at.into_iter().flatten().collect();
@@ -144,7 +193,12 @@ fn phase(designs: &[Design], points: &[Point], spec: &Value) -> Result<Vec<Value
         .collect())
 }
 
-fn ellipsometric(designs: &[Design], points: &[Point], spec: &Value) -> Result<Vec<Value>, String> {
+fn ellipsometric(
+    designs: &[Design],
+    points: &[Point],
+    spec: &Value,
+    progress: &mut SweepProgress<'_>,
+) -> Result<Vec<Value>, String> {
     let side = if text(spec, "side", "front") == "back" {
         EllipsometrySide::Back
     } else {
@@ -152,27 +206,35 @@ fn ellipsometric(designs: &[Design], points: &[Point], spec: &Value) -> Result<V
     };
     let mut values = vec![Value::Null; points.len()];
     for group in groups(points) {
-        let result = ellipsometry_spectrum(
-            &designs[group.design],
-            side,
-            &group.lambdas,
-            group.theta,
-            DeltaConvention::Azzam,
-        )
-        .map_err(|e| e.to_string())?;
-        for (k, &index) in group.at.iter().enumerate() {
-            values[index] =
-                json!({ "psi": number(result.psi_deg[k]), "delta": number(result.delta_deg[k]) });
+        let size = progress.batch_size(group.at.len());
+        for (lambdas, indices) in group.lambdas.chunks(size).zip(group.at.chunks(size)) {
+            let result = ellipsometry_spectrum(
+                &designs[group.design],
+                side,
+                lambdas,
+                group.theta,
+                DeltaConvention::Azzam,
+            )
+            .map_err(|e| e.to_string())?;
+            for (k, &index) in indices.iter().enumerate() {
+                values[index] = json!({ "psi": number(result.psi_deg[k]), "delta": number(result.delta_deg[k]) });
+            }
+            progress.advance(indices.len())?;
         }
     }
     Ok(values)
 }
 
-fn merit(raw: &[Value], points: &[Point], catalogs: &Option<Arc<Catalogs>>) -> Vec<Value> {
+fn merit(
+    raw: &[Value],
+    points: &[Point],
+    catalogs: &Option<Arc<Catalogs>>,
+    progress: &mut SweepProgress<'_>,
+) -> Result<Vec<Value>, String> {
     let mut by_design: BTreeMap<usize, Value> = BTreeMap::new();
-    points
-        .iter()
-        .map(|point| {
+    let mut values = Vec::with_capacity(points.len());
+    for batch in points.chunks(progress.batch_size(points.len())) {
+        values.extend(batch.iter().map(|point| {
             by_design
                 .entry(point.design)
                 .or_insert_with(|| {
@@ -189,14 +251,33 @@ fn merit(raw: &[Value], points: &[Point], catalogs: &Option<Arc<Catalogs>>) -> V
                     json!({ "mf": mf.map_or(Value::Null, number) })
                 })
                 .clone()
-        })
-        .collect()
+        }));
+        progress.advance(batch.len())?;
+    }
+    Ok(values)
 }
 
 /// The value of `payload.quantity` at each of `payload.points`, in order, as `{ values }`.
 /// `designs` are the designs the points name by `design`, `quantity` is `{ family, side,
 /// polarization, response }` (`response` `R` or `T` for a phase).
 pub(super) fn values(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
+    evaluate(payload, catalogs, None)
+}
+
+pub(super) fn run(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
+    let run = super::progress::Run::begin("plotPoints", &payload)?;
+    let result = evaluate(payload, catalogs, Some(&run));
+    if run.is_stopped() {
+        return Ok(json!({ "stopped": true }));
+    }
+    result
+}
+
+fn evaluate(
+    payload: Value,
+    catalogs: Option<Arc<Catalogs>>,
+    run: Option<&super::progress::Run>,
+) -> Result<Value, String> {
     let raw = payload
         .get("designs")
         .and_then(Value::as_array)
@@ -211,6 +292,12 @@ pub(super) fn values(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<
     if listed.len() > MAX_POINTS {
         return Err(format!("That is more than {MAX_POINTS} points."));
     }
+    let mut progress = SweepProgress {
+        run,
+        done: 0,
+        total: listed.len(),
+    };
+    progress.advance(0)?;
     let points: Vec<Point> = listed
         .iter()
         .map(|p| {
@@ -238,10 +325,10 @@ pub(super) fn values(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<
             .collect::<Result<_, String>>()?
     };
     let values = match family {
-        "optical" => optical(&designs, &points, spec)?,
-        "phase" => phase(&designs, &points, spec)?,
-        "ellipsometric" => ellipsometric(&designs, &points, spec)?,
-        "merit" => merit(raw, &points, &catalogs),
+        "optical" => optical(&designs, &points, spec, &mut progress)?,
+        "phase" => phase(&designs, &points, spec, &mut progress)?,
+        "ellipsometric" => ellipsometric(&designs, &points, spec, &mut progress)?,
+        "merit" => merit(raw, &points, &catalogs, &mut progress)?,
         other => {
             return Err(format!(
                 "The backend has no plot quantity family called {other}."
@@ -263,6 +350,26 @@ mod tests {
             "meritOperands": [{ "id": "t", "type": "T", "enabled": true, "lambdaStart": 550, "aoi": 0,
                                 "pol": "avg", "target": 1, "weight": 1 }],
         })
+    }
+
+    #[test]
+    fn cancellable_sweep_keeps_point_order_and_honors_stop() {
+        let payload = json!({
+            "runId": "plot-points-test",
+            "designs": [coated(100.0)],
+            "points": (0..300).map(|k| json!({"lambda": 400 + k, "theta": 10})).collect::<Vec<_>>(),
+            "quantity": { "family": "optical", "side": "front", "polarization": "avg" }
+        });
+        assert_eq!(run(payload.clone(), None), values(payload.clone(), None));
+        let job = super::super::progress::Run::begin("plotPoints", &payload).unwrap();
+        assert_eq!(
+            super::super::progress::stop("plotPoints", &payload),
+            json!(true)
+        );
+        assert_eq!(
+            evaluate(payload, None, Some(&job)).unwrap_err(),
+            "Analysis stopped."
+        );
     }
 
     fn ask(family: &str, extra: Value, points: Vec<Value>) -> Value {

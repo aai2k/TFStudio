@@ -1,7 +1,8 @@
 // A new design as the app makes one, and unique ids for its layers. The app's
 // design store and the headless API both start designs here.
 
-export type SavedLayer = { id?: string | null; material?: string; thickness?: number; locked?: boolean };
+export type SavedLayer = { id?: string | null; material?: string; thickness?: number; locked?: boolean;
+    herpin?: { version: number; referenceWavelength: number; equivalentIndex: number; originalLayers: SavedLayer[] } };
 
 export type NewSavedDesign = {
     id: string;
@@ -44,6 +45,14 @@ function uid() { return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}
 // millisecond still differ by the counter.
 let _layerSeq = 0;
 export function newLayerId() { return `l-${Date.now()}-${(_layerSeq++).toString(36)}`; }
+
+export function copyLayerWithFreshIds<T extends SavedLayer>(layer: T): T & { id: string } {
+    const copy = { ...layer, id: newLayerId() };
+    if (Array.isArray(layer.herpin?.originalLayers)) {
+        copy.herpin = { ...layer.herpin, originalLayers: layer.herpin.originalLayers.map(copyLayerWithFreshIds) };
+    }
+    return copy;
+}
 
 /**
  * `layers` with every layer carrying a unique `id`. Layers from a loaded or

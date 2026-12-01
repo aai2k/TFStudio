@@ -3,12 +3,12 @@ import { BASE_ENVIRONMENT, environmentsOf, hasEnvironments, isEnvironmentOn } fr
 import { startMonteCarloRun } from './monteCarloRun.js';
 import { hasPerturbableLayers } from './trialModel.js';
 import { errorAnalysisSession } from './sessionState.js';
-import { useWindowSession } from '../../windowSession.js';
+import { useWindowCopy, useWindowSession } from '../../windowSession.js';
 import { useRefreshRevision } from '../../../../state/refreshAll.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { Dispatch, SetStateAction } from 'react';
-import type { ErrorAnalysisSession, MonteCarloProgress, MonteCarloResult } from './monteCarloTypes.js';
+import type { ErrorAnalysisSession, MonteCarloProgress, MonteCarloResult, RunResult } from './monteCarloTypes.js';
 
 declare const React: typeof import('react');
 type Params = Pick<ErrorAnalysisSession, 'lambdaStart' | 'lambdaEnd' | 'lambdaStep' | 'theta' | 'polarization'>;
@@ -21,7 +21,7 @@ type RunOptions = Pick<ErrorAnalysisSession, 'char' | 'nTrials' | 'corridorSigma
     setError: Dispatch<SetStateAction<string | null>>;
     setRunning: Dispatch<SetStateAction<boolean>>;
     setProgress: Dispatch<SetStateAction<MonteCarloProgress>>;
-    setResult: (value: MonteCarloResult | null) => void;
+    setResult: (value: RunResult | null) => void;
     setSeed: (value: number | null) => void;
     environments?: string[];
     shownView?: { design: SavedDesign | null | undefined; mode: string };
@@ -54,12 +54,26 @@ export function runEnvironments(design: SavedDesign | null | undefined, shownId:
  * environments, is environment 1's. Null when the run did not compute that
  * environment, or there is no result.
  */
-export function shownSpread(result: MonteCarloResult | null, id: string): MonteCarloResult | null {
+export function shownSpread<T extends MonteCarloResult>(result: T | null, id: string): T | null {
     if (!result) return null;
     if (!result.environments) return id === BASE_ENVIRONMENT ? result : null;
     const spread = result.environments.find(entry => entry.id === id);
     if (!spread) return null;
     return { ...result, ...Object.fromEntries(SPREAD_KEYS.map(key => [key, spread[key]])) };
+}
+
+function runSettings(options: RunOptions, design: SavedDesign, seed: number) {
+    const {
+        char, evalMode, nTrials, corridorSigma, rmsAbsNm, rmsRelPct, rmsReN, rmsImN,
+        distribution, perMaterial, keepOPT, environments,
+    } = options;
+    const qualifiers = design.qualifiers || [];
+    return {
+        char, evalMode, nTrials, corridorSigma, seed, rmsAbsNm, rmsRelPct, rmsReN, rmsImN,
+        distribution, perMaterialErrors: perMaterial,
+        keepOpticalThickness: keepOPT && (rmsReN > 0 || rmsImN > 0),
+        evaluateSpec: qualifiers.length > 0, qualifiers, recordTrials: true, environments,
+    };
 }
 
 /**
@@ -74,12 +88,11 @@ export function shownSpread(result: MonteCarloResult | null, id: string): MonteC
  */
 export async function executeRun(options: RunOptions) {
     const {
-        design, params, evalMode, char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct,
-        rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, runRef,
-        setError, setRunning, setProgress, setResult, setSeed, environments,
+        design, params, evalMode, nTrials, seed, runRef,
+        setError, setRunning, setProgress, setResult, setSeed,
         shownView = { design, mode: evalMode }, noLayersMessage,
     } = options;
-    if (!hasPerturbableLayers(shownView.design, shownView.mode)) {
+    if (!design || !hasPerturbableLayers(shownView.design, shownView.mode)) {
         setError(noLayersMessage);
         return;
     }
@@ -91,47 +104,40 @@ export async function executeRun(options: RunOptions) {
     setRunning(true);
     setProgress({ i: 0, total: nTrials });
     // Stop reaches the run from here on: pressed before it starts, it starts none.
-    const pending = { stopped: false, stop() { this.stopped = true; } };
-    runRef.current = pending;
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    if (pending.stopped) {
-        setResult(null);
-        if (runRef.current === pending) runRef.current = null;
-        setRunning(false);
-        return;
-    }
-
-    const run = startMonteCarloRun(design, params, {
-        char,
-        evalMode,
-        nTrials,
-        corridorSigma,
-        seed: runSeed,
-        rmsAbsNm,
-        rmsRelPct,
-        rmsReN,
-        rmsImN,
-        distribution,
-        perMaterialErrors: perMaterial,
-        keepOpticalThickness: keepOPT && (rmsReN > 0 || rmsImN > 0),
-        evaluateSpec: (design?.qualifiers?.length || 0) > 0,
-        qualifiers: design?.qualifiers || [],
-        recordTrials: true,
-        ...(environments ? { environments } : {}),
-    }, progress => setProgress(progress as MonteCarloProgress));
-    runRef.current = run;
+    let stopped = false;
+    let stopBackend = () => {};
+    const control = { stop() {
+        if (stopped) return;
+        stopped = true;
+        stopBackend();
+    } };
+    runRef.current?.stop();
+    runRef.current = control;
+    const isCurrent = () => runRef.current === control;
     try {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        if (!isCurrent()) return;
+        if (stopped) { setResult(null); return; }
+        const run = startMonteCarloRun(design, params, runSettings(options, design, runSeed), progress => {
+            if (isCurrent()) setProgress(progress as MonteCarloProgress);
+        });
+        stopBackend = run.stop;
         // A run stopped before it reported a trial has no result, and the one on
         // screen was made with other settings, so it goes too.
-        setResult(await run.done as MonteCarloResult | null);
+        const result = await run.done as MonteCarloResult | null;
+        if (isCurrent()) setResult(result ? { ...result, snapshot: run.snapshot } : null);
     } catch (error) {
-        setError((error as Error).message || String(error));
+        if (isCurrent()) setError((error as Error).message || String(error));
+    } finally {
+        if (isCurrent()) {
+            runRef.current = null;
+            setRunning(false);
+        }
     }
-    if (runRef.current === run) runRef.current = null;
-    setRunning(false);
 }
 
 export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design: SavedDesign | null | undefined; evalMode: string; noLayersMessage: string }) {
+    const copyId = useWindowCopy();
     const [session, setField, patchSession] = useWindowSession(errorAnalysisSession, design);
     const {
         char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct, rmsReN, rmsImN,
@@ -158,7 +164,10 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     const setKeepOPT = (value: boolean) => setField('keepOPT', value);
     const setShowEnvelope = (value: boolean) => setField('showEnvelope', value);
     const setSeed = (value: number | null) => setField('seed', value);
-    const setResult = (value: MonteCarloResult | null) => setField('result', value);
+    const setResult = useCallback((value: RunResult | null) => {
+        // The run belongs to the design it started from, even after a tab switch.
+        errorAnalysisSession.write(design, { result: value }, copyId);
+    }, [design, copyId]);
 
     // Run status is deliberately not stored: a window that reopens mid-run shows
     // no result rather than a progress bar for a run it is no longer driving.
@@ -182,7 +191,7 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
         setError, setRunning, setProgress, setResult, setSeed, environments, shownView, noLayersMessage,
     }), [design, params, evalMode, char, nTrials, corridorSigma,
         rmsAbsNm, rmsRelPct, rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, environments, shownView,
-        noLayersMessage]);
+        noLayersMessage, setResult]);
 
     // A run goes on when the window is closed, docked elsewhere or its tab
     // switched, and its result lands in the window's session.

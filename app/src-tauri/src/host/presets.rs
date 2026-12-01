@@ -319,6 +319,26 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_json_attachment_loads_as_a_coating_entry() {
+        let dir = scratch("shared-coating");
+        let payload = json!({
+            "name": "Lab AR",
+            "layers": [{"material": "user_lab:Film", "thickness": 87.5}, {"material": "MgF2", "thickness": 95}],
+            "materials": {
+                "user_lab:Film": {"id": "Film", "name": "Film", "formulaNum": -1, "tabData": [[400, 2.3, 0], [800, 2.3, 0]]}
+            }
+        });
+        let attachment = dir.join("lab-ar.tfsc.json");
+        let text = serde_json::to_string_pretty(&payload).unwrap();
+        assert_eq!(write_text_file(&attachment, &text)["success"], true);
+        assert_eq!(std::fs::read_to_string(&attachment).unwrap(), text);
+
+        std::fs::rename(attachment, dir.join("lab-ar.tfsc")).unwrap();
+        assert_eq!(load(&dir, Store::Coatings, "lab-ar")["preset"], payload);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn integral_presets_are_saved_by_key_and_listed_when_they_have_one() {
         let dir = scratch("integrals");
         let preset = json!({ "key": "custom_1", "label": "Mine", "char": "T" });

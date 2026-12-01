@@ -278,8 +278,7 @@ fn read_ellipsometry(path: &str, fields: &Map<String, Value>) -> CallResult {
         "deltaConvention",
         &["azzam", "reversed"],
         "'azzam' or 'reversed'",
-    )?
-    .unwrap_or("azzam");
+    )?;
     let x_unit = unit(ELLIPSOMETRY, fields)?;
     let text = read_text(ELLIPSOMETRY, path)?;
     let table = table::parse(&text).ok_or_else(|| {
@@ -298,6 +297,7 @@ fn read_ellipsometry(path: &str, fields: &Map<String, Value>) -> CallResult {
     let x_unit = x_unit.unwrap_or_else(|| table.unit.or_nm());
     let aoi = aoi.or(table.aoi).unwrap_or(70.0);
     let side = side.or(table.side).unwrap_or("front");
+    let convention = convention.or(table.delta_convention).unwrap_or("azzam");
     let curves: Vec<_> = table.columns.iter().zip(kinds).enumerate().filter_map(|(i, (column, kind))| {
         let kind = overrides.get(i).and_then(Value::as_str).or(kind)?;
         let (x, y) = RawSamples { x: &column.x, y: &column.y, unit: x_unit, scale: Scale::Fraction }.normalized();
@@ -565,6 +565,16 @@ mod tests {
         assert_eq!(column.aoi, Some(70.0));
         assert_eq!(column.x, [500.0, 600.0]);
         assert_eq!(column.y, [340.0, 330.0]);
+    }
+
+    #[test]
+    fn calculated_ellipsometry_csv_declares_its_delta_convention() {
+        let text = "# Coating\n# AOI 60 deg, back side\n# Delta convention: reversed\nWavelength (nm),Psi (deg),Delta (deg)\n500,42,300\n600,43,290\n";
+        let table = parse_table(text).expect("calculated ellipsometry CSV");
+        assert_eq!(table.aoi, Some(60.0));
+        assert_eq!(table.side, Some("back"));
+        assert_eq!(table.delta_convention, Some("reversed"));
+        assert_eq!(table.columns[1].y, [300.0, 290.0]);
     }
 
     #[test]

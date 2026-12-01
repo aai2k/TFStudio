@@ -5,6 +5,12 @@ import json
 import os
 import stat
 
+NATIVE_PREDECESSOR = "2.2.0"
+
+
+def newer_than(candidate, previous):
+    return tuple(map(int, candidate.split("."))) > tuple(map(int, previous.split(".")))
+
 
 def sha256(path):
     with path.open("rb") as stream:

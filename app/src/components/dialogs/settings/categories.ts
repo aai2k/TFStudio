@@ -4,5 +4,12 @@
 // Automation holds the live link for AI agents. Where the host has no live link, as in this
 // build, the pane is shown with its controls disabled.
 const CATEGORY_IDS = ['appearance', 'quickAccess', 'language', 'performance', 'analysis', 'folders', 'automation'];
+type SettingsHost = Window & { electronAPI?: { checkForUpdates?: unknown; listUserPaths?: unknown } };
 
-export const settingsCategoryIds = () => CATEGORY_IDS;
+export function settingsCategoryIds() {
+  const api = typeof window === 'undefined' ? undefined : (window as SettingsHost).electronAPI;
+  return CATEGORY_IDS.filter(id => (
+    (id !== 'performance' || typeof api?.checkForUpdates === 'function')
+    && (id !== 'folders' || typeof api?.listUserPaths === 'function')
+  ));
+}

@@ -1,10 +1,11 @@
 import { createWindowSession } from '../../windowSession.js';
 import type { parseZemaxCoating } from '../../../../utils/io/zemaxCoatingFile.js';
+import type { PreviewInputs } from '../chrome/coatingExportPreview.js';
 
 type Session = {
     doc: ReturnType<typeof parseZemaxCoating> | null; fileName: string; filePath: string; tab: string;
     selCoating: number; selRows: Set<number>; thMode: string; scope: string; coatName: string;
-    preview: string; panelWidth: number | null;
+    preview: string; previewInputs: PreviewInputs | null; panelWidth: number | null;
 };
 
 // The loaded COATING.DAT document and the browsing selections belong to the file
@@ -23,5 +24,6 @@ export const zemaxCoatingsSession = createWindowSession<Session>({
     scope: 'used',
     coatName: 'TFSTUDIO_DESIGN',
     preview: '',
+    previewInputs: null,
     panelWidth: null,
 });

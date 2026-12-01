@@ -110,18 +110,20 @@ function usePlan({ design, simulator, settings, setSettings, mono }: {
     const manual = useRef(false);
     const load = (fullSearch: boolean) => {
         const version = ++request.current;
-        if (fullSearch) manual.current = true;
         setPending(true);
         setError('');
         void evaluateOnAnalysisWorker('monitoringPlan', { ...simulationRequest(design, simulator, settings), fullSearch })
             .then(data => {
-                if (request.current === version) setSettings(current => ({ ...current, monTable: data as PlanRow[] }));
+                if (request.current !== version) return;
+                if (fullSearch) manual.current = true;
+                setSettings(current => ({ ...current, monTable: data as PlanRow[] }));
             }, failure => { if (request.current === version) setError(String(failure)); })
             .finally(() => { if (request.current === version) setPending(false); });
     };
     const mon = settings.mon;
     useEffect(() => {
         if (mono && !manual.current) load(false);
+        else { setPending(false); setError(''); }
         return () => { request.current++; };
     }, [design, mono, mon]);
     return { load, pending, error };

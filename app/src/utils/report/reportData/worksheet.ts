@@ -50,7 +50,8 @@ export async function computeWorksheet(design: SavedDesign, monitor?: Partial<Mo
       signalErrorPct: v.signalErrorPct, absSignalErrorPct: v.absSignalErrorPct,
       maxTerminationErrPct: v.maxTerminationErrPct,
     },
-  }) as { rows: Row[]; chips: unknown[] };
+  }) as { rows: Row[]; chips: unknown[]; error?: { message: string } };
+  if (out.error) throw new Error(out.error.message);
   return {
     rows: out.rows.map(row => ({ ...row, materialName: materialName(design, row.material) })),
     chips: out.chips, settings, side,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import { useAnalysisEvaluation } from "./useAnalysisEvaluation.js";
+import { evaluateCancellableAnalysis, useAnalysisEvaluation } from "./useAnalysisEvaluation.js";
 
 type Answer = { resolve: (value: unknown) => void; reject: (error: unknown) => void };
 type Props = { operation: string; payload: object };
@@ -69,4 +69,32 @@ describe("a display evaluation while its design changes", () => {
     rerender({ operation: "opticalSpectra", payload: { step: 2 } });
     expect(result.current).toMatchObject({ data: null, error: null, busy: true });
   });
+});
+
+it("retries Stop while the job registers and ignores the stopped answer", async () => {
+  vi.useFakeTimers();
+  const controller = new AbortController();
+  let finish!: (value: unknown) => void;
+  let stops = 0;
+  const analysisEvaluate = vi.fn((operation: string, _payload: { runId: string }) => {
+    if (operation === "plotPointsStop") return Promise.resolve(++stops > 1);
+    return new Promise(resolve => { finish = resolve; });
+  });
+  (window as unknown as { electronAPI: object }).electronAPI = { analysisEvaluate };
+  try {
+    const result = evaluateCancellableAnalysis("plotPoints", {}, controller.signal);
+    const rejected = expect(result).rejects.toMatchObject({ name: "AbortError" });
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(100);
+    const runId = analysisEvaluate.mock.calls[0]![1].runId;
+    expect(analysisEvaluate.mock.calls).toEqual([
+      ["plotPointsRun", { runId }], ["plotPointsStop", { runId }], ["plotPointsStop", { runId }],
+    ]);
+    finish({ stopped: true });
+    await rejected;
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    delete (window as unknown as { electronAPI?: object }).electronAPI;
+    vi.useRealTimers();
+  }
 });

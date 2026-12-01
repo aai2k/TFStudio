@@ -13,14 +13,14 @@ import { useWindowSession } from '../../windowSession.js';
 import {
     useCoatingImportAction, useLibraryAction, useLoadAction, useMaterialImportAction, warningsSuffix,
 } from './useImportActions.js';
-import { useGenerateAction, useSaveAction } from './useExportActions.js';
+import { useExportActions } from './useExportActions.js';
 import { ZemaxLayout } from './ZemaxLayout.js';
 import type * as ReactTypes from 'react';
 import type { parseZemaxCoating } from '../../../../utils/io/zemaxCoatingFile.js';
 declare const React: typeof ReactTypes;
 
 type LayoutProps = ReactTypes.ComponentProps<typeof ZemaxLayout>;
-type SetterProps = Pick<LayoutProps, 'setTab' | 'setSelCoating' | 'setSelRows' | 'setThMode' | 'setScope' | 'setCoatName' | 'setPanelWidth'> & { setPreview: (value: string) => void };
+type SetterProps = Pick<LayoutProps, 'setTab' | 'setSelCoating' | 'setSelRows' | 'setThMode' | 'setScope' | 'setCoatName' | 'setPanelWidth'>;
 type Library = Parameters<Parameters<typeof useLibraryAction>[0]['setLibraryCoating']>[0];
 type DialogSetter = Parameters<typeof useMaterialImportAction>[0]['setInputDialog'];
 
@@ -38,7 +38,7 @@ function repeatedNameNotices(z: LayoutProps['z'], doc: ReturnType<typeof parseZe
 
 export function ZemaxCoatings({ c, t, setInputDialog }: Pick<LayoutProps, 'c' | 't'> & { setInputDialog: DialogSetter }) {
     const z = t.zemaxCoatings;
-    const { design, updateDesign, checkpoint, hasActiveDesign } = useDesign();
+    const { design, catalogRevision, updateDesign, checkpoint, hasActiveDesign } = useDesign();
     const missingMaterialIds = useUnresolvedMaterials(design);
     const [session, setField, patch] = useWindowSession(zemaxCoatingsSession, design);
     const [loading, setLoading] = useState(false);
@@ -52,7 +52,7 @@ export function ZemaxCoatings({ c, t, setInputDialog }: Pick<LayoutProps, 'c' | 
         setTab: value => setField('tab', value), setSelCoating: value => setField('selCoating', value),
         setSelRows: value => setField('selRows', value), setThMode: value => setField('thMode', value),
         setScope: value => setField('scope', value), setCoatName: value => setField('coatName', value),
-        setPreview: value => setField('preview', value), setPanelWidth: value => setField('panelWidth', value),
+        setPanelWidth: value => setField('panelWidth', value),
     };
 
     const { doc, fileName, filePath, selCoating, selRows } = session;
@@ -61,9 +61,10 @@ export function ZemaxCoatings({ c, t, setInputDialog }: Pick<LayoutProps, 'c' | 
     const importCoating = useCoatingImportAction({ ...shared, checkpoint, updateDesign, hasActiveDesign });
     const saveToLibrary = useLibraryAction({ ...shared, design, setLibraryCoating });
     const importMaterials = useMaterialImportAction({ ...shared, setInputDialog });
-    const exportArgs = { ...session, z, flash, design, gStart, gEnd, gStep, refNm, setPreview: setters.setPreview };
-    const onGenerate = useGenerateAction(exportArgs);
-    const onSave = useSaveAction(exportArgs);
+    const exportActions = useExportActions({
+        ...session, z, flash, design, catalogRevision, gStart, gEnd, gStep, refNm,
+        setPreview: (preview, previewInputs) => patch({ preview, previewInputs }),
+    });
     const onLibrarySaved = (name: string) => flash('success', t.coatingLibrary.saveDialog.saved(name) + warningsSuffix(z, library!.warnings));
 
     return h(ZemaxLayout, {
@@ -72,7 +73,7 @@ export function ZemaxCoatings({ c, t, setInputDialog }: Pick<LayoutProps, 'c' | 
         gStart, setGStart: setGStart as (value: number | null) => void,
         gEnd, setGEnd: setGEnd as (value: number | null) => void,
         gStep, setGStep: setGStep as (value: number | null) => void,
-        onLoad, importCoating, saveToLibrary, importMaterials, onGenerate, onSave,
+        onLoad, importCoating, saveToLibrary, importMaterials, ...exportActions,
         library, closeLibrary: () => setLibraryCoating(null), onLibrarySaved,
     });
 }

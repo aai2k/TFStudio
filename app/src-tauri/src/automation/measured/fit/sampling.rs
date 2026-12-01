@@ -1,6 +1,7 @@
 use serde_json::Value;
 use tf_materials::{Interpolation, Interpolator};
 use tf_merit::LogUnit;
+use tf_optics::unwrap_delta_degrees;
 
 use super::{Fit, error, no_points};
 
@@ -43,7 +44,7 @@ fn uniform_points(
     delta: bool,
 ) -> Result<Vec<(f64, f64)>, Value> {
     if delta {
-        unwrap_delta(&mut source);
+        unwrap_delta_degrees(&mut source);
     }
     let interpolation =
         Interpolator::new(&source, Interpolation::Pchip).ok_or_else(|| no_points(call))?;
@@ -97,22 +98,4 @@ pub(super) fn median_spacing(points: &[(f64, f64)]) -> Option<f64> {
     } else {
         value
     })
-}
-
-fn unwrap_delta(points: &mut [(f64, f64)]) {
-    let Some(first) = points.first() else {
-        return;
-    };
-    let mut previous = first.1;
-    for (_, angle) in &mut points[1..] {
-        let mut step = (*angle - previous) % 360.0;
-        if step > 180.0 {
-            step -= 360.0;
-        }
-        if step < -180.0 {
-            step += 360.0;
-        }
-        *angle = previous + step;
-        previous = *angle;
-    }
 }

@@ -3,7 +3,7 @@
 
 use crate::candidate_merit::CandidateMerit;
 use crate::error::SynthError;
-use crate::hooks::Stop;
+use crate::hooks::{CandidatePreview, Stop};
 use tf_design::{Design, cleanup_layers};
 use tf_merit::Operand;
 use tf_refine::{Engine, Method, Options};
@@ -33,6 +33,7 @@ pub struct Scored {
 pub(crate) struct Refiner<'a> {
     pub rows: &'a [Operand],
     pub candidate_merit: Option<CandidateMerit<'a>>,
+    pub preview: Option<&'a dyn CandidatePreview>,
     pub method: Method,
     pub d_min_nm: f64,
     /// Read before every iteration: a refinement that is asked to stop ends in
@@ -75,6 +76,9 @@ impl Refiner<'_> {
                 return Err(SynthError::Stopped);
             }
             engine.step()?;
+            if let Some(preview) = self.preview {
+                preview.iteration(design, &engine);
+            }
             history.push(engine.merit());
             let h = history.len() - 1;
             if h >= PATIENCE {

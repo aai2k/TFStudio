@@ -1,7 +1,7 @@
 import { ellipsometrySession } from './sessionState.js';
 import { offeredSides } from '../availableSide.js';
 import { useWindowSession } from '../../windowSession.js';
-import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import type { EllipsometryView } from '../../../../backend/types/EllipsometryView.js';
@@ -19,14 +19,18 @@ const { useMemo } = React;
 // The sweep in each environment shown, `{ env, data }` with `env` its
 // `{ number, label }`, each from the design that environment computes, by the
 // backend; null while it computes and when the computation failed.
-function useSweeps(views: Views, options: SweepOptions) {
+function useSweeps(views: Views, options: SweepOptions, every: boolean) {
+    const viewKey = environmentViewKey(every, views);
     const payload = useMemo(
-        () => ({ designs: views.map(view => view.design), options }),
-        [views, options]);
-    const { data } = useAnalysisEvaluation<Sweep[]>(true, 'ellipsometrySweeps', payload);
-    return useMemo(() => (data
+        () => ({ designs: views.map(view => view.design), options, viewKey }),
+        [views, options, viewKey]);
+    const result = useAnalysisEvaluation<Sweep[], typeof payload>(true, 'ellipsometrySweeps', payload);
+    const compatible = result.payload?.viewKey === viewKey && result.payload?.options === options;
+    const data = compatible && result.data?.length === views.length ? result.data : null;
+    const sweeps = useMemo(() => (data
         ? views.map((view, k) => ({ env: { number: view.number, label: view.label }, data: data[k]! }))
         : null), [views, data]);
+    return { sweeps, busy: !compatible || result.busy, error: result.error };
 }
 
 export function useEllipsometryEvaluation(design: NonNullable<Design>) {
@@ -40,20 +44,18 @@ export function useEllipsometryEvaluation(design: NonNullable<Design>) {
     const environment = useEnvironmentChoice(design, { overlay: true });
     const { views, every } = environment;
 
-    // Computed in the same render as the views they belong to, so the curves,
-    // the legend and the table never name different environments.
     const options = useMemo(() => ({
         mode, side, lambdaStart, lambdaEnd, lambdaStep, thetaDeg,
         lambdaNm, angleStart, angleEnd, angleStep, deltaConvention,
     }), [mode, side, lambdaStart, lambdaEnd, lambdaStep, thetaDeg,
         lambdaNm, angleStart, angleEnd, angleStep, deltaConvention]);
-    const sweeps = useSweeps(views, options);
+    const { sweeps, busy, error } = useSweeps(views, options, every);
     // The materials the range notice reads: those of the side computed, in
     // every environment shown.
     const materials = useMemo(() => views.flatMap(view => rangeMaterials(view.design, side)), [views, side]);
 
     return {
-        environment, materials,
+        environment, materials, busy, error,
         mode, setMode: (value: string) => setField('mode', value),
         side, setSide: (value: string) => setField('side', value), sideOffered: offeredSides(design),
         lambdaStart, setLambdaStart: (value: number | null) => setField('lambdaStart', value as number),

@@ -12,9 +12,9 @@
 
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
-use std::f64::consts::PI;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tf_optics::total::SubstratePass;
+use tf_optics::{DeltaConvention, psi_delta};
 use tmmcore::{Layer, Polarization as Pol, Rta, Stack, coefficients};
 
 /// What a measured curve holds: T and R as fractions, Psi and Delta in degrees.
@@ -162,19 +162,6 @@ fn polarized(pol: Polarization, s: Rta, p: Rta) -> Rta {
             absorptance: (s.absorptance + p.absorptance) / 2.0,
         },
     }
-}
-
-/// Psi and Delta, degrees, of the reflection amplitudes `r_s` and `r_p`, with Delta as `arg r_p
-/// - arg r_s + 180` (Macleod 5th ed., Eq. 16.2, the p admittance `n / cos(theta)`), wrapped into
-/// `[0, 360)`.
-fn ellipsometric_angles(r_s: Complex64, r_p: Complex64) -> (f64, f64) {
-    let (abs_s, abs_p) = (r_s.norm_sqr().sqrt(), r_p.norm_sqr().sqrt());
-    if !abs_s.is_finite() || !abs_p.is_finite() {
-        return (f64::NAN, f64::NAN);
-    }
-    let psi = abs_p.atan2(abs_s);
-    let delta = (r_p.im.atan2(r_p.re) - r_s.im.atan2(r_s.re)) * 180.0 / PI + 180.0;
-    (psi * 180.0 / PI, ((delta % 360.0) + 360.0) % 360.0)
 }
 
 /// What one group of channels sharing their conditions needs computed once.
@@ -334,19 +321,20 @@ impl Group {
         let c = &self.conditions;
         let mut psi = Vec::with_capacity(c.lambdas.len());
         let mut delta = Vec::with_capacity(c.lambdas.len());
+        let convention = if c.azzam {
+            DeltaConvention::Azzam
+        } else {
+            DeltaConvention::Reversed
+        };
         for (i, &lambda) in c.lambdas.iter().enumerate() {
             let layer = [Layer {
                 index: film[i],
                 thickness_nm,
             }];
             let [s, p] = pass(lambda, c.aoi, c.incident[i], c.substrate[i], &layer);
-            let (angle, phase) = ellipsometric_angles(s.1, p.1);
+            let (angle, phase) = psi_delta(s.1, p.1);
             psi.push(angle);
-            delta.push(if c.azzam {
-                (((360.0 - phase) % 360.0) + 360.0) % 360.0
-            } else {
-                phase
-            });
+            delta.push(convention.apply(phase));
         }
         (psi, delta)
     }
@@ -444,10 +432,8 @@ mod tests {
     }
 
     #[test]
-    fn delta_differences_wrap_and_conventions_conjugate() {
+    fn delta_differences_wrap() {
         assert_eq!(channel_difference(Quantity::Del, 359.0, 1.0), -2.0);
         assert_eq!(channel_difference(Quantity::T, 0.5, 0.25), 0.25);
-        let (psi, delta) = ellipsometric_angles(Complex64::new(0.5, 0.0), Complex64::new(0.5, 0.0));
-        assert!((psi - 45.0).abs() < 1e-12 && (delta - 180.0).abs() < 1e-12);
     }
 }

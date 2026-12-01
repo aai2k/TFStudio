@@ -99,10 +99,14 @@ export function ExportMenu({
 export function useCsvExport(buildCsv: () => string | null | undefined, fileName: () => string) {
     const [copied, setCopied] = useState(false);
     const [saved, setSaved] = useState(false);
-    const copyCSV = () => {
+    const copyCSV = async () => {
         const csv = buildCsv();
-        if (!csv) return;
-        if (navigator.clipboard) navigator.clipboard.writeText(csv);
+        if (!csv || !navigator.clipboard) return;
+        try {
+            await navigator.clipboard.writeText(csv);
+        } catch {
+            return;
+        }
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
     };

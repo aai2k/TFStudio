@@ -14,22 +14,47 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+#[cfg(target_os = "linux")]
+mod file_manager;
+
 /// The places of this run, and the design file the system asked the app to open.
 pub struct HostState {
     paths: Mutex<UserPaths>,
     project_aliases: ProjectAliases,
-    pending_open: Mutex<Option<String>>,
-    /// Set once the UI has asked for the design file of the start: a design file that a later
-    /// start hands over goes to it as an event from then on.
-    open_files_to_ui: AtomicBool,
+    pending_open: PendingOpenFiles,
     /// Set while the data folder moves: one move at a time, whether a move or a reset.
     moving: AtomicBool,
+}
+
+#[derive(Default)]
+struct PendingOpenFiles(Mutex<Vec<String>>);
+
+impl PendingOpenFiles {
+    fn push(&self, file: String) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).push(file);
+    }
+
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn open_files_before_and_between_drains_are_delivered_once_in_order() {
+    let files = PendingOpenFiles::default();
+    files.push("startup.tfs".to_owned());
+    files.push("another.tfs".to_owned());
+    assert_eq!(files.take(), ["startup.tfs", "another.tfs"]);
+    files.push("later.tfs".to_owned());
+    assert_eq!(files.take(), ["later.tfs"]);
+    assert!(files.take().is_empty());
 }
 
 impl HostState {
     /// Reads `settings.json` from the folder of this copy of the exe to find the data folder this
     /// run uses, makes its subfolders, and writes the bundled materials into it on the first run.
-    pub fn new(places: &Places) -> std::io::Result<Self> {
+    pub fn new(places: &Places, open_file: Option<PathBuf>) -> std::io::Result<Self> {
         let documents = crate::host::paths::documents_dir()?;
         let paths = UserPaths::for_desktop(places.settings_path(), &documents, &places.exe_dir, places.installed);
         if let Some(seed) = Seed::find() {
@@ -40,28 +65,20 @@ impl HostState {
                 let _ = crate::host::seed::seed_rii_mirror(&seed, &materials);
             });
         }
-        let pending = std::env::args_os()
-            .skip(1)
-            .map(PathBuf::from)
-            .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("tfs")))
-            .map(|p| p.to_string_lossy().into_owned());
+        let pending = open_file.map(|path| path.to_string_lossy().into_owned());
         Ok(Self {
             paths: Mutex::new(paths),
             project_aliases: ProjectAliases::default(),
-            pending_open: Mutex::new(pending),
-            open_files_to_ui: AtomicBool::new(false),
+            pending_open: PendingOpenFiles(Mutex::new(pending.into_iter().collect())),
             moving: AtomicBool::new(false),
         })
     }
 
-    /// A design file another start of the app asked this one to open: sent to the UI when it is
-    /// listening, else kept for it to take when it asks for the file of the start.
+    /// Queue the request before notifying the UI. Its first drain also collects requests that
+    /// arrived before it could subscribe.
     pub fn deliver_open_file(&self, app: &AppHandle, file: String) {
-        if self.open_files_to_ui.load(Ordering::SeqCst) {
-            let _ = app.emit("open-file", file);
-        } else {
-            *self.pending_open.lock().unwrap_or_else(PoisonError::into_inner) = Some(file);
-        }
+        self.pending_open.push(file);
+        let _ = app.emit("open-file", ());
     }
 
     pub(crate) fn paths(&self) -> MutexGuard<'_, UserPaths> {
@@ -121,9 +138,8 @@ pub fn host_save_design(folder_id: String, design: Value, expected_mtime: Option
 }
 
 #[tauri::command]
-pub fn host_take_pending_open_file(state: State<'_, HostState>) -> Option<String> {
-    state.open_files_to_ui.store(true, Ordering::SeqCst);
-    state.pending_open.lock().unwrap_or_else(PoisonError::into_inner).take()
+pub fn host_take_pending_open_files(state: State<'_, HostState>) -> Vec<String> {
+    state.pending_open.take()
 }
 
 #[tauri::command]
@@ -229,19 +245,26 @@ pub fn host_delete_folder(folder_id: String, options: Option<Value>, state: Stat
 /// Shows a design file, selected in its folder, in the system file manager; with no design
 /// name, opens the project folder itself.
 #[tauri::command]
-pub fn host_show_in_folder(folder_id: String, item_name: Option<String>, state: State<'_, HostState>) -> Value {
+pub async fn host_show_in_folder(
+    folder_id: String,
+    item_name: Option<String>,
+    state: State<'_, HostState>,
+) -> Result<Value, String> {
     let path = match state.projects().path_to_show(&folder_id, item_name.as_deref()) {
         Ok(path) => path,
-        Err(error) => return json!({ "success": false, "error": error }),
+        Err(error) => return Ok(json!({ "success": false, "error": error })),
     };
     if !path.exists() {
         let missing = if item_name.is_some() { "File not found" } else { "Folder does not exist" };
-        return json!({ "success": false, "error": missing });
+        return Ok(json!({ "success": false, "error": missing }));
     }
-    match reveal(&path, item_name.is_some()) {
+    let result = tauri::async_runtime::spawn_blocking(move || reveal(&path, item_name.is_some()))
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(match result {
         Ok(()) => json!({ "success": true }),
         Err(error) => json!({ "success": false, "error": error.to_string() }),
-    }
+    })
 }
 
 #[cfg(windows)]
@@ -264,7 +287,10 @@ fn reveal(path: &std::path::Path, select: bool) -> std::io::Result<()> {
         .map(|_| ())
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+use file_manager::reveal;
+
+#[cfg(not(any(windows, target_os = "linux")))]
 fn reveal(path: &std::path::Path, select: bool) -> std::io::Result<()> {
     let target = if select { path.parent().unwrap_or(path) } else { path };
     std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ())
@@ -459,24 +485,90 @@ pub async fn host_analysis_evaluate(
     state: State<'_, crate::commands::design::AppState>,
 ) -> Result<Value, String> {
     let catalogs = state.session().catalogs().cloned();
-    if matches!(operation.as_str(), "edgeSearchRun" | "monitoringRun" | "monitoringPlan" | "monitoringPreview") {
+    if matches!(operation.as_str(),
+        "edgeSearchRun" | "monitoringRun" | "monitoringPlan" | "monitoringPreview" |
+        "pulseAnalysisRun" | "plotPointsRun"
+    ) {
         return tauri::async_runtime::spawn_blocking(move || crate::analysis::evaluate(&operation, payload, catalogs))
             .await.map_err(|error| error.to_string())?;
     }
     crate::analysis::evaluate(&operation, payload, catalogs)
 }
 
-/// Opens a web address in the default browser.
+fn external_url(value: &str) -> Result<tauri::Url, String> {
+    if value.chars().any(char::is_control) {
+        return Err("The address contains control characters.".into());
+    }
+    let url = tauri::Url::parse(value).map_err(|error| error.to_string())?;
+    let allowed = match url.scheme() {
+        "http" | "https" => url.has_host(),
+        "mailto" => url.cannot_be_a_base() && !url.path().is_empty(),
+        _ => false,
+    };
+    allowed
+        .then_some(url)
+        .ok_or_else(|| "Only web and email addresses are opened.".into())
+}
+
+/// Opens a web address or a draft email with its default handler.
 #[tauri::command]
 pub fn host_open_external(url: String) -> Result<(), String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("Only web addresses are opened.".to_owned());
+    open_external_url(&external_url(&url)?)
+}
+
+#[cfg(windows)]
+fn open_external_url(url: &tauri::Url) -> Result<(), String> {
+    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    use windows::core::{PCWSTR, w};
+
+    let address: Vec<u16> = url.as_str().encode_utf16().chain(Some(0)).collect();
+    // SAFETY: the address is NUL terminated and remains live for the call.
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(address.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    let status = result.0 as isize;
+    if status <= 32 {
+        return Err(format!("Could not open the address (ShellExecuteW returned {status})."));
     }
-    #[cfg(windows)]
-    let result = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", &url]).spawn();
-    #[cfg(not(windows))]
-    let result = std::process::Command::new("xdg-open").arg(&url).spawn();
-    result.map(|_| ()).map_err(|e| e.to_string())
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn open_external_url(url: &tauri::Url) -> Result<(), String> {
+    let opener = if url.scheme() == "mailto" {
+        "xdg-email"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(url.as_str())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn external_open_accepts_only_web_addresses_and_mail_drafts() {
+    let draft = "mailto:coatings@example.test?subject=Film&body=One%0D%0ATwo";
+    assert_eq!(external_url(draft).unwrap().as_str(), draft);
+    assert!(external_url("https://example.test/").is_ok());
+    for rejected in [
+        "file:///tmp/file",
+        "javascript:alert(1)",
+        "mailto:",
+        "mailto://example.test/path",
+        "mailto:coatings@example.test\n",
+    ] {
+        assert!(external_url(rejected).is_err(), "{rejected:?} should be refused");
+    }
 }
 
 #[tauri::command]

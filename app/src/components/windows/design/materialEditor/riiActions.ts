@@ -40,13 +40,13 @@ export async function updateRiiDatabase(ctx: Context) {
             clearCatalogCache();
             setCatalogLoading(true);
             setCatalogTree(await loadCatalog());
-            setCatalogLoading(false);
         } else {
             setUpdateMsg(res.unavailable ? rii.updateUnavailable : rii.updateError(res.error || ''));
         }
     } catch (err) {
         setUpdateMsg(rii.updateError((err as Error).message));
     } finally {
+        setCatalogLoading(false);
         setUpdating(false);
     }
 }

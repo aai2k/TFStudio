@@ -177,7 +177,7 @@ function tableRows({ integrals, results, sets, selectedKey, ...shared }: Shared 
     });
     if (sets) {
         return integrals.flatMap((definition, index) =>
-            sets.map((set, k) => row(definition, index, set.results![definition.key], set.env, k === 0)));
+            sets.map((set, k) => row(definition, index, set.results?.[definition.key], set.env, k === 0)));
     }
     return integrals.map((definition, index) => row(definition, index, results[definition.key]));
 }

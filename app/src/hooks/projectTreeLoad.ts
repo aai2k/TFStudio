@@ -14,11 +14,13 @@ import {
 } from '../utils/io/sessionMerge.js';
 import { followedDesigns } from '../utils/materials/catalogStamps.js';
 import { dataFolderReason } from '../utils/io/dataFolderReason.js';
+import { projectRowKey } from '../components/panels/projectExplorerModel.js';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { SavedDesign } from '../utils/io/newDesign.js';
 import type { useDesignStore } from './useDesignStore.js';
 
 export type Item = { id: string; name: string; mtime?: number };
+export type ProjectRow = Item & { folderId: string };
 export type Folder = { id: string; name: string; expanded?: boolean; items: Item[] };
 type Designs = Record<string, SavedDesign>;
 type History = { past: SavedDesign[]; future: SavedDesign[] };
@@ -35,8 +37,8 @@ type Project = Pick<ReturnType<typeof useDesignStore>, 'designsRef' | 'historyRe
     fallbackRef: MutableRefObject<boolean>; unreadNamesRef: MutableRefObject<Record<string, string[]>>;
     loadRef: MutableRefObject<{ busy: boolean; count: number }>; foldersLoaded: boolean;
     foldersRef: MutableRefObject<Folder[]>; setFolders: Dispatch<SetStateAction<Folder[]>>;
-    setSelectedFolder: Dispatch<SetStateAction<Folder | null>>; setSelectedItem: Dispatch<SetStateAction<Item | null>>;
-    setSelectedItems: Dispatch<SetStateAction<Item[]>>; setFoldersLoaded: (loaded: boolean) => void;
+    setSelectedFolder: Dispatch<SetStateAction<Folder | null>>; setSelectedItem: Dispatch<SetStateAction<ProjectRow | null>>;
+    setSelectedItems: Dispatch<SetStateAction<ProjectRow[]>>; setFoldersLoaded: (loaded: boolean) => void;
     onRestoreLayout: () => void; t: Words;
     setMessageNotification: (notice: { type: string; message: string; duration?: number }) => void;
 };
@@ -245,12 +247,17 @@ function applyFolders(p: Project, before: Folder[], folders: Folder[]) {
     const wasExpanded = new Map(before.map(folder => [folder.id, folder.expanded]));
     const shown = folders.map(folder => (wasExpanded.has(folder.id)
         ? { ...folder, expanded: wasExpanded.get(folder.id) } : folder));
-    const itemById = new Map(shown.flatMap(folder => folder.items.map(item => [item.id, item] as const)));
+    const rows = shown.flatMap(folder => folder.items.map(item => ({ ...item, folderId: folder.id })));
+    const byKey = new Map(rows.map(row => [projectRowKey(row), row]));
+    const byId = new Map<string, ProjectRow | null>();
+    for (const row of rows) byId.set(row.id, byId.has(row.id) ? null : row);
+    // An externally moved design can follow its ID when it has just one row.
+    const refreshedRow = (row: ProjectRow) => byKey.get(projectRowKey(row)) ?? byId.get(row.id);
     p.foldersRef.current = shown;
     p.setFolders(shown);
     p.setSelectedFolder(prev => shown.find(folder => folder.id === prev?.id) || shown[0] || null);
-    p.setSelectedItem(prev => (prev && itemById.get(prev.id)) || null);
-    p.setSelectedItems(prev => prev.map(item => itemById.get(item.id)).filter((item): item is Item => !!item));
+    p.setSelectedItem(prev => (prev && refreshedRow(prev)) || null);
+    p.setSelectedItems(prev => prev.map(refreshedRow).filter((item): item is ProjectRow => !!item));
 }
 
 /**

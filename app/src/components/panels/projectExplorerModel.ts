@@ -1,4 +1,4 @@
-import type { Folder, Item } from '../../hooks/projectTreeLoad.js';
+import type { Folder, Item, ProjectRow } from '../../hooks/projectTreeLoad.js';
 
 /**
  * The project tree the explorer draws.
@@ -12,6 +12,15 @@ import type { Folder, Item } from '../../hooks/projectTreeLoad.js';
  */
 
 const FOLDER_SEPARATOR = '/';
+
+/** Design IDs are shared by files linked to the same design. */
+export function projectRowKey({ folderId, name, id }: ProjectRow) {
+  return JSON.stringify([folderId, name, id]);
+}
+
+export function sameProjectRow(left: ProjectRow | null | undefined, right: ProjectRow) {
+  return left?.folderId === right.folderId && left.name === right.name && left.id === right.id;
+}
 
 /** The id of the folder holding `folderId`; null for a top-level folder. */
 export function parentFolderId(folderId: string | null | undefined) {
@@ -215,7 +224,7 @@ export function explorerRows(folders: Folder[], { sortMode, allExpanded = false 
       if (!allExpanded && !folder.expanded) continue;
       walk(folder.id, depth + 1);
       for (const item of sortExplorerItems(folder.items || [], sortMode)) {
-        rows.push({ key: `item-${item.id}`, type: 'item', depth, folder, item });
+        rows.push({ key: `item-${projectRowKey({ ...item, folderId: folder.id })}`, type: 'item', depth, folder, item });
       }
     }
   };
@@ -233,38 +242,27 @@ export function explorerRows(folders: Folder[], { sortMode, allExpanded = false 
 }
 
 /**
- * The folders that dropping `itemIds` would actually move something into: every
- * folder that does not already hold all of them. Drives both the drop highlight
+ * The folders that dropping the selected rows would actually move something into: every
+ * folder that is not already the source of every row. Drives both the drop highlight
  * and the list of folders the context menu offers.
  */
-export function dropTargetFolders(folders: Folder[], itemIds: string[]) {
-  const ids = itemIds || [];
-  if (ids.length === 0) return [];
-  return folders.filter((folder) =>
-    ids.some((id) => !folder.items.some((item) => item.id === id)));
+export function dropTargetFolders(folders: Folder[], rows: ProjectRow[]) {
+  return folders.filter(folder => rows.some(row => row.folderId !== folder.id));
 }
 
 /**
- * Move the designs in `itemIds` into `targetFolderId`, appending them in the
- * order the folders hold them. Ids already in the target, and ids in no folder
- * at all, change nothing. Returns the original array when there is nothing to
- * move, so a no-op drop does not re-render the tree.
+ * Move one row into `targetFolderId`, after its file moved there.
  */
-export function moveExplorerItems(folders: Folder[], itemIds: string[], targetFolderId: string) {
-  const ids = new Set(itemIds || []);
-  if (ids.size === 0) return folders;
-  if (!folders.some((folder) => folder.id === targetFolderId)) return folders;
-
-  const moved = folders
-    .filter((folder) => folder.id !== targetFolderId)
-    .flatMap((folder) => folder.items.filter((item) => ids.has(item.id)));
-  if (moved.length === 0) return folders;
-
-  const movedIds = new Set(moved.map((item) => item.id));
-  return folders.map((folder) => {
-    if (folder.id === targetFolderId) return { ...folder, items: [...folder.items, ...moved] };
-    if (!folder.items.some((item) => movedIds.has(item.id))) return folder;
-    return { ...folder, items: folder.items.filter((item) => !movedIds.has(item.id)) };
+export function moveExplorerRow(folders: Folder[], row: ProjectRow, targetFolderId: string) {
+  const { folderId, id, name } = row;
+  if (folderId === targetFolderId || !folders.some(folder => folder.id === targetFolderId)) return folders;
+  const matches = (item: Item) => item.id === id && item.name === name;
+  const item = folders.find(folder => folder.id === folderId)?.items.find(matches);
+  if (!item) return folders;
+  return folders.map(folder => {
+    if (folder.id === targetFolderId) return { ...folder, items: [...folder.items, item] };
+    if (folder.id === folderId) return { ...folder, items: folder.items.filter(item => !matches(item)) };
+    return folder;
   });
 }
 

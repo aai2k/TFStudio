@@ -35,7 +35,8 @@ export function designEvalMode(design: SavedDesign) {
 
 // ── Spectrum sweep (per-AOI series) ─────────────────────────────────────────
 // Resolves to { lambda:[…], series:[{ theta, R,T,A, Rs,Ts,As, Rp,Tp,Ap }], evalMode }, the shape of
-// Optical Evaluation's so a section can reuse the curves. With a cone set on the design, each
+// Optical Evaluation's so a section can reuse the curves. When s or p is requested, R/T/A
+// carry the selected polarization. With a cone set on the design, each
 // angle is the cone axis and its spectrum is the average over the cone, as Optical Evaluation,
 // Integral Values and Color Evaluation compute it. `evenIn` and `wavenumberStep` pick the grid: a
 // spectrum read in cm⁻¹, THz or eV is sampled evenly in wavenumber, as the window does.
@@ -50,11 +51,12 @@ export async function buildSpectrum(design: SavedDesign, opts: Options = {}) {
     params: { lambdaStart, lambdaEnd, lambdaStep, wavenumberStep, evenIn, thetas },
   }) as [Sweep];
   const nan = (values: number | (number | null)[] | undefined) => ((values || []) as (number | null)[]).map(value => (value == null ? NaN : value));
+  const suffix = opts.pol === 's' || opts.pol === 'p' ? opts.pol : '';
   return {
     lambda: answer.lambda || [],
     series: answer.series.map(series => ({
       theta: series.theta,
-      R: nan(series.R), T: nan(series.T), A: nan(series.A),
+      R: nan(series[`R${suffix}`]), T: nan(series[`T${suffix}`]), A: nan(series[`A${suffix}`]),
       Rs: nan(series.Rs), Ts: nan(series.Ts), As: nan(series.As),
       Rp: nan(series.Rp), Tp: nan(series.Tp), Ap: nan(series.Ap),
     })),

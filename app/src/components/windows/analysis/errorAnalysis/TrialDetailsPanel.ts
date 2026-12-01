@@ -15,9 +15,8 @@ declare const React: typeof import('react');
 type Words = typeof en.errorAnalysis;
 type Common = { c: Palette; ea: Words };
 type Rows = ReturnType<typeof buildTrialDetailRows>;
-type LoadThicknesses = (front: number[] | null, back: number[] | null, tag: number) => void;
-type Inputs = { char: string } & Record<string, unknown>;
-type Props = Common & { t: typeof en; trials: MonteCarloTrial[]; selected: number; setSelected: Dispatch<SetStateAction<number>>; trial: MonteCarloTrial | null; loaded: number | null; loadThicknesses: LoadThicknesses; rows: Rows; plotInputs: Inputs | null; split?: number[]; setSplit?: (sizes: number[]) => void };
+type Inputs = Parameters<typeof TrialPlot>[0]['inputs'];
+type Props = Common & { t: typeof en; trials: MonteCarloTrial[]; selected: number; setSelected: Dispatch<SetStateAction<number>>; trial: MonteCarloTrial | null; loaded: number | null; loadThicknesses: () => void; canLoad: boolean; rows: Rows; plotInputs: Inputs; split?: number[]; setSplit?: (sizes: number[]) => void };
 
 const { createElement: h } = React;
 
@@ -47,16 +46,16 @@ function TrialList({ trials, selected, setSelected, c, ea }: Pick<Props, 'trials
     }));
 }
 
-function TrialToolbar({ trial, loaded, loadThicknesses, c, ea }: Pick<Props, 'trial' | 'loaded' | 'loadThicknesses' | 'c' | 'ea'>) {
+function TrialToolbar({ trial, loaded, loadThicknesses, canLoad, c, ea }: Pick<Props, 'trial' | 'loaded' | 'loadThicknesses' | 'canLoad' | 'c' | 'ea'>) {
     if (!trial) return null;
     return h('div', {
         style: { padding: '6px 12px', borderBottom: `1px solid ${c.border}`, display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }
     },
         h(ActionButton, {
-            c, label: ea.loadTrial, title: ea.loadTrialTip,
-            onClick: () => loadThicknesses(trial.dThkF, trial.dThkB, trial.i),
+            c, label: ea.loadTrial, title: canLoad ? ea.loadTrialTip : ea.trialLayersChanged,
+            disabled: !canLoad, onClick: loadThicknesses,
         }, tablerIcon('arrow-bar-to-down', 14)),
-        loaded === trial.i && h('span', { style: { color: c.success, fontSize: 11 } }, ea.loadedOk),
+        canLoad && loaded === trial.i && h('span', { style: { color: c.success, fontSize: 11 } }, ea.loadedOk),
     );
 }
 
@@ -118,20 +117,20 @@ const SPLIT_CHILDREN = [{ id: 'trial-layers' }, { id: 'trial-plot' }];
  * computed with `plotInputs` (TrialPlot.js).
  */
 export function TrialDetailsPanel(props: Props) {
-    const { trials, selected, setSelected, trial, loaded, loadThicknesses, rows, c, t, ea, plotInputs, split = [45, 55], setSplit = () => {} } = props;
+    const { trials, selected, setSelected, trial, loaded, loadThicknesses, canLoad, rows, c, t, ea, plotInputs, split = [45, 55], setSplit = () => {} } = props;
     const hasIndexErrors = rows.some((row) => row.dn != null || row.dk != null);
     return h('div', { style: { flex: 1, minHeight: 0, display: 'flex' } },
         h(TrialList, { trials, selected, setSelected, c, ea }),
         h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } },
-            h(TrialToolbar, { trial, loaded, loadThicknesses, c, ea }),
+            h(TrialToolbar, { trial, loaded, loadThicknesses, canLoad, c, ea }),
             h(TrialSpecBand, { trial, c, t, ea }),
             h('div', { style: { flex: 1, minHeight: 0, display: 'flex' } },
                 h(SplitPane, { c, onSizesChange: setSplit, node: { direction: 'v', sizes: split, children: SPLIT_CHILDREN as DockNode[] } as DockSplit, children: [
                     h(TrialLayerTable, { rows, hasIndexErrors, c, ea, units: t.units }),
                     h(TrialPlot, {
-                        trial, inputs: plotInputs, c,
+                        inputs: plotInputs, c,
                         name: trial ? `${ea.trialN} ${trial.i}` : '',
-                        designName: plotInputs ? ea.chartTheoretical(plotInputs.char) : '',
+                        designName: plotInputs ? ea.chartTheoretical(String(plotInputs.options.char)) : '',
                         lambdaAxis: t.spectralAxis.lambdaShort,
                     }),
                 ] }),

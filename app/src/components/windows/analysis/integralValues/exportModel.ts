@@ -63,8 +63,9 @@ function exportRow(definition: Definition, result: Result = {}, units: Units) {
 export function exportRows(integrals: Definition[] | null | undefined, results: Record<string, Result> | { env: { label: string }; results: Record<string, Result> | null }[] | null | undefined, units: Units): Row[] {
     if (!results) return [];
     if (Array.isArray(results)) {
+        if (results.some(set => set.results === null)) return [];
         return (integrals || []).flatMap(definition => results.map(set => ({
-            ...exportRow(definition, set.results![definition.key], units), env: set.env.label,
+            ...exportRow(definition, set.results?.[definition.key], units), env: set.env.label,
         })));
     }
     return (integrals || []).map(definition => exportRow(definition, results[definition.key], units));

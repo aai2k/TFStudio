@@ -3,20 +3,18 @@ import { UnresolvedDesignMaterialError } from '../../../../utils/materials/desig
 import { analysisWavelengths, buildDesignSeq, sideStack } from './exportModel.js';
 import { exportErrorText } from './messages.js';
 import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
-import type * as ReactTypes from 'react';
+import { matchesPreview, type PreviewInputs } from '../chrome/coatingExportPreview.js';
 import type { electronApi } from '../../../../backend/electronApi.js';
-declare const React: typeof ReactTypes;
 
 type Locale = Parameters<typeof exportErrorText>[0];
 type Result = ReturnType<typeof buildDesignSeq>;
 type Args = Omit<Parameters<typeof buildDesignSeq>[1], 'wavelengthsNm'> & {
     z: Locale; design: Parameters<typeof buildDesignSeq>[0]; gStart: number; gEnd: number; gStep: number;
-    preview: string; flash: (tone: 'success' | 'error', message: string) => void;
-    setExport: (preview: string, warnings: Result['warnings']) => void;
+    preview: string; previewInputs: PreviewInputs | null; catalogRevision: number; exportWarnings: Result['warnings'];
+    flash: (tone: 'success' | 'error', message: string) => void;
+    setExport: (preview: string, warnings: Result['warnings'], inputs: PreviewInputs | null) => void;
 };
 const bridge = () => (window as unknown as { electronAPI: typeof electronApi }).electronAPI;
-
-const { useCallback } = React;
 
 // The text for a build that failed on the design's data, or null for an error
 // that is a fault of the program and has to surface as one.
@@ -37,16 +35,16 @@ function tryBuild({ z, design, side, title, saveName, anglesDeg, refNm }: Args, 
     }
 }
 
-function generatePreview(args: Args) {
+function generatePreview(args: Args, inputs: PreviewInputs) {
     const { z, flash, design, side, gStart, gEnd, gStep, setExport } = args;
-    const fail = (message: string) => { flash('error', message); setExport('', []); };
+    const fail = (message: string) => { flash('error', message); setExport('', [], null); };
     const layerCount = sideStack(design, side).layers.length;
     if (!layerCount) { fail(side === 'back' ? z.nothingToExportBack : z.nothingToExportFront); return; }
     const { count, wavelengthsNm } = analysisWavelengths(gStart, gEnd, gStep);
     if (!wavelengthsNm) { fail(z.errTooManyWavelengths(count, CODEV_LIMITS.wavelengths)); return; }
     const built = tryBuild(args, wavelengthsNm, fail);
     if (!built) return;
-    setExport(built.text, built.warnings);
+    setExport(built.text, built.warnings, inputs);
     flash('success', z.generated(layerCount, built.warnings.length));
 }
 
@@ -64,18 +62,20 @@ async function savePreview({ z, flash, preview }: Args) {
     }
 }
 
-export function useGenerateAction(args: Args) {
-    const { design, side, title, saveName, gStart, gEnd, gStep, anglesDeg, refNm, z } = args;
+export function useExportActions(args: Args) {
+    const { design, catalogRevision, side, title, saveName, gStart, gEnd, gStep, anglesDeg, refNm } = args;
+    const inputs = [design, catalogRevision, side, title, saveName, gStart, gEnd, gStep, anglesDeg, refNm];
+    const current = matchesPreview(args.previewInputs, inputs);
+    const onGenerate = () => generatePreview(args, inputs);
     // A generated text on screen is generated again after Refresh all, from
     // the files just read.
     useAfterRefreshAll(() => {
-        if (args.preview) generatePreview(args);
+        if (args.preview) onGenerate();
     });
-    return useCallback(() => generatePreview(args),
-        [design, side, title, saveName, gStart, gEnd, gStep, anglesDeg, refNm, z]);
-}
-
-export function useSaveAction(args: Args) {
-    const { preview, z } = args;
-    return useCallback(() => savePreview(args), [preview, z]);
+    return {
+        preview: current ? args.preview : '',
+        exportWarnings: current ? args.exportWarnings : [],
+        onGenerate,
+        onSave: () => { if (current) void savePreview(args); },
+    };
 }

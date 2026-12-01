@@ -1,23 +1,21 @@
 import { UnresolvedDesignMaterialError } from '../../../../utils/materials/designMaterials.js';
 import { buildCoatingText } from './model.js';
 import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
-import type * as ReactTypes from 'react';
+import { matchesPreview, type PreviewInputs } from '../chrome/coatingExportPreview.js';
 import type en from '../../../../constants/locales/en.js';
 import type { electronApi } from '../../../../backend/electronApi.js';
-declare const React: typeof ReactTypes;
-
 type Args = Parameters<typeof buildCoatingText>[0] & { z: typeof en.zemaxCoatings; preview: string;
-    flash: (tone: 'success' | 'error', message: string) => void; setPreview: (value: string) => void };
+    previewInputs: PreviewInputs | null; catalogRevision: number;
+    flash: (tone: 'success' | 'error', message: string) => void;
+    setPreview: (value: string, inputs: PreviewInputs | null) => void };
 const bridge = () => (window as unknown as { electronAPI: typeof electronApi }).electronAPI;
 
-const { useCallback } = React;
-
 // The window writes the front coating.
-function generatePreview(args: Args) {
+function generatePreview(args: Args, inputs: PreviewInputs) {
     const { z, flash, design, setPreview } = args;
     if (!(design.frontLayers || []).length) {
         flash('error', z.nothingToExport);
-        setPreview('');
+        setPreview('', null);
         return;
     }
     let built;
@@ -26,10 +24,10 @@ function generatePreview(args: Args) {
     } catch (err) {
         if (!(err instanceof UnresolvedDesignMaterialError)) throw err;
         flash('error', z.exportUnresolved(err.materialId));
-        setPreview('');
+        setPreview('', null);
         return;
     }
-    setPreview(built.text);
+    setPreview(built.text, inputs);
     flash('success', z.generated(built.materials.length, built.coating.layers.length));
 }
 
@@ -44,17 +42,19 @@ async function savePreview({ z, flash, preview }: Args) {
     }
 }
 
-export function useGenerateAction(args: Args) {
-    const { design, gStart, gEnd, gStep, scope, coatName, thMode, refNm, z } = args;
+export function useExportActions(args: Args) {
+    const { design, catalogRevision, gStart, gEnd, gStep, scope, coatName, thMode, refNm } = args;
+    const inputs = [design, catalogRevision, gStart, gEnd, gStep, scope, coatName, thMode, refNm];
+    const current = matchesPreview(args.previewInputs, inputs);
+    const onGenerate = () => generatePreview(args, inputs);
     // A generated text on screen is generated again after Refresh all, from
     // the files just read.
     useAfterRefreshAll(() => {
-        if (args.preview) generatePreview(args);
+        if (args.preview) onGenerate();
     });
-    return useCallback(() => generatePreview(args), [design, gStart, gEnd, gStep, scope, coatName, thMode, refNm, z]);
-}
-
-export function useSaveAction(args: Args) {
-    const { preview, z } = args;
-    return useCallback(() => savePreview(args), [preview, z]);
+    return {
+        preview: current ? args.preview : '',
+        onGenerate,
+        onSave: () => { if (current) void savePreview(args); },
+    };
 }

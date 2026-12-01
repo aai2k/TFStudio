@@ -39,7 +39,7 @@ function useDesktop({ project, store, t, notify }: Props) {
             return latest.current;
         },
         add: (folder, incoming) => incoming ? project.addItemFromDesign(incoming, folder) : project.addItem(folder),
-        remove: (folder, item) => project.removeItemForProgram(folder.id, item.id),
+        remove: (folder, item) => project.removeItemForProgram({ ...item, folderId: folder.id }),
         rendered(test, deadline) {
             if (test(latest.current)) return Promise.resolve(latest.current);
             return new Promise(resolve => {

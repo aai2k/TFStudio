@@ -1,19 +1,17 @@
 import { hasOwnStep } from '../../../../utils/synthesis/qualifiers.js';
-import { coneIsActive, makeConeSpec } from '../../../../utils/physics/optimizer.js';
-import { useLiveDesign } from '../../../../state/useLiveDesign.js';
-import { useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
+import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
+import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
 declare const React: typeof import('react');
 type Qualifier = Record<string, unknown>;
 type Result = { value: number | null; pass: boolean | null; provisional?: boolean; [key: string]: unknown };
 type Design = { qualifiers?: Qualifier[] | null; [key: string]: unknown };
+type Results = (Result[] | null)[];
 
-const { useMemo, useRef } = React;
+const { useEffect, useMemo, useRef, useState } = React;
 
 const pending = (qualifiers: Qualifier[]) => qualifiers.map(() => ({ value: null, pass: null }));
 
-// The analysis worker's pass reads every check at its own Step. The first
-// pass, on the window's own thread or while a run is followed, reads every
-// check at its default step.
+// The final pass reads every check at its own Step. Live results use default steps.
 const OWN = Object.freeze({});
 const COARSE = Object.freeze({ coarse: true });
 
@@ -48,37 +46,56 @@ export function useFineSpecification(list: Design[], active: boolean, options: o
     const designs = useSameDesigns(list);
     const payload = useMemo(() => ({ designs, ...options }), [designs, options]);
     const wanted = active && designs.some(d => (d.qualifiers?.length ?? 0) > 0);
-    const fine = useAnalysisEvaluation<(Result[] | null)[]>(wanted, 'specification', payload);
+    const fine = useAnalysisEvaluation<Results>(wanted, 'specification', payload);
     return fine.payload === payload ? fine.data : null;
 }
 
+function followSpecification(latest: () => Design[], options: object, report: (data: Results) => void) {
+    let listening = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let previous: Design[] | undefined;
+    const evaluate = async () => {
+        const designs = latest();
+        if (designs !== previous) {
+            previous = designs;
+            try {
+                const data = await evaluateOnAnalysisWorker('specification', { designs, ...options, ...COARSE }) as Results;
+                if (listening) report(data);
+            } catch { /* Wait for another sample. */ }
+        }
+        if (listening) timer = setTimeout(evaluate, OPTIMIZATION_PREVIEW_MS);
+    };
+    void evaluate();
+    return () => { listening = false; clearTimeout(timer); };
+}
+
 /**
- * The checks' results on the design being shown.
- *
- * Every check is worked out by the backend (useFineSpecification) at its own
- * Step, and shows as pending until the results for the design and checks on
- * screen arrive.
- *
- * While a run is being followed (useLiveDesign) the window shows every check
- * at its default step, four times a second, and asks the worker for nothing: a
- * new design every quarter second would only cancel each evaluation before it
- * ends. The results at the checks' own Steps follow once the run stops. A
- * result read at a default step where its check has a Step of its own is
- * marked provisional (markProvisional). With the window closed nothing is
- * evaluated.
- *
- * Under a cone of incidence every check averages many rays, which on a thick
- * design takes seconds, so nothing is worked out here: the analysis worker
- * answers alone, as it does for the Merit Function Editor's table, at the
- * default step while a run is followed.
+ * Keeps one evaluation in flight and takes the newest sample when it finishes.
+ * A result can stay visible while the next sample is being evaluated, provided
+ * it still belongs to the same designs and checks.
  */
+export function useCoarseSpecification(list: Design[], active: boolean, options: object = OWN) {
+    const designs = useSameDesigns(list);
+    const ids = JSON.stringify(designs.map(design => design.id));
+    const checks = useSameDesigns(designs.map(design => design.qualifiers));
+    const scope = useMemo(() => ({ ids, checks, options }), [ids, checks, options]);
+    const wanted = active && checks.some(rows => !!rows?.length);
+    const latest = useRef(designs);
+    latest.current = designs;
+    const [answer, setAnswer] = useState<{ scope: typeof scope; data: Results } | null>(null);
+
+    useEffect(() => wanted ? followSpecification(() => latest.current, options, data => setAnswer({
+        scope, data: data.map((results, i) => results && markProvisional(checks[i] || [], results)),
+    })) : undefined, [wanted, scope, checks, options]);
+
+    return wanted && answer?.scope === scope ? answer.data : null;
+}
+
 export function useSpecificationResults(qualifiers: Qualifier[]) {
     const { design, preview } = useLiveDesign();
-    const cone = coneIsActive(makeConeSpec(design?.cone || {}));
     const quick = useMemo(() => pending(qualifiers), [qualifiers]);
     const designs = useMemo(() => [{ ...design, qualifiers }], [design, qualifiers]);
-    const coarse = cone && preview;
-    const fine = useFineSpecification(designs, !preview || cone, coarse ? COARSE : OWN)?.[0];
-    if (!fine) return quick;
-    return coarse ? markProvisional(qualifiers, fine) : fine;
+    const coarse = useCoarseSpecification(designs, preview)?.[0];
+    const fine = useFineSpecification(designs, !preview)?.[0];
+    return (preview ? coarse : fine) || quick;
 }

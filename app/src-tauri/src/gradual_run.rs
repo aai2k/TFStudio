@@ -5,8 +5,7 @@
 //! `npm run types` writes their definitions to `app/src/backend/types/`.
 
 use crate::error::AppError;
-use crate::gradual_view::row_of;
-use crate::synthesis_run::{SeedRequest, Sink, SynthesisEvent, activity_event, without_answer};
+use crate::synthesis_run::{Reporter, SeedRequest, Sink, SynthesisEvent, without_answer};
 use crate::synthesis_view::{count, finite, inner_method_of, layers_of, search_of, sensitivity_of};
 use serde::Deserialize;
 use serde_json::Value;
@@ -16,8 +15,7 @@ use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_merit::Operand;
 use tf_synth::{
-    Activity, GeRow, GeSettings, Observer, Report, RowInfo, Stop, SynthError,
-    run_gradual_evolution_in_environments, run_gradual_evolution_with,
+    GeSettings, Stop, SynthError, run_gradual_evolution_in_environments, run_gradual_evolution_with,
 };
 use ts_rs::TS;
 
@@ -121,42 +119,6 @@ impl GradualRunRequest {
 }
 
 /// Sends what a run tells to the sink.
-struct Reporter<'a> {
-    run: u32,
-    sink: &'a dyn Sink,
-}
-
-impl Observer for Reporter<'_> {
-    fn activity(&mut self, activity: &Activity) {
-        self.sink.send(activity_event(self.run, activity));
-    }
-
-    fn row(&mut self, row: &GeRow, info: &RowInfo) {
-        self.sink.send(SynthesisEvent::Row {
-            run: self.run,
-            row: row_of(row),
-            replaces_last: info.replaces_last,
-            layer_count: count(info.layer_count),
-            best_merit: finite(info.best_merit),
-            optical_merit: info.optical_merit.and_then(finite),
-        });
-    }
-
-    fn reported(&mut self, report: &Report) {
-        self.sink.send(SynthesisEvent::Reported {
-            run: self.run,
-            front_layers: layers_of(&report.front_layers),
-            back_layers: layers_of(&report.back_layers),
-            merit: finite(report.merit),
-            optical_merit: report.optical_merit.and_then(finite),
-            best_merit: report.best_merit.and_then(finite),
-            best_optical_merit: report.best_optical_merit.and_then(finite),
-            layer_count: report.layer_count.map(count),
-            steps: report.steps.map(count),
-        });
-    }
-}
-
 /// Runs the gradual evolution of `request` as run `run` and sends its events to `sink`, the last
 /// of them the one that says how it ended. The design is not changed: the interface applies the
 /// designs it is told of and the layers the run ends on.
@@ -171,7 +133,7 @@ pub fn execute(
     let outcome = request.design(catalogs).and_then(|design| {
         let rows = crate::automation::synthesis_rows(&design, request.rows(&design));
         let settings = request.settings()?;
-        let mut reporter = Reporter { run, sink };
+        let mut reporter = Reporter::new(run, sink);
         let stop = Stop::when(cancel);
         if let Some(environments) = crate::automation::synthesis_environments(&design) {
             return Ok(run_gradual_evolution_in_environments(
@@ -270,6 +232,16 @@ mod tests {
             events.first(),
             Some(SynthesisEvent::Started { run: 9 })
         ));
+        let preview = events.iter().position(|event| matches!(
+            event,
+            SynthesisEvent::CandidatePreview { run: 9, front_layers, merit: Some(_), optical_merit: Some(_), .. }
+                if front_layers.len() > 1
+        )).expect("candidate preview");
+        assert!(
+            events[preview + 1..]
+                .iter()
+                .any(|e| matches!(e, SynthesisEvent::Reported { .. }))
+        );
         let rows = events
             .iter()
             .filter(|e| matches!(e, SynthesisEvent::Row { .. }))

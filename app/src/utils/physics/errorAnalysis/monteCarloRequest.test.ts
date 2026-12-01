@@ -30,6 +30,7 @@ describe("monteCarloRequest", () => {
   it("sends the design, the grid and the settings of a run on a design without environments", () => {
     const request = monteCarloRequest(design, params, { char: "T", nTrials: 5, seed: 3 });
     expect(request.environments).toBeNull();
+    expect(request.useEmbeddedMaterials).toBe(true);
     expect(request.params).toEqual({ ...params });
     expect(request.options).toMatchObject({ char: "T", nTrials: 5, seed: 3, qualifiers: [] });
     expect(request.design.frontLayers).toHaveLength(2);
@@ -63,11 +64,15 @@ describe("monteCarloRequest", () => {
 describe("trialCurveRequest", () => {
   it("names no environment for environment 1 and builds the others as a run does", () => {
     const record = { i: 1, dThkF: [0.5, -0.2] };
-    const own = trialCurveRequest(design, params, { char: "R", evalMode: "front", record });
+    const snapshot = monteCarloRequest(withEnvironments, params, { char: "R", evalMode: "front" });
+    const own = trialCurveRequest(snapshot, record);
     expect(own.environment).toBeNull();
     expect(own.record).toBe(record);
+    expect(own.useEmbeddedMaterials).toBe(snapshot.useEmbeddedMaterials);
     expect(own.options).toEqual({ char: "R", evalMode: "front" });
-    const wet = trialCurveRequest(withEnvironments, params, { char: "R", evalMode: "front", record, environment: "wet" });
+    expect(own.params).toBe(snapshot.params);
+    const wet = trialCurveRequest(snapshot, record, "wet");
     expect(wet.environment).toMatchObject({ id: "wet", frontFactors: [1.1, 1] });
+    expect(wet.environment).toBe(snapshot.environments?.list.find(entry => entry.id === "wet"));
   });
 });

@@ -37,7 +37,8 @@ function loadLegacy() {
 
 async function migrateLegacy() {
   if (await read(LEGACY_DONE, () => false)) return;
-  const legacy = await readLegacyProjects();
+  const legacy = await readLegacyProjects().catch(() => null);
+  if (!legacy || (legacy.oldFolders.length === 0 && legacy.oldDesigns.length === 0)) return;
   await updateRecord(KEY, initialFolders, folders => mergeLegacyProjects(validFolders(folders), legacy));
   await write(LEGACY_DONE, true);
 }

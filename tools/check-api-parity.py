@@ -501,12 +501,14 @@ def main():
         ) as candidate:
             expected = set(reference.hello["calls"])
             actual = set(candidate.hello["calls"])
-            if actual != expected:
+            missing = expected - actual
+            if missing:
                 failures.append("advertised calls")
-                print(f"FAIL advertised calls: missing {sorted(expected - actual)}, extra {sorted(actual - expected)}",
-                      file=sys.stderr)
+                print(f"FAIL advertised calls: missing legacy calls {sorted(missing)}", file=sys.stderr)
             else:
-                print(f"PASS advertised calls ({len(actual)})", flush=True)
+                print(f"PASS advertised calls ({len(expected)} legacy calls)", flush=True)
+            if extensions := sorted(actual - expected):
+                print(f"Rust extensions: {', '.join(extensions)}", flush=True)
             groups = (design, edits, environments, optics, scoring, production,
                       measurement_files, measurement_comparison, measured_scoring, angular_measured_scoring,
                       ppef_specification, cone_merit, grouped_synthesis, codev, edge_filters)

@@ -9,7 +9,7 @@ import {
 } from './integralModel.js';
 import { buildMfePresetList } from '../../../../utils/physics/integralValues.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
-import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
 import { integralValuesSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
@@ -136,23 +136,26 @@ function useEnvironmentIntegrals(design: SavedDesign | null | undefined, params:
     const materials = useMemo(
         () => views.flatMap(view => rangeMaterials(view.design, view.mode)), [views]);
     const { lambdaStart, lambdaEnd, lambdaStep, theta } = params;
-    const spectrumPayload = useMemo(() => ({
-        designs, evalModes, params: { lambdaStart, lambdaEnd, lambdaStep, thetas: [theta ?? 0] },
-    }), [designs, evalModes, lambdaStart, lambdaEnd, lambdaStep, theta]);
-    const spectrumResult = useAnalysisEvaluation<Spectrum[]>(true, 'opticalSpectra', spectrumPayload);
+    const grid = useMemo(() => ({ lambdaStart, lambdaEnd, lambdaStep, thetas: [theta ?? 0] }),
+        [lambdaStart, lambdaEnd, lambdaStep, theta]);
+    const viewKey = environmentViewKey(every, views);
+    const spectrumPayload = useMemo(() => ({ designs, evalModes, params: grid, viewKey }),
+        [designs, evalModes, grid, viewKey]);
+    const spectrumResult = useAnalysisEvaluation<Spectrum[], typeof spectrumPayload>(true, 'opticalSpectra', spectrumPayload);
+    const compatible = spectrumResult.payload?.viewKey === viewKey && spectrumResult.payload?.params === grid;
+    const spectrumData = compatible && spectrumResult.data?.length === views.length ? spectrumResult.data : null;
     const spectra = useMemo(
-        () => spectrumResult.data?.map(spectrumOf) ?? null, [spectrumResult.data]);
+        () => spectrumData?.map(spectrumOf) ?? null, [spectrumData]);
     const definitions = useMemo(() => buildIntegralDefinitions(customDefs), [customDefs]);
     const integralPayload = useMemo(() => (spectra ? {
         spectra,
         definitions: buildMfePresetList(customDefs).map(({ key, char, sourceSpec, detectorSpec, band }) => (
             { key, char, sourceSpec, detectorSpec, band })),
     } : null), [spectra, customDefs]);
-    const integralResult = useAnalysisEvaluation<Record<string, IntegralAnswer>[]>(!!integralPayload, 'integralValues', integralPayload);
-    // The last answer stays up until the next one comes, so a change of the grid does not blank the table.
-    const lastAnswer = useRef<Record<string, IntegralResult>[] | null>(null);
-    if (integralResult.data) lastAnswer.current = integralResult.data.map(fromBackend);
-    const resultsOf = lastAnswer.current;
+    const integralResult = useAnalysisEvaluation<Record<string, IntegralAnswer>[], typeof integralPayload>(
+        !!integralPayload, 'integralValues', integralPayload);
+    const integralData = integralResult.payload === integralPayload ? integralResult.data : null;
+    const resultsOf = useMemo(() => integralData?.map(fromBackend) ?? null, [integralData]);
     const tables = useMemo(
         () => (spectra || [null]).map((_, k) => ({ definitions, results: resultsOf?.[k] ?? null })),
         [spectra, definitions, resultsOf],
@@ -163,7 +166,7 @@ function useEnvironmentIntegrals(design: SavedDesign | null | undefined, params:
     return {
         environment, coneActive, sets, tables, materials,
         spectrum: spectra ? spectra[0] : null,
-        evaluationError: spectrumResult.error || integralResult.error,
+        evaluationError: spectrumResult.error || (integralResult.payload === integralPayload ? integralResult.error : null),
     };
 }
 export function useIntegralValues(design: SavedDesign | null | undefined) {

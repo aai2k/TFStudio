@@ -130,18 +130,3 @@ export function buildTrialDetailRows({ design, front, back, trial, hasFront, has
     }));
     return orderSubstrateFirst(rows, front.length);
 }
-
-function applyThicknessDeltas(layers: SavedLayer[], deltas: number[] | null | undefined) {
-    return layers.map((layer, i) => {
-        if (!deltas) return layer;
-        return { ...layer, thickness: Math.max(0, (layer.thickness || 0) + (deltas[i] || 0)) };
-    });
-}
-
-export function loadTrialThicknesses({ front, back, dThkF, dThkB, checkpoint, updateDesign }: { front: SavedLayer[]; back: SavedLayer[]; dThkF?: number[] | null; dThkB?: number[] | null; checkpoint?: () => void; updateDesign: (patch: Partial<SavedDesign>) => void }) {
-    const patch: Partial<SavedDesign> = {};
-    if (front.length) patch.frontLayers = applyThicknessDeltas(front, dThkF);
-    if (back.length) patch.backLayers = applyThicknessDeltas(back, dThkB);
-    checkpoint?.();
-    updateDesign(patch);
-}

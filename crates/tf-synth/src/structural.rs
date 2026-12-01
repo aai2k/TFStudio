@@ -33,6 +33,7 @@ use crate::scan::{
     Candidate, Place, Scan, intra_minima, optimal_needle_thickness_by,
     optimal_needle_thickness_within, scan_needles,
 };
+use crate::smart_seed::preserves_locked_layers;
 use std::collections::HashMap;
 use tf_design::{Design, Layer, Side, cleanup_layers, mirror_layers};
 use tf_merit::{
@@ -112,15 +113,9 @@ fn fitting_mutations(kinds: &[Mutation], room: usize) -> Vec<Mutation> {
         .collect()
 }
 
-fn needle_free_layers(site: Place, layers: &[Layer]) -> usize {
+fn needle_free_layers(site: Place) -> usize {
     match site {
         Place::Gap(_) => 1,
-        // Both halves inherit the host's lock. Only the inserted film is free for a locked host.
-        Place::Inside { layer, .. }
-            if layers.get(layer).is_some_and(|l| l.locked == Some(true)) =>
-        {
-            1
-        }
         Place::Inside { .. } => 2,
     }
 }
@@ -1017,7 +1012,9 @@ impl Shared<'_> {
         let mut candidates: Vec<Candidate> = scan
             .candidates
             .into_iter()
-            .filter(|c| c.d_merit < 0.0 && needle_free_layers(c.site, active) <= room)
+            .filter(|c| {
+                c.d_merit < 0.0 && c.can_insert(active) && needle_free_layers(c.site) <= room
+            })
             .collect();
         candidates.sort_by(|a, b| a.d_merit.total_cmp(&b.d_merit));
         candidates.truncate(count);
@@ -1178,7 +1175,9 @@ impl Chain<'_> {
             .seeds
             .iter()
             .filter(|seed| {
-                free_layer_count(&seed.layers) <= settings.max_layers || seed.layers == active
+                preserves_locked_layers(active, &seed.layers)
+                    && (free_layer_count(&seed.layers) <= settings.max_layers
+                        || seed.layers == active)
             })
             .collect();
         let mut baseline: Option<Refined> = None;
@@ -1538,6 +1537,10 @@ impl Chain<'_> {
 
     fn iterate(&mut self) -> Result<StructuralEnd, SynthError> {
         let settings = self.shared.settings;
+        self.check_stop()?;
+        if self.best.merit < settings.target_merit {
+            return Ok(StructuralEnd::Target(self.best.merit));
+        }
         let last = if settings.deep_search {
             ITERATION_LIMIT
         } else {
@@ -1877,25 +1880,25 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_host_uses_only_one_free_slot_for_an_inside_needle() {
+    fn a_locked_host_cannot_be_split_by_a_needle() {
         let mut design = antireflection();
         design.front_layers[0].locked = Some(true);
         design.front_layers.push(Layer::new("builtin:SiO2", 80.0));
         let sites = [
-            (Place::Gap(0), 1),
+            (Place::Gap(0), Some(1)),
             (
                 Place::Inside {
                     layer: 0,
                     fraction: 0.5,
                 },
-                1,
+                None,
             ),
             (
                 Place::Inside {
                     layer: 1,
                     fraction: 0.5,
                 },
-                2,
+                Some(2),
             ),
         ];
         for (site, expected) in sites {
@@ -1906,10 +1909,45 @@ mod tests {
                 d_merit: -1.0,
                 gradient: -1.0,
             };
-            let after = needle.insert(&design, 20.0);
-            assert_eq!(needle_free_layers(site, &design.front_layers), expected);
-            assert_eq!(free_layer_count(&after.front_layers), 1 + expected);
+            let added = needle
+                .can_insert(&design.front_layers)
+                .then(|| needle_free_layers(site));
+            assert_eq!(added, expected);
+            if let Some(added) = added {
+                let after = needle.insert(&design, 20.0);
+                assert_eq!(free_layer_count(&after.front_layers), 1 + added);
+            }
         }
+    }
+
+    #[test]
+    fn a_matching_target_stops_at_the_baseline_and_keeps_a_locked_layer() {
+        let mut design = antireflection();
+        design.front_layers[0] = Layer::new("builtin:TiO2", 50.0);
+        design.front_layers[0].locked = Some(true);
+        let mut rows = vec![Operand::from_value(&json!({
+            "id": "r", "type": "R", "enabled": true, "lambdaStart": 550,
+            "aoi": 0, "pol": "avg", "target": 0, "weight": 1
+        }))];
+        rows[0].target = tf_merit::evaluate(&design, &rows).unwrap().values[0].unwrap();
+        let settings = StructuralSettings {
+            max_iterations: 4,
+            target_merit: 0.02,
+            seeds: vec![StructuralSeed {
+                name: "replacement".into(),
+                layers: vec![Layer::new("builtin:MgF2", 100.0)],
+            }],
+            ..settings()
+        };
+        let mut seen = Collector::default();
+        let result =
+            run_structural_with(&design, &rows, &pool(), &settings, Stop::never(), &mut seen)
+                .unwrap();
+        assert_eq!(result.end, StructuralEnd::Target(0.0));
+        assert_eq!(result.iterations, 0);
+        assert_eq!(result.best.unwrap().front, design.front_layers);
+        assert_eq!(seen.rows.len(), 1);
+        assert_eq!(seen.rows[0].kind, "baseline");
     }
 
     #[test]

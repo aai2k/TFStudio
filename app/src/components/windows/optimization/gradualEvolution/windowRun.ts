@@ -143,7 +143,7 @@ const READOUT = [
     ['mf', 'setMf'], ['mfBest', 'setMfBest'], ['omf', 'setOmf'], ['omfBest', 'setOmfBest'], ['layerCount', 'setLayerCount'],
 ] as const;
 
-function showProgress(ctx: Ctx, patch: Progress & { live?: ShownLayers }, clock: { last: number }) {
+function showProgress(ctx: Ctx, patch: Progress, clock: { last: number }) {
     const tg = ctx.t.gradualEvolution;
     if ('phase' in patch) ctx.setPhase(patch.phase!);
     if ('activity' in patch) ctx.setStatusMsg(patch.activity ? ACTIVITY_TEXT[patch.activity.id]!(tg, patch.activity) : '');

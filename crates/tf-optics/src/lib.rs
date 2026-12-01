@@ -66,7 +66,7 @@ pub use delays::{
 pub use dispersion::{IndexJet, index_jet};
 pub use ellipsometry::{
     DeltaConvention, Ellipsometry, EllipsometrySide, MAX_SWEEP_ANGLE_DEG, angle_sweep,
-    ellipsometry_angles, ellipsometry_spectrum, psi_delta,
+    ellipsometry_angles, ellipsometry_spectrum, psi_delta, unwrap_delta_degrees,
 };
 pub use error::OpticsError;
 pub use field::{

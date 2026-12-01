@@ -1,11 +1,12 @@
 import { createWindowSession } from '../../windowSession.js';
 import type { CodevStack } from '../../../../utils/io/codevCoatingFile.js';
 import type { buildCodevSeq } from '../../../../utils/io/codevCoating/serialize.js';
+import type { PreviewInputs } from '../chrome/coatingExportPreview.js';
 
 type Session = {
     tab: string; stack: CodevStack | null; fileName: string; filePath: string; side: string;
     title: string; saveName: string; refNm: number; anglesDeg: number[]; preview: string;
-    exportWarnings: ReturnType<typeof buildCodevSeq>['warnings']; panelWidth: number | null;
+    previewInputs: PreviewInputs | null; exportWarnings: ReturnType<typeof buildCodevSeq>['warnings']; panelWidth: number | null;
 };
 type Design = { id?: string | number | null; name?: string; referenceWavelength?: number } | null | undefined;
 
@@ -26,6 +27,7 @@ export const codevCoatingsSession = createWindowSession<Session, Design>({
     refNm: 550,
     anglesDeg: [0],
     preview: '',
+    previewInputs: null,
     exportWarnings: [],
     panelWidth: null,
 }, {
@@ -34,6 +36,7 @@ export const codevCoatingsSession = createWindowSession<Session, Design>({
         saveName: design?.name || '',
         refNm: design?.referenceWavelength || 550,
         preview: '',
+        previewInputs: null,
         exportWarnings: [],
     }),
 });

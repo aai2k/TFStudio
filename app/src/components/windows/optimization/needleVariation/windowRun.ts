@@ -3,7 +3,7 @@ import type en from '../../../../constants/locales/en.js';
 import type { Row as SessionRow } from './needleActions.js';
 type Ref<T> = { current: T };
 type Hooks = NonNullable<Parameters<typeof runNeedle>[3]>;
-type Progress = Parameters<NonNullable<Hooks['onProgress']>>[0] & { live?: ShownLayers };
+type Progress = Parameters<NonNullable<Hooks['onProgress']>>[0];
 type Row = Parameters<NonNullable<Hooks['onGeneration']>>[0];
 type Generation = SessionRow & { id?: string; runNum?: number | null; tMs?: number };
 type Baseline = { frontLayers: SavedLayer[]; backLayers: SavedLayer[] };
@@ -171,6 +171,7 @@ function recordRow(ctx: Ctx, row: Row) {
     ctx.baseDesignRef.current = { ...(ctx.baseDesignRef.current || ctx.designRef.current), ...patch };
     addRow(ctx, row);
     ctx.setLayerCount(row.layerCount);
+    ctx.setMf(row.mf);
     ctx.setMfBest(Math.min(...ctx.gensRef.current.map(g => g.mf!)));
     ctx.setOmf(row.omf ?? null);
     ctx.setOmfBest(minOmfOf(ctx.gensRef.current));

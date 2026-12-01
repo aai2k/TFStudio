@@ -5,19 +5,26 @@ description: Run TFStudio's Rust executable from a standalone Python program.
 
 The existing `tfstudio` Python package starts a separate copy of `TFStudio.exe` without opening a window. Use it to open and save designs, edit layers, and run the calculations listed as available in the [API Reference](/automation/api-reference/).
 
-## Set up the package
+## Set up the Python client
 
-Use Python 3.8 or newer. From the `python` folder in the [JavaScript TFStudio source at the version used to check compatibility](https://github.com/aai2k/TFStudio/tree/7c9762f8830ee7ea7e2a147f50b46cbe7d274ab9/python), run:
+Use Python 3.8 or newer and the source archive or Git checkout for the same [TFStudio release](https://github.com/aai2k/TFStudio/releases) as your executable. Open a shell at the root of the source tree and add the folder containing the bundled Python client to your Python path.
 
 ```powershell
-python install.py
+$client = (Resolve-Path 'app/src-tauri/script-runtime/source/python').Path
+$env:PYTHONPATH = if ($env:PYTHONPATH) { "$client;$env:PYTHONPATH" } else { $client }
 ```
 
-The installer writes `tfstudio.pth` into that Python's site-packages folder and prints its path. It points Python at the source folder, so keep that folder in place. Use your virtual environment's Python if you want to install there. Delete the `.pth` file to uninstall.
+On Linux, use the following command.
+
+```bash
+export PYTHONPATH="$PWD/app/src-tauri/script-runtime/source/python${PYTHONPATH:+:$PYTHONPATH}"
+```
+
+Run your scripts with Python from the same shell. The client includes Batch Measurements and uses only the Python standard library.
 
 ## Start the Rust executable
 
-Give `TFStudio` the full path to the Rust executable built as described on the [home page](/). You can also put that path in `TFSTUDIO_EXE` and call `TFStudio()`. The Python package can discover a JavaScript installation on the same computer when neither is set.
+Give `TFStudio` the full path to your installed, portable or locally built executable. You can also put that path in `TFSTUDIO_EXE` and call `TFStudio()`. For a local Linux build, use `target/release/tfstudio` in the example below.
 
 ```python
 from pathlib import Path

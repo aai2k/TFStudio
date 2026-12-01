@@ -3,7 +3,7 @@
  * exact-λ set the surface compute will query (for worker pre-sampling).
  */
 
-import { buildLambdaGrid } from '../thinFilmMath.js';
+import { buildLambdaGrid, lambdaGridSampleCount } from '../thinFilmMath.js';
 import { buildAxisVarOptions, sweptLayers } from './axisVars.js';
 import type { SavedDesign } from '../../io/newDesign.js';
 
@@ -22,6 +22,13 @@ export const COLORSCALES = ['Turbo', 'Jet', 'Viridis', 'Cividis', 'Hot', 'Portla
 export function axisSampleCount(steps: number) {
     const count = Math.round(steps);
     return Number.isFinite(count) ? Math.max(2, count) : 2;
+}
+
+/** Number of points an axis requests before building its grid. */
+export function axisPointCount(from: number, to: number, steps: number, step?: number) {
+    const size = Math.abs(step ?? 0);
+    if (!(size > 0)) return axisSampleCount(steps);
+    return Math.max(2, lambdaGridSampleCount(Math.min(from, to), Math.max(from, to), size));
 }
 
 /** Linearly spaced sample array (inclusive), `axisSampleCount(steps)` long. */

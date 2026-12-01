@@ -271,10 +271,15 @@ const SIDE_KEYS = {
  * with, and the ones inside its Herpin layers, which Expand brings back.
  */
 export function savedMaterialIds(design: Design) {
-    const inside = [...(design.frontLayers || []), ...(design.backLayers || [])]
-        .flatMap(layer => layer.herpin?.originalLayers || [])
-        .map(layer => layer.material);
-    return [...new Set([...designMaterialIds(design), ...inside.filter(Boolean)])] as string[];
+    const ids = new Set(designMaterialIds(design));
+    const pending = [...(design.frontLayers || []), ...(design.backLayers || [])];
+    for (const layer of pending) {
+        for (const original of layer.herpin?.originalLayers || []) {
+            if (original.material) ids.add(original.material);
+            pending.push(original);
+        }
+    }
+    return [...ids];
 }
 
 /**

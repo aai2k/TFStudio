@@ -12,7 +12,7 @@
  * (surfaceSpec.js axisValues).
  */
 
-import { axisValues } from '../../../../utils/physics/plotQuantities/surfaceSpec.js';
+import { axisPointCount } from '../../../../utils/physics/plotQuantities/surfaceSpec.js';
 export type MapValues = { channel: string; pol: string; lambdaStart: number; lambdaEnd: number; lambdaStep: number; angleStart: number; angleEnd: number; angleStep: number };
 
 // A step of zero divides the range into nothing. It cannot be entered (both
@@ -22,7 +22,7 @@ const axisStep = (step: number) => (Math.abs(step) > 0 ? Math.abs(step) : 1);
 
 /** How many samples an axis from `from` to `to` at `step` gets, both ends included. */
 export function axisSteps(from: number, to: number, step: number) {
-    return axisValues(from, to, 2, axisStep(step)).length;
+    return axisPointCount(from, to, 2, axisStep(step));
 }
 
 /**

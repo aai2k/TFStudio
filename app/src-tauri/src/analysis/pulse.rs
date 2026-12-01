@@ -15,7 +15,7 @@ use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_optics::pulse::{
     Channel, DEFAULT_MAX_POINTS, Propagation, Pulse, ResponseOptions, ResponsePolarization, Shape,
-    Table, coating_responses, propagate_pulse, spectrum_at, wavelength_from_omega,
+    Table, coating_responses, propagate_pulse_until, spectrum_at, wavelength_from_omega,
 };
 use tf_optics::{Coefficient, PhaseEvaluator, PhaseSide};
 use ts_rs::TS;
@@ -391,13 +391,23 @@ fn plain_metrics(run: &Propagation) -> PulseMetrics {
 /// `back` or `whole`), `target` (`R` or `T`), `polarization` (`s`, `p` or `avg`), `thetaDeg`
 /// and `passes`. A pulse that cannot be propagated answers `{ valid: false, reason, detail }`.
 pub(super) fn analysis(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
-    evaluate(payload, catalogs)
+    evaluate(payload, catalogs, &|| false)
         .and_then(|result| serde_json::to_value(result).map_err(|error| error.to_string()))
+}
+
+pub(super) fn run(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
+    let run = super::progress::Run::begin("pulseAnalysis", &payload)?;
+    let result = evaluate(payload, catalogs, &|| run.is_stopped());
+    if run.is_stopped() {
+        return Ok(serde_json::json!({ "stopped": true }));
+    }
+    serde_json::to_value(result?).map_err(|error| error.to_string())
 }
 
 fn evaluate(
     payload: Value,
     catalogs: Option<Arc<Catalogs>>,
+    stopped: &(impl Fn() -> bool + Sync),
 ) -> Result<PulseAnalysisResult, String> {
     let raw = payload.get("design").ok_or("The payload has no design.")?;
     let request = payload
@@ -426,7 +436,7 @@ fn evaluate(
     let passes = request.get("passes").and_then(Value::as_f64).unwrap_or(1.0);
     let responses = coating_responses(&design, options)?;
     let channels: Vec<&dyn Channel> = responses.iter().map(|r| r as &dyn Channel).collect();
-    let run = match propagate_pulse(&pulse, &channels, passes, DEFAULT_MAX_POINTS) {
+    let run = match propagate_pulse_until(&pulse, &channels, passes, DEFAULT_MAX_POINTS, stopped) {
         Ok(run) => run,
         Err(failure) => {
             return Ok(PulseAnalysisResult::Failed(PulseFailure {

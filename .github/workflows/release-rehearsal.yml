@@ -29,6 +29,8 @@ jobs:
           persist-credentials: false
       - name: Test draft preparation
         run: python3 -m unittest discover -s tools -p test_release_draft.py
+      - name: Test Windows upgrade version checks
+        run: python3 -m unittest discover -s tools -p test_windows_upgrade.py
       - name: Check version and reviewed commit
         env:
           VERSION: ${{ inputs.version }}
@@ -175,6 +177,8 @@ jobs:
           packages=(rehearsal/*.deb)
           curl --fail --location --retry 3 --silent --show-error https://github.com/aai2k/TFStudio/releases/download/2.1.0/TFStudio-2.1.0-amd64.deb -o "$RUNNER_TEMP/tfstudio-2.1.0.deb"
           xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-linux-upgrade.py "$RUNNER_TEMP/tfstudio-2.1.0.deb" "${packages[0]}"
+          curl --fail --location --retry 3 --silent --show-error https://github.com/aai2k/TFStudio/releases/download/2.2.0/TFStudio_2.2.0_amd64.deb -o "$RUNNER_TEMP/tfstudio-2.2.0.deb"
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-linux-upgrade.py --native-predecessor "$RUNNER_TEMP/tfstudio-2.2.0.deb" "${packages[0]}"
           sudo apt-get install -y "./${packages[0]}"
           xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-rehearsal-package.py /usr/bin/tfstudio "$RUNNER_TEMP/tfstudio-seed"
       - name: Test AppImage

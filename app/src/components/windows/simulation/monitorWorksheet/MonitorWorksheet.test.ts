@@ -5,6 +5,7 @@ import { getPalette } from '../../../../constants/colorPalettes.js';
 import en from '../../../../constants/locales/en.js';
 import { DesignProvider } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign, type SavedDesign } from '../../../../utils/io/newDesign.js';
+import { initCatalogs, notifyCatalogsChanged } from '../../../../utils/materials/catalogManager.js';
 import { newBlock } from '../../../../utils/report/blocks.js';
 import { useChipPlan } from '../../dataExchange/processSimulator/useChipPlan.js';
 import { reportSession } from '../../information/report/sessionState.js';
@@ -168,4 +169,58 @@ it('prints the selected coating and its plan in the Report', async () => {
         chipByStep: [1, 2], lambdaByStep: [450, 460],
     });
     expect(result.current.html).toContain('Ta2O5');
+});
+
+it('locks export and table editing while conditions change on the same side', async () => {
+    const evaluate = stubAnalysis();
+    render(worksheet(design));
+    await screen.findByText('MgF2');
+    const exportButton = () => button(en.dataTable.export);
+    expect(exportButton()).toHaveProperty('disabled', false);
+
+    let finish!: () => void;
+    evaluate.mockImplementationOnce((_operation, request) => new Promise(resolve => {
+        finish = () => resolve(reply(request));
+    }));
+    act(() => monitorWorksheetSession.write(design, { char: 'R' }));
+    expect(exportButton()).toHaveProperty('disabled', true);
+    expect(screen.getByText('MgF2').closest('[inert]')).toBeTruthy();
+    await act(async () => finish());
+    expect(exportButton()).toHaveProperty('disabled', false);
+});
+
+it('preserves Reset plan when a previous Auto λ result arrives', async () => {
+    const evaluate = stubAnalysis();
+    monitorWorksheetSession.write(design, { plans: {
+        front: { chipByStep: [3, 3], lambdaByStep: [625, 625] }, back: { chipByStep: null, lambdaByStep: null },
+    } });
+    render(worksheet(design));
+    await screen.findByText('MgF2');
+    let finish!: () => void;
+    evaluate.mockImplementationOnce(operation => new Promise(resolve => {
+        expect(operation).toBe('autoChipLambdas');
+        finish = () => resolve({ lambdas: [610, 610] });
+    }));
+    fireEvent.click(button(en.monitorWorksheet.autoLambda));
+    fireEvent.click(button(en.monitorWorksheet.resetPlan));
+    await act(async () => finish());
+    expect(button(en.monitorWorksheet.resetPlan)).toHaveProperty('disabled', true);
+    expect(monitorWorksheetSession.peek(design).plans.front).toEqual({ chipByStep: null, lambdaByStep: null });
+});
+
+it('refreshes witness glass edited under the same catalog ID', async () => {
+    const install = (n: number) => initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user',
+        materials: { Chip: { id: 'Chip', name: 'Chip', formulaNum: -1, tabData: [[400, n, 0], [800, n, 0]] } } } });
+    try {
+        install(1.5);
+        monitorWorksheetSession.write(design, { chipMaterial: 'lab:Chip' });
+        const evaluate = stubAnalysis();
+        render(worksheet(design));
+        await screen.findByText('MgF2');
+        expect(evaluate).toHaveBeenCalledTimes(1);
+
+        await act(async () => { install(1.7); notifyCatalogsChanged(); });
+        expect(evaluate).toHaveBeenCalledTimes(2);
+        expect(evaluate.mock.lastCall?.[1].design.materials?.['lab:Chip']).toMatchObject({ tabData: [[400, 1.7, 0], [800, 1.7, 0]] });
+    } finally { initCatalogs({}); }
 });

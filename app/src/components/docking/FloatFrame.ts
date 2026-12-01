@@ -8,12 +8,9 @@
 // The window buttons talk to the main process through the child window's own
 // bridge, not this document's, or they would act on the main window.
 //
-// The strip moves the window one of two ways. Where the app may place its own
-// windows it does the moving itself, which is what lets the layout underneath
-// light a drop target and take the window back. Wayland does not allow that, so
-// there the strip is marked a native drag region and the compositor moves it.
-// A compositor-run move delivers no mouse events here, so no drop target lights
-// and the Dock button is the way home. See src/main/windowPlacement.js.
+// The app positions the window when the display system allows it, so the layout
+// can show drop targets during the move. On Wayland, Tauri hands the title drag
+// to the compositor and the Dock button returns the tool to the layout.
 
 import { HelpButton } from '../ui/HelpButton.js';
 import { TabIcon } from './TabGroup.js';
@@ -24,6 +21,7 @@ declare const React: typeof import('react');
 type Point = { x: number; y: number };
 type FloatWindow = Window & { electronAPI?: { windowControl?: (action: string) => void;
     onWindowMaximized?: (callback: () => void) => void; onWindowUnmaximized?: (callback: () => void) => void;
+    startWindowDrag?: () => void;
     moveWindow?: (move: Point | { end: true }) => void } };
 type DockingWords = { dragToMove?: string; dragToDock?: string; dock?: string; minimize?: string; maximize?: string; close?: string };
 type Words = { docking?: DockingWords; windowChrome: { help: string } };
@@ -40,9 +38,6 @@ const CtrlBtn = ({ c, title, danger, onClick, children }: { c: Palette; title: s
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             width: 40, height: '100%', flexShrink: 0,
             border: 'none', padding: 0, outline: 'none', cursor: 'pointer',
-            // The strip may be a native drag region; anything on it that is not
-            // the handle has to opt out or the compositor swallows the click.
-            WebkitAppRegion: 'no-drag',
             backgroundColor: hov ? (danger ? '#e81123' : c.hover) : 'transparent',
             color: hov && danger ? '#ffffff' : c.text,
             transition: 'background-color 0.15s, color 0.15s',
@@ -54,35 +49,22 @@ const glyph = (d: string, extra?: ReactNode) => h('svg', { width: 11, height: 11
     h('path', { d, stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round', strokeLinejoin: 'round' }),
     extra);
 
-// Whether the compositor moves this window rather than the app. Decided in the
-// main process and delivered to the renderer as a launch argument, so it is
-// known on the first render.
-//
-// The flag has to be the boolean the desktop bridge sets, not merely something
-// truthy: a host that stands in for the bridge answers every property, and the
-// app-driven drag is what such a host wants. Only this app's own preload says
-// true here, and only where the platform will not place a window itself.
-export function hasNativeWindowDrag() {
+// The host supplies the display capability before the page starts.
+function hasNativeWindowDrag() {
     return typeof window !== 'undefined' && (window as Window & { electronAPI?: { nativeWindowDrag?: boolean } }).electronAPI?.nativeWindowDrag === true;
 }
 
-// How the title strip carries a drag, which is the whole of what the placement
-// question changes here. Where the app moves the window itself the strip is an
-// ordinary handle whose mousedown starts the drag; where the compositor moves
-// it, the strip is a drag region instead and the gesture never reaches this
-// document, so it offers to move the window rather than to dock it.
-function stripDrag(nativeDrag: boolean, dk: DockingWords, onStripMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void) {
-    if (nativeDrag) {
-        return {
-            onMouseDown: undefined,
-            title: dk.dragToMove || 'Drag to move. The Dock button puts it back in the layout',
-            region: 'drag',
-        };
+function stripDrag(win: FloatWindow | null, dk: DockingWords, onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void) {
+    if (!hasNativeWindowDrag()) {
+        return { onMouseDown, title: dk.dragToDock || 'Drag onto the main window to dock' };
     }
     return {
-        onMouseDown: onStripMouseDown,
-        title: dk.dragToDock || 'Drag onto the main window to dock',
-        region: undefined,
+        title: dk.dragToMove || 'Drag to move. The Dock button puts it back in the layout',
+        onMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            win?.electronAPI?.startWindowDrag?.();
+        },
     };
 }
 
@@ -103,8 +85,6 @@ export function FloatFrame({
     const colorful = ribbonStyle !== 'minimalist';
     const dk = (t && t.docking) || {};
     const [isMaximized, setIsMaximized] = useState(false);
-    // Fixed for the life of the process, so it is read rather than watched.
-    const nativeDrag = hasNativeWindowDrag();
 
     // The child window's own bridge, not this document's: `window.electronAPI`
     // here belongs to the main window and would minimize the wrong thing.
@@ -118,19 +98,12 @@ export function FloatFrame({
         } catch (_) {}
     }, [win]);
 
-    // Dragging the title bar moves the window, and the app does the moving
-    // rather than the OS. An OS window drag delivers no mouse events here, so
-    // the layout underneath cannot light its drop targets as the window passes
-    // over them, which is how the window gets docked again.
-    //
     // The pointer's place on the desktop is read off each event. It is not the
     // window's own position plus the pointer inside it: the window is moved by
     // this very drag, and the position it reports lags those moves by a frame
     // or more and skips some, while the pointer inside it is already measured
     // from where the window really is. That sum lands a step behind, the
     // window jumps back, and the drag shakes.
-    // Left unattached where the compositor owns the drag: the two would fight,
-    // and the moves it sends would be ignored anyway.
     const handleStripMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
         if (e.button !== 0 || !win) return;
         e.preventDefault();
@@ -169,8 +142,6 @@ export function FloatFrame({
         doc.addEventListener('mouseup', onUp);
     };
 
-    const strip = stripDrag(nativeDrag, dk, handleStripMouseDown);
-
     return h('div', {
         style: {
             display: 'flex', flexDirection: 'column',
@@ -180,16 +151,13 @@ export function FloatFrame({
         }
     },
         h('div', {
-            onMouseDown: strip.onMouseDown,
-            title: strip.title,
+            ...stripDrag(win, dk, handleStripMouseDown),
             style: {
                 display: 'flex', alignItems: 'stretch', flexShrink: 0,
                 height: 32, backgroundColor: c.bg,
                 borderBottom: `1px solid ${c.border}`,
                 userSelect: 'none', fontSize: 12,
                 cursor: 'default',
-                // 'drag' asks the compositor to move the window, since the app cannot.
-                WebkitAppRegion: strip.region,
             }
         },
             // The window's name, not a tab. There is one tool in this window and
@@ -217,7 +185,6 @@ export function FloatFrame({
                 style: {
                     display: 'flex', alignItems: 'center', padding: '0 8px',
                     flexShrink: 0,
-                    WebkitAppRegion: 'no-drag',
                 }
             },
                 h(HelpButton, { c, anchor: helpAnchor, locale, size: 18, title: t.windowChrome.help })

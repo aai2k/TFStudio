@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { basename, dirname, join, normalize } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 
-const [phase, exe, data, sessionFile, stateFile, count] = process.argv.slice(2);
+const [phase, exe, expectedVersion, data, sessionFile, stateFile, count] = process.argv.slice(2);
 const rust = ['rust', 'relocated'].includes(phase);
 
 async function until(read, description, timeout = 45000) {
@@ -106,7 +106,7 @@ async function verifyDesktop(evaluate) {
   await until(() => evaluate('Boolean(window.electronAPI?.loadFolders && document.querySelector("[data-tour=explorer]"))'), 'project explorer');
   const call = (name, ...args) => evaluate(`window.electronAPI[${JSON.stringify(name)}](...${JSON.stringify(args)})`);
   const version = await call('getAppVersion');
-  assert.equal(version, rust ? '2.2.0' : '2.1.0');
+  assert.equal(version, expectedVersion);
   const paths = await call('listUserPaths');
   assert.equal(normalize(paths.root ?? paths.folders.root).toLowerCase(), normalize(data).toLowerCase(), 'configured data folder');
   await verifyUserPresets(call);

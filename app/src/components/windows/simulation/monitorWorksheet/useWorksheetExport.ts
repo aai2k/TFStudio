@@ -62,11 +62,11 @@ function glassName(resolveMat: Parameters<typeof matName>[0], id: string) {
 
 // What the run was, for the files' # lines.
 function runMeta(state: ReturnType<typeof useMonitorWorksheet>) {
-    const { design, session, resolveMat } = state;
+    const { design, session, resolveMat, chipMaterial } = state;
     return {
         designName: design?.name || 'design',
         char: session.char, theta: session.theta, pol: session.polarization,
-        chipGlass: glassName(resolveMat, session.chipMaterial || design?.substrate?.material || 'builtin:BK7'),
+        chipGlass: glassName(resolveMat, chipMaterial || design?.substrate?.material || 'builtin:BK7'),
         witnessRatio: session.witnessRatio,
     };
 }

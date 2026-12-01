@@ -3,8 +3,9 @@
 //! verdicts on the specification and the statistics.
 
 use serde::Deserialize;
-use serde_json::Value;
-use tf_montecarlo::{Control, Request, run, trial_curve};
+use serde_json::{Value, json};
+use std::sync::atomic::AtomicBool;
+use tf_montecarlo::{Control, Request, run, run_with_progress, trial_curve};
 
 #[derive(Deserialize)]
 struct Recorded {
@@ -143,4 +144,42 @@ fn a_run_without_a_seed_reports_the_one_it_drew_and_replays_from_it() {
     open["options"]["seed"] = Value::from(seed);
     let again = run(Request::from_json(&open, None).unwrap(), &Control::new()).unwrap();
     assert_eq!(first, again);
+}
+
+#[test]
+fn the_scripting_spread_and_trial_replay_use_the_window_cone() {
+    let mut payload = json!({
+        "design": {
+            "substrate": {"material":"BK7","thickness":1.0},
+            "frontLayers": [{"material":"SiO2","thickness":100.0}],
+            "cone": {"enabled":true,"halfAngleDeg":20}
+        },
+        "params": {
+            "lambdaStart":550.0,"lambdaEnd":550.0,"lambdaStep":5.0,
+            "theta":60.0,"polarization":"s"
+        },
+        "options": {
+            "char":"R","evalMode":"front","nTrials":2,
+            "rmsAbsNm":0,"rmsRelPct":0,"seed":5,"recordTrials":true,"evaluateSpec":true,
+            "qualifiers": [
+                {"enabled":true,"kind":"R_AT","lambda":550.0,"aoi":60.0,
+                 "pol":"s","cmp":"le","target":0.16,"tol":0.0}
+            ]
+        }
+    });
+    let request = Request::from_json(&payload, None).unwrap();
+    let window = run(request.clone(), &Control::new()).unwrap();
+    let script = run_with_progress(request, &AtomicBool::new(false), |_, _| {}).unwrap();
+    assert_eq!(script, window);
+    // The single ray would pass at R = 0.14494. The cone reflects above the spec limit.
+    let theory = script["theory"][0].as_f64().unwrap();
+    assert!((theory - 0.18036607901345808).abs() < TOLERANCE, "{theory}");
+    assert_eq!(script["mean"], script["theory"]);
+    assert_eq!(script["spec"]["passCount"], 0);
+    assert_eq!(script["spec"]["evaluated"], 2);
+
+    payload["record"] = script["trials"][0].clone();
+    let replay = trial_curve(&payload, None).unwrap();
+    assert_eq!(replay["values"], script["mean"]);
+    assert_eq!(replay["design"], script["theory"]);
 }

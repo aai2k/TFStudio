@@ -29,13 +29,13 @@ function withResults(rows: Row[], jobs: FitJob[], records: Record<string, FitRec
 }
 
 function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
-    const { checkpoint, updateDesign } = useDesign();
+    const { checkpoint, updateDesign, catalogRevision } = useDesign();
     const w = t.batchMeasurements;
     const sheet = useMemo(() => worksheet(design), [design]);
     const { geometry, positions, settings } = sheet;
     const curves = useMemo(() => library(design), [design.measuredCurves, design.measuredEllipsometry]);
     const rows = useMemo(() => resolveRows(positions, curves), [positions, curves]);
-    const jobs = useMemo(() => fitJobs(design, rows, settings), [design, rows, settings]);
+    const jobs = useMemo(() => fitJobs(design, rows, settings), [design, rows, settings, catalogRevision]);
     const run = useBatchFit(design);
     const mapped = useMemo(() => withResults(rows, jobs, run.records), [rows, jobs, run.records]);
     const [view, setView] = useState('positions'), [selectedId, select] = useState('');

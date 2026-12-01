@@ -9,7 +9,7 @@ from time import monotonic, sleep
 import winreg
 
 from windows_upgrade_fixture import sha256, snapshot, verify_install_tree, write
-from windows_upgrade_host import registrations
+from windows_upgrade_host import LEGACY_VERSION, registrations
 
 
 def pending(scope):
@@ -31,7 +31,7 @@ def stop_own_tree(process):
     process.wait(timeout=15)
 
 
-def interrupt(artifact, old_uninstaller, scope):
+def interrupt(artifact, old_uninstaller, scope, version):
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Installer interruption requires an isolated GitHub-hosted runner")
     folder = old_uninstaller.parent
@@ -47,7 +47,7 @@ def interrupt(artifact, old_uninstaller, scope):
     finally:
         stop_own_tree(process)
     entries = registrations()
-    if {row["version"] for row in entries if row["scope"] == scope} != {"2.1.0", "2.2.0"}:
+    if {row["version"] for row in entries if row["scope"] == scope} != {LEGACY_VERSION, version}:
         raise AssertionError(f"Test did not interrupt between retirement and deregistration: {entries}")
     if pending(scope) != [folder, folder]:
         raise AssertionError(f"Interrupted migration lost its recovery marker for {folder}")

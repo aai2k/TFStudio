@@ -16,17 +16,16 @@
  * delete a program makes through the live link is refused instead.
  */
 
-import { folderSubtree, isFolderWithin, rowFileFailure } from '../components/panels/projectExplorerModel.js';
+import { folderSubtree, isFolderWithin, projectRowKey, rowFileFailure } from '../components/panels/projectExplorerModel.js';
 
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { useProjectPersistence } from './useProjectPersistence.js';
-import type { Item, Folder } from './projectTreeLoad.js';
+import type { Item, Folder, ProjectRow } from './projectTreeLoad.js';
 declare const React: typeof import('react');
-type Deletion = { id: string; folderId: string; itemName: string };
 type Options = { permanent?: boolean };
 type Tree = {
     foldersRef: MutableRefObject<Folder[]>; setFolders: Dispatch<SetStateAction<Folder[]>>;
-    selectedItems: Item[]; selectedItem: Item | null; setSelectedFolder: Dispatch<SetStateAction<Folder | null>>;
+    selectedItems: ProjectRow[]; selectedItem: ProjectRow | null; setSelectedFolder: Dispatch<SetStateAction<Folder | null>>;
     evictDesigns: (ids: Set<string>, predicate: (folder: Folder, item: Item) => boolean) => void;
     forgetUnreadNames: (folderId: string) => void;
 };
@@ -55,41 +54,30 @@ function askDeleteForGood(a: Actions, question: string, confirmLabel: string, de
     });
 }
 
-// Delete one SPECIFIC design by id, as the explorer's per-row delete
-// button and key do. Must NOT route through "select, then delete the selection":
-// selection state updates asynchronously, so that path deleted the
-// previously-active design and failed on the first click.
-function removeOne(a: Actions, folderId: string, itemId: string) {
-    const folder = a.foldersRef.current.find(f => f.id === folderId);
-    const item   = folder?.items.find(i => i.id === itemId);
-    if (!item) return;
-    return removeDesigns(a, [{ id: item.id, folderId: folder!.id, itemName: item.name }]);
-}
-
 // Delete each design's file, one call at a time; `options`, when given, go with
 // every call. A row is its folder and its id: two folders can show one design
 // through linked files, and deleting the file of one row leaves the other row
 // and the design it shows. Resolves to the ids deleted and the deletions whose
 // file the Recycle Bin refused, which stay.
-async function deleteFiles(a: Actions, deletions: Deletion[], ...options: [Options?]) {
+async function deleteFiles(a: Actions, deletions: ProjectRow[], ...options: [Options?]) {
     const removedIds = new Set<string>();
     const removedRows = new Set<string>();
-    const refused: Deletion[] = [];
+    const refused: ProjectRow[] = [];
     for (const d of deletions) {
         await a.persistChange(
             (window as Host).electronAPI?.deleteItem
-                ? () => (window as Host).electronAPI!.deleteItem!(d.folderId, d.itemName, d.id, ...options)
+                ? () => (window as Host).electronAPI!.deleteItem!(d.folderId, d.name, d.id, ...options)
                 : null,
-            () => { removedIds.add(d.id); removedRows.add(`${d.folderId}\n${d.id}`); },
+            () => { removedIds.add(d.id); removedRows.add(projectRowKey(d)); },
             (error) => {
-                if (error !== NO_BIN) return rowFileFailure(a.t, error, d.itemName);
+                if (error !== NO_BIN) return rowFileFailure(a.t, error, d.name);
                 refused.push(d);
                 return false;
             },
         );
     }
     if (removedRows.size > 0) {
-        const isRemoved = (f: Folder, item: Item) => removedRows.has(`${f.id}\n${item.id}`);
+        const isRemoved = (f: Folder, item: Item) => removedRows.has(projectRowKey({ ...item, folderId: f.id }));
         a.setFolders(prev => prev.map(f => ({ ...f, items: f.items.filter(item => !isRemoved(f, item)) })));
         a.evictDesigns(removedIds, isRemoved);
     }
@@ -98,13 +86,13 @@ async function deleteFiles(a: Actions, deletions: Deletion[], ...options: [Optio
 
 // Delete each design's file, and ask in one question whether to delete for good
 // those the Recycle Bin refused.
-async function removeDesigns(a: Actions, deletions: Deletion[], ...options: [Options?]): Promise<void> {
+async function removeDesigns(a: Actions, deletions: ProjectRow[], ...options: [Options?]): Promise<void> {
     const { refused } = await deleteFiles(a, deletions, ...options);
     if (refused.length === 0) return;
     const { noBin, deleteDesign, deleteDesigns } = a.t.dialogs;
     const one = refused.length === 1;
     askDeleteForGood(a,
-        one ? noBin.one(refused[0]!.itemName) : noBin.several(refused.length),
+        one ? noBin.one(refused[0]!.name) : noBin.several(refused.length),
         (one ? deleteDesign : deleteDesigns).confirm,
         () => removeDesigns(a, refused, { permanent: true }));
 }
@@ -114,30 +102,18 @@ async function removeDesigns(a: Actions, deletions: Deletion[], ...options: [Opt
 // else: nobody is there to be asked whether to delete it for good. Resolves to
 // 'deleted', 'noBin' when the bin refused the file and it was kept, or
 // 'failed' when it could not be deleted, which the user has been told.
-async function removeForProgram(a: Actions, folderId: string, itemId: string) {
-    const row = a.foldersRef.current.find(f => f.id === folderId)?.items.find(i => i.id === itemId);
-    if (!row) return 'failed';
-    const { removedIds, refused } = await deleteFiles(a, [{ id: itemId, folderId, itemName: row.name }]);
+async function removeForProgram(a: Actions, row: ProjectRow) {
+    const { removedIds, refused } = await deleteFiles(a, [row]);
     if (refused.length) return 'noBin';
-    return removedIds.has(itemId) ? 'deleted' : 'failed';
+    return removedIds.has(row.id) ? 'deleted' : 'failed';
 }
 
-async function removeSelection(a: Actions, explicitList?: Item[]) {
+async function removeSelection(a: Actions, explicitList?: ProjectRow[]) {
     // `explicitList` lets the context menu delete a precise set without racing
     // the async selection state; falls back to the live selection.
-    const toRemove = (Array.isArray(explicitList) && explicitList.length > 0)
-        ? explicitList
-        : (a.selectedItems.length > 0 ? a.selectedItems : (a.selectedItem ? [a.selectedItem] : []));
+    const toRemove = explicitList ?? (a.selectedItems.length ? a.selectedItems : (a.selectedItem ? [a.selectedItem] : []));
     if (toRemove.length === 0) return;
-    // Resolve every disk target before awaiting so concurrent selection or tree
-    // updates cannot retarget a later delete in the batch. The name is the
-    // row's own: a selection made before a rename still holds the old one.
-    const deletions = toRemove.map(item => {
-        const folder = a.foldersRef.current.find(f => f.items.some(s => s.id === item.id));
-        const row = folder?.items.find(s => s.id === item.id);
-        return row ? { id: item.id, folderId: folder!.id, itemName: row.name } : null;
-    }).filter((item): item is Deletion => item !== null);
-    return removeDesigns(a, deletions);
+    return removeDesigns(a, toRemove);
 }
 
 // Deleting a folder deletes everything below it, subfolders included. Where the
@@ -184,9 +160,8 @@ export function useProjectRemoval({ tree, persistChange, setInputDialog, setMess
     a.current = { ...tree, persistChange, setInputDialog, setMessageNotification, t };
 
     return {
-        removeItem:          useCallback((folderId: string, itemId: string) => removeOne(a.current, folderId, itemId), []),
-        removeItemForProgram: useCallback((folderId: string, itemId: string) => removeForProgram(a.current, folderId, itemId), []),
-        removeSelectedItems: useCallback((explicitList?: Item[]) => removeSelection(a.current, explicitList), []),
+        removeItemForProgram: useCallback((row: ProjectRow) => removeForProgram(a.current, row), []),
+        removeSelectedItems: useCallback((explicitList?: ProjectRow[]) => removeSelection(a.current, explicitList), []),
         removeFolder:        useCallback((folderId: string) => removeFolderTree(a.current, folderId), []),
     };
 }

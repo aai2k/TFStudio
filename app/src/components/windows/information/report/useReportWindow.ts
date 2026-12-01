@@ -208,31 +208,43 @@ function attempt<T>(fn: () => T) {
 // not handed out afresh when a material they use changes.
 type Item = { design: SavedDesign; data: Awaited<ReturnType<typeof gatherDesignData>> };
 type Inputs = { chosen: SavedDesign[]; blocks: Block[]; external: External; lang: string; tr: ReturnType<typeof reportLocale>; branding: ReturnType<typeof useBranding>; doc: Session['doc']; paper: string; meta: { appName: string; version: string; generatedAt: string }; catalogRevision: number };
-function useGathered(chosen: SavedDesign[], blocks: Block[], external: External, catalogRevision: number) {
-    const [gathered, setGathered] = useState<{ items: Item[]; error: string | null }>({ items: [], error: null });
+type DataRequest = Pick<Inputs, 'chosen' | 'blocks' | 'external' | 'catalogRevision'>;
+
+function useGathered(request: DataRequest) {
+    const [gathered, setGathered] = useState<{ request: DataRequest; items: Item[]; error: string | null } | null>(null);
     useEffect(() => {
         let current = true;
+        const { chosen, blocks, external } = request;
         Promise.all(chosen.map(async d => ({ design: d, data: await gatherDesignData(d, blocks, external) })))
             .then(
-                items => { if (current) setGathered({ items, error: null }); },
-                e => { if (current) setGathered({ items: [], error: e.message || String(e) }); });
+                items => { if (current) setGathered({ request, items, error: null }); },
+                error => {
+                    if (current) setGathered({ request, items: [], error: error instanceof Error ? error.message : String(error) });
+                });
         return () => { current = false; };
-    }, [chosen, blocks, external, catalogRevision]);
+    }, [request]);
     return gathered;
 }
 
 // The page: numbers gathered once per design and block list, then composed. A failure in either
 // step is the window's error rather than React's.
 function useDocument({ chosen, blocks, external, lang, tr, branding, doc, paper, meta, catalogRevision }: Inputs) {
-    const gathered = useGathered(chosen, blocks, external, catalogRevision);
-    const items = gathered.items;
-    // No design to cover gives no page, rather than a cover over nothing.
+    const request = useMemo(() => ({ chosen, blocks, external, catalogRevision }), [chosen, blocks, external, catalogRevision]);
+    const gathered = useGathered(request);
     const composed = useMemo(() => {
-        if (gathered.error) return { value: '', error: gathered.error };
-        if (!items.length) return { value: '', error: null };
-        return attempt(() => composeReport({ lang, tr, brand: branding, doc, paper, blocks, designs: items, meta }));
-    }, [gathered.error, items, lang, tr, branding, doc, paper, blocks, meta]);
-    return { items, html: composed.value || '', error: composed.error };
+        if (gathered?.request !== request) return null;
+        const { items, error } = gathered;
+        if (error || !items.length) return { items, html: '', error, paper };
+        const result = attempt(() => composeReport({ lang, tr, brand: branding, doc, paper, blocks, designs: items, meta }));
+        return { items, html: result.value || '', error: result.error, paper };
+    }, [gathered, request, lang, tr, branding, doc, paper, blocks, meta]);
+    const [last, setLast] = useState(composed);
+    useEffect(() => { if (composed) setLast(composed); }, [composed]);
+    const page = composed ?? last;
+    return {
+        items: page?.items ?? [], html: page?.html ?? '', error: page?.error ?? null,
+        previewPaper: page?.paper ?? paper, ready: Boolean(composed?.html),
+    };
 }
 
 // The page's inputs with the Specification results the Specification window
@@ -283,10 +295,13 @@ export function useReportWindow({ t }: { t: typeof en }) {
     }), [state.doc, branding.designer]);
     const meta = useMemo(() => ({ appName: 'TFStudio', version, generatedAt: doc.date }), [version, doc.date]);
     const external = useExternalResults(chosen);
-    const inputs = useSettled(useMemo(
+    const liveInputs = useMemo(
         () => ({ chosen, blocks, external, lang, tr, branding, doc, paper: state.paper, meta, catalogRevision: designCtx.catalogRevision }),
-        [chosen, blocks, external, lang, tr, branding, doc, state.paper, meta, designCtx.catalogRevision]), preview);
-    const { items, html, error } = useDocument(useWithSpecification(inputs, preview));
+        [chosen, blocks, external, lang, tr, branding, doc, state.paper, meta, designCtx.catalogRevision]);
+    const inputs = useSettled(liveInputs, preview);
+    const { items, html, error, previewPaper, ready } = useDocument(useWithSpecification(inputs, preview));
+    const inputsAreCurrent = !preview && inputs === liveInputs;
+    const exportReady = inputsAreCurrent && ready;
 
     const setDoc = useCallback((key: string, value: string) => patch({ doc: { ...state.doc, [key]: value } }), [patch, state.doc]);
     const setPaper = useCallback((paper: string) => setField('paper', paper), [setField]);
@@ -298,13 +313,13 @@ export function useReportWindow({ t }: { t: typeof en }) {
         scope: state.scope, selectedIds: state.selectedIds, chosen,
         blocks, templateId: state.templateId,
         doc, paper: state.paper, lang, branding,
-        html, error, status,
+        html, error, status, previewPaper, exportReady,
         setDoc, setPaper, setLang,
         ...useDesignSelection(state, patch, design),
         ...useBlockActions({ blocks, setBlocks, design }),
         ...useTemplateActions({ W, blocks, state, patch, setStatus }),
         ...useExportActions({
-            W, html, items, setStatus,
+            W, html: exportReady ? html : '', items, setStatus,
             doc: inputs.doc, paper: inputs.paper, tr: inputs.tr, branding: inputs.branding, meta: inputs.meta,
         }),
     };

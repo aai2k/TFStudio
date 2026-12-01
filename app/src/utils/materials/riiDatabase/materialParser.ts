@@ -28,11 +28,13 @@ type State = Pick<RiiMaterial, 'tableNK' | 'tableK' | 'riiFormulaNum' | 'formula
  * }
  */
 export async function fetchMaterial(dataPath: string) {
-    if (cache.materials[dataPath]) return cache.materials[dataPath]!;
+    // An update can replace the cache while the old mirror's page is being read.
+    const { materials } = cache;
+    if (materials[dataPath]) return materials[dataPath]!;
 
     const doc = await fetchYamlCached('data/' + dataPath, RII_RAW_BASE + '/data/' + dataPath);
     const mat = parseMaterialDoc(doc as Doc, dataPath);
-    cache.materials[dataPath] = mat;
+    materials[dataPath] = mat;
     return mat;
 }
 

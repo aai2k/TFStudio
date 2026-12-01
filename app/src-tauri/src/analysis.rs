@@ -38,6 +38,7 @@ use tf_merit::monitor_values;
 pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
     match operation {
         "meritDisplay" => merit_display(payload, catalogs),
+        "meritPair" => merit_pair(payload, catalogs),
         "meritTimeline" => merit_timeline(payload, catalogs),
         "opticalSpectra" => optical_spectra(payload, catalogs),
         "statusMonitors" => status_monitors(payload, catalogs),
@@ -59,7 +60,12 @@ pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>
         "needleProfile" => needle_manual::profile(payload, catalogs),
         "needleStart" => needle_manual::start(payload, catalogs),
         "pulseAnalysis" => pulse::analysis(payload, catalogs),
+        "pulseAnalysisRun" => pulse::run(payload, catalogs),
+        "pulseAnalysisStop" => Ok(progress::stop("pulseAnalysis", &payload)),
         "plotPoints" => plot_points::values(payload, catalogs),
+        "plotPointsRun" => plot_points::run(payload, catalogs),
+        "plotPointsProgress" => Ok(progress::progress("plotPoints", &payload)),
+        "plotPointsStop" => Ok(progress::stop("plotPoints", &payload)),
         "stressAnalysis" => stress::analysis(payload, catalogs),
         "monteCarloRun" => monte_carlo::monte_carlo_run(payload, catalogs),
         "monteCarloProgress" => Ok(monte_carlo::progress(&payload)),
@@ -92,6 +98,31 @@ fn merit_display(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Valu
     let request = MeritRequest { design, operands, fringes: true };
     let design = request.design(catalogs).map_err(|e| e.to_string())?;
     MeritView::display(&design, &request).map_err(|e| e.to_string())
+}
+
+/// Scores both stacks on the same operand rows, each sampled for its own fringes.
+fn merit_pair(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
+    let score = |key| {
+        let design = payload
+            .get(key)
+            .cloned()
+            .ok_or_else(|| format!("The payload has no {key}."))?;
+        let request = MeritRequest {
+            design,
+            operands: payload.get("operands").cloned(),
+            fringes: true,
+        };
+        let design = request
+            .design(catalogs.clone())
+            .map_err(|error| error.to_string())?;
+        MeritView::compute(&design, &request).map_err(|error| error.to_string())
+    };
+    let before = score("design")?;
+    let after = score("candidateDesign")?;
+    Ok(json!({
+        "before": { "mf": before.mf, "omf": before.omf },
+        "after": { "mf": after.mf, "omf": after.omf },
+    }))
 }
 
 /// The MF of each design of `designs`, as the Merit Function Editor shows it for that design,

@@ -79,7 +79,7 @@ pub fn run() {
             }
         })
         .setup(move |app| {
-            let host = commands::host::HostState::new(&places)?;
+            let host = commands::host::HostState::new(&places, open)?;
             let materials = materials_dir(&host);
             app.manage(host);
             let state = app.state::<AppState>();
@@ -91,13 +91,17 @@ pub fn run() {
             // `window.open` of a tool torn out of the layout. It is made hidden, in the colour of
             // the theme, and shown when its page has drawn (`main_window`).
             let main = app.config().app.windows[0].clone();
+            let native_window_drag = float_windows::native_window_drag();
             tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .background_color(main_window::background(app.handle()))
                 .visible(false)
+                .initialization_script(format!("window.__TFSTUDIO_NATIVE_WINDOW_DRAG__ = {native_window_drag};"))
                 .on_new_window(float_windows::on_new_window(app.handle().clone()))
                 .build()?;
             main_window::reveal_after_fallback(app.handle().clone());
-            drag_ghost::prepare(app.handle());
+            if !native_window_drag {
+                drag_ghost::prepare(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -149,7 +153,7 @@ pub fn run() {
             commands::host::host_save_preferences_block,
             commands::host::host_load_folders,
             commands::host::host_save_design,
-            commands::host::host_take_pending_open_file,
+            commands::host::host_take_pending_open_files,
             commands::host::host_open_tfs_path,
             commands::host::host_import_tfs,
             commands::host::host_delete_item,
@@ -177,11 +181,13 @@ pub fn run() {
             commands::presets::host_integrals_save,
             commands::presets::host_integrals_delete,
             commands::presets::host_spectrum_pick_file,
+            commands::presets::host_import_vscode_theme,
             commands::presets::host_spectrum_save_file,
             commands::presets::host_zemax_pick_coating_file,
             commands::presets::host_zemax_save_coating_file,
             commands::presets::host_codev_pick_coating_file,
             commands::presets::host_codev_save_coating_file,
+            commands::presets::host_coating_pack,
             float_windows::host_float_claim,
             float_windows::host_float_control,
             float_windows::host_float_move,

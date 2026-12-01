@@ -30,13 +30,13 @@ A needle insertion comes from the [needle](/synthesis/needle/#needle-function) s
 
 **Max iterations**: the most iterations to run. 80 by default.
 
-**Target MF**: stop once the best MF falls below this value.
+**Target MF**: stop once the best MF falls below this value. If the refined starting design already meets the target, the run stops before its first iteration.
 
 **Start temp T₀**: the starting temperature, relative to the MF: 0.1 lets a design 10 % worse through about one time in three at the start. 0.3 by default.
 
 **Min thickness (nm)**: the thinnest a layer may be, for the layers the search adds, splits and refines. It starts from the strictest `MNT` row, or 1 nm without one, and is taken from it again when you switch designs; a note under the field shows when the two differ.
 
-**Smart starting design**: start from the best of the design and the quarter- and half-wave antireflection designs built from the pool, each refined first. Off by default, since on other targets it holds the search in an antireflection design's basin.
+**Smart starting design**: start from the best of the design and the quarter- and half-wave antireflection designs built from the pool, each refined first. If the coating being optimized contains a locked layer, the run refines the current design as its starting point. Off by default, since on other targets it holds the search in an antireflection design's basin.
 
 **Deep search**: when no new best has come for $P$ iterations, restart from the best design with one to three mutations at three times the jitter and the temperature back at **T₀**. The run then ends only at the **Target MF**, at the **Time budget (min)** or on **Stop**.
 
@@ -82,6 +82,8 @@ $$
 $I$ is **Max iterations**. With Deep search, $i$ counts from the last reheat and $I = \max(40,\ \text{Max iterations})$. The accept test uses the relative rise of the MF, so $T_0$ means the same on a design whose MF is $10^{-4}$ as on one whose MF is 1.
 
 ### Mutations
+
+Locked layers stay intact. The search can insert a needle between layers or inside an unlocked layer.
 
 $$
 \begin{aligned}

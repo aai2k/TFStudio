@@ -6,12 +6,14 @@ import { legendAbove, plotMargin } from '../chrome/plot.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import type { EChartsType } from 'echarts';
 import type { Palette } from '../../../../constants/colorPalettes.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import type { trialCurveRequest } from '../../../../utils/physics/errorAnalysis/monteCarloRequest.js';
 declare const React: typeof import('react');
 type Curve = { lambda: number[]; values: number[]; design: number[] };
-type Inputs = { char: string } & Record<string, unknown>;
-type Props = { trial: object | null; inputs: Inputs | null; c: Palette; name: string; designName: string; lambdaAxis: string };
+type Inputs = ReturnType<typeof trialCurveRequest<SavedDesign>>;
+type Props = { inputs: Inputs | null; c: Palette; name: string; designName: string; lambdaAxis: string };
 
-const { createElement: h, useEffect, useMemo, useRef } = React;
+const { createElement: h, useEffect, useRef } = React;
 
 const toPercent = (values: number[]) => Array.from(values, value => value * 100);
 
@@ -39,26 +41,23 @@ export function buildTrialOption({ curve, name, designName, color, c, lambdaAxis
 
 /**
  * The curve of the trial selected beside the design's own, computed on the
- * analysis worker from the trial's record (errorAnalysis/mcTrial.js
- * trialCurve) with `inputs`, `{ design, params, char, evalMode, environment }`,
- * the window's. The last curves stay drawn while the next are computed.
- * Nothing is drawn without inputs.
+ * backend from the run's original inputs and the trial's record.
+ * The last curves stay drawn while the next are computed.
  */
-export function TrialPlot({ trial, inputs, c, name, designName, lambdaAxis }: Props) {
+export function TrialPlot({ inputs, c, name, designName, lambdaAxis }: Props) {
     const divRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<EChartsType | null>(null);
     const shown = useRef<{ curve: Curve; name: string } | null>(null);
     const colors = useAnalysisColors('errorAnalysis') || ANALYSIS_DEFAULTS.errorAnalysis.colors;
-    const payload = useMemo(() => (trial && inputs ? { ...inputs, record: trial } : null), [trial, inputs]);
-    const { data } = useAnalysisEvaluation<Curve>(!!payload, 'trialCurve', payload);
-    if (data) shown.current = { curve: data, name };
+    const { data, payload } = useAnalysisEvaluation<Curve, Inputs | null>(!!inputs, 'trialCurve', inputs);
+    if (data && payload === inputs) shown.current = { curve: data, name };
     useEffect(() => {
         const drawn = shown.current;
         if (!drawn) {
             disposeChart(divRef.current, chartRef);
             return;
         }
-        const color = colors[inputs!.char] || colors.A;
+        const color = colors[String(inputs?.options.char)] || colors.A;
         drawChart(divRef.current, chartRef, buildTrialOption({ ...drawn, designName, color, c, lambdaAxis }));
     });
     useChartTeardown(divRef, chartRef);

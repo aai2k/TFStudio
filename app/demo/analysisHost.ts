@@ -1,7 +1,7 @@
 import { startEngine } from "./engine.js";
 import { queryEngine } from "./engineQueries.js";
 
-const analyzedJobs = /^(edgeSearch|filterSearch|monitoring|monteCarlo)(Run|Progress|Stop)$/;
+const analyzedJobs = /^(edgeSearch|filterSearch|monitoring|monteCarlo|plotPoints|pulseAnalysis)(Run|Progress|Stop)$/;
 const runs = new Map<string, ReturnType<typeof startEngine> & { progress: () => unknown }>();
 
 export async function evaluateAnalysis(operation: string, payload: unknown) {

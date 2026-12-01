@@ -53,6 +53,14 @@ impl Run {
     pub fn stop_flag(&self) -> &AtomicBool {
         &self.job.stopped
     }
+
+    pub fn is_stopped(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        if crate::browser::should_stop() {
+            self.job.stopped.store(true, Ordering::Relaxed);
+        }
+        self.job.stopped.load(Ordering::Relaxed)
+    }
 }
 
 impl Drop for Run {

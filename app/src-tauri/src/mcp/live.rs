@@ -15,7 +15,7 @@ use super::tools::Designs;
 use super::{same_request_id, tool_reply};
 use crate::live_link::{Client, LiveError};
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Binding {
     pub app_design_id: String,
@@ -77,7 +77,8 @@ enum Action {
     Delete,
     Apply {
         design_id: String,
-        app_design_id: String,
+        submitted: Arc<Value>,
+        binding: Binding,
         job: Option<usize>,
     },
 }
@@ -205,11 +206,13 @@ impl Live {
         binding: &Binding,
         designs: &Designs,
     ) -> Result<(), String> {
+        let submitted = Arc::clone(designs.get(design_id)?);
         let mut params = json!(binding);
-        params["design"] = (**designs.get(design_id)?).clone();
+        params["design"] = (*submitted).clone();
         let action = Action::Apply {
             design_id: design_id.into(),
-            app_design_id: binding.app_design_id.clone(),
+            submitted,
+            binding: binding.clone(),
             job,
         };
         self.send(
@@ -291,17 +294,19 @@ impl Action {
             Self::Add(id) => app_design(designs, id.as_deref(), answer, true),
             Self::Apply {
                 design_id,
-                app_design_id,
+                submitted,
+                binding: before,
                 ..
             } => {
                 let binding = Binding::read(&answer)?;
-                if binding.app_design_id != app_design_id {
+                if binding.app_design_id != before.app_design_id {
                     return Err(
                         "TFStudio returned a different design after applying the change".into(),
                     );
                 }
                 let design = returned_design(&mut answer)?;
-                let view = designs.set_from_app(Some(&design_id), design, binding)?;
+                let view =
+                    designs.confirm_apply(&design_id, &submitted, &before, design, binding)?;
                 Ok(merge(json!({"applied": true}), view))
             }
         }
@@ -347,4 +352,124 @@ fn failure_text(error: LiveError) -> String {
         "failed" => "TFStudio could not write or delete the design's file and told its user why. Nothing was changed.",
         _ => return format!("TFStudio refused it: {}", error.message),
     }.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mcp::tools::Tools;
+
+    fn apply_request(
+        live: &mut Live,
+        commands: &mpsc::Receiver<Command>,
+        designs: &Designs,
+    ) -> (u64, Value) {
+        let args = json!({"designId": "d1"});
+        live.call(&json!(1), "applyToApp", args.as_object().unwrap(), designs)
+            .unwrap();
+        let Command::Request { id, method, params } = commands.try_recv().unwrap() else {
+            panic!("expected an apply request");
+        };
+        assert_eq!(method, "apply");
+        (id, params)
+    }
+
+    #[test]
+    fn apply_receipt_keeps_an_interleaved_acknowledged_edit() {
+        let (sender, commands) = mpsc::channel();
+        let (events, _) = mpsc::channel();
+        let mut jobs = Jobs::new(events);
+        let mut live = Live {
+            sender,
+            pending: HashMap::new(),
+            next: 0,
+            closed: Arc::new(AtomicBool::new(false)),
+        };
+        let mut tools = Tools::new(Arc::default());
+        let design = automation_design(&tools);
+        tools.designs.add_with_binding(
+            design,
+            Some(Binding {
+                app_design_id: "desktop-1".into(),
+                revision: "r1".into(),
+            }),
+        );
+
+        let (id, request) = apply_request(&mut live, &commands, &tools.designs);
+        assert_eq!(request["revision"], "r1");
+        assert_eq!(
+            request["design"]["frontLayers"][0]["thickness"].as_f64(),
+            Some(90.0)
+        );
+
+        let edit = json!({"designId": "d1", "index": 0, "thickness": 125});
+        let edit = tools
+            .call("setLayer", edit.as_object().unwrap().clone())
+            .unwrap();
+        assert_eq!(edit["front"][0]["thickness"].as_f64(), Some(125.0));
+
+        let reply = live
+            .finish(
+                id,
+                Ok(receipt(request["design"].clone(), "r2")),
+                None,
+                &mut tools.designs,
+                &mut jobs,
+            )
+            .unwrap();
+        let applied = &reply["result"]["structuredContent"];
+        assert_eq!(applied["applied"], true);
+        assert_eq!(applied["sessionChanged"], true);
+        assert_eq!(applied["appRevision"], "r2");
+        assert_eq!(applied["front"][0]["thickness"].as_f64(), Some(90.0));
+        let show = json!({"designId": "d1"});
+        let stored = tools
+            .call("showDesign", show.as_object().unwrap().clone())
+            .unwrap();
+        assert_eq!(stored["front"][0]["thickness"].as_f64(), Some(125.0));
+
+        let (id, request) = apply_request(&mut live, &commands, &tools.designs);
+        assert_eq!(request["revision"], "r2");
+        assert_eq!(
+            request["design"]["frontLayers"][0]["thickness"].as_f64(),
+            Some(125.0)
+        );
+
+        let mut stored_by_app = request["design"].clone();
+        stored_by_app["name"] = json!("Desktop name");
+        let reply = live
+            .finish(
+                id,
+                Ok(receipt(stored_by_app, "r3")),
+                None,
+                &mut tools.designs,
+                &mut jobs,
+            )
+            .unwrap();
+        assert!(
+            reply["result"]["structuredContent"]
+                .get("sessionChanged")
+                .is_none()
+        );
+        let stored = tools
+            .call("showDesign", show.as_object().unwrap().clone())
+            .unwrap();
+        assert_eq!(stored["name"], "Desktop name");
+        assert_eq!(tools.designs.binding("d1").unwrap().unwrap().revision, "r3");
+    }
+
+    fn automation_design(tools: &Tools) -> Value {
+        let design =
+            crate::automation::call("newDesign", vec![json!({})], &tools.catalogs).unwrap();
+        crate::automation::call(
+            "insertLayer",
+            vec![design, json!({"material": "MgF2", "thickness": 90})],
+            &tools.catalogs,
+        )
+        .unwrap()
+    }
+
+    fn receipt(design: Value, revision: &str) -> Value {
+        json!({"appDesignId": "desktop-1", "revision": revision, "design": design})
+    }
 }

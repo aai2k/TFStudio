@@ -67,7 +67,7 @@ function runControls({ state, ea, c }: { state: State; ea: Words; c: Palette }) 
 export function ErrorAnalysis({ c, t }: { c: Palette; t: typeof en }) {
     const ea = t.errorAnalysis;
     const dt = t.dataTable;
-    const { design, evalMode, updateDesign, checkpoint } = useDesign();
+    const { design, evalMode, updateDesign } = useDesign();
     const state = useErrorAnalysis({ design, evalMode, noLayersMessage: ea.noLayers });
     // The run as the window shows it: the spread in the environment the
     // droplist names (useErrorAnalysis.js shownSpread).
@@ -129,8 +129,8 @@ export function ErrorAnalysis({ c, t }: { c: Palette; t: typeof en }) {
             ),
         }, h(ResultsGrid<(typeof rows)[number]>, { columns, rows, c })),
         state.showTrials && result?.trials && h(TrialsModal, {
-            result, design, c, t, corridorSigma, updateDesign, checkpoint,
-            curve: { params: state.params, char: state.char, evalMode, environment: state.environment.views[0]!.id },
+            result, currentDesign: design, c, t, corridorSigma, updateDesign,
+            environment: state.environment.views[0]!.id,
             onClose: () => state.setShowTrials(false),
         }),
     );

@@ -45,6 +45,7 @@ pub(crate) use scoring::{evaluate_groups, grouped_merits};
 pub(crate) use synthesis::candidate_environment::{
     candidate_environments, synthesis_environments, synthesis_rows,
 };
+pub(crate) use synthesis::manual_groups::Groups as ManualNeedleGroups;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tf_design::Design;

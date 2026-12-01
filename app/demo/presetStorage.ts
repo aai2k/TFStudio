@@ -17,7 +17,8 @@ function loadLegacy() {
 
 async function importPresets() {
   if (await read("legacy-presets-v1", () => false)) return;
-  const presets = await legacyItems<{ kind: string; name: string; preset: Preset }>("presets");
+  const presets = await legacyItems<{ kind: string; name: string; preset: Preset }>("presets").catch(() => []);
+  if (presets.length === 0) return;
   for (const row of presets) {
     const kind = row.kind === "report" ? "reports" : row.kind;
     if (!["meritFunctions", "qualifiers", "reports", "integrals"].includes(kind) || !row.preset) continue;

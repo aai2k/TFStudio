@@ -14,10 +14,8 @@
  * `deviation` or `interlayers` is the recipe the design is judged with
  * (toleranceSpecInputs.js).
  *
- * Every check is read at its own Step by the backend. Until it answers the
- * checks show no value. While an optimizer run goes the backend is not asked,
- * as each design the run reports would cancel the last evaluation before it
- * ends.
+ * The backend reads each check at its own Step. During a run without a cone
+ * of incidence it reads the latest sample at the default steps.
  *
  * Renders an aggregate badge plus a chip per *failing* qualifier (all-pass just
  * shows the green badge); a tooltip lists every qualifier's value. Returns null
@@ -30,7 +28,8 @@
 import { aggregateVerdict, qualifierSummary, qualifierValueText } from '../utils/synthesis/qualifiers.js';
 import { failureOf } from '../utils/environments/environmentSpecification.js';
 import { environmentLabel } from './windows/design/environments/currentEnvironment.js';
-import { useFineSpecification } from './windows/design/specification/useSpecificationResults.js';
+import { useCoarseSpecification, useFineSpecification } from './windows/design/specification/useSpecificationResults.js';
+import { coneIsActive, makeConeSpec } from '../utils/physics/optimizer.js';
 import { DesignContext } from '../state/DesignContext.js';
 import type { CSSProperties, ReactNode } from 'react';
 import type { Palette } from '../constants/colorPalettes.js';
@@ -51,16 +50,17 @@ const pending = (quals: Qualifier[]): Result[] => quals.map(() => ({ value: null
 
 /**
  * Each design's Specification results, in the order of `designs`, from the
- * backend; checks with no value until it answers, and while an optimizer run
- * goes. A design the backend cannot evaluate has none. `recipe` must keep its
- * identity between renders.
+ * backend. `recipe` must keep its identity between renders.
  */
 export function useSpecVerdictResults(designs: Design[], recipe: object): Result[][] {
     const quals = designs[0]?.qualifiers || [];
     const optimizing = !!useContext(DesignContext)?.isOptimizing;
+    const underCone = designs.some(design => coneIsActive(makeConeSpec(design.cone)));
+    const approximate = useCoarseSpecification(designs, optimizing && !underCone, recipe);
     const fine = useFineSpecification(designs, !optimizing, recipe);
     const none = useMemo(() => designs.map(() => pending(quals)), [designs, quals]);
-    return fine ? fine.map((results, i) => (results as Result[] | null) || none[i]!) : none;
+    const answer = optimizing ? approximate : fine;
+    return answer ? answer.map((results, i) => (results as Result[] | null) || none[i]!) : none;
 }
 
 // Merge per-qualifier as worst-case (pass only if it passes for all designs,

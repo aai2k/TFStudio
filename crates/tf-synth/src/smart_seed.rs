@@ -4,6 +4,26 @@ use tf_design::{Design, DesignError, Layer};
 
 use crate::Seed;
 
+/// A replacement seed must keep the locked layers in the same order on their coating.
+pub(crate) fn preserves_locked_layers(before: &[Layer], after: &[Layer]) -> bool {
+    fn locked(layers: &[Layer]) -> impl Iterator<Item = (&Option<String>, &Option<String>, f64)> {
+        layers
+            .iter()
+            .filter(|layer| layer.locked == Some(true))
+            .map(|layer| (&layer.id, &layer.material, layer.thickness_nm()))
+    }
+
+    let mut after = locked(after);
+    locked(before).all(|layer| after.any(|entry| entry == layer))
+}
+
+impl Seed {
+    pub(crate) fn preserves_locked_layers(&self, design: &Design) -> bool {
+        preserves_locked_layers(&design.front_layers, &self.front_layers)
+            && preserves_locked_layers(&design.back_layers, &self.back_layers)
+    }
+}
+
 const LOW: usize = 0;
 const MEDIUM: usize = 1;
 const HIGH: usize = 2;
@@ -148,15 +168,23 @@ pub fn ar_seed_candidates(
     pool: &[String],
     max_layers: usize,
 ) -> Result<Vec<Seed>, DesignError> {
-    let lambda_nm = design.reference_wavelength_nm();
-    let lambda_nm = if lambda_nm == 0.0 { 550.0 } else { lambda_nm };
-    let films = indexed_films(design, pool, lambda_nm)?;
-    let roles = role_choices(&films);
     let mut seeds = vec![Seed {
         name: "current".into(),
         front_layers: design.front_layers.clone(),
         back_layers: design.back_layers.clone(),
     }];
+    let active = if design.surface_mode() == "back_only" {
+        &design.back_layers
+    } else {
+        &design.front_layers
+    };
+    if active.iter().any(|layer| layer.locked == Some(true)) {
+        return Ok(seeds);
+    }
+    let lambda_nm = design.reference_wavelength_nm();
+    let lambda_nm = if lambda_nm == 0.0 { 550.0 } else { lambda_nm };
+    let films = indexed_films(design, pool, lambda_nm)?;
+    let roles = role_choices(&films);
     let mut seen = HashSet::new();
     for &template in TEMPLATES
         .iter()
@@ -210,7 +238,6 @@ mod tests {
     fn reference_candidates_keep_the_first_template_for_each_stack() {
         let mut design = Design::new("AR");
         design.front_layers.push(Layer::new("TiO2", 27.0));
-        design.front_layers[0].locked = Some(true);
         let candidates = ar_seed_candidates(&design, &pool(&["TiO2", "SiO2"]), 4).unwrap();
         let silica = 94.18383085873734;
         let titania = 54.6376359331482;
@@ -244,6 +271,32 @@ mod tests {
         for (candidate, stack) in candidates.iter().zip(expected) {
             stack_is(&candidate.front_layers, stack);
         }
+    }
+
+    #[test]
+    fn templates_only_replace_a_coating_without_locks() {
+        let mut design = Design::new("Locked front");
+        let mut layer = Layer::new("TiO2", 27.0);
+        layer.locked = Some(true);
+        design.front_layers.push(layer.clone());
+        let materials = pool(&["TiO2", "SiO2"]);
+        let seeds = ar_seed_candidates(&design, &materials, 4).unwrap();
+        assert_eq!(seeds.len(), 1);
+        assert_eq!(seeds[0].front_layers, [layer.clone()]);
+
+        design.surface_mode = Some("back_only".into());
+        let seeds = ar_seed_candidates(&design, &materials, 4).unwrap();
+        assert!(seeds.len() > 1);
+        assert!(
+            seeds
+                .iter()
+                .all(|seed| seed.preserves_locked_layers(&design))
+        );
+
+        design.back_layers.push(layer);
+        let seeds = ar_seed_candidates(&design, &materials, 4).unwrap();
+        assert_eq!(seeds.len(), 1);
+        assert!(seeds[0].preserves_locked_layers(&design));
     }
 
     #[test]

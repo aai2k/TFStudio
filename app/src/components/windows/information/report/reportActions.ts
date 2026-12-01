@@ -104,11 +104,19 @@ export function useExportActions({ W, html, doc, items, paper, tr, branding, met
     const exportHtml = useCallback(() => run(() =>
         (window as Host).electronAPI?.saveReportHtml?.(html, reportFileBase(doc, items) + '.html')), [run, html, doc, items]);
 
-    const copyTables = useCallback(() => {
+    const copyTables = useCallback(async () => {
         if (!html) return;
-        if (navigator.clipboard) navigator.clipboard.writeText(tablesAsText(html));
-        setStatus({ kind: 'ok', msg: W.copied });
+        try {
+            await navigator.clipboard.writeText(tablesAsText(html));
+            setStatus({ kind: 'ok', msg: W.copied });
+        } catch (error) {
+            setStatus({ kind: 'err', msg: W.exportFailed((error as Error).message) });
+        }
     }, [W, html, setStatus]);
 
-    return { exportPdf, exportHtml, copyTables };
+    return {
+        exportPdf: (window as Host).electronAPI?.exportReportPdf ? exportPdf : undefined,
+        exportHtml,
+        copyTables: typeof navigator.clipboard?.writeText === 'function' ? copyTables : undefined,
+    };
 }

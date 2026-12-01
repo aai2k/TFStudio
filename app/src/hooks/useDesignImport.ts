@@ -33,8 +33,7 @@ type Actions = Tree & Omit<Inputs, 'tree'> & { setDesignImport: Dispatch<SetStat
 type Host = Window & { electronAPI?: { importTfs?: (rows: object) => Promise<OpenResult>;
     openTfsPath?: (path: string, rows: object) => Promise<OpenResult>;
     importDesignFiles?: () => Promise<{ success: boolean; canceled?: boolean; error?: string; files: ImportFile[] }>;
-    onOpenFile?: (callback: (path: string | null) => void) => () => void;
-    takePendingOpenFile?: () => Promise<string | null> } };
+    onOpenFile?: (callback: (path: string) => Promise<void>) => () => void } };
 const { useState, useEffect, useRef, useCallback } = React;
 
 // The id of the design as it now stands in the tree, or null if it could not be
@@ -168,9 +167,7 @@ export function useDesignImport({ tree, addItemFromDesign, openTool, setMessageN
     // command line has to be found in it before it is imported as a copy.
     useEffect(() => {
         if (!tree.foldersLoaded) return;
-        const unsubscribe = (window as Host).electronAPI?.onOpenFile?.(openDesignFromPath);
-        (window as Host).electronAPI?.takePendingOpenFile?.().then(openDesignFromPath).catch(() => {});
-        return unsubscribe;
+        return (window as Host).electronAPI?.onOpenFile?.(openDesignFromPath);
     }, [tree.foldersLoaded, openDesignFromPath]);
 
     return {

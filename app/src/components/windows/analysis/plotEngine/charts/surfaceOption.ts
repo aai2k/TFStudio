@@ -10,19 +10,20 @@
 import { layerSymbol, parseAxisVar, surfaceAxisLabel } from '../../../../../utils/physics/plotQuantities.js';
 import {
     cartesianOption, chartToolbox, formatChartNumber, formatChartReadout, itemTooltip,
-    niceAxisBounds, niceTickInterval,
+    niceAxisBounds,
 } from '../../../../ui/chartOptions.js';
 import { plotMargin } from '../../chrome/plot.js';
 import { axisTitle, quantitySymbol, quantityUnit } from '../quantityLabels.js';
 import { colorScale } from './colorScales.js';
+import { heatmapBands, heatmapEdges } from './heatmapAxes.js';
 import type { EChartsOption, CustomSeriesRenderItemParams, CustomSeriesRenderItemAPI, SeriesOption, TooltipComponentOption, XAxisComponentOption, YAxisComponentOption, VisualMapComponentOption } from 'echarts';
 import type { Palette } from '../../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../../utils/io/newDesign.js';
 import type en from '../../../../../constants/locales/en.js';
 import type { SurfaceSpec, SurfaceResult } from '../surfaceRunner.js';
+import type { HeatmapImage } from '../heatmapImage.js';
 type Extent = { min: number; max: number };
-type Image = HTMLCanvasElement & { imageId: number };
-type View = { t: typeof en; barHeight?: number; image?: Image | null; range?: [number, number] | null };
+type View = { t: typeof en; barHeight?: number; image?: HeatmapImage | null; range?: [number, number] | null };
 
 const SURFACE_INTERACTION = Object.freeze({
     rotateSensitivity: 2.5,
@@ -148,42 +149,19 @@ function sweptBounds(values: number[]) {
     return max > min ? { min, max } : niceAxisBounds(min, max);
 }
 
-// How close a sample must sit to a multiple of the label step, in steps.
-const ON_STEP = 1e-6;
-
-/**
- * Which samples of a heatmap axis carry a label. Where the samples land on a
- * 1, 2, 2.5 or 5 step chosen for about eight labels, those samples are
- * labelled, 400, 450, 500 nm or 0, 10, 20 degrees, and an end off that step
- * only when it is half a step or more from the nearest labelled sample. A grid
- * that lands on no such step is labelled every sixth or so of its samples and
- * at both ends.
- */
-export function heatmapLabelled(data: number[]) {
-    const values = data.map(Number);
-    const last = values.length - 1;
-    const stride = Math.max(1, Math.ceil(last / 6));
-    const byStride = (index: number) => index === 0 || index === last || index % stride === 0;
-    if (last < 1 || !values.every(Number.isFinite)) return byStride;
-    const step = niceTickInterval(Math.abs(values[last]! - values[0]!), { targetTicks: 8 });
-    const onStep = values.map(value => Math.abs(value / step - Math.round(value / step)) < ON_STEP);
-    const round = values.filter((_, index) => onStep[index]);
-    if (round.length < 2) return byStride;
-    const clear = (value: number) => round.every(other => Math.abs(other - value) >= step / 2);
-    return (index: number) => onStep[index] || ((index === 0 || index === last) && clear(values[index]!));
-}
-
-function heatmapAxis(data: number[], name: string, c: Palette) {
-    const showLabel = heatmapLabelled(data);
+function heatmapAxis(edges: number[], name: string, c: Palette) {
+    const first = edges[0]!;
+    const last = edges[edges.length - 1]!;
     return {
-        type: 'category', data, name, boundaryGap: true,
+        type: 'value', name, min: Math.min(first, last), max: Math.max(first, last),
+        inverse: first > last, splitNumber: 8,
         nameLocation: 'middle', nameGap: 28,
         nameTextStyle: { color: c.text, fontSize: 11 },
         axisLine: { show: true, lineStyle: { color: c.text } },
-        axisTick: { show: true, interval: showLabel },
+        axisTick: { show: true },
         axisLabel: {
             color: c.text, fontSize: 10, hideOverlap: true,
-            interval: showLabel, formatter: formatChartNumber,
+            formatter: formatChartNumber,
         },
         splitLine: { show: false },
     };
@@ -264,16 +242,16 @@ function colorBar({ label, colors, extent, barHeight, c, legendOnly = false, ran
     };
 }
 
-/**
- * The whole grid as one image. `renderItem` runs again on a resize and blits
- * the same image at the new size, which is the entire cost.
- *
- * The corners are taken through the axes rather than from the plot rect, so a
- * zoomed axis moves and scales the image with its own labels. Drawn to the
- * outer edges of the first and last band, because a category axis puts index 0
- * at the centre of its band and the image starts half a band earlier.
- */
-function heatmapImageSeries(zLabel: string, image: Image | null, columns: number, rows: number) {
+function heatmapRect(api: CustomSeriesRenderItemAPI, xFrom: number, xTo: number, yFrom: number, yTo: number) {
+    const [x0, y0] = api.coord([xFrom, yFrom]) as [number, number];
+    const [x1, y1] = api.coord([xTo, yTo]) as [number, number];
+    return { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
+}
+
+/** Reuse the same raster on resize, blitting unequal edge cells at their own widths. */
+function heatmapImageSeries(zLabel: string, image: HeatmapImage, xEdges: number[], yEdges: number[]) {
+    const xBands = heatmapBands(xEdges, image.stride[0]);
+    const yBands = heatmapBands(yEdges, image.stride[1]);
     return {
         name: zLabel, type: 'custom', coordinateSystem: 'cartesian2d',
         data: [0], animation: false, silent: true,
@@ -282,40 +260,38 @@ function heatmapImageSeries(zLabel: string, image: Image | null, columns: number
         // a freshly rasterised grid would look like no change at all and the
         // chart would go on drawing the previous one. Its id is what that
         // comparison sees instead. ECharts ignores the field.
-        imageId: image?.imageId ?? null,
-        renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
-            // A category axis puts whole indices at band centres and rounds
-            // anything between, so the band size is measured from two adjacent
-            // centres rather than asked for at a half index. The image's outer
-            // edge is then half a band beyond the first centre. The y axis runs
-            // bottom up and the image top down, so its origin is the far end.
-            const first = api.coord([0, 0]);
-            const next = api.coord([1, 1]);
-            const bandX = next[0]! - first[0]!;
-            const bandY = first[1]! - next[1]!;
-            const width = columns * bandX;
-            const height = rows * bandY;
-            return {
+        imageId: image.imageId,
+        renderItem: (params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => ({
+            type: 'group',
+            clipPath: { type: 'rect', shape: params.coordSys },
+            children: yBands.flatMap(y => xBands.map(x => ({
                 type: 'image',
                 style: {
-                    image,
-                    x: first[0]! - bandX / 2,
-                    y: first[1]! + bandY / 2 - height,
-                    width, height,
+                    ...heatmapRect(api, x.from, x.to, y.from, y.to),
+                    image, sx: x.start, sy: image.height - y.end,
+                    sWidth: x.end - x.start, sHeight: y.end - y.start,
                 },
-                // Zoomed in, most of the image falls outside the plot.
-                clipPath: { type: 'rect', shape: params.coordSys },
-            };
-        },
+            }))),
+        }),
     };
 }
 
 // One rectangle per cell, each of them hit-testable. Kept for a caller with no
 // canvas to rasterise onto, such as a server render.
-function heatmapCellSeries(zLabel: string, heatmap: number[][], c: Palette) {
+function heatmapCellSeries(zLabel: string, heatmap: number[][], xEdges: number[], yEdges: number[], c: Palette) {
     return {
-        name: zLabel, type: 'heatmap', data: heatmap, progressive: 5000,
-        emphasis: { itemStyle: { borderColor: c.text, borderWidth: 1 } }, animation: false,
+        name: zLabel, type: 'custom', coordinateSystem: 'cartesian2d', data: heatmap,
+        progressive: 5000, animation: false, encode: { x: [], y: [], tooltip: [0, 1, 2] },
+        renderItem: (_params: CustomSeriesRenderItemParams, api: CustomSeriesRenderItemAPI) => {
+            if (!Number.isFinite(api.value(2))) return;
+            const x = Number(api.value(0)), y = Number(api.value(1));
+            return {
+                type: 'rect',
+                shape: heatmapRect(api, xEdges[x]!, xEdges[x + 1]!, yEdges[y]!, yEdges[y + 1]!),
+                style: { fill: api.visual('color') },
+                emphasis: { style: { stroke: c.text, lineWidth: 1 } },
+            };
+        },
     };
 }
 
@@ -346,6 +322,8 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
         targetTicks: 6, minInterval: percent ? 1 : 0,
     });
     if (spec.render === 'heatmap') {
+        const xEdges = heatmapEdges(result.x);
+        const yEdges = heatmapEdges(result.y);
         return cartesianOption({
             colors: c,
             grid: { ...plotMargin(), right: 84 },
@@ -358,15 +336,15 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
             tooltip: image
                 ? { show: false }
                 : surfaceTooltip(result, xName, yName, zLabel, c) as unknown as TooltipComponentOption,
-            xAxis: heatmapAxis(result.x, xName, c) as XAxisComponentOption,
-            yAxis: heatmapAxis(result.y, yName, c) as YAxisComponentOption,
+            xAxis: heatmapAxis(xEdges, xName, c) as XAxisComponentOption,
+            yAxis: heatmapAxis(yEdges, yName, c) as YAxisComponentOption,
             visualMap: colorBar({
                 label: barLabel, colors, extent, barHeight, c,
                 legendOnly: !!image, range,
             }) as VisualMapComponentOption,
             series: [image
-                ? heatmapImageSeries(zLabel, image, result.x.length, result.y.length)
-                : heatmapCellSeries(zLabel, surfaceData(result, scale, true), c)] as unknown as SeriesOption[],
+                ? heatmapImageSeries(zLabel, image, xEdges, yEdges)
+                : heatmapCellSeries(zLabel, surfaceData(result, scale, true), xEdges, yEdges, c)] as unknown as SeriesOption[],
         });
     }
     return {
@@ -394,6 +372,7 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
             // The mesh is the one series that wants the grid as points; the
             // flat map draws an image or its own cells and never reads this.
             type: 'surface', name: zLabel, data: surfaceData(result, scale),
+            dataShape: [result.y.length, result.x.length],
             shading: 'lambert', wireframe: { show: false },
             itemStyle: { opacity: 1 }, silent: false,
         }],

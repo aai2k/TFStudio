@@ -1,5 +1,4 @@
 import { embedDesignMaterials } from '../../../utils/materials/designMaterials.js';
-import { trialCurveRequest } from '../../../utils/physics/errorAnalysis/monteCarloRequest.js';
 import { designWithPool } from '../../../utils/synthesis/poolRequest.js';
 import { hasEnvironments } from '../../../utils/environments/environments.js';
 import { evaluateSpecification } from '../../../utils/environments/environmentSpecification.js';
@@ -21,6 +20,7 @@ type Payload = {
 type Answer<Data> = { data: Data | null; error: string | null; busy: boolean };
 type Evaluation<Data, Request> = Answer<Data> & { payload?: Request | null; operation?: string | null };
 type AnalysisWindow = Window & { electronAPI?: Pick<typeof electronApi, 'analysisEvaluate'> };
+type Progress = { done: number; total: number };
 
 const { useEffect, useState } = React;
 
@@ -54,6 +54,8 @@ const FAILED = { data: null, error: 'ANALYSIS_EVALUATION_FAILED', busy: false };
 function runOnBackend(operation: string, payload: Payload | null): Promise<unknown> {
     const run = (window as AnalysisWindow).electronAPI?.analysisEvaluate;
     if (!run) return Promise.reject(new Error('The backend has no analysis evaluation.'));
+    // Both requests already carry the run's material definitions and environment designs.
+    if (operation === 'monteCarloRun' || operation === 'trialCurve') return run(operation, payload);
     const sent = portable(payload)!;
     // A design's specification is judged environment by environment, each on the design that
     // environment sees, one evaluation of the backend for each. A design whose materials resolve
@@ -69,12 +71,6 @@ function runOnBackend(operation: string, payload: Payload | null): Promise<unkno
     const glass = sent.options?.chipMaterial || sent.setup?.chips?.chipMaterial;
     if (['monitorWorksheet', 'autoChipLambdas', 'processSteps', 'processLive'].includes(operation) && glass) {
         return run(operation, { ...sent, design: designWithPool(payload!.design!, [{ id: glass }]) });
-    }
-    // The curve of one Monte Carlo trial from its record, beside the design's own: the request
-    // carries the design, the grid and the environment as the window sees them.
-    if (operation === 'trialCurve') {
-        const { design, params, ...trial } = payload!;
-        return run(operation, trialCurveRequest(design, params, trial as { char: unknown; evalMode: unknown; record: unknown; environment?: string }));
     }
     // A layer sensitivity ranking of a design with environments reads the merit in each of the
     // environments the probe names, each on the design that environment sees.
@@ -94,18 +90,25 @@ function runOnBackend(operation: string, payload: Payload | null): Promise<unkno
     return run(operation, sent);
 }
 
-// Runs `operation` on the backend and reports its answer through `report`; returns what
-// stops listening for it.
+// Returns the cleanup for the request, including cancellation for Pulse Analysis.
 function watchedEvaluation(operation: string, payload: Payload | null, report: (answer: Answer<unknown>) => void) {
+    const pulse = operation === 'pulseAnalysis' && payload ? new AbortController() : null;
     let live = true;
-    runOnBackend(operation, payload).then(
+    const answer = pulse
+        ? evaluateCancellableAnalysis('pulseAnalysis', payload!, pulse.signal)
+        : runOnBackend(operation, payload);
+    answer.then(
         data => { if (live) report({ data, error: null, busy: false }); },
         error => {
+            if (!live) return;
             console.error('[Analysis evaluation]', error);
-            if (live) report(FAILED);
+            report(FAILED);
         },
     );
-    return () => { live = false; };
+    return () => {
+        live = false;
+        pulse?.abort();
+    };
 }
 
 /**
@@ -134,4 +137,39 @@ export function useAnalysisEvaluation<Data = unknown, Request extends object | n
  */
 export function evaluateOnAnalysisWorker(operation: string, payload: object | null): Promise<unknown> {
     return runOnBackend(operation, payload as Payload | null);
+}
+
+/** Runs an interactive analysis with a backend job ID and optional progress. */
+export async function evaluateCancellableAnalysis(
+    operation: 'pulseAnalysis' | 'plotPoints', payload: object, signal: AbortSignal,
+    progress?: (value: Progress) => void,
+): Promise<unknown> {
+    signal.throwIfAborted();
+    const runId = crypto.randomUUID();
+    let active = true;
+    let stopDelivered = false;
+    const poll = () => {
+        if (signal.aborted) {
+            // Repeat until accepted in case the worker has yet to register the job.
+            if (!stopDelivered) {
+                void evaluateOnAnalysisWorker(`${operation}Stop`, { runId })
+                    .then(delivered => { stopDelivered = Boolean(delivered); }).catch(() => {});
+            }
+        } else if (progress) {
+            void evaluateOnAnalysisWorker(`${operation}Progress`, { runId }).then(result => {
+                if (active && !signal.aborted && result) progress(result as Progress);
+            }).catch(() => {});
+        }
+    };
+    signal.addEventListener('abort', poll);
+    const timer = setInterval(poll, 100);
+    try {
+        const answer = await evaluateOnAnalysisWorker(`${operation}Run`, { ...payload, runId });
+        signal.throwIfAborted();
+        return answer;
+    } finally {
+        active = false;
+        clearInterval(timer);
+        signal.removeEventListener('abort', poll);
+    }
 }

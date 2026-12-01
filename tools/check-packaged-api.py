@@ -36,6 +36,30 @@ def checked_client(legacy):
     return importlib.import_module("tfstudio")
 
 
+def check_current_client(exe, data):
+    source = Path(__file__).resolve().parents[1] / "app/src-tauri/script-runtime/source/python"
+    script = """
+import os
+from pathlib import Path
+import sys
+import tfstudio
+
+assert Path(tfstudio.__file__).resolve().parents[1] == Path(os.environ["PYTHONPATH"])
+with tfstudio.TFStudio(exe=sys.argv[1], data_dir=sys.argv[2]) as tf:
+    design = tf.new_design(name="Batch")
+    worksheet = design.batch_measurements()["worksheet"]
+    worksheet["settings"]["thicknessNm"] = 250
+    design.set_batch_measurements(worksheet)
+    assert design.batch_measurements()["worksheet"]["settings"]["thicknessNm"] == 250
+    batch = design.fit_batch_measurements(settings={"thickness_nm": 250})
+    assert batch == {"results": [], "completed": 0, "total": 0, "stopped": False}
+"""
+    subprocess.run([sys.executable, "-B", "-c", script, str(exe), str(data)],
+                   cwd=data, env=dict(os.environ, PYTHONPATH=str(source)),
+                   check=True, timeout=TIMEOUT_SECONDS)
+    print("Passed Python source client import and Batch Measurements calls")
+
+
 @contextmanager
 def client_deadline(clients, end_by_force):
     # The pinned client's call waits are unbounded. Keep the two child handles so
@@ -316,6 +340,7 @@ def main():
         packaged_data, legacy_data = scratch / "packaged", scratch / "legacy"
         for data in (packaged_data, legacy_data):
             shutil.copytree(user_catalog, data / "Materials" / "user")
+        check_current_client(exe, packaged_data)
         small, long = scratch / "small.tfs", scratch / "long.tfs"
         write_refinement_design(small, [25, 40, 110, 85], {"type": "RAV", "target": 0})
         long_design = write_refinement_design(long, [25 + i * 13 % 95 for i in range(60)],

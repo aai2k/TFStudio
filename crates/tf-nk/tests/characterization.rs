@@ -3,14 +3,17 @@
 //! `characterizeFilm` on the requests the window builds, is run through `characterize_film` with
 //! the same request, and the answer compared with the JavaScript's.
 
+use num_complex::Complex64;
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tf_nk::{
     Characterization, Fit, Hooks, Progress, Quantity, Request, Stopped, channel_difference,
     characterize_film,
 };
+use tf_optics::psi_delta;
+use tmmcore::{Layer, Polarization, Stack, coefficients};
 
 #[derive(Deserialize)]
 struct Data {
@@ -300,6 +303,54 @@ fn a_stop_ends_the_run_where_it_is() {
     };
     assert_eq!(characterize_film(&case.request, &hooks), Err(Stopped));
     assert_eq!(*heard.borrow(), ["scan", "ranking"]);
+}
+
+#[test]
+fn ellipsometry_alignment_follows_delta_through_a_turn() {
+    let thickness = 150.0;
+    let (n, k) = (2.2, 0.015);
+    let angle = 65.0;
+    let stack = Stack {
+        incident: 1.0.into(),
+        substrate: 1.52.into(),
+        layers: &[Layer {
+            index: Complex64::new(n, k),
+            thickness_nm: thickness,
+        }],
+    };
+    let angles = |lambda| {
+        let reflection = |pol| coefficients(lambda, angle, pol, &stack).unwrap().reflection;
+        psi_delta(reflection(Polarization::S), reflection(Polarization::P))
+    };
+    let psi_grid: Vec<_> = (450..=790).step_by(10).map(f64::from).collect();
+    let delta_grid: Vec<_> = (445..=795).step_by(10).map(f64::from).collect();
+    let psi: Vec<_> = psi_grid.iter().map(|&lambda| angles(lambda).0).collect();
+    let delta: Vec<_> = delta_grid.iter().map(|&lambda| angles(lambda).1).collect();
+    assert!(angles(595.0).1 < 10.0 && angles(605.0).1 > 350.0);
+    let medium = |n| json!({"n": vec![n; psi_grid.len()], "k": vec![0.0; psi_grid.len()]});
+    let request = serde_json::from_value(json!({
+        "channels": [
+            {"quantity":"PSI","lambdas":psi_grid,"values":psi,"aoi":angle},
+            {"quantity":"DEL","lambdas":delta_grid,"values":delta,"aoi":angle,
+             "deltaConvention":"reversed"}
+        ],
+        "sample": {
+            "geometry":"coating","lambdas":psi_grid,"incident":medium(1.0),
+            "substrate":medium(1.52),"exit":medium(1.0)
+        },
+        "indexModel":"cauchy","thicknessNm":thickness,"fixThickness":true
+    }))
+    .unwrap();
+    let Characterization::Fitted(result) = characterize_film(&request, &Hooks::default()).unwrap()
+    else {
+        panic!("no ellipsometric fit");
+    };
+    assert_eq!(result.resampled, [Quantity::Del]);
+    let measured_delta = result.measured.get(Quantity::Del).unwrap()[15];
+    assert!((measured_delta - angles(600.0).1).abs() < 0.001);
+    assert!(result.residuals.get(Quantity::Del).unwrap().rms < 0.001);
+    let (fitted_n, fitted_k) = result.fit.nk(600.0);
+    assert!((fitted_n - n).abs() < 0.0001 && (fitted_k - k).abs() < 0.0001);
 }
 
 /// Runs one case and says how it went against the JavaScript: what failed, and whether it fitted.

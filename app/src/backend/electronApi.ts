@@ -79,6 +79,8 @@ const floatBridge = (label: Promise<string | null>) => {
       withLabel((named) => void invoke("host_float_control", { label: named, action: "show" })),
     windowControl: (action: WindowAction): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action })),
+    startWindowDrag: (): void =>
+      withLabel((named) => void invoke("host_float_control", { label: named, action: "drag" }).catch(console.error)),
     /** Moves the window to `{x, y}` on the desktop; `{end: true}` closes a drag, which needs nothing here. */
     moveWindow: (move: { x?: number; y?: number; end?: boolean }): void => {
       if (move.end || !Number.isFinite(move.x) || !Number.isFinite(move.y)) return;
@@ -137,20 +139,27 @@ export const electronApi = {
   platform: hostPlatform(),
   /** This host can give a tool a top-level window of its own, so a tab may be torn out of the layout. */
   nativeWindows: true,
+  /** GTK has opened a Wayland display, where the compositor owns window placement. */
+  get nativeWindowDrag(): boolean {
+    return (window as Window & { __TFSTUDIO_NATIVE_WINDOW_DRAG__?: boolean }).__TFSTUDIO_NATIVE_WINDOW_DRAG__ === true;
+  },
   /**
    * The preview that follows the cursor while a docked tool is dragged. It is a window of its own
    * so that it stays visible past the main window's edge, which is where a tear-off is aimed.
    */
-  dragGhost: {
-    show: (opts: unknown): void => {
-      void invoke("host_drag_ghost_show", { opts });
-    },
-    move: (point: { x: number; y: number }): void => {
-      void invoke("host_drag_ghost_move", { x: point.x, y: point.y });
-    },
-    hide: (): void => {
-      void invoke("host_drag_ghost_hide");
-    },
+  get dragGhost() {
+    if (this.nativeWindowDrag) return undefined;
+    return {
+      show: (opts: unknown): void => {
+        void invoke("host_drag_ghost_show", { opts });
+      },
+      move: (point: { x: number; y: number }): void => {
+        void invoke("host_drag_ghost_move", { x: point.x, y: point.y });
+      },
+      hide: (): void => {
+        void invoke("host_drag_ghost_hide");
+      },
+    };
   },
 
   windowControl: (action: WindowAction): void => {
@@ -227,6 +236,10 @@ export const electronApi = {
     invoke("host_preset_save", { storeName: "coatings", preset: entry, options }),
   deleteCoating: (name: string, options?: unknown): Promise<Answer> =>
     invoke("host_preset_delete", { storeName: "coatings", name, options }),
+  packCoating: (text: string, suggestedName: string, title: string) =>
+    invoke<{ success: true; filePath: string } | { success: false; canceled?: boolean; error?: string }>(
+      "host_coating_pack", { text, suggestedName, title }
+    ),
   listReportPresets: (): Promise<Answer> => invoke("host_report_list_presets"),
   loadReportPreset: (name: string): Promise<Answer> => invoke("host_report_load_preset", { name }),
   saveReportPreset: (preset: unknown): Promise<Answer> => invoke("host_report_save_preset", { preset }),
@@ -256,6 +269,7 @@ export const electronApi = {
 
   loadSettings: (): Promise<Answer> => invoke("host_load_settings"),
   saveSettings: (settings: unknown): Promise<Answer> => invoke("host_save_settings", { settings }),
+  importVscodeTheme: (): Promise<Answer> => invoke("host_import_vscode_theme"),
   loadPreferences: (): Promise<Answer> => invoke("host_load_preferences"),
   saveAnalysisSettings: (block: unknown): Promise<Answer> =>
     invoke("host_save_preferences_block", { name: "analysis", block }),
@@ -272,18 +286,30 @@ export const electronApi = {
   pickMacleodDatabase: (): Promise<Answer> => invoke("host_pick_macleod_database"),
   pickProcessSaveDir: (): Promise<Answer> => invoke("host_pick_process_dir"),
   saveProcessFiles: (files: unknown, dir: string): Promise<Answer> => invoke("host_save_process_files", { files, dir }),
-  takePendingOpenFile: (): Promise<string | null> => invoke("host_take_pending_open_file"),
-  /** Calls `callback` with the design file a later start of the app asked this one to open; returns what stops listening. */
-  onOpenFile: (callback: (file: string) => void): (() => void) => {
+  /** Delivers queued and future design files in order. Returns what stops listening. */
+  onOpenFile: (callback: (file: string) => void | Promise<void>): (() => void) => {
     let stop: (() => void) | undefined;
     let stopped = false;
-    void listen<string>("open-file", (event) => callback(event.payload)).then((unlisten) => {
-      if (stopped) unlisten();
-      else stop = unlisten;
+    let draining = Promise.resolve();
+    const drain = () => {
+      draining = draining.then(async () => {
+        if (stopped) return;
+        const files = await invoke<string[]>("host_take_pending_open_files");
+        for (const file of files) {
+          await Promise.resolve().then(() => callback(file)).catch((error) => console.error(error));
+        }
+      }).catch((error) => console.error(error));
+    };
+    void listen("open-file", drain).then((unlisten) => {
+      if (stopped) { void unlisten(); return; }
+      stop = unlisten;
+      drain();
+    }).catch((error) => {
+      console.error(error);
     });
     return () => {
       stopped = true;
-      stop?.();
+      void stop?.();
     };
   },
   openTfsPath: (filePath: string, rows?: unknown): Promise<Answer> =>

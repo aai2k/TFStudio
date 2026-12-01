@@ -143,6 +143,20 @@ pub async fn host_spectrum_pick_file(app: AppHandle, multiple: Option<bool>) -> 
     Ok(presets::read_spectrum_file(&path))
 }
 
+/// Opens a VS Code JSON or JSONC colour theme for the appearance settings.
+#[tauri::command]
+pub async fn host_import_vscode_theme(app: AppHandle) -> Result<Value, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title("Import VS Code Theme")
+        .add_filter("VS Code Theme", &["json", "jsonc"])
+        .blocking_pick_file();
+    let Some(file) = picked else { return Ok(json!({ "success": false, "canceled": true })) };
+    let path = file.into_path().map_err(|error| error.to_string())?;
+    Ok(presets::read_spectrum_file(&path))
+}
+
 /// Asks for a coating file of Zemax (COATING.DAT, which Zemax writes in UTF-16) and reads it,
 /// starting in the folder Zemax keeps its coatings in when there is one.
 #[tauri::command]
@@ -201,6 +215,16 @@ pub async fn host_codev_save_coating_file(
 ) -> Result<Value, String> {
     save_text(&app, text, "Export CODE V Coating", suggested_name.unwrap_or_else(|| "coating.seq".to_owned()),
         &[("CODE V Sequence File", &["seq"])])
+}
+
+#[tauri::command]
+pub async fn host_coating_pack(
+    text: String,
+    suggested_name: String,
+    title: String,
+    app: AppHandle,
+) -> Result<Value, String> {
+    save_text(&app, text, &title, suggested_name, &[("JSON", &["json"])])
 }
 
 /// The save dialog and one UTF-8 write: the answer is `{ success, filePath }`, `canceled` when the

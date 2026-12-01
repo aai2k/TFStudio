@@ -60,7 +60,9 @@ pub use ge::{
     GeEnd, GeOutcome, GeRow, GeSettings, PRESERVE_BULK_ITERATIONS, RowKind, run_gradual_evolution,
     run_gradual_evolution_in_environments, run_gradual_evolution_with,
 };
-pub use hooks::{Activity, Observer, Report, Restart, RowInfo, Seeded, Silent, Stop};
+pub use hooks::{
+    Activity, CandidatePreview, Observer, Report, Restart, RowInfo, Seeded, Silent, Stop,
+};
 pub use needle::{
     EnvironmentNeedleProfile, Generation, INTRA_SAMPLES, NeedleEnd, NeedleEnvironments,
     NeedleOutcome, NeedleSettings, Seed, run_needle, run_needle_in_environments, run_needle_with,

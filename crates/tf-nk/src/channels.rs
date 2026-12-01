@@ -8,6 +8,7 @@ use crate::request::{Channel, Media, Medium, Request};
 use crate::sample::{Conditions, Quantity, SolveChannel};
 use std::collections::HashMap;
 use tf_materials::{Interpolation, Interpolator};
+use tf_optics::unwrap_delta_degrees;
 
 /// Why the curves cannot be fitted as they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,17 +113,8 @@ fn align(raw: &[Channel], range_nm: Option<[f64; 2]>) -> Result<Grid, PrepareErr
                     .map(|&i| channel.values.get(i).copied().unwrap_or(f64::NAN))
                     .collect(),
                 None => {
-                    let points: Vec<(f64, f64)> = channel
-                        .lambdas
-                        .iter()
-                        .zip(&channel.values)
-                        .map(|(l, v)| (*l, *v))
-                        .collect();
                     resampled.push(channel.quantity);
-                    match Interpolator::new(&points, Interpolation::Pchip) {
-                        Some(curve) => lambdas.iter().map(|&l| curve.value(l)).collect(),
-                        None => vec![f64::NAN; lambdas.len()],
-                    }
+                    resample(channel, &lambdas)
                 }
             }
         };
@@ -133,6 +125,36 @@ fn align(raw: &[Channel], range_nm: Option<[f64; 2]>) -> Result<Grid, PrepareErr
         });
     }
     Ok((lambdas, channels, resampled))
+}
+
+fn resample(channel: &Channel, lambdas: &[f64]) -> Vec<f64> {
+    let mut points: Vec<_> = channel
+        .lambdas
+        .iter()
+        .copied()
+        .zip(channel.values.iter().copied())
+        .collect();
+    let delta = channel.quantity == Quantity::Del;
+    if delta {
+        // PCHIP skips non-finite rows. Drop them before unwrapping so the next phase
+        // is compared with the last available reading.
+        points.retain(|(lambda, value)| lambda.is_finite() && value.is_finite());
+        unwrap_delta_degrees(&mut points);
+    }
+    let Some(curve) = Interpolator::new(&points, Interpolation::Pchip) else {
+        return vec![f64::NAN; lambdas.len()];
+    };
+    lambdas
+        .iter()
+        .map(|&lambda| {
+            let value = curve.value(lambda);
+            if delta {
+                value.rem_euclid(360.0)
+            } else {
+                value
+            }
+        })
+        .collect()
 }
 
 /// The curves on one grid with the conditions of each and the fringe envelope of the

@@ -10,7 +10,7 @@ import type { Palette } from '../../../../constants/colorPalettes.ts';
 declare const React: typeof import('react');
 type Colors = Pick<Palette, 'text' | 'textDim' | 'error' | 'success' | 'field' | 'border' | 'accent' | 'light' | 'panel'>;
 type Words = { export: string; exportPdf: string; exportHtml: string; copyTables: string };
-type Actions = { c: Colors; W: Words; enabled: boolean; onPdf: () => void; onHtml: () => void; onCopy: () => void };
+type Actions = { c: Colors; W: Words; enabled: boolean; onPdf?: (() => void) | undefined; onHtml: () => void; onCopy?: (() => void) | undefined };
 const { createElement: h, useState } = React;
 
 const FONT = 'system-ui, -apple-system, sans-serif';
@@ -46,17 +46,17 @@ function ExportMenu({ c, W, enabled, onPdf, onHtml, onCopy }: Actions) {
                 fontSize: 11, fontWeight: 500, fontFamily: FONT, whiteSpace: 'nowrap', outline: 'none',
             },
         }, DOWNLOAD, W.export, CHEVRON),
-        open && h('div', { onClick: () => setOpen(false), style: { position: 'fixed', inset: 0, zIndex: 49 } }),
-        open && h('div', {
+        enabled && open && h('div', { onClick: () => setOpen(false), style: { position: 'fixed', inset: 0, zIndex: 49 } }),
+        enabled && open && h('div', {
             style: {
                 position: 'absolute', right: 0, bottom: 27, zIndex: 50, minWidth: 200, padding: 4,
                 backgroundColor: c.panel, border: `1px solid ${c.border}`, borderRadius: 6,
                 boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
             },
         },
-            h(MenuItem, { c, label: W.exportPdf, onClick: () => run(onPdf) }),
+            onPdf && h(MenuItem, { c, label: W.exportPdf, onClick: () => run(onPdf) }),
             h(MenuItem, { c, label: W.exportHtml, onClick: () => run(onHtml) }),
-            h(MenuItem, { c, label: W.copyTables, onClick: () => run(onCopy) }),
+            onCopy && h(MenuItem, { c, label: W.copyTables, onClick: () => run(onCopy) }),
         ),
     );
 }

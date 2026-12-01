@@ -25,7 +25,8 @@ type History = { genNum: number; bestMF: number; elapsedMs: number; rows: Row[] 
 type Plan = { pool: Pool; maxLayers: number; targetMF: number; deltaNm: number; dMin: number; refineIter: number; innerEngine: string; smartSeed: boolean; threads: number; history: History };
 type Settings = { pool: Pool; candidateSearch?: string | null; sensitivity?: string | null; [key: string]: unknown };
 type Hooks = { signal?: AbortSignal; onStart?: () => void; onProgress?: (patch: Progress) => void; onGeneration?: (row: Row) => void };
-type Progress = { phase?: string; activity?: Extract<SynthesisEvent, { kind: 'activity' }>['activity'] | { id: string; factor: number; totalNm: number } | null; design?: { frontLayers: ReturnType<typeof layersOf>; backLayers: ReturnType<typeof layersOf> }; mf?: number | null; mfBest?: number | null; layerCount?: number };
+type Stack = { frontLayers: ReturnType<typeof layersOf>; backLayers: ReturnType<typeof layersOf> };
+type Progress = { phase?: string; activity?: Extract<SynthesisEvent, { kind: 'activity' }>['activity'] | { id: string; factor: number; totalNm: number } | null; design?: Stack; live?: Stack & { mf: number | null; omf: number | null }; mf?: number | null; mfBest?: number | null; layerCount?: number };
 type Result = { completed: boolean; stopReason: string; mf: number | null; omf: number | null; frontLayers: ReturnType<typeof layersOf> | null; backLayers: ReturnType<typeof layersOf> | null; message?: string | null; stopMF?: number | null };
 
 // The result of a run that ends without an answer.
@@ -142,6 +143,7 @@ function resultOf(event: Extract<SynthesisEvent, { kind: 'finished' }>): Result 
  *                                   count }, { id: 'smartSeeding', count }, or
  *                                   { id: 'rescueApplied', factor, totalNm }
  *                         design, mf, layerCount
+ *                         live      current candidate layers, MF and optical MF
  *                                   the start the run goes on from, after a smart seed (which
  *                                   also sends mfBest) or a thin-start rescue
  *   onGeneration(row)     an accepted generation: { genNum, mf, omf, dMF, side, layerCount,
@@ -176,6 +178,11 @@ export async function runNeedle(design: Design, operands: Operand[], settings: S
             hooks.onProgress?.({ phase: 'scanning', activity: null });
         } else if (event.kind === 'activity') {
             hooks.onProgress?.({ phase: event.phase, activity: event.activity });
+        } else if (event.kind === 'candidatePreview') {
+            hooks.onProgress?.({ live: {
+                frontLayers: layersOf(event.frontLayers), backLayers: layersOf(event.backLayers),
+                mf: merit(event.merit), omf: merit(event.opticalMerit),
+            } });
         } else if (event.kind === 'generation') {
             const row = rowOf(event.generation, history, t0);
             // A closing row repeats nothing a row of this run or of the history already shows.

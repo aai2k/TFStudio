@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
+import { initCatalogs } from '../../../../utils/materials/catalogManager.js';
 import { fitJobs } from './fitModel.js';
 import { inside, library, polarToXY, positionsFor, resolveRows, worksheet, xyToPolar, type Design, type Position } from './model.js';
 import { atWavelength, fitSurface, mesh, surfacePoints, type SurfaceRow } from './surfaceModel.js';
@@ -47,6 +48,20 @@ describe('measurement worksheet', () => {
         const jobs = fitJobs(design, resolveRows([position], library(design)), worksheet(design).settings);
         const prepared = jobs[0]!.prepare();
         expect(prepared).toMatchObject({ request: { channels: [{ quantity: 'R' }] } });
+    });
+
+    it('invalidates a fit when the witness material changes under the same catalog ID', () => {
+        const install = (n: number) => initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user',
+            materials: { Witness: { id: 'Witness', name: 'Witness', formulaNum: -1, tabData: [[400, n, 0], [800, n, 0]] } } } });
+        const design: Design = { ...makeDefaultDesign(), measuredCurves: [curve('T', 'T')] };
+        const rows = resolveRows([position], library(design));
+        const settings = { ...worksheet(design).settings, substrateId: 'lab:Witness' };
+        try {
+            install(1.5);
+            const before = fitJobs(design, rows, settings)[0]!.signature;
+            install(1.7);
+            expect(fitJobs(design, rows, settings)[0]!.signature).not.toBe(before);
+        } finally { initCatalogs({}); }
     });
 
     it('skips fits and map samples for a delta curve marked as cos delta', () => {

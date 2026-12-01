@@ -9,7 +9,7 @@ import tempfile
 from time import monotonic, sleep
 
 from windows_upgrade_fixture import changes_since_last_launch, json_file, sha256, snapshot, user_data, verify, write
-from windows_upgrade_host import desktop, first_legacy_launch, hosted_account, registrations, session_database
+from windows_upgrade_host import candidate_version, desktop, first_legacy_launch, hosted_account, registrations, session_database
 
 
 LEGACY_PORTABLE_SHA256 = "a58922a97f187ee85b1e90bcfc1d35f7d9736401b8f87a78d1767f93146dc7a2"
@@ -53,6 +53,7 @@ def main(options, report):
     base = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     work = Path(tempfile.mkdtemp(prefix="tfstudio-portable-", dir=base)).resolve(strict=True)
     old, new = options.legacy_portable.resolve(strict=True), options.portable.resolve(strict=True)
+    version = candidate_version(new, portable=True)
     old_hash, new_hash = sha256(old), sha256(new)
     if old_hash != LEGACY_PORTABLE_SHA256:
         raise ValueError("Expected the published Windows x64 TFStudio 2.1.0 portable SFX")
@@ -91,7 +92,7 @@ def main(options, report):
     electron = session_database(profile)
     copy_binary(new, exe, old_hash)
     record("in-place-exe-replacement", protected=verify(owned), electron=verify(electron))
-    record("2.2.0-portable-first-launch", desktop=desktop("rust", exe, fixture),
+    record(f"{version}-portable-first-launch", desktop=desktop("rust", exe, fixture, version),
            protected=verify(owned), electron=verify(electron))
     config = json.loads(settings.read_bytes())
     if config["folders"]["root"] != data.name or config.get("laboratoryExtension") != extension:
@@ -107,7 +108,7 @@ def main(options, report):
     exe = dest / exe.name
     if sha256(exe) != new_hash:
         raise AssertionError("Relocated executable differs from the tested Rust portable")
-    record("relocated-2.2.0-portable", desktop=desktop("relocated", exe, relocated),
+    record(f"relocated-{version}-portable", desktop=desktop("relocated", exe, relocated, version),
            protected=verify(owned), electron=verify(electron))
     copy_binary(old, exe, new_hash)
     record("2.1.0-sfx-rollback", protected=verify(owned), electron=verify(electron))

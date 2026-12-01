@@ -6,7 +6,7 @@
 //! Reflection ellipsometry measures the ratio of the p and s amplitude reflection
 //! coefficients, `rho = r_p / r_s = tan(Psi) exp(i Delta)` (Macleod, Thin-Film Optical
 //! Filters 5th ed., "Measurement of the Optical Properties": `epsilon = tan(psi)
-//! exp[i(Delta +- pi)] = rho_p / rho_s`; Eq. 16.2: `Delta = phi_p - phi_s +- 180
+//! exp[i(Delta +- pi)] = rho_p / rho_s`; Eq. 16.2, p. 609: `Delta = phi_p - phi_s +- 180
 //! degrees`, "completely consistent with the definition used in ellipsometry").
 //!
 //! `r_p` and `r_s` here are those of `tmmcore`, whose p admittance is Macleod's, `n /
@@ -49,8 +49,8 @@ pub enum DeltaConvention {
     Reversed,
 }
 
-/// Psi and Delta along a sweep, in degrees: Psi in `[0, 90]` and Delta in `[0, 360)`. NaN
-/// where a reflection amplitude is exactly zero, which leaves a cusp in Psi and no Delta.
+/// Psi and Delta along a sweep, in degrees: Psi in `[0, 90]` and Delta in `[0, 360)`.
+/// Delta is NaN where either reflection amplitude vanishes. Psi is NaN where both vanish.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ellipsometry {
     pub psi_deg: Vec<f64>,
@@ -58,14 +58,38 @@ pub struct Ellipsometry {
 }
 
 /// Psi and Delta, in degrees, from the reflection coefficients of s and of p light, with
-/// Delta as `Reversed` gives it. NaN for both where either amplitude is exactly zero.
+/// Delta as `Reversed` gives it. When one amplitude vanishes, Psi is 0 or 90 degrees
+/// and Delta is undefined. When both vanish, both angles are undefined.
 pub fn psi_delta(r_s: Complex64, r_p: Complex64) -> (f64, f64) {
-    if r_s.norm_sqr() == 0.0 || r_p.norm_sqr() == 0.0 {
+    let (s, p) = (r_s.norm(), r_p.norm());
+    if !s.is_finite() || !p.is_finite() || (s == 0.0 && p == 0.0) {
         return (f64::NAN, f64::NAN);
     }
-    let psi = r_p.norm().atan2(r_s.norm()).to_degrees();
+    let psi = p.atan2(s).to_degrees();
+    if s == 0.0 || p == 0.0 {
+        return (psi, f64::NAN);
+    }
     let delta = (r_p.im.atan2(r_p.re) - r_s.im.atan2(r_s.re)).to_degrees() + 180.0;
     (psi, wrap_degrees(delta))
+}
+
+/// Unwrap Delta in ordered, finite (wavelength, degrees) samples before resampling.
+pub fn unwrap_delta_degrees(points: &mut [(f64, f64)]) {
+    let Some(first) = points.first() else {
+        return;
+    };
+    let mut previous = first.1;
+    for (_, angle) in &mut points[1..] {
+        let mut step = (*angle - previous) % 360.0;
+        if step > 180.0 {
+            step -= 360.0;
+        }
+        if step < -180.0 {
+            step += 360.0;
+        }
+        *angle = previous + step;
+        previous = *angle;
+    }
 }
 
 /// An angle in degrees brought into `[0, 360)`.
@@ -388,10 +412,16 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_amplitude_has_no_angles() {
-        let (psi, delta) = psi_delta(Complex64::new(0.0, 0.0), Complex64::new(0.1, 0.0));
-        assert!(psi.is_nan() && delta.is_nan());
-        let (psi, delta) = psi_delta(Complex64::new(0.1, 0.0), Complex64::new(0.0, 0.0));
+    fn a_single_zero_amplitude_gives_psi_at_its_limit() {
+        let zero = Complex64::new(0.0, 0.0);
+        let reflected = Complex64::new(0.1, 0.0);
+        let (psi, delta) = psi_delta(zero, reflected);
+        assert_eq!(psi, 90.0);
+        assert!(delta.is_nan());
+        let (psi, delta) = psi_delta(reflected, zero);
+        assert_eq!(psi, 0.0);
+        assert!(delta.is_nan());
+        let (psi, delta) = psi_delta(zero, zero);
         assert!(psi.is_nan() && delta.is_nan());
     }
 

@@ -319,6 +319,7 @@ impl Run<'_> {
         Refiner {
             rows: &self.rows,
             candidate_merit: self.environments.map(|env| env.merit),
+            preview: None,
             method: self.settings.inner_method,
             d_min_nm: self.settings.d_min_nm,
             stop: self.stop,
@@ -610,7 +611,13 @@ fn seed_phase(run: &mut Run<'_>) -> Result<(), SynthError> {
     } else {
         settings.refine_iterations
     };
-    let smart = !settings.seeds.is_empty() && !preserve;
+    let designs: Vec<Design> = settings
+        .seeds
+        .iter()
+        .filter(|seed| !preserve && seed.preserves_locked_layers(run.start))
+        .map(|seed| run.snap(&seed.front_layers, &seed.back_layers))
+        .collect();
+    let smart = !designs.is_empty();
     let refined = |run: &Run<'_>, design: &Design| -> Result<Scored, SynthError> {
         let engine = run.refiner().engine(design, iterations)?;
         Ok(Scored {
@@ -622,15 +629,10 @@ fn seed_phase(run: &mut Run<'_>) -> Result<(), SynthError> {
     let mut chosen: Option<Scored> = None;
     if smart {
         run.observer.activity(&Activity::SmartSeeding {
-            count: settings.seeds.len(),
+            count: designs.len(),
         });
         run.check_stop()?;
         let refiner = run.refiner();
-        let designs: Vec<Design> = settings
-            .seeds
-            .iter()
-            .map(|seed| run.snap(&seed.front_layers, &seed.back_layers))
-            .collect();
         let results = map_parallel(&designs, settings.threads, |design| {
             refiner.engine(design, iterations).map(|engine| Scored {
                 design: engine.design(design),
@@ -726,7 +728,7 @@ fn try_accept_on_side(run: &mut Run<'_>, side: Side) -> Result<bool, SynthError>
     let layers = Run::side_layers(&run.work, side).to_vec();
     let mut queue: Vec<Candidate> = candidates
         .into_iter()
-        .filter(|c| c.d_merit < 0.0 && run.fits_layer_limit(c, &layers))
+        .filter(|c| c.d_merit < 0.0 && c.can_insert(&layers) && run.fits_layer_limit(c, &layers))
         .collect();
     order_candidates(&mut queue);
     let queue = cull_marginal(queue, run.settings.sensitivity_floor);
@@ -743,7 +745,10 @@ fn try_accept_on_side(run: &mut Run<'_>, side: Side) -> Result<bool, SynthError>
             side: label,
         });
         let snap = run.work_design();
-        let refiner = run.refiner();
+        let refiner = Refiner {
+            preview: run.observer.candidate_preview(),
+            ..run.refiner()
+        };
         let (iterations, extra) = (run.step_iterations, (run.step_iterations / 2).max(1));
         let mut tried = map_parallel(batch, run.settings.threads, |candidate| {
             try_candidate(&refiner, &snap, candidate, iterations, extra)

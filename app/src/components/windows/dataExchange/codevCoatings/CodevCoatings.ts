@@ -11,7 +11,7 @@ import { useWindowSession } from '../../windowSession.js';
 import { useActionStatus } from '../chrome/actionStatus.js';
 import { CodevLayout } from './CodevLayout.js';
 import { codevCoatingsSession } from './sessionState.js';
-import { useGenerateAction, useSaveAction } from './useExportActions.js';
+import { useExportActions } from './useExportActions.js';
 import { useImportAction, useLibraryAction, useLoadAction } from './useImportActions.js';
 import type * as ReactTypes from 'react';
 declare const React: typeof ReactTypes;
@@ -24,7 +24,7 @@ const { createElement: h, useState } = React;
 
 export function CodevCoatings({ c, t }: Pick<LayoutProps, 'c' | 't'>) {
     const z = t.codevCoatings;
-    const { design, updateDesign, checkpoint, hasActiveDesign } = useDesign();
+    const { design, catalogRevision, updateDesign, checkpoint, hasActiveDesign } = useDesign();
     const missingMaterialIds = useUnresolvedMaterials(design);
     const [session, setField, patch] = useWindowSession(codevCoatingsSession, design);
     const [loading, setLoading] = useState(false);
@@ -47,12 +47,10 @@ export function CodevCoatings({ c, t }: Pick<LayoutProps, 'c' | 't'>) {
     const onLoad = useLoadAction({ z, flash, clear, setLoading, setFile: patch });
     const importCoating = useImportAction({ ...file, checkpoint, updateDesign, hasActiveDesign });
     const saveToLibrary = useLibraryAction({ ...file, setLibrary });
-    const exportArgs = {
-        ...session, z, flash, design, gStart, gEnd, gStep,
-        setExport: (preview: string, exportWarnings: typeof session.exportWarnings) => patch({ preview, exportWarnings }),
-    };
-    const onGenerate = useGenerateAction(exportArgs);
-    const onSave = useSaveAction(exportArgs);
+    const exportActions = useExportActions({
+        ...session, z, flash, design, catalogRevision, gStart, gEnd, gStep,
+        setExport: (preview, exportWarnings, previewInputs) => patch({ preview, exportWarnings, previewInputs }),
+    });
     const onLibrarySaved = (name: string) => flash('success', t.coatingLibrary.saveDialog.saved(name));
 
     return h(CodevLayout, {
@@ -60,7 +58,7 @@ export function CodevCoatings({ c, t }: Pick<LayoutProps, 'c' | 't'>) {
         gStart, setGStart: setGStart as (value: number | null) => void,
         gEnd, setGEnd: setGEnd as (value: number | null) => void,
         gStep, setGStep: setGStep as (value: number | null) => void,
-        onLoad, importCoating, saveToLibrary, onGenerate, onSave,
+        onLoad, importCoating, saveToLibrary, ...exportActions,
         library, closeLibrary: () => setLibrary(null), onLibrarySaved,
     });
 }

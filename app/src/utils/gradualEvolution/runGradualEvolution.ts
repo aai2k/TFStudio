@@ -9,7 +9,8 @@ type Plan = ReturnType<typeof planRun>;
 type Pool = Parameters<typeof buildARSeedCandidates>[0]['pool'];
 export type Result = { completed: boolean; stopReason: string; mf: number | null; frontLayers: SavedLayer[] | null; backLayers: SavedLayer[] | null; message?: string | null; geSteps?: number | null; stopMF?: number | null };
 export type WindowLayer = { id: string | null; material: string; thickness: number; locked: boolean };
-export type Progress = { phase?: string; activity?: ActivityView | null; design?: { frontLayers: WindowLayer[]; backLayers: WindowLayer[] }; mf?: number; omf?: number; mfBest?: number; omfBest?: number; layerCount?: number; geSteps?: number };
+type Stack = { frontLayers: WindowLayer[]; backLayers: WindowLayer[] };
+export type Progress = { phase?: string; activity?: ActivityView | null; design?: Stack; live?: Stack & { mf: number | null; omf: number | null }; mf?: number; omf?: number; mfBest?: number; omfBest?: number; layerCount?: number; geSteps?: number };
 export type HistoryRow = { id: string; genNum: number; type: string; mf: number | null; omf: number | null; dMF: number | null; side: string; layerCount: number; insertMat: string | null; tot: number; tMs: number; layers: WindowLayer[]; frontSnap: WindowLayer[]; backSnap: WindowLayer[] };
 export type RowInfo = { replacesLast: boolean; layerCount: number; mfBest: number | null; omf: number | null };
 export type Hooks = { signal?: AbortSignal; onStart?: () => void; onProgress?: (patch: Progress) => void; onRow?: (row: HistoryRow, info: RowInfo) => void };
@@ -173,6 +174,11 @@ export async function runGradualEvolution(design: Design, operands: Operand[], s
             hooks.onProgress?.({ phase: 'refining', activity: null });
         } else if (event.kind === 'activity') {
             hooks.onProgress?.({ phase: event.phase, activity: event.activity });
+        } else if (event.kind === 'candidatePreview') {
+            hooks.onProgress?.({ live: {
+                frontLayers: layersOf(event.frontLayers), backLayers: layersOf(event.backLayers),
+                mf: merit(event.merit), omf: merit(event.opticalMerit),
+            } });
         } else if (event.kind === 'reported') {
             hooks.onProgress?.({
                 design: { frontLayers: layersOf(event.frontLayers), backLayers: layersOf(event.backLayers) },

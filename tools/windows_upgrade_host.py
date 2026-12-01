@@ -11,6 +11,23 @@ from windows_upgrade_fixture import snapshot, verify, write
 
 
 DESKTOP = Path(__file__).with_name("windows-upgrade-desktop.mjs")
+LEGACY_VERSION = "2.1.0"
+
+
+def run_setup(installer, *args):
+    # NSIS requires /D as the final, unquoted argument, including paths with spaces.
+    command = f'"{installer}" /S' + "".join(" " + arg for arg in args)
+    subprocess.run(command, executable=str(installer), check=True, timeout=240)
+
+
+def candidate_version(artifact, *, portable=False):
+    spec = Path(__file__).resolve().parents[1] / "packaging/release-files.json"
+    setup_name, portable_name = json.loads(spec.read_text(encoding="utf-8"))["windows"]
+    prefix, suffix = (portable_name if portable else setup_name).split("{version}")
+    match = re.fullmatch(re.escape(prefix) + r"([0-9]+\.[0-9]+\.[0-9]+)" + re.escape(suffix), artifact.name)
+    if not match:
+        raise ValueError(f"Unexpected Windows release artifact name: {artifact.name}")
+    return match[1]
 
 
 def registrations():
@@ -51,7 +68,7 @@ def installed(version, install, scope):
     directory = record["dir"].strip('"')
     if uninstaller.parent != install or (directory and Path(directory).resolve() != install):
         raise AssertionError(f"Installer did not keep the previous install location {install}: {record}")
-    if version != "2.1.0" and record["binary"] != "TFStudio.exe":
+    if version != LEGACY_VERSION and record["binary"] != "TFStudio.exe":
         raise AssertionError(f"Unexpected registered Windows executable: {record}")
     exe = (install / "TFStudio.exe").resolve(strict=True)
     if exe.parent != install:
@@ -83,16 +100,16 @@ def hosted_account():
     return profile, default
 
 
-def desktop(phase, exe, fixture):
+def desktop(phase, exe, fixture, version=LEGACY_VERSION):
     output = subprocess.check_output(
-        ["node", DESKTOP, phase, exe, *fixture], text=True, timeout=130,
+        ["node", DESKTOP, phase, exe, version, *fixture], text=True, timeout=130,
     )
     return json.loads(output)
 
 
 def first_legacy_launch(exe, fixture, owned):
     # Electron assigns an ID to a foreign design and a UID to an unstamped catalog.
-    # Restore the source bytes after it closes so 2.2.0 sees the actual published fixtures.
+    # Restore the source bytes after it closes so the candidate sees the actual published fixtures.
     data, *_ = fixture
     foreign, = (data / "Projects/Compatibility/foreign-utf16-no-id").glob("*.tfs")
     lab = data / "Materials/user/user_lab.catalog.json"

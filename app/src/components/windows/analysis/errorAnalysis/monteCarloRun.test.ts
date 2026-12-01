@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
 import { startMonteCarloRun } from "./monteCarloRun.js";
+import { executeRun, useErrorAnalysis } from "./useErrorAnalysis.js";
+import { errorAnalysisSession } from "./sessionState.js";
+import { trialThicknessPatch } from "./trialReplay.js";
+import { makeDefaultDesign } from "../../../../utils/io/newDesign.js";
 
 const design = {
   name: "AR",
@@ -16,15 +21,18 @@ type Call = { operation: string; payload: Record<string, unknown> };
 describe("startMonteCarloRun", () => {
   const calls: Call[] = [];
   let finish: (result: unknown) => void = () => {};
+  let acceptStop = true;
 
   beforeEach(() => {
     vi.useFakeTimers();
     calls.length = 0;
+    acceptStop = true;
     (window as unknown as { electronAPI: unknown }).electronAPI = {
       analysisEvaluate: (operation: string, payload: Record<string, unknown>) => {
         calls.push({ operation, payload });
         if (operation === "monteCarloRun") return new Promise((resolve) => { finish = resolve; });
         if (operation === "monteCarloProgress") return Promise.resolve({ i: 4, total: 10 });
+        if (operation === "monteCarloStop") return Promise.resolve(acceptStop);
         return Promise.resolve(true);
       },
     };
@@ -65,5 +73,125 @@ describe("startMonteCarloRun", () => {
     dropped.stop({ keep: false });
     finish({ nTrials: 3 });
     await expect(dropped.done).resolves.toBeNull();
+  });
+
+  it("keeps the submitted design and grid when their source objects change", async () => {
+    const active = structuredClone(design);
+    const grid = { ...params };
+    const run = startMonteCarloRun(active, grid, { char: "R", nTrials: 10 });
+    active.frontLayers[0]!.thickness = 150;
+    grid.theta = 45;
+    expect(run.snapshot.design.frontLayers[0]?.thickness).toBe(100);
+    expect(run.snapshot.params.theta).toBe(0);
+    finish({ nTrials: 10 });
+    await run.done;
+  });
+
+  it("retries Stop if the backend has yet to register the run", async () => {
+    acceptStop = false;
+    const run = startMonteCarloRun(design, params, { nTrials: 10 });
+    run.stop();
+    await Promise.resolve();
+    acceptStop = true;
+    await vi.advanceTimersByTimeAsync(450);
+    expect(calls.filter(call => call.operation === "monteCarloStop")).toHaveLength(2);
+    finish({ nTrials: 3 });
+    await expect(run.done).resolves.toEqual({ nTrials: 3 });
+  });
+
+  it("stores a run on its own design after switching tabs", async () => {
+    const make = (id: string) => ({ ...makeDefaultDesign(id, id), frontLayers: design.frontLayers });
+    const first = make("original");
+    const second = make("switched");
+    const { result, rerender, unmount } = renderHook(({ active }) => useErrorAnalysis({
+      design: active, evalMode: "front", noLayersMessage: "no layers",
+    }), { initialProps: { active: first } });
+    try {
+      let completed: Promise<void>;
+      await act(async () => {
+        completed = result.current.handleRun();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      rerender({ active: second });
+      await act(async () => {
+        finish({ nTrials: 3 });
+        await completed;
+      });
+      expect(result.current.result).toBeNull();
+      expect(errorAnalysisSession.peek(first).result?.nTrials).toBe(3);
+    } finally {
+      unmount();
+      errorAnalysisSession.reset(first);
+      errorAnalysisSession.reset(second);
+    }
+  });
+});
+
+it("keeps progress and completion from a stopped run out of its replacement", async () => {
+  vi.useFakeTimers();
+  const jobs = new Map<number, { id: string; resolve: (value: object) => void }>();
+  const host = window as unknown as { electronAPI?: unknown };
+  host.electronAPI = {
+    analysisEvaluate(operation: string, input: { runId: string; options: { seed: number } }) {
+      if (operation === "monteCarloRun") {
+        return new Promise<object>(resolve => jobs.set(input.options.seed, { id: input.runId, resolve }));
+      }
+      const progress = input.runId === jobs.get(1)?.id ? { i: 16, total: 300 } : { i: 5, total: 300 };
+      return Promise.resolve(operation === "monteCarloProgress" ? progress : true);
+    },
+  };
+  const options = {
+    design: { ...makeDefaultDesign("AR", "d"), frontLayers: design.frontLayers },
+    params, evalMode: "front", char: "R", nTrials: 300, corridorSigma: 2,
+    rmsAbsNm: 1, rmsRelPct: 0, rmsReN: 0, rmsImN: 0, distribution: "gaussian",
+    perMaterial: false, keepOPT: false, seed: 1, runRef: { current: null },
+    setRunning: vi.fn(), setProgress: vi.fn(), setResult: vi.fn(), setError: vi.fn(), setSeed: vi.fn(),
+    noLayersMessage: "no layers",
+  } satisfies Parameters<typeof executeRun>[0];
+  try {
+    const first = executeRun(options);
+    await vi.advanceTimersByTimeAsync(0);
+    (options.runRef as Parameters<typeof executeRun>[0]["runRef"]).current?.stop();
+    const second = executeRun({ ...options, seed: 2 });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(options.setProgress).not.toHaveBeenCalledWith({ i: 16, total: 300 });
+    expect(options.setProgress).toHaveBeenLastCalledWith({ i: 5, total: 300 });
+
+    jobs.get(2)!.resolve({ seed: 2, nTrials: 300 });
+    await second;
+    jobs.get(1)!.resolve({ seed: 1, nTrials: 16 });
+    await first;
+    expect(options.setResult).toHaveBeenCalledTimes(1);
+    expect(options.setResult).toHaveBeenCalledWith(expect.objectContaining({
+      seed: 2, nTrials: 300, snapshot: expect.objectContaining({ design: options.design, params }),
+    }));
+    expect(options.setRunning.mock.calls).toEqual([[true], [true], [false]]);
+  } finally {
+    delete host.electronAPI;
+    vi.useRealTimers();
+  }
+});
+
+describe("loading trial thicknesses", () => {
+  const first = { id: "a", material: "TiO2", thickness: 100 };
+  const second = { id: "b", material: "SiO2", thickness: 40 };
+  const nominal = { ...makeDefaultDesign("AR", "d"), frontLayers: [first, second] };
+
+  it("reloads the same absolute thicknesses and matches reordered layers by ID", () => {
+    const current = { ...nominal, frontLayers: [second, first] };
+    const trial = { dThkF: [5, -50] };
+    const patch = trialThicknessPatch(current, nominal, trial);
+    expect(patch?.frontLayers).toEqual([{ ...second, thickness: 0 }, { ...first, thickness: 105 }]);
+    expect(trialThicknessPatch({ ...current, ...patch }, nominal, trial)).toEqual({});
+  });
+
+  it("refuses changed layer identities and keeps separately varied symmetric faces", () => {
+    const changed = { ...nominal, frontLayers: [{ ...first, material: "MgF2" }, second] };
+    expect(trialThicknessPatch(changed, nominal, { dThkF: [1, 2] })).toBeNull();
+    const symmetric = { ...nominal, surfaceMode: "symmetric", backLayers: [{ ...second, id: "b-b" }, { ...first, id: "b-a" }] };
+    const patch = trialThicknessPatch(symmetric, symmetric, { dThkF: [1, 2], dThkB: [3, 4] });
+    expect(patch?.surfaceMode).toBe("both_independent");
+    expect(patch?.frontLayers?.map(layer => layer.thickness)).toEqual([101, 42]);
+    expect(patch?.backLayers?.map(layer => layer.thickness)).toEqual([43, 104]);
   });
 });

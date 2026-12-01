@@ -1,4 +1,4 @@
-import type { Folder, Item } from '../../hooks/projectTreeLoad.js';
+import type { Folder, Item, ProjectRow } from '../../hooks/projectTreeLoad.js';
 import type { ReactNode, MouseEvent, DragEvent } from 'react';
 import type en from '../../constants/locales/en.js';
 declare const React: typeof import('react');
@@ -8,27 +8,27 @@ type MenuItem = { id?: string; label?: string; icon?: string; separator?: boolea
 type Click = MouseEvent<HTMLElement>;
 type Drag = DragEvent<HTMLElement>;
 type Dialog = { confirm: boolean; danger: boolean; title: string; message: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void };
-type Props = { folders: Folder[]; selectedFolder: Folder | null; selectedItem: Item | null; selectedItems: Item[];
-  handleItemClick: (item: Item, folder: Folder, event: Pick<Click, 'ctrlKey' | 'metaKey' | 'shiftKey'> | Record<string, never>, visibleItems?: Item[]) => void;
+type Props = { folders: Folder[]; selectedFolder: Folder | null; selectedItem: ProjectRow | null; selectedItems: ProjectRow[];
+  handleItemClick: (item: Item, folder: Folder, event: Pick<Click, 'ctrlKey' | 'metaKey' | 'shiftKey'> | Record<string, never>, visibleItems?: ProjectRow[]) => void;
   setSelectedFolder: (folder: Folder) => void; toggleFolderExpanded: (id: string) => void;
   addItem: (folder?: Folder) => void; duplicateItem?: (item: Item, folder: Folder) => void;
-  removeSelectedItems: (items?: Item[]) => void; removeItem?: (folder: string, id: string) => void;
+  removeSelectedItems: (items?: ProjectRow[]) => void;
   setInputDialog: (dialog: Dialog | null) => void; addFolder: (folder?: Folder) => void;
-  renameFolder: (id: string, name: string) => void; renameItem?: (folder: string, id: string, name: string) => void;
-  removeFolder?: (id: string) => void; moveItemsToFolder?: (ids: string[], folder: string) => void;
+  renameFolder: (id: string, name: string) => void; renameItem?: (row: ProjectRow, name: string) => void;
+  removeFolder?: (id: string) => void; moveItemsToFolder?: (rows: ProjectRow[], folder: string) => void;
   moveFolder?: (id: string, parent: string | null) => void;
   showInFileManager?: (folder: string, item: Item | null) => void; dirtyDesigns?: Record<string, boolean>;
-  c: Colors; t: Words; onOpenDesign?: (item: Item, folder: Folder) => void };
+  c: Colors; t: Words; onOpenDesign?: (item: ProjectRow) => void };
 type CommonRow = { depth: number; isSelected: boolean; isContextTarget: boolean; c: Colors; onContextMenu: (event: Click) => void;
   onStartRename: () => void; onCommitRename: (name: string) => void; onCancelRename: () => void; onDelete: () => void;
   onDragStart: (event: Drag) => void; onDragEnd: () => void; isRenaming: boolean; tipRename: string; tipDelete: string };
 type FolderRowProps = CommonRow & { folder: Folder; isDropTarget: boolean; onToggle?: () => void; onSelect: () => void; onAddItem: () => void; tipNewFile: string };
 type FileRowProps = CommonRow & { item: Item & { isDirty: boolean }; folder: Folder; isActive: boolean; onClick: (event: Click) => void; onDoubleClick: (event: Click | React.KeyboardEvent<HTMLElement>) => void; onDuplicate: () => void; tipDuplicate: string; tipUnsaved: string };
-type DragState = { kind: 'items'; ids: string[]; targets: Set<string> } | { kind: 'folder'; id: string; targets: Set<string> };
+type DragState = { kind: 'items'; rows: ProjectRow[]; targets: Set<string> } | { kind: 'folder'; id: string; targets: Set<string> };
 
 import {
   dropTargetFolders, explorerRows, filterExplorerFolders, folderDropTargets,
-  folderSubtree, parentFolderId,
+  folderSubtree, parentFolderId, projectRowKey, sameProjectRow,
 } from './projectExplorerModel.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
 
@@ -334,7 +334,7 @@ function FileRow({ item, depth, isSelected, isActive, isContextTarget, c, onClic
 export function ProjectExplorer({
   folders, selectedFolder, selectedItem, selectedItems,
   handleItemClick, setSelectedFolder, toggleFolderExpanded,
-  addItem, duplicateItem, removeSelectedItems, removeItem, setInputDialog, addFolder,
+  addItem, duplicateItem, removeSelectedItems, setInputDialog, addFolder,
   renameFolder, renameItem, removeFolder, moveItemsToFolder, moveFolder,
   showInFileManager,
   dirtyDesigns,
@@ -385,8 +385,8 @@ export function ProjectExplorer({
     setRenamingKey(null);
   }, [renameFolder]);
 
-  const commitItemRename = useCallback((item: Item, folder: Folder, newName: string) => {
-    if (newName !== item.name && renameItem) renameItem(folder.id, item.id, newName);
+  const commitItemRename = useCallback((item: ProjectRow, newName: string) => {
+    if (newName !== item.name && renameItem) renameItem(item, newName);
     setRenamingKey(null);
   }, [renameItem]);
 
@@ -416,7 +416,7 @@ export function ProjectExplorer({
     });
   }, [folderDeletion, setInputDialog, removeFolder, t]);
 
-  const deleteItem = useCallback((item: Item, folder: Folder) => {
+  const deleteItem = useCallback((item: ProjectRow) => {
     const dd = t.dialogs.deleteDesign;
     setInputDialog({
       confirm: true,
@@ -425,19 +425,15 @@ export function ProjectExplorer({
       message: dd.message(item.name),
       confirmLabel: dd.confirm,
       onConfirm: () => {
-        // Delete THIS item by id — not "whatever is selected". Routing through
-        // selection deleted the active design and missed on the first click
-        // (selection state hadn't updated yet).
-        if (removeItem) removeItem(folder.id, item.id);
-        else { handleItemClick(item, folder, {}); removeSelectedItems(); }
+        removeSelectedItems([item]);
         setInputDialog(null);
       },
       onCancel: () => setInputDialog(null)
     });
-  }, [removeItem, handleItemClick, removeSelectedItems, setInputDialog, t]);
+  }, [removeSelectedItems, setInputDialog, t]);
 
   // Delete a multi-selection (≥2 items) with a single plural confirmation.
-  const deleteItems = useCallback((targets: Item[]) => {
+  const deleteItems = useCallback((targets: ProjectRow[]) => {
     if (!targets || targets.length === 0) return;
     if (targets.length === 1) { return; } // single handled by deleteItem
     const dd = t.dialogs.deleteDesigns;
@@ -462,19 +458,18 @@ export function ProjectExplorer({
   // What is dragged and the folders that would take it are both settled at
   // dragstart: dragover fires on every pointer move and the answer cannot
   // change while one drag is in flight.
-  const startItemDrag = useCallback((event: Drag, item: Item) => {
-    const selected = (selectedItems || []).map(s => s.id);
-    const ids = (selected.includes(item.id) && selected.length > 1) ? selected : [item.id];
+  const startItemDrag = useCallback((event: Drag, item: ProjectRow) => {
+    const rows = selectedItems.some(row => sameProjectRow(row, item)) ? selectedItems : [item];
     dragRef.current = {
       kind: 'items',
-      ids,
+      rows,
       // A design lives in a folder, never at the Projects root, so the root is
       // not among its targets.
-      targets: new Set(dropTargetFolders(folders, ids).map(f => f.id)),
+      targets: new Set(dropTargetFolders(folders, rows).map(f => f.id)),
     };
     event.dataTransfer.effectAllowed = 'move';
     // A drag carrying nothing is cancelled by the browser before any drop.
-    event.dataTransfer.setData('text/plain', ids.join(','));
+    event.dataTransfer.setData('text/plain', item.name);
   }, [folders, selectedItems]);
 
   const startFolderDrag = useCallback((event: Drag, folder: Folder) => {
@@ -520,8 +515,8 @@ export function ProjectExplorer({
     if (!drag?.targets.has(folderId)) return;
     if (drag.kind === 'folder') {
       if (moveFolder) moveFolder(drag.id, folderId === ROOT_TARGET ? null : folderId);
-    } else if (drag.ids.length > 0 && moveItemsToFolder) {
-      moveItemsToFolder(drag.ids, folderId);
+    } else if (moveItemsToFolder) {
+      moveItemsToFolder(drag.rows, folderId);
     }
   }, [moveItemsToFolder, moveFolder]);
 
@@ -536,7 +531,7 @@ export function ProjectExplorer({
     () => explorerRows(filteredFolders, { sortMode, allExpanded: isSearching }),
     [filteredFolders, sortMode, isSearching]);
   const visibleItems = useMemo(
-    () => rows.filter((row) => row.type === 'item').map((row) => row.item), [rows]);
+    () => rows.flatMap(row => row.type === 'item' ? [{ ...row.item, folderId: row.folder.id }] : []), [rows]);
 
   // ── Context-menu builders ───────────────────────────────────────────────────
   // "Move to" opens a submenu of every folder that would actually receive
@@ -544,15 +539,14 @@ export function ProjectExplorer({
   // folders on screen, so a search that hides a folder hides it here too and the
   // menu offers exactly what a drag could reach. A folder is named by its path,
   // since two folders under different parents can share a name.
-  const moveMenuItem = useCallback((targets: Item[]) => {
-    const ids = targets.map(target => target.id);
-    const folderTargets = moveItemsToFolder ? dropTargetFolders(filteredFolders, ids) : [];
+  const moveMenuItem = useCallback((targets: ProjectRow[]) => {
+    const folderTargets = moveItemsToFolder ? dropTargetFolders(filteredFolders, targets) : [];
     return moveEntry(
       targets.length > 1 ? t.explorer.moveSelectedTo(targets.length) : t.explorer.moveTo,
       folderTargets.map(folder => ({
         id: `move-${folder.id}`,
         label: folder.id,
-        onClick: () => moveItemsToFolder!(ids, folder.id),
+        onClick: () => moveItemsToFolder!(targets, folder.id),
       })));
   }, [filteredFolders, moveItemsToFolder, t]);
 
@@ -571,18 +565,18 @@ export function ProjectExplorer({
     return moveEntry(t.explorer.moveTo, children);
   }, [filteredFolders, moveFolder, t]);
 
-  const openItemMenu = useCallback((e: Click, item: Item, folder: Folder, targets: Item[]) => {
+  const openItemMenu = useCallback((e: Click, item: ProjectRow, folder: Folder, targets: ProjectRow[]) => {
     const many = targets.length > 1;
     const items: MenuItem[] = [];
     const move = moveMenuItem(targets);
     if (!many) {
       const place = [move, fileManagerEntry(t, showInFileManager, folder, item)].filter((entry): entry is MenuItem => entry !== null);
-      items.push({ label: t.explorer.open, icon: 'folder-open', onClick: () => onOpenDesign && onOpenDesign(item, folder) });
+      items.push({ label: t.explorer.open, icon: 'folder-open', onClick: () => onOpenDesign?.(item) });
       items.push({ label: t.explorer.duplicate, icon: 'copy-plus', onClick: () => duplicateItem && duplicateItem(item, folder) });
-      items.push({ label: t.explorer.renameF2, icon: 'pencil', onClick: () => startRename(`item-${item.id}`) });
+      items.push({ label: t.explorer.renameF2, icon: 'pencil', onClick: () => startRename(`item-${projectRowKey(item)}`) });
       if (place.length > 0) items.push({ separator: true }, ...place);
       items.push({ separator: true });
-      items.push({ label: t.explorer.delete, icon: 'trash', danger: true, onClick: () => deleteItem(item, folder) });
+      items.push({ label: t.explorer.delete, icon: 'trash', danger: true, onClick: () => deleteItem(item) });
     } else {
       if (move) items.push(move, { separator: true });
       items.push({ label: t.explorer.deleteSelected(targets.length), icon: 'trash', danger: true, onClick: () => deleteItems(targets) });
@@ -783,8 +777,9 @@ export function ProjectExplorer({
           );
         }
 
-        const { item } = row;
-        const itemKey = `item-${item.id}`;
+        const item = { ...row.item, folderId: folder.id };
+        const itemKey = row.key;
+        const inSelection = selectedItems.some(selected => sameProjectRow(selected, item));
         const isDirty = !!(dirtyDesigns && dirtyDesigns[item.id]);
         return h('div', {
           key: row.key,
@@ -795,35 +790,32 @@ export function ProjectExplorer({
             item: { ...item, isDirty },
             folder,
             depth,
-            isSelected: !!(selectedItems || []).find(s => s.id === item.id),
-            isActive: selectedItem?.id === item.id,
-            isContextTarget: contextTarget?.type === 'item' && contextTarget.id === item.id,
+            isSelected: inSelection,
+            isActive: sameProjectRow(selectedItem, item),
+            isContextTarget: contextTarget?.type === 'item' && contextTarget.id === itemKey,
             c,
             onClick: (e) => { setSelectedFolder(folder); handleItemClick(item, folder, e, visibleItems); },
-            onDoubleClick: () => onOpenDesign && onOpenDesign(item, folder),
+            onDoubleClick: () => onOpenDesign?.(item),
             onContextMenu: (e) => {
               e.preventDefault();
               e.stopPropagation();
-              const selIds = (selectedItems || []).map(s => s.id);
-              const inSel = selIds.includes(item.id);
               // VS Code behaviour: right-click marks the row with a focus
               // border but does NOT select/open it (selecting an item makes it
               // the active design via a selectedItem effect). Context-menu
               // actions act on the explicit target below, not on selection.
               // If the row IS part of a ≥2 multi-selection, target that set so
               // "Delete N" still works.
-              const targets = (inSel && selectedItems.length > 1) ? selectedItems.slice() : [item];
-              setContextTarget({ type: 'item', id: item.id });
+              const targets = inSelection ? selectedItems : [item];
+              setContextTarget({ type: 'item', id: itemKey });
               openItemMenu(e, item, folder, targets);
             },
             isRenaming: renamingKey === itemKey,
             onStartRename: () => startRename(itemKey),
-            onCommitRename: (newName) => commitItemRename(item, folder, newName),
+            onCommitRename: (newName) => commitItemRename(item, newName),
             onCancelRename: cancelRename,
             onDelete: () => {
-              const inSel = (selectedItems || []).some(s => s.id === item.id);
-              if (inSel && selectedItems.length > 1) deleteItems(selectedItems.slice());
-              else deleteItem(item, folder);
+              if (inSelection && selectedItems.length > 1) deleteItems(selectedItems);
+              else deleteItem(item);
             },
             onDuplicate: () => duplicateItem && duplicateItem(item, folder),
             onDragStart: (e) => startItemDrag(e, item),

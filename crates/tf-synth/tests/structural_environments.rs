@@ -3,7 +3,7 @@ use tf_design::{Design, Layer, Side};
 use tf_merit::{NeedleScanSpec, NeedleSite, Operand};
 use tf_refine::{EnvironmentGroup, Method};
 use tf_synth::{
-    Candidate, CandidateMerit, NeedleEnvironments, Place, Scan, Stop, StructuralEnd,
+    Candidate, CandidateMerit, Mutation, NeedleEnvironments, Place, Scan, Stop, StructuralEnd,
     StructuralObserver, StructuralRow, StructuralSettings, SynthError,
     run_structural_in_environments, run_structural_with,
 };
@@ -208,6 +208,49 @@ fn structural_refines_and_places_a_needle_in_recipe_order_across_environments() 
         assert_eq!(best.merit, mf);
         assert_eq!(best.optical_merit, Some(omf));
     }
+}
+
+#[test]
+fn structural_skips_a_scanned_split_inside_a_locked_layer() {
+    let (mut recipe, rows, pool) = fixture();
+    for layer in &mut recipe.front_layers {
+        layer.locked = Some(true);
+    }
+    let profile = |_: &Design, _: &[Operand], spec: &NeedleScanSpec, step, _: Stop<'_>| {
+        let gradient = -0.009510966221059182;
+        Ok(Scan {
+            merit: 0.17086202483552237,
+            candidates: vec![Candidate {
+                side: spec.side,
+                site: Place::Inside {
+                    layer: 3,
+                    fraction: spec.fractions[7],
+                },
+                material: "TiO2".into(),
+                gradient,
+                d_merit: gradient * step,
+            }],
+        })
+    };
+    let settings = StructuralSettings {
+        kinds: vec![Mutation::Split],
+        ..settings(0)
+    };
+    let answer = run_structural_in_environments(
+        &recipe,
+        &rows,
+        &pool,
+        &settings,
+        NeedleEnvironments {
+            merit: CandidateMerit::new(&deposits),
+            profile: &profile,
+        },
+        Stop::never(),
+        &mut History::default(),
+    )
+    .unwrap();
+    assert_eq!(answer.end, StructuralEnd::NoMutation);
+    assert_eq!(answer.best.unwrap().front, recipe.front_layers);
 }
 
 #[test]

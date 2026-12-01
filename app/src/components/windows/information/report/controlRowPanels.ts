@@ -16,7 +16,7 @@ type Words = typeof en.report.window;
 type Design = { id: string; name?: string };
 type Folder = { id: string; name?: string; items?: { id: string }[] };
 type Branding = { company: string; line2: string; accent: string; footer: string; designer: string; logoDataUrl: string | null };
-type Host = Window & { electronAPI?: { loadReportLogo?: () => Promise<{ success?: boolean; dataUrl?: string }> } };
+type Host = Window & { electronAPI?: { loadReportLogo?: () => Promise<{ success?: boolean; dataUrl?: string; error?: string }> } };
 const { createElement: h, useState } = React;
 
 const hint = (c: Palette, text: string) => h('div', { style: { fontSize: 10, color: c.textDim, lineHeight: 1.5, marginTop: 6 } }, text);
@@ -112,8 +112,14 @@ export function BrandingPanel({ c, t, W, branding }: { c: Palette; t: typeof en;
     const [status, setStatus] = useState<{ ok: boolean; msg: string } | null>(null);
     const set = (key: keyof Branding) => (v: string) => updateBranding({ [key]: v });
     const loadLogo = async () => {
-        const r = await (window as Host).electronAPI?.loadReportLogo?.();
-        if (r?.success && r.dataUrl) updateBranding({ logoDataUrl: r.dataUrl });
+        setStatus(null);
+        try {
+            const r = await (window as Host).electronAPI?.loadReportLogo?.();
+            if (r?.success && r.dataUrl) updateBranding({ logoDataUrl: r.dataUrl });
+            else if (r?.error) setStatus({ ok: false, msg: r.error });
+        } catch (error) {
+            setStatus({ ok: false, msg: error instanceof Error ? error.message : String(error) });
+        }
     };
     const save = async () => {
         try { await saveBranding(); setStatus({ ok: true, msg: W.brandingSaved }); }

@@ -493,6 +493,14 @@ fn emit_event(
             "onProgress",
             json!([{ "phase": event["phase"], "activity": event["activity"] }]),
         ),
+        Some("candidatePreview") => emit(
+            "onProgress",
+            json!([{ "live": {
+                "mf": event["merit"], "omf": event["opticalMerit"],
+                "frontLayers": layers(&event["frontLayers"], false),
+                "backLayers": layers(&event["backLayers"], false),
+            } }]),
+        ),
         Some("generation") => {
             let mut row = row(method, &event["generation"]);
             history.continue_row(&mut row, started.elapsed());

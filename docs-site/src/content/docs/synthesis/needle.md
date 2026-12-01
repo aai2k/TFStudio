@@ -39,7 +39,7 @@ Click a point below zero to pick its position and material. **Apply insertion** 
 
 **Target MF**: stop once the MF falls below this value; 0 runs until the design is needle-optimal.
 
-**Smart starting design**: start from the best of the design and the quarter- and half-wave antireflection designs built from the pool, each refined first. Off by default.
+**Smart starting design**: start from the best of the design and the quarter- and half-wave antireflection designs built from the pool, each refined first. If the coating where the templates would go contains a locked layer, the run refines the current design as its starting point. Off by default.
 
 **Needle δ (nm)** (**Probe δ** in Needle Manual): the probe needle for the rows $P$ has no exact slope for, and for the cases where the exact scan does not run. 0.5 nm by default.
 

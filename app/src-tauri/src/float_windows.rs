@@ -29,6 +29,19 @@ pub const FLOAT_PREFIX: &str = "float-";
 const MIN_WIDTH: f64 = 320.0;
 const MIN_HEIGHT: f64 = 240.0;
 
+/// Whether GTK opened a native Wayland display. XWayland clients use the X11 backend even
+/// when their session also exports Wayland environment variables.
+#[cfg(target_os = "linux")]
+pub fn native_window_drag() -> bool {
+    use gtk::prelude::ObjectExt;
+    gtk::gdk::Display::default().is_some_and(|display| display.type_().name() == "GdkWaylandDisplay")
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn native_window_drag() -> bool {
+    false
+}
+
 /// The torn-off windows opened and not yet claimed by the renderer.
 #[derive(Default)]
 pub struct FloatWindows {
@@ -146,7 +159,7 @@ pub fn host_float_claim(floats: State<FloatWindows>) -> Option<String> {
     floats.claim()
 }
 
-/// Shows, minimizes, maximizes (or restores) or closes a torn-off window.
+/// Shows, drags, minimizes, maximizes (or restores) or closes a torn-off window.
 #[tauri::command]
 pub fn host_float_control(app: AppHandle, label: String, action: String) -> Result<(), String> {
     if !is_float(&label) {
@@ -157,6 +170,7 @@ pub fn host_float_control(app: AppHandle, label: String, action: String) -> Resu
     };
     match action.as_str() {
         "show" => window.show().and_then(|()| window.set_focus()),
+        "drag" => window.start_dragging(),
         "minimize" => window.minimize(),
         "maximize" => match window.is_maximized() {
             Ok(true) => window.unmaximize(),

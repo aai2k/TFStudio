@@ -162,6 +162,7 @@ export function PlotEngineView({ curvePlot, surfacePlot, design, c, t, pe, notic
             is2D
                 ? h(MultiCurveChart, { curves, results, design, c, t })
                 : h(SurfaceChart, {
+                    key: plotMode,
                     result: surfaceResult, spec: drawnSpec, design, c, t,
                     prompt: computing ? computingPrompt(progress, pe) : undefined,
                 }),

@@ -24,7 +24,7 @@
  */
 type Grid = { x: number[]; y: number[]; z: (number[] | null | undefined)[] };
 type Extent = { min: number; max: number };
-type Canvas = HTMLCanvasElement & { imageId: number };
+export type HeatmapImage = HTMLCanvasElement & { imageId: number; stride: [number, number] };
 function sampleStops(stops: number[][], fraction: number) {
     const safe = Number.isFinite(fraction) ? fraction : 0;
     const clamped = Math.min(Math.max(safe, 0), 1) * (stops.length - 1);
@@ -139,10 +139,10 @@ export function rasteriseHeatmap(result: (Grid & { ok: boolean }) | null | undef
     const height = shown.y.length;
 
     let context;
-    let canvas: Canvas;
+    let canvas: HeatmapImage;
     let image;
     try {
-        canvas = document.createElement('canvas') as Canvas;
+        canvas = document.createElement('canvas') as HeatmapImage;
         canvas.width = width;
         canvas.height = height;
         context = canvas.getContext('2d');
@@ -155,5 +155,6 @@ export function rasteriseHeatmap(result: (Grid & { ok: boolean }) | null | undef
     heatmapPixels(shown, colors, { extent, scale, range, into: image.data });
     context.putImageData(image, 0, 0);
     canvas.imageId = ++imageSeq;
+    canvas.stride = [sx, sy];
     return canvas;
 }

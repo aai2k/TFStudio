@@ -33,6 +33,7 @@ jobs:
           - { layout: interrupted, scope: user }
           - { layout: relocated-install, scope: user }
           - { layout: portable, scope: user }
+          - { layout: native-predecessor, scope: user }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -64,7 +65,7 @@ jobs:
           name: ${{ steps.package.outputs.name }}
           path: candidate
       - name: Install 2.1.0 and test the upgrade
-        if: matrix.layout != 'portable'
+        if: matrix.layout != 'portable' && matrix.layout != 'native-predecessor'
         env:
           GH_TOKEN: ${{ github.token }}
           UPGRADE_LAYOUT: ${{ matrix.layout }}
@@ -78,6 +79,17 @@ jobs:
           $wizard = @()
           if ($env:UPGRADE_LAYOUT -eq 'external') { $wizard = @('--wizard') }
           python tools/check-windows-upgrade.py --legacy-installer "$env:RUNNER_TEMP/TFStudio.Setup.2.1.0.exe" --installer $setup[0].FullName --legacy legacy --layout $env:UPGRADE_LAYOUT --scope $env:UPGRADE_SCOPE --report upgrade.json @wizard
+      - name: Upgrade the published Rust installer through maintenance
+        if: matrix.layout == 'native-predecessor'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          gh release download 2.2.0 --repo aai2k/TFStudio --pattern TFStudio_2.2.0_x64-setup.exe --dir "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = @(Get-ChildItem -LiteralPath candidate -Filter '*-setup.exe')
+          if ($setup.Count -ne 1) { throw 'Expected one candidate Windows installer' }
+          python tools/check-windows-upgrade.py --native-predecessor "$env:RUNNER_TEMP/TFStudio_2.2.0_x64-setup.exe" --installer $setup[0].FullName --legacy legacy --report upgrade.json
       - name: Replace and relocate the Windows portable
         if: matrix.layout == 'portable'
         env:

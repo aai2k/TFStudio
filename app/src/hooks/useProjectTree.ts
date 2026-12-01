@@ -12,7 +12,7 @@
  */
 
 import { folderDesignNames } from '../utils/io/designNaming.js';
-import { designFileLocations, idsLeavingTree, isFolderWithin, rehomedFolderId } from '../components/panels/projectExplorerModel.js';
+import { designFileLocations, idsLeavingTree, isFolderWithin, rehomedFolderId, sameProjectRow } from '../components/panels/projectExplorerModel.js';
 import { withFollowedCopies } from '../utils/materials/catalogStamps.js';
 import { LAST_SEEN_KEY, loadFolders, refreshFolders } from './projectTreeLoad.js';
 import { useProjectPersistence } from './useProjectPersistence.js';
@@ -24,11 +24,11 @@ import { useFolderActions } from './useFolderActions.js';
 import type { Dispatch, SetStateAction } from 'react';
 import type { SavedDesign } from '../utils/io/newDesign.js';
 import type { useDesignStore } from './useDesignStore.js';
-import type { Folder, Item } from './projectTreeLoad.js';
+import type { Folder, Item, ProjectRow } from './projectTreeLoad.js';
 declare const React: typeof import('react');
 type Store = ReturnType<typeof useDesignStore>;
 type Project = Parameters<typeof loadFolders>[0] & Pick<Store, 'setActiveDesignId' | 'dropDesigns'> & {
-    setLastClickedItem: Dispatch<SetStateAction<Item | null>>; lastClickedItem: Item | null;
+    setLastClickedItem: Dispatch<SetStateAction<ProjectRow | null>>; lastClickedItem: ProjectRow | null;
 };
 type Words = Parameters<typeof loadFolders>[0]['t'] & Parameters<typeof useDesignActions>[0]['t']
     & Parameters<typeof useProjectRemoval>[0]['t'] & Parameters<typeof useFolderActions>[0]['t']
@@ -58,8 +58,9 @@ function commitDesign(p: Project, design: SavedDesign, targetFolder: Folder, mti
     p.foldersRef.current = withRow(p.foldersRef.current);
     p.setFolders(withRow);
     p.setSelectedFolder(targetFolder);
-    p.setSelectedItem(newItem);
-    p.setSelectedItems([newItem]);
+    const row = { ...newItem, folderId: targetFolder.id };
+    p.setSelectedItem(row);
+    p.setSelectedItems([row]);
     p.setActiveDesignId(design.id);
 }
 
@@ -69,10 +70,16 @@ function commitDesign(p: Project, design: SavedDesign, targetFolder: Folder, mti
 // the tree rows the caller takes out; a design another row still shows keeps
 // its working copy, history, dirty flag and disk baseline.
 function forgetDesigns(p: Project, removedIds: Set<string>, isRemoved: Predicate) {
-    const gone: Set<string> = idsLeavingTree(p.foldersRef.current, removedIds, isRemoved);
-    p.setSelectedItem(prev => (removedIds.has(prev?.id!) ? null : prev));
-    p.setSelectedItems(prev => prev.filter(item => !removedIds.has(item.id)));
-    p.setActiveDesignId(prev => (removedIds.has(prev!) ? null : prev));
+    const folders = p.foldersRef.current;
+    const gone: Set<string> = idsLeavingTree(folders, removedIds, isRemoved);
+    const removed = (row: ProjectRow) => {
+        const folder = folders.find(folder => folder.id === row.folderId);
+        return folder ? isRemoved(folder, row) : removedIds.has(row.id);
+    };
+    p.setSelectedItem(prev => (prev && removed(prev) ? null : prev));
+    p.setSelectedItems(prev => prev.filter(row => !removed(row)));
+    p.setLastClickedItem(prev => (prev && removed(prev) ? null : prev));
+    p.setActiveDesignId(prev => (gone.has(prev!) ? null : prev));
     p.setDirtyDesigns(prev => {
         const next = { ...prev };
         gone.forEach(id => delete next[id]);
@@ -80,7 +87,7 @@ function forgetDesigns(p: Project, removedIds: Set<string>, isRemoved: Predicate
     });
     p.dropDesigns(gone);
     gone.forEach(id => { delete p.diskDesignsRef.current[id]; });
-    removedIds.forEach(id => {
+    gone.forEach(id => {
         window.dispatchEvent(new CustomEvent(
             'tfstudio:design-evict', { detail: { id } }));
     });
@@ -94,8 +101,9 @@ function selectDesign(p: Project, designId: string) {
         const item = folder.items.find(it => it.id === designId);
         if (!item) continue;
         p.setSelectedFolder(folder);
-        p.setSelectedItem(item);
-        p.setSelectedItems([item]);
+        const row = { ...item, folderId: folder.id };
+        p.setSelectedItem(row);
+        p.setSelectedItems([row]);
         return true;
     }
     return false;
@@ -108,34 +116,35 @@ function selectDesign(p: Project, designId: string) {
  * not the raw tree order: computed over the unsorted, collapsed-folder-inclusive
  * data order, a shift-click selected a span the user never saw.
  */
-function clickItem(p: Project, { item, folder, event, orderedItems }: { item: Item; folder: Folder; event?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } | null; orderedItems?: Item[] }) {
+function clickItem(p: Project, { item, folder, event, orderedItems }: { item: Item; folder: Folder; event?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } | null; orderedItems?: ProjectRow[] }) {
     p.setSelectedFolder(folder);
+    const row = { ...item, folderId: folder.id };
     const ctrl = event?.ctrlKey || event?.metaKey;
     if (ctrl) {
         p.setSelectedItems(prev =>
-            prev.find(s => s.id === item.id) ? prev.filter(s => s.id !== item.id) : [...prev, item]
+            prev.some(s => sameProjectRow(s, row)) ? prev.filter(s => !sameProjectRow(s, row)) : [...prev, row]
         );
-        p.setSelectedItem(item);
+        p.setSelectedItem(row);
         // Move the anchor to the ctrl-clicked row so a following shift-click
         // ranges from here (matches file-explorer behaviour).
-        p.setLastClickedItem(item);
+        p.setLastClickedItem(row);
         return;
     }
     if (event?.shiftKey && p.lastClickedItem) {
-        selectRange(p, item, orderedItems);
+        selectRange(p, row, orderedItems);
         return;
     }
-    p.setSelectedItem(item);
-    p.setSelectedItems([item]);
-    p.setLastClickedItem(item);
+    p.setSelectedItem(row);
+    p.setSelectedItems([row]);
+    p.setLastClickedItem(row);
 }
 
-function selectRange(p: Project, item: Item, orderedItems?: Item[]) {
+function selectRange(p: Project, item: ProjectRow, orderedItems?: ProjectRow[]) {
     const list = (orderedItems && orderedItems.length)
         ? orderedItems
-        : p.foldersRef.current.flatMap(f => f.items);
-    const lastIdx = list.findIndex(s => s.id === p.lastClickedItem!.id);
-    const currIdx = list.findIndex(s => s.id === item.id);
+        : p.foldersRef.current.flatMap(folder => folder.items.map(row => ({ ...row, folderId: folder.id })));
+    const lastIdx = list.findIndex(s => sameProjectRow(p.lastClickedItem, s));
+    const currIdx = list.findIndex(s => sameProjectRow(s, item));
     if (lastIdx === -1 || currIdx === -1) {
         // The anchor is no longer visible (folder collapsed, item gone) — fall
         // back to a fresh single selection and re-anchor.
@@ -155,10 +164,10 @@ export function useProjectTree({
     store, openTool, onRestoreLayout, setInputDialog, setMessageNotification, t,
 }: Inputs) {
     const [folders,        setFolders]        = useState<Folder[]>([]);
-    const [selectedItem,   setSelectedItem]   = useState<Item | null>(null);
+    const [selectedItem,   setSelectedItem]   = useState<ProjectRow | null>(null);
     const [selectedFolder, setSelectedFolder] = useState<Folder | null>(null);
-    const [selectedItems,  setSelectedItems]  = useState<Item[]>([]);
-    const [lastClickedItem,setLastClickedItem]= useState<Item | null>(null);
+    const [selectedItems,  setSelectedItems]  = useState<ProjectRow[]>([]);
+    const [lastClickedItem,setLastClickedItem]= useState<ProjectRow | null>(null);
     // Set once the project tree has been read, which is when a design named on
     // the command line can be opened.
     const [foldersLoaded,  setFoldersLoaded]  = useState(false);
@@ -237,7 +246,7 @@ export function useProjectTree({
     }, []);
     const refreshFoldersFromDisk = useCallback((reloadCatalogs: () => Promise<void>) => refreshFolders(p.current,
         (removedIds, isRemoved) => forgetDesigns(p.current, removedIds, isRemoved), reloadCatalogs), []);
-    const handleItemClick = useCallback((item: Item, folder: Folder, event?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } | null, orderedItems?: Item[]) =>
+    const handleItemClick = useCallback((item: Item, folder: Folder, event?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } | null, orderedItems?: ProjectRow[]) =>
         clickItem(p.current, { item, folder, event, orderedItems }), []);
     const toggleFolderExpanded = useCallback((folderId: string) =>
         setFolders(prev => prev.map(f => f.id === folderId ? { ...f, expanded: !f.expanded } : f)),
@@ -248,7 +257,7 @@ export function useProjectTree({
     const tree = {
         folders, foldersRef, setFolders, foldersLoaded,
         selectedFolder, setSelectedFolder, selectedItem, setSelectedItem,
-        selectedItems, setSelectedItems,
+        selectedItems, setSelectedItems, setLastClickedItem,
         existingDesignNames, rehomeUnreadNames, forgetUnreadNames, commitNewDesign, evictDesigns, selectDesignInTree,
     };
 

@@ -1,4 +1,4 @@
-"""Exercise Debian's real 2.1.0 upgrade using a disposable Ubuntu runner and an isolated home."""
+"""Exercise a Debian package upgrade on a disposable Ubuntu runner with an isolated home."""
 
 import argparse
 import json
@@ -10,11 +10,12 @@ import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 
-from upgrade_files import sha256, snapshot, verify
+from upgrade_files import NATIVE_PREDECESSOR, newer_than, sha256, snapshot, verify
 
 
 OLD_VERSION = "2.1.0"
 OLD_SHA256 = "ead8b2ebaae8b9416202f11ba328d80389cea4fab920ab8aa820c9802f56b793"
+NATIVE_SHA256 = "e5cd96e9148dfb46856676cfd3edb432bfe23bb057292be5d6f6f72a3443400f"
 FIXTURES = Path(__file__).resolve().parents[1] / "crates/tf-design/tests/data"
 
 
@@ -95,14 +96,18 @@ def open_window(exe, env, expected):
                 app.wait(5)
 
 
-def upgrade(old, new, home):
+def upgrade(old, new, home, *, native=False):
     version = command("dpkg-deb", "-f", new, "Version")
-    if sha256(old) != OLD_SHA256 or command("dpkg-deb", "-f", new, "Package") != "tfstudio":
-        raise ValueError("Expected the published 2.1.0 .deb and its tfstudio successor")
+    old_version, old_sha = (NATIVE_PREDECESSOR, NATIVE_SHA256) if native else (OLD_VERSION, OLD_SHA256)
+    if native and not newer_than(version, old_version):
+        print(f"{version} is not newer than the published {old_version} predecessor", flush=True)
+        return
+    if sha256(old) != old_sha or command("dpkg-deb", "-f", new, "Package") != "tfstudio":
+        raise ValueError(f"Expected the published {old_version} .deb and its tfstudio successor")
     data, settings, env = create_profile(home)
-    install(old, OLD_VERSION)
+    install(old, old_version)
     exe = Path("/usr/bin/tfstudio")
-    check_api(exe, env, data, OLD_VERSION)
+    check_api(exe, env, data, old_version)
     open_window(exe, env, data / "Materials/refractiveindex-db/manifest.json")
 
     # An operator can add these files after closing the old app.
@@ -113,7 +118,10 @@ def upgrade(old, new, home):
     settings.write_text(json.dumps(saved), encoding="utf-8")
     created_on_start = data / "ReportPresets"
     created_on_start.rmdir()
-    protected = snapshot([data, settings, settings.parent / "Local Storage", settings.parent / ".write-test"])
+    paths = [data, settings, settings.parent / ".write-test"]
+    if not native:
+        paths.append(settings.parent / "Local Storage")
+    protected = snapshot(paths)
 
     install(new, version)
     verify(protected)
@@ -129,29 +137,31 @@ def upgrade(old, new, home):
             raise AssertionError(f"Preference changed: {key}")
     check_api(exe, env, data, version)
     verify(protected)
-    print(f"Debian upgraded from {OLD_VERSION} to {version} and opened the custom folder. "
+    print(f"Debian upgraded from {old_version} to {version} and opened the custom folder. "
           f"All {len(protected)} saved entries passed.", flush=True)
 
-    install(old, OLD_VERSION, downgrade=True)
+    install(old, old_version, downgrade=True)
     verify(protected)
     # 2.1.0 uses fixed write-probe filenames. Open a copy with the restored program.
     copy_home = home / "rollback"
     copy_data, _, copy_env = create_profile(copy_home)
     shutil.copytree(data, copy_data, dirs_exist_ok=True)
-    check_api(exe, copy_env, copy_data, OLD_VERSION)
+    check_api(exe, copy_env, copy_data, old_version)
     subprocess.run(["sudo", "-n", "apt-get", "remove", "-y", "tfstudio"], check=True, timeout=120)
     verify(protected)
-    print("The published 2.1.0 app read the saved data after rollback. Removing the app preserved it.", flush=True)
+    print(f"The published {old_version} app read the saved data after rollback. Removing the app preserved it.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument("--native-predecessor", action="store_true")
     options = parser.parse_args()
     ensure_clean_runner()
     with TemporaryDirectory(prefix="tfstudio-deb-upgrade-") as name:
-        upgrade(options.old.resolve(strict=True), options.candidate.resolve(strict=True), Path(name))
+        upgrade(options.old.resolve(strict=True), options.candidate.resolve(strict=True), Path(name),
+                native=options.native_predecessor)
 
 
 if __name__ == "__main__":

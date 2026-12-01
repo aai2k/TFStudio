@@ -249,7 +249,21 @@ fn fits(model: &SpectrumModel, level: &Level) -> bool {
         && level.delay_mismatch_fs.abs() <= DELAY_AGREEMENT * model.resolution_fs
 }
 
-fn evaluate_level(context: &Context, points: usize, previous: Option<&Level>) -> Level {
+fn check_stop(stopped: &impl Fn() -> bool) -> Result<(), Failure> {
+    if stopped() {
+        Err(Failure::of("stopped"))
+    } else {
+        Ok(())
+    }
+}
+
+fn evaluate_level(
+    context: &Context,
+    points: usize,
+    previous: Option<&Level>,
+    stopped: &(impl Fn() -> bool + Sync),
+) -> Result<Level, Failure> {
+    check_stop(stopped)?;
     let Context {
         model,
         channels,
@@ -260,11 +274,13 @@ fn evaluate_level(context: &Context, points: usize, previous: Option<&Level>) ->
     let indices = band_indices(model, step);
     let values = sample_band(
         channels,
-        model.omega0,
-        step,
+        (model.omega0, step),
         indices,
         previous.map(|p| (p.values.as_slice(), p.first)),
-    );
+        stopped,
+    )
+    .ok_or_else(|| Failure::of("stopped"))?;
+    check_stop(stopped)?;
     let input = input_band(model, step, indices);
     // Every level keeps the first level's reference delay, so their samples fall at the same
     // times and can be compared one for one.
@@ -303,7 +319,7 @@ fn evaluate_level(context: &Context, points: usize, previous: Option<&Level>) ->
     };
     level.delay_mismatch_fs =
         analytic_delay(model, passes, &level) - (delay + (after - before) * dt);
-    level
+    Ok(level)
 }
 
 /// The spectra at any vacuum wavelength, evaluated there rather than read off the band's
@@ -342,7 +358,11 @@ pub fn spectrum_at(
 }
 
 /// The first evaluation, or why the pulse is refused before or at it.
-fn start_level(context: &Context, max_points: usize) -> Result<Level, Failure> {
+fn start_level(
+    context: &Context,
+    max_points: usize,
+    stopped: &(impl Fn() -> bool + Sync),
+) -> Result<Level, Failure> {
     let share = zero_frequency_share(context.model);
     if share > CUT_ENERGY {
         return Err(Failure::of("spectrumReachesZeroFrequency"));
@@ -352,7 +372,7 @@ fn start_level(context: &Context, max_points: usize) -> Result<Level, Failure> {
     let points = max_points.min(next_power_of_two(
         context.model.input_time_extent() / (1.0 - 2.0 * GUARD_FRACTION) / context.dt,
     ));
-    let level = evaluate_level(context, points, None);
+    let level = evaluate_level(context, points, None, stopped)?;
     if level.missing.energy > CUT_ENERGY {
         return Err(Failure {
             reason: "responseUnavailable".to_string(),
@@ -378,6 +398,18 @@ pub fn propagate_pulse(
     passes: f64,
     max_points: usize,
 ) -> Result<Propagation, Failure> {
+    propagate_pulse_until(pulse, channels, passes, max_points, &|| false)
+}
+
+/// Propagates a pulse and returns the `stopped` failure when cancellation is requested.
+pub fn propagate_pulse_until(
+    pulse: &Pulse,
+    channels: &[&dyn Channel],
+    passes: f64,
+    max_points: usize,
+    stopped: &(impl Fn() -> bool + Sync),
+) -> Result<Propagation, Failure> {
+    check_stop(stopped)?;
     if let Some(problem) = pulse_problem(pulse) {
         return Err(Failure::of(problem));
     }
@@ -391,17 +423,18 @@ pub fn propagate_pulse(
         passes,
         dt,
     };
-    let mut level = start_level(&context, max_points)?;
+    let mut level = start_level(&context, max_points, stopped)?;
     // A level counts only when the next one, twice as long, fits as well and draws the same
     // curves; that one, the finer in frequency, is the result.
     let mut confirmed = false;
     while !confirmed && level.points * 2 <= max_points {
-        let next = evaluate_level(&context, level.points * 2, Some(&level));
+        let next = evaluate_level(&context, level.points * 2, Some(&level), stopped)?;
         confirmed = fits(&model, &level)
             && fits(&model, &next)
             && intensity_change(&level, &next) <= INTENSITY_AGREEMENT;
         level = next;
     }
+    check_stop(stopped)?;
     Ok(assemble(&context, level, confirmed, Arc::clone(&model)))
 }
 
@@ -486,6 +519,7 @@ mod tests {
     use super::*;
     use crate::pulse::spectrum::{Shape, carrier_omega};
     use std::f64::consts::LN_2;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn gaussian(duration_fs: f64, center_nm: f64) -> Pulse {
         Pulse {
@@ -498,6 +532,25 @@ mod tests {
             gdd_fs2: 0.0,
             tod_fs3: 0.0,
         }
+    }
+
+    #[test]
+    fn stops_after_starting_coating_sampling() {
+        let samples = AtomicUsize::new(0);
+        let channel = |_: f64| {
+            samples.fetch_add(1, Ordering::Relaxed);
+            ResponsePoint::none(None)
+        };
+        let stopped = || samples.load(Ordering::Relaxed) != 0;
+        let result = propagate_pulse_until(
+            &gaussian(30.0, 800.0),
+            &[&channel],
+            1.0,
+            DEFAULT_MAX_POINTS,
+            &stopped,
+        );
+        assert_eq!(result.err().unwrap().reason, "stopped");
+        assert!(samples.load(Ordering::Relaxed) > 0);
     }
 
     /// An element that only delays by `gd_fs` and adds `gdd_fs2`: `H = exp(i psi)` with

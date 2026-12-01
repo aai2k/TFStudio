@@ -6,7 +6,7 @@ use tf_design::{Design, Side};
 use tf_materials::Catalogs;
 use tf_merit::{
     Context, Kind, NeedleDescriptor, NeedleScanSpec, NeedleSite, Operand, analytic_scan_available,
-    calc_omf, evaluate_in, needle_slopes, with_fringe_sample_counts,
+    calc_omf, evaluate_in, needle_slopes,
 };
 use tf_synth::{Candidate, Place, Scan, Stop, optimal_needle_thickness_by};
 
@@ -18,7 +18,7 @@ struct Group {
     factors: Vec<f64>,
 }
 
-pub(in crate::automation) struct Groups(Vec<Group>);
+pub(crate) struct Groups(Vec<Group>);
 
 fn optical(row: &Operand) -> bool {
     row.enabled
@@ -44,19 +44,7 @@ fn rms(mut values: impl ExactSizeIterator<Item = f64>) -> f64 {
 }
 
 impl Groups {
-    pub(in crate::automation) fn read(
-        raw: &Value,
-        base: &Design,
-        source_rows: &[Value],
-        materials: &[String],
-        catalogs: &Arc<Catalogs>,
-    ) -> Result<Self, Value> {
-        let rows: Vec<_> = source_rows.iter().map(Operand::from_value).collect();
-        let rows = with_fringe_sample_counts(&rows, &context(base)?);
-        Self::read_typed(raw, base, &rows, source_rows, materials, catalogs)
-    }
-
-    pub(in crate::automation) fn read_typed(
+    pub(crate) fn read_typed(
         raw: &Value,
         base: &Design,
         rows: &[Operand],
@@ -176,7 +164,7 @@ impl Groups {
         }))
     }
 
-    pub(in crate::automation) fn scan(
+    pub(crate) fn scan(
         &self,
         spec: &NeedleScanSpec,
         step: f64,
@@ -230,10 +218,9 @@ impl Groups {
         }))
     }
 
-    pub(super) fn start(&self, side: Side, site: Place, limit: f64) -> f64 {
-        optimal_needle_thickness_by(1.0, 200.0, |thickness| {
+    pub(crate) fn start(&self, side: Side, site: Place, floor_nm: f64, max_nm: f64) -> f64 {
+        optimal_needle_thickness_by(floor_nm, max_nm, |thickness| {
             self.merit_with_needle(side, site, 0, thickness)
         })
-        .clamp(1.0, limit)
     }
 }

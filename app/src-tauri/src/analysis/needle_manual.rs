@@ -2,23 +2,59 @@
 //! the thickness a picked needle starts at. After the `needleProfile` and `needleStart` jobs of the
 //! optimizer worker of the JavaScript app.
 
+use crate::automation::ManualNeedleGroups;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tf_design::{Design, Side};
 use tf_materials::Catalogs;
-use tf_merit::{Context, Operand, with_fringe_sample_counts};
-use tf_synth::{Candidate, Place, needle_profile, optimal_needle_thickness};
+use tf_merit::{Context, NeedleScanSpec, Operand, with_fringe_sample_counts};
+use tf_synth::{Candidate, Place, needle_profile, optimal_needle_thickness_within};
+
+const NEEDLE_MAX_NM: f64 = 200.0;
 
 /// What both operations read: the design, the rows scored on the grid the design's fringes need,
 /// and the side a needle goes on, which the surface mode forces except for independent sides.
-struct Setup {
+struct Setup<'a> {
+    raw: Value,
     design: Design,
+    source_rows: &'a [Value],
     rows: Vec<Operand>,
     side: Side,
 }
 
-fn setup(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Setup, String> {
-    let mut raw = payload.get("design").cloned().ok_or("The payload has no design.")?;
+impl Setup<'_> {
+    fn groups(&self, pool: &[String]) -> Result<Option<ManualNeedleGroups>, String> {
+        if !self.raw["environments"]
+            .as_array()
+            .is_some_and(|envs| envs.len() > 1)
+        {
+            return Ok(None);
+        }
+        let catalogs = self.design.catalogs.clone().unwrap_or_default();
+        ManualNeedleGroups::read_typed(
+            &self.raw,
+            &self.design,
+            &self.rows,
+            self.source_rows,
+            pool,
+            &catalogs,
+        )
+        .map(Some)
+        .map_err(group_error)
+    }
+}
+
+fn group_error(error: Value) -> String {
+    error["message"]
+        .as_str()
+        .map_or_else(|| error.to_string(), str::to_owned)
+}
+
+fn setup(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Setup<'_>, String> {
+    let mut raw = payload
+        .get("design")
+        .cloned()
+        .ok_or("The payload has no design.")?;
     // The definitions of the pool's materials travel beside the design, which carries the ones it
     // uses; the design's own win where an id is in both.
     if let Some(extra) = payload.get("poolMaterials").and_then(Value::as_object) {
@@ -35,13 +71,11 @@ fn setup(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Setup, Stri
     }
     let mut design = Design::from_json(&raw.to_string()).map_err(|e| e.to_string())?;
     design.catalogs = catalogs;
-    let rows: Vec<Operand> = payload
+    let source_rows = payload
         .get("operands")
         .and_then(Value::as_array)
-        .ok_or("The payload has no operands.")?
-        .iter()
-        .map(Operand::from_value)
-        .collect();
+        .ok_or("The payload has no operands.")?;
+    let rows: Vec<Operand> = source_rows.iter().map(Operand::from_value).collect();
     let context = Context::new(&design).map_err(|e| e.to_string())?;
     let rows = with_fringe_sample_counts(&rows, &context);
     let asked = payload.get("side").and_then(Value::as_str) == Some("back");
@@ -50,7 +84,13 @@ fn setup(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Setup, Stri
         "both_independent" if asked => Side::Back,
         _ => Side::Front,
     };
-    Ok(Setup { design, rows, side })
+    Ok(Setup {
+        raw,
+        design,
+        source_rows,
+        rows,
+        side,
+    })
 }
 
 fn side_name(side: Side) -> &'static str {
@@ -82,7 +122,10 @@ fn candidate_json(candidate: &Candidate) -> Value {
 /// The needle function of the design on the side: every place and material of the pool, a layer
 /// sampled at `nIntra` places inside.
 pub(super) fn profile(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
-    let Setup { design, rows, side } = setup(&payload, catalogs)?;
+    let setup = setup(&payload, catalogs)?;
+    let Setup {
+        design, rows, side, ..
+    } = &setup;
     let pool: Vec<String> = payload
         .get("poolIds")
         .and_then(Value::as_array)
@@ -95,8 +138,15 @@ pub(super) fn profile(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result
         .and_then(Value::as_f64)
         .unwrap_or(0.5);
     let inner = payload.get("nIntra").and_then(Value::as_u64).unwrap_or(16) as usize;
-    let scan = needle_profile(&rows, &design, side, &pool, delta_nm, 0.0, inner)
-        .map_err(|e| e.to_string())?;
+    let scan = match setup.groups(&pool)? {
+        Some(groups) => {
+            let fractions: Vec<_> = (1..=inner).map(|i| i as f64 / (inner + 1) as f64).collect();
+            let spec = NeedleScanSpec::for_design(design, *side, &pool, &fractions, 0.0);
+            groups.scan(&spec, delta_nm).map_err(group_error)?
+        }
+        None => needle_profile(rows, design, *side, &pool, delta_nm, 0.0, inner)
+            .map_err(|error| error.to_string())?,
+    };
     Ok(json!({
         "mf0": if scan.merit.is_finite() { json!(scan.merit) } else { Value::Null },
         "candidates": scan.candidates.iter().map(candidate_json).collect::<Vec<_>>(),
@@ -106,7 +156,7 @@ pub(super) fn profile(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result
 /// The thickness a picked needle starts at, nm: where the optical merit is lowest between `dMin`
 /// and a needle-scale bound, or `dMin` where no thickness beats it.
 pub(super) fn start(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
-    let Setup { design, rows, side } = setup(&payload, catalogs)?;
+    let setup = setup(&payload, catalogs)?;
     let picked = payload
         .get("candidate")
         .ok_or("The payload has no candidate.")?;
@@ -136,19 +186,106 @@ pub(super) fn start(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<V
     };
     let d_min = payload.get("dMin").and_then(Value::as_f64).unwrap_or(1.0);
     let candidate = Candidate {
-        side,
+        side: setup.side,
         material,
         site,
         d_merit: 0.0,
         gradient: 0.0,
     };
-    let thickness = optimal_needle_thickness(&rows, &design, &candidate, d_min);
+    let max_nm = NEEDLE_MAX_NM.max(d_min);
+    let thickness = match setup.groups(std::slice::from_ref(&candidate.material))? {
+        Some(groups) => groups.start(setup.side, site, d_min, max_nm),
+        None => {
+            optimal_needle_thickness_within(&setup.rows, &setup.design, &candidate, d_min, max_nm)
+        }
+    };
     Ok(json!({ "dNew": if thickness >= d_min { thickness } else { d_min } }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_manual_profile_and_pick_use_the_rows_enabled_environment() {
+        let mut ask = payload();
+        ask["design"]["frontLayers"][0]["thickness"] = json!(77.0);
+        ask["design"]["environments"] = json!([
+            { "id": "base" },
+            { "id": "wet", "incidentMedium": "H2O", "substrate": { "material": "Al2O3" } },
+        ]);
+        ask["operands"] = json!([{ "id": "r", "type": "R", "enabled": true, "env": "wet",
+            "lambdaStart": 530, "aoi": 0, "pol": "avg", "target": 0, "weight": 1 }]);
+        ask["poolIds"] = json!(["builtin:TiO2"]);
+        ask["nIntra"] = json!(3);
+
+        // The same scan and pick in the JavaScript app at 7c9762f.
+        for (incident, substrate, merit, gradient, thickness) in [
+            (
+                "H2O",
+                "Al2O3",
+                0.012713752700108973,
+                -0.004357925963670047,
+                4.52781056334524,
+            ),
+            (
+                "Air",
+                "BK7",
+                0.015379489851601596,
+                -0.001767901177802054,
+                1.23985325329561,
+            ),
+        ] {
+            ask["design"]["environments"][1]["incidentMedium"] = json!(incident);
+            ask["design"]["environments"][1]["substrate"]["material"] = json!(substrate);
+            let result = profile(ask.clone(), None).unwrap();
+            assert!((result["mf0"].as_f64().unwrap() - merit).abs() < 1e-10);
+            let best = result["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .min_by(|a, b| {
+                    a["grad"]
+                        .as_f64()
+                        .unwrap()
+                        .total_cmp(&b["grad"].as_f64().unwrap())
+                })
+                .unwrap();
+            assert!((best["grad"].as_f64().unwrap() - gradient).abs() < 1e-10);
+            ask["candidate"] = best.clone();
+            let picked = start(ask.clone(), None).unwrap();
+            assert!((picked["dNew"].as_f64().unwrap() - thickness).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn a_cone_needle_preview_reports_both_designs_optical_merits() {
+        let mut ask = payload();
+        ask["design"]["cone"] = json!({ "enabled": true, "halfAngleDeg": 12 });
+        let mut candidate = ask["design"].clone();
+        candidate["frontLayers"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "id": "needle", "material": "builtin:TiO2", "thickness": 3.0 }));
+        ask["candidateDesign"] = candidate;
+        let pair = crate::analysis::evaluate("meritPair", ask.clone(), None).unwrap();
+        for (arm, key) in [("before", "design"), ("after", "candidateDesign")] {
+            let score = crate::analysis::evaluate(
+                "meritDisplay",
+                json!({
+                    "design": ask[key], "operands": ask["operands"],
+                }),
+                None,
+            )
+            .unwrap();
+            assert!(pair[arm]["omf"].is_number());
+            assert_eq!(pair[arm]["omf"], score["omf"]);
+        }
+        assert_ne!(pair["before"]["omf"], pair["after"]["omf"]);
+        ask["design"]["cone"]["enabled"] = json!(false);
+        let collimated = crate::analysis::evaluate("meritPair", ask, None).unwrap();
+        assert_ne!(pair["before"]["omf"], collimated["before"]["omf"]);
+    }
 
     fn payload() -> Value {
         json!({

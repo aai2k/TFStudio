@@ -1,6 +1,6 @@
 import type { CoatingEntry } from './types.js';
 type PackResult = { canceled?: boolean; errorKey?: string; error?: string } & ({ success: true; filePath: string } | { success?: false });
-type Host = Window & { electronAPI?: { packCoating?: (text: string, name: string) => Promise<PackResult> } };
+type Host = Window & { electronAPI?: { packCoating?: (text: string, name: string, title: string) => Promise<PackResult> } };
 
 /**
  * Sending a coating to the project. The built-in library grows from what
@@ -97,8 +97,12 @@ export function packFileName(entry: CoatingEntry) {
 }
 
 /** Write the packed entry through a save dialog. Unavailable outside the desktop app. */
-export async function packCoating(entry: CoatingEntry): Promise<PackResult> {
+export async function packCoating(entry: CoatingEntry, title: string): Promise<PackResult> {
     const api = (window as Host).electronAPI;
     if (!api?.packCoating) return { success: false, errorKey: 'desktopOnly' };
-    return api.packCoating(packText(entry), packFileName(entry));
+    try {
+        return await api.packCoating(packText(entry), packFileName(entry), title);
+    } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
 }

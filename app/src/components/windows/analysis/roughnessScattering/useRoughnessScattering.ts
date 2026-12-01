@@ -50,10 +50,12 @@ export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
     const built = useMemo(
         () => roughnessRequest({ design: shown as SavedDesign, params, rough, evalMode }),
         [shown, params, rough, evalMode]);
-    const evaluated = useAnalysisEvaluation<Parameters<typeof roughnessResultOf>[0]>(!!built, 'opticalSpectra', built?.request ?? null);
+    const request = built?.request ?? null;
+    const evaluated = useAnalysisEvaluation<Parameters<typeof roughnessResultOf>[0], typeof request>(!!built, 'opticalSpectra', request);
+    const answer = evaluated.payload === request ? evaluated.data : null;
     const result = useMemo(
-        () => (evaluated.data ? roughnessResultOf(evaluated.data, built!.meta) : { data: null, error: evaluated.error }),
-        [evaluated.data, evaluated.error, built]);
+        () => (answer && built ? roughnessResultOf(answer, built.meta) : { data: null, error: evaluated.error }),
+        [answer, evaluated.error, built]);
 
     const setMode = useCallback((mode: string) => setRough(current => ({ ...current, mode })), []);
     const setUniformSigma = useCallback((value: number | null) => {

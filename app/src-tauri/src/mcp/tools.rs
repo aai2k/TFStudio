@@ -59,7 +59,7 @@ impl Designs {
     }
 
     pub fn set_from_app(&mut self, id: Option<&str>, design: Value, binding: Binding) -> Answer {
-        let mut view = if let Some(id) = id {
+        let view = if let Some(id) = id {
             let view = self.replace(id, design)?;
             let index = self.index(id)?;
             self.0[index].binding = Some(binding.clone());
@@ -68,8 +68,31 @@ impl Designs {
             let id = self.add_with_binding(design, Some(binding.clone()));
             design_view(&id, self.get(&id)?, false)
         };
-        view["appDesignId"] = json!(binding.app_design_id);
-        view["appRevision"] = json!(binding.revision);
+        Ok(with_binding(view, &binding))
+    }
+
+    pub fn confirm_apply(
+        &mut self,
+        id: &str,
+        submitted: &Arc<Value>,
+        before: &Binding,
+        design: Value,
+        binding: Binding,
+    ) -> Answer {
+        let index = self.index(id)?;
+        let entry = &mut self.0[index];
+        let same_binding = entry.binding.as_ref() == Some(before);
+        let session_changed = !same_binding || !Arc::ptr_eq(&entry.design, submitted);
+        let mut view = with_binding(design_view(id, &design, false), &binding);
+        if same_binding {
+            entry.binding = Some(binding);
+            if !session_changed {
+                entry.design = Arc::new(design);
+            }
+        }
+        if session_changed {
+            view["sessionChanged"] = json!(true);
+        }
         Ok(view)
     }
 
@@ -80,6 +103,12 @@ impl Designs {
             "backLayers": array(&design["backLayers"]).len(),
         })).collect::<Vec<_>>()})
     }
+}
+
+fn with_binding(mut view: Value, binding: &Binding) -> Value {
+    view["appDesignId"] = json!(binding.app_design_id);
+    view["appRevision"] = json!(binding.revision);
+    view
 }
 
 pub(super) fn lookup_id(id: &str, prefix: char, len: usize) -> Option<usize> {
