@@ -183,9 +183,11 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
   };
 
   const activeTab = node.tabs[node.activeTab] ?? node.tabs[0];
+  const focusGroup = () => onGroupFocus?.(node.id);
 
   return h('div', {
-    onClick: () => onGroupFocus && onGroupFocus(node.id),
+    onClickCapture: focusGroup,
+    onFocusCapture: focusGroup,
     // Measured when a tab is torn off, so the drag preview is the shape of the
     // window being dragged rather than a generic box.
     'data-dockgroup-root': node.id,

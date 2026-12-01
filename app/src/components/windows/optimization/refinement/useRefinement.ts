@@ -30,7 +30,7 @@ import { clearRefinement, readRefinement, writeRefinement } from './sessionState
 import { busyInAnotherWindow, useOtherRefinementWriter } from './designWriter.js';
 import { startWindowRun } from './windowRun.js';
 import { useMeritValues } from '../useMeritValues.js';
-import { useWindowVisible } from '../../windowVisibility.js';
+import { useWindowShortcut } from '../../../docking/windowShortcuts.js';
 
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 
@@ -378,38 +378,22 @@ function useWorkerLifecycle({ env, running, beginOptimization, endOptimization }
     return { stopOpt };
 }
 
-/**
- * F5 runs, or stops a run. A number box applies its value only when it is
- * left, so a run first takes the focus off whatever has it. The box applies
- * its value as it loses focus, and its setter writes the run's ref at once
- * (writeThrough), so the run starts with what was typed, as after a click on
- * Run.
- */
-export function runShortcut(event: KeyboardEvent, { running, runOpt, stopOpt }: { running: boolean; runOpt: () => void; stopOpt: () => void }, doc = globalThis.document) {
-    if (event.key !== 'F5') return;
-    event.preventDefault();
-    if (running) { stopOpt(); return; }
-    (doc?.activeElement as HTMLElement | null)?.blur?.();
-    runOpt();
-}
-
 /** A setter that writes `ref` as well as the state, so a run reads the value at once. */
 export const writeThrough = <T>(ref: Ref<T>, set: Set<T>) => (value: T) => { ref.current = value; set(value); };
 
 // Run dispatcher (Run button + F5) plus Stop/Reset/Best/history-restore.
 function useRunActions({ env, running, buildCtx, savedDesign, updateDesign, stopOpt }: { env: Env; running: boolean; buildCtx: () => Parameters<typeof startWindowRun>[0]; savedDesign: Stacks | null; updateDesign: Update; stopOpt: () => void }) {
-    const visible = useWindowVisible();
     const runOpt = useCallback(() => startRun(env, buildCtx), [buildCtx]); // eslint-disable-line react-hooks/exhaustive-deps
     const resetOpt = useCallback(() => performReset(env, savedDesign, updateDesign), [savedDesign, updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
     const bestOpt = useCallback(() => applyBest(env, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
     const handleRestore = useCallback((entry: HistoryEntry) => restoreHistoryEntry(env, entry, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    useEffect(() => {
-        if (!visible) return;
-        const onKey = (e: KeyboardEvent) => runShortcut(e, { running, runOpt, stopOpt });
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [visible, running, runOpt, stopOpt]);
+    useWindowShortcut('refinement', 'F5', doc => {
+        if (running) { stopOpt(); return; }
+        // Number fields commit on blur. The run reads their updated refs immediately.
+        (doc.activeElement as HTMLElement | null)?.blur?.();
+        runOpt();
+    });
 
     return { runOpt, resetOpt, bestOpt, handleRestore };
 }

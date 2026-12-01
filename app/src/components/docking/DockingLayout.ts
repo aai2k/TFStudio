@@ -15,6 +15,7 @@ import { saveLayout, loadSavedLayout } from './layoutStorage.js';
 import { answerToolRequest, useDockTree } from './useDockTree.js';
 import { useFloatWindows } from './useFloatWindows.js';
 import { useTabDrag } from './useTabDrag.js';
+import { dockedShortcutTarget, WindowShortcutHost } from './windowShortcuts.js';
 
 // Re-export for any external consumer that historically imported these from here.
 export { TOOL_CONFIGS, TOOL_LABELS, helpAnchorFor } from './windowRegistry.js';
@@ -104,6 +105,10 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
     tree, setTree, treeRef, lastGroupRef, openTool, placeTab,
     handleTabClick, handleTabClose, handleGroupFocus,
   } = useDockTree();
+  const shortcutHost = React.useMemo(() => ({
+    view: globalThis.window,
+    targetFor: (toolId: string) => dockedShortcutTarget(tree, lastGroupRef.current, toolId),
+  }), [tree, lastGroupRef]);
 
   const {
     floats, setFloats, floatsRef, floatWinsRef, floatsWithBounds,
@@ -196,7 +201,7 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
     // that window could then only be brought back from its dock button.
     !tree
       ? h(EmptyWorkspace, { c, t, onCreateProject })
-      : renderNode(tree, nodeCtx),
+      : h(WindowShortcutHost.Provider, { value: shortcutHost }, renderNode(tree, nodeCtx)),
     !tree && dragActive && h(EmptyDropTarget, {
       c, t, lit: !!(forcedZone && forcedZone.zone === 'center'),
     }),

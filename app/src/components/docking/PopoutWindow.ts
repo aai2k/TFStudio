@@ -15,12 +15,13 @@
 // this window too (HeldCover).
 
 import { holdKeys, useAppHeld } from '../live/appHold.js';
+import { WindowShortcutHost } from './windowShortcuts.js';
 
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
 type ChildWindow = Window & { electronAPI?: { windowControl?: (action: string) => void; windowReady?: () => void } };
-const { createElement: h, Fragment, useState, useEffect, useRef } = React;
+const { createElement: h, useState, useEffect, useRef } = React;
 
 // Over the window while the live link holds the app: it takes every press,
 // and the keyboard is shut out of the window (live/appHold.js).
@@ -180,5 +181,6 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
     const content = typeof children === 'function' ? children(winRef.current) : children;
     // The tool keeps its place in the tree whether the cover is on or not, so
     // the hold does not mount it again.
-    return ReactDOM.createPortal(h(Fragment, null, content, held && h(HeldCover, { win: winRef.current })), container);
+    return ReactDOM.createPortal(h(WindowShortcutHost.Provider, { value: { view: container.ownerDocument.defaultView! } },
+        content, held && h(HeldCover, { win: winRef.current })), container);
 }
