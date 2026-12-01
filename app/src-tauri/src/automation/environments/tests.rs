@@ -329,3 +329,80 @@ fn a_saved_trial_offsets_the_swapped_hot_material_and_keeps_its_thickness_factor
         close(result.k, (expected.k - 0.001).max(0.0));
     }
 }
+
+#[test]
+fn missing_thermal_constants_belong_to_the_film_deposited_before_the_trial_draw() {
+    let (mut raw, catalogs) = thermal_design();
+    raw["frontLayers"][0]["material"] = json!("trial:offset");
+    raw["materials"]["trial:offset"] = json!({"trialOffset": true, "shiftOf": "SiO2", "dn": 0.02});
+    raw["backLayers"] = json!([]);
+    raw["environments"][1]["materialSwaps"]["SiO2"] = json!("user_heat:F");
+    let listed = call("environments", &[raw], &catalogs).unwrap();
+    assert_eq!(listed[1]["constantsMissing"], json!([{
+        "material": "user_heat:F", "name": "Free film", "fields": ["poissonsRatio"],
+    }]));
+}
+
+#[test]
+fn a_saved_offset_used_as_a_swap_keeps_its_optics_for_other_layers_and_media() {
+    let catalogs = Arc::new(Catalogs::new());
+    let mut recipe = design();
+    recipe["surfaceMode"] = json!("both_independent");
+    recipe["mfEvalMode"] = json!("total");
+    recipe["frontLayers"].as_array_mut().unwrap().push(json!({
+        "material": "SiO2", "thickness": 50
+    }));
+    let trial = tf_design::saved_trial_design(
+        parse_design(&recipe, &catalogs).unwrap(),
+        &json!({ "i": 1, "dThkF": [0, 0], "dThkB": [0],
+            "dnF": [0.02, 0], "dkF": [0.001, 0], "dnB": [-0.01], "dkB": [0.002] }),
+        "Trial", "offset",
+    ).unwrap();
+    let mut saved = serde_json::to_value(trial).unwrap();
+    let front = saved["frontLayers"][0]["material"].as_str().unwrap().to_owned();
+    let back = saved["backLayers"][0]["material"].as_str().unwrap().to_owned();
+    let coating = "lab:coating";
+    saved["materials"][coating] = json!({"id": coating, "shiftOf": front, "dn": 0.03, "dk": 0.0005});
+    let occupied = format!("__envOffset:{front}:1");
+    saved["materials"][&occupied] = json!({"id": occupied, "shiftOf": "TiO2", "dn": 0.1});
+    let options = json!({"from": 430, "to": 690, "step": 65, "angles": [0, 40]});
+    let spectrum = |raw: &Value| {
+        super::super::optics::call("spectrum", &[raw.clone(), options.clone()], &catalogs).unwrap()
+    };
+    for (replacement, dn, dk) in [(front.as_str(), 0.02, 0.001), (coating, 0.05, 0.0015)] {
+        let configured = invoke("addEnvironment", &[saved.clone(), json!({
+            "materialSwaps": {"builtin:SiO2": replacement}, "thicknessFactors": {"SiO2": 0.8},
+            "incidentMedium": front,
+        })]).unwrap();
+        let env = &configured["environments"][1];
+        let selected = materialize(&configured, env, "spectrum", &catalogs).unwrap();
+        let result = spectrum(&selected);
+        for (id, record) in configured["materials"].as_object().unwrap() {
+            assert_eq!(selected["materials"][id], *record);
+        }
+        let base = parse_design(&configured, &catalogs).unwrap();
+        let candidates = project_materials(&configured, env, &base, &[front.clone(), back.clone()]);
+        assert_eq!(selected["frontLayers"][0]["material"], candidates[0].0);
+        assert_eq!(selected["backLayers"][0]["material"], candidates[1].0);
+        assert_eq!((candidates[0].1, candidates[1].1), (0.8, 0.8));
+
+        let mut reference = configured.clone();
+        reference["incidentMedium"] = json!(front);
+        reference["materials"]["ref:front"] = json!({"shiftOf": "SiO2", "dn": dn + 0.02, "dk": dk + 0.001});
+        reference["materials"]["ref:back"] = json!({"shiftOf": "SiO2", "dn": dn - 0.01, "dk": dk + 0.002});
+        reference["frontLayers"] = json!([
+            {"material": "ref:front", "thickness": 96}, {"material": replacement, "thickness": 40}
+        ]);
+        reference["backLayers"] = json!([{"material": "ref:back", "thickness": 64}]);
+        let expected = spectrum(&reference);
+        assert_eq!(result["evalMode"], "total");
+        for angle in ["0", "40"] {
+            for channel in ["R", "T", "A"] {
+                let values = expected["angles"][angle][channel].as_array().unwrap();
+                for (index, value) in values.iter().enumerate() {
+                    close(result["angles"][angle][channel][index].as_f64().unwrap(), value.as_f64().unwrap());
+                }
+            }
+        }
+    }
+}

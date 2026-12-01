@@ -2,7 +2,10 @@ use serde_json::{Value, json};
 use tf_design::Design;
 use tf_optics::{EvalMode, resolve_eval_mode};
 
-use super::{BASE, canonical, entries, is_enabled, selected_parts, swapped, temperature_change};
+use super::{
+    BASE, canonical, entries, is_enabled, nominal_layer_material, selected_parts, swapped,
+    temperature_change,
+};
 
 fn selected(raw: &Value, env: &Value, key: &str) -> Value {
     if env["id"] == BASE || env[key].is_null() {
@@ -86,7 +89,7 @@ fn constants_missing(
         .chain(view.back_layers.iter().filter(|_| mode != EvalMode::Front))
     {
         if let Some(id) = layer.material.as_deref() {
-            let id = swapped(env, id);
+            let id = swapped(env, nominal_layer_material(raw, id));
             if !materials
                 .iter()
                 .any(|(material, _)| canonical(material) == canonical(id))

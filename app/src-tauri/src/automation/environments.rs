@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::sync::{Arc, LazyLock};
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tf_design::{Design, Layer, TemperatureEffects, trial_offset_base};
 use tf_materials::{Catalogs, Library};
 
@@ -189,14 +189,7 @@ pub(super) fn materialize<'a>(
         design.insert("cone".into(), selected_parts(raw, env, "cone"));
     }
     if let Some(materials) = design.get_mut("materials").and_then(Value::as_object_mut) {
-        for record in materials.values_mut() {
-            if let Some(base) = trial_offset_base(record) {
-                let replacement = deposited_as(env, base, &mut effects).0;
-                if replacement != base {
-                    record["shiftOf"] = json!(replacement);
-                }
-            }
-        }
+        add_projected_offsets(raw, env, &mut effects, materials);
     }
     for key in ["frontLayers", "backLayers"] {
         design.insert(key.into(), layers_in(raw, key, env, &mut effects));
@@ -226,18 +219,60 @@ fn deposited_as<'a>(
     }
 }
 
-// Trial offsets apply to the film after any environment swap and temperature.
-// The projected design holds the changed base under the same offset material ID.
+// The saved material can also be the swap target, a medium, or the base of another offset.
+// A layer that applies its draw to a different deposit needs its own material.
+fn projected_offset_id(raw: &Value, id: &str) -> String {
+    let mut index = 1;
+    loop {
+        let projected = format!("__envOffset:{id}:{index}");
+        if raw["materials"].get(&projected).is_none() {
+            return projected;
+        }
+        index += 1;
+    }
+}
+
+fn nominal_layer_material<'a>(raw: &'a Value, named: &'a str) -> &'a str {
+    trial_offset_base(&raw["materials"][named]).unwrap_or(named)
+}
+
+fn add_projected_offsets(
+    raw: &Value,
+    env: &Value,
+    effects: &mut Option<TemperatureEffects<'_>>,
+    materials: &mut Map<String, Value>,
+) {
+    let Some(records) = raw["materials"].as_object() else { return };
+    for (id, record) in records {
+        let Some(base) = trial_offset_base(record) else { continue };
+        let replacement = deposited_as(env, base, effects).0;
+        if replacement != base {
+            let id = projected_offset_id(raw, id);
+            let mut projected = record.clone();
+            projected["id"] = json!(id);
+            projected["shiftOf"] = json!(replacement);
+            materials.insert(id, projected);
+        }
+    }
+}
+
 fn layer_deposit<'a>(
     raw: &'a Value,
     env: &'a Value,
     named: &'a str,
     effects: &mut Option<TemperatureEffects<'_>>,
 ) -> (Cow<'a, str>, Option<f64>) {
-    match trial_offset_base(&raw["materials"][named]) {
-        Some(base) => (Cow::Borrowed(named), deposited_as(env, base, effects).1),
-        None => deposited_as(env, named, effects),
+    let base = nominal_layer_material(raw, named);
+    let (replacement, factor) = deposited_as(env, base, effects);
+    if base == named {
+        return (replacement, factor);
     }
+    let material = if replacement == base {
+        Cow::Borrowed(named)
+    } else {
+        Cow::Owned(projected_offset_id(raw, named))
+    };
+    (material, factor)
 }
 
 /// The material and thickness factor of each proposed recipe material in this environment.
@@ -274,7 +309,7 @@ pub(super) fn layer_thickness_factors<'a>(
         .into_iter()
         .map(|layer| {
             layer.material.as_deref().and_then(|material| {
-                layer_deposit(raw, env, material, &mut effects).1
+                deposited_as(env, nominal_layer_material(raw, material), &mut effects).1
             })
         })
         .collect()

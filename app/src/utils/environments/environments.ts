@@ -148,15 +148,27 @@ export function nominalLayerMaterialId(input: object, id: string) {
     return trialOffset(input as Design, id)?.shiftOf ?? id;
 }
 
-// An environment changes the nominal film first. Keep the trial material's id
-// and apply its measured offsets to the resulting film.
+// The saved material can also be the swap target, a medium, or the base of another offset.
+// A layer that applies its draw to a different deposit needs its own material.
+function projectedOffsetId(design: Design, id: string) {
+    let index = 1;
+    let projected: string;
+    do {
+        projected = `__envOffset:${id}:${index++}`;
+    } while (Object.hasOwn(design.materials!, projected));
+    return projected;
+}
+
 function trialMaterialsIn(design: Design, env: Environment, effects: Effects | null) {
     const projected: Record<string, unknown> = {};
     for (const id of Object.keys(design.materials || {})) {
         const offset = trialOffset(design, id);
         if (!offset) continue;
         const { material } = depositedAs(env, offset.shiftOf, effects);
-        if (material !== offset.shiftOf) projected[id] = { ...offset, shiftOf: material };
+        if (material !== offset.shiftOf) {
+            const projectedId = projectedOffsetId(design, id);
+            projected[projectedId] = { ...offset, id: projectedId, shiftOf: material };
+        }
     }
     return Object.keys(projected).length ? { materials: { ...design.materials, ...projected } } : {};
 }
@@ -164,7 +176,9 @@ function trialMaterialsIn(design: Design, env: Environment, effects: Effects | n
 function layerDeposit(design: Design, env: Environment, named: string, effects: Effects | null) {
     const nominal = nominalLayerMaterialId(design, named);
     const deposit = depositedAs(env, nominal, effects);
-    return nominal === named ? deposit : { ...deposit, material: named };
+    if (nominal === named) return deposit;
+    const material = nominal === deposit.material ? named : projectedOffsetId(design, named);
+    return { factor: deposit.factor, material };
 }
 
 // `layers` as the environment deposits them (depositedAs).
