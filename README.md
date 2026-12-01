@@ -22,7 +22,7 @@
 
 </div>
 
-> **TFStudio 2.2.0 is the first Rust release.** The `main` branch now contains the Rust and Tauri codebase. The previous JavaScript and Electron codebase has moved to [`js-legacy`](https://github.com/aai2k/TFStudio/tree/js-legacy). Older builds remain available from [TFStudio 2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0).
+> **TFStudio 2.2.0 is the first Rust/Tauri release.** [2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0) was the last Electron release, with source on [`js-legacy`](https://github.com/aai2k/TFStudio/tree/js-legacy).
 
 ![TFStudio main window](assets/screenshot-en.png)
 
@@ -30,7 +30,7 @@
 
 TFStudio is a desktop application for designing and analyzing **optical thin-film coatings**: antireflection coatings, mirrors, beamsplitters, bandpass and edge filters, and more. It provides an optical engine, refinement and synthesis algorithms, and an analysis suite, in a docked, multi-window interface.
 
-This edition uses a Rust optical engine and a React and TypeScript interface hosted by Tauri. Save and back up your designs and material catalogs before switching from the Electron app. The synthesis and angle-map GIFs show the JavaScript edition.
+This edition uses a Rust optical engine and a React and TypeScript interface hosted by Tauri. Save and back up your designs and material catalogs before switching from the Electron app.
 
 > ⚠️ **Status:** TFStudio is independently developed software. Always verify critical designs against your own calculations and measurements before committing them to a production deposition run.
 

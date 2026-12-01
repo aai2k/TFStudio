@@ -22,7 +22,7 @@
 
 </div>
 
-> **TFStudio 2.2.0 è la prima versione Rust.** Il ramo `main` contiene ora il codice Rust e Tauri. Il precedente codice JavaScript ed Electron è stato spostato nel ramo [`js-legacy`](https://github.com/aai2k/TFStudio/tree/js-legacy). I pacchetti precedenti sono disponibili nella versione [TFStudio 2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0).
+> **TFStudio 2.2.0 è la prima versione basata su Rust e Tauri.** La [2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0) è l'ultima versione Electron, con il codice sorgente nel ramo [`js-legacy`](https://github.com/aai2k/TFStudio/tree/js-legacy).
 
 ![Finestra principale di TFStudio](assets/screenshot-it.png)
 
@@ -30,7 +30,7 @@
 
 TFStudio è un'applicazione desktop per progettare e analizzare **rivestimenti ottici a film sottile**: trattamenti antiriflesso, specchi, divisori di fascio, filtri passa-banda e filtri a fronte, e altro ancora. Offre un motore ottico, algoritmi di affinamento e di sintesi e un insieme di strumenti di analisi, in un'interfaccia a più finestre agganciabili.
 
-Questa edizione usa un motore ottico Rust e un'interfaccia React e TypeScript ospitata da Tauri. Prima di passare dall'edizione Electron, salva e crea una copia dei design e dei cataloghi dei materiali. Le animazioni della sintesi e della mappa angolare mostrano l'edizione JavaScript.
+Questa edizione usa un motore ottico Rust e un'interfaccia React e TypeScript ospitata da Tauri. Prima di passare dall'edizione Electron, salva e crea una copia dei design e dei cataloghi dei materiali.
 
 > ⚠️ **Stato:** TFStudio è un software sviluppato in modo indipendente. Verifica sempre i design critici con i tuoi calcoli e le tue misure prima di destinarli a un ciclo di deposizione di produzione.
 

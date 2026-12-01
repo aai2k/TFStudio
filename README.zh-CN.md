@@ -24,7 +24,7 @@
 
 </div>
 
-> **TFStudio 2.2.0 是首个 Rust 版本。** `main` 分支现已切换至 Rust 和 Tauri 代码库。原 JavaScript 和 Electron 代码库已迁至 [`js-legacy`](https://github.com/aai2k/TFStudio/tree/js-legacy) 分支。旧版可在 [TFStudio 2.1.0 发布页](https://github.com/aai2k/TFStudio/releases/tag/2.1.0) 下载。
+> **TFStudio 2.2.0 是首个 Rust/Tauri 版本。** [2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0) 是最后一个 Electron 版本，源码位于 [`js-legacy`](https://github.com/aai2k/TFStudio/tree/js-legacy) 分支。
 
 ![TFStudio 主界面](assets/screenshot-zh.png)
 
@@ -32,7 +32,7 @@
 
 TFStudio 是一款用于**光学薄膜**设计与分析的桌面软件，适用于增透膜、高反射膜、分光膜、带通滤光片、截止滤光片等各类膜系。它提供光学计算引擎、优化与自动合成算法，以及分析工具集，整合在一个可停靠的多窗口界面中。
 
-此版本使用 Rust 光学计算引擎，界面由 React 和 TypeScript 编写，通过 Tauri 运行。从 Electron 版切换前，请保存并备份设计文件与材料库。自动合成与角度曲面动画来自 JavaScript 版。
+此版本使用 Rust 光学计算引擎，界面由 React 和 TypeScript 编写，通过 Tauri 运行。从 Electron 版切换前，请保存并备份设计文件与材料库。
 
 > ⚠️ **声明：** TFStudio 为独立开发的软件。在将设计结果投入实际镀膜生产之前，请务必用您自己的计算和实测数据加以验证。
 
