@@ -101,7 +101,7 @@ function readExternal(designs: SavedDesign[]): ExternalRow[] {
 }
 
 function sameRuns(a: ExternalRow['runs'], b: ExternalRow['runs']) {
-    return a.length === b.length && a.every((run, i) => run === b[i]);
+    return a.length === b.length && a.every(run => b.includes(run));
 }
 
 function sameExternal(a: ExternalRow[], b: ExternalRow[]) {

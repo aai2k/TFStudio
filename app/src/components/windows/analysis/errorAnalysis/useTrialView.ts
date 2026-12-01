@@ -11,20 +11,26 @@ const { useEffect } = React;
 type Snapshot = RunResult['snapshot'];
 type ViewResult = Pick<CompletedMonteCarloView, 'key' | 'view' | 'environment' | 'spread'>;
 
+// Results exist for this app session. A sequence orders simultaneous completions across window copies.
+let completionOrder = 0;
+
 export function storeView(snapshot: Snapshot, copyId: CopyId, entry: ViewResult | CompletedMonteCarloView) {
-    const stored = errorAnalysisSession.read(snapshot.design, copyId);
+    const stored = errorAnalysisSession.peek(snapshot.design, copyId);
     if (stored.result?.snapshot !== snapshot) return;
     const { corridorSigma, showEnvelope, result } = stored;
     const completed = result.viewResults || [];
-    const last = completed.at(-1);
     const yRange = monteCarloManualRange(entry.view, stored);
-    const sameRange = last?.yRange?.[0] === yRange?.[0] && last?.yRange?.[1] === yRange?.[1];
-    const sameControls = last?.corridorSigma === corridorSigma && last.showEnvelope === showEnvelope && sameRange;
-    if (last === entry && sameControls) return;
-    const viewResults = [
-        ...completed.filter(view => view.key !== entry.key),
-        { ...entry, resultId: 'resultId' in entry ? entry.resultId : crypto.randomUUID(), corridorSigma, showEnvelope, yRange },
-    ];
+    const controls = { corridorSigma, showEnvelope, yRange };
+    let viewResults: CompletedMonteCarloView[];
+    if ('resultId' in entry) {
+        const sameRange = entry.yRange?.[0] === yRange?.[0] && entry.yRange?.[1] === yRange?.[1];
+        if (entry.corridorSigma === corridorSigma && entry.showEnvelope === showEnvelope && sameRange) return;
+        if (!completed.includes(entry)) return;
+        viewResults = completed.map(view => view === entry ? { ...view, ...controls } : view);
+    } else {
+        const view = { ...entry, ...controls, resultId: crypto.randomUUID(), completionOrder: ++completionOrder };
+        viewResults = [...completed.filter(previous => previous.key !== entry.key), view];
+    }
     errorAnalysisSession.write(snapshot.design, { result: { ...result, viewResults } }, copyId);
 }
 

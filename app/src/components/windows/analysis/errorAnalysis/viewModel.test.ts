@@ -4,7 +4,7 @@ import { monteCarloCorridor, monteCarloDelayRange } from './viewModel.js';
 
 it('keeps a single valid trial visible where the nominal delay is undefined', () => {
     const result: CompletedMonteCarloView = {
-        resultId: 'captured-delay', key: 'delay', environment: { id: 'base', number: 1, name: null },
+        resultId: 'captured-delay', completionOrder: 1, key: 'delay', environment: { id: 'base', number: 1, name: null },
         view: {
             kind: 'delay', side: 'front', theta: 0, polarization: 's',
             lambdaStart: 550, lambdaEnd: 551, response: 'R', quantity: 'gd',

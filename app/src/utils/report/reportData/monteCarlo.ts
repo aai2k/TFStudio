@@ -14,7 +14,8 @@ function matchingViews(runs: readonly MonteCarloReportRun[], selection: MonteCar
     const { mcView = 'spectrum', mcSide = '' } = selection;
     return runs.flatMap(result => (result.viewResults ?? [])
         .filter(entry => entry.view.kind === mcView && (!mcSide || entry.view.side === mcSide))
-        .map(view => ({ result, view })).reverse());
+        .map(view => ({ result, view })))
+        .sort((a, b) => b.view.completionOrder - a.view.completionOrder);
 }
 
 function selectedResult(matches: ReturnType<typeof matchingViews>, key = '') {

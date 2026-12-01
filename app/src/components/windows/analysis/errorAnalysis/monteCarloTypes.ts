@@ -132,6 +132,7 @@ export interface MonteCarloViewSpread {
 
 export interface CompletedMonteCarloView {
     resultId: string;
+    completionOrder: number;
     key: string;
     view: MonteCarloView;
     environment: MonteCarloEnvironment;

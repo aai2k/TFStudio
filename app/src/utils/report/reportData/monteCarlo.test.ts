@@ -16,7 +16,7 @@ import type { CompletedMonteCarloView } from '../../../components/windows/analys
 const design = makeDefaultDesign('Report');
 const environment = { id: 'base', number: 1, name: 'Room temperature' };
 const field: CompletedMonteCarloView = {
-    resultId: 'captured-field',
+    resultId: 'captured-field', completionOrder: 2,
     key: 'field-back-550',
     view: {
         kind: 'field', side: 'back', theta: 15, polarization: 'p', wavelengthNm: 550,
@@ -31,7 +31,7 @@ const field: CompletedMonteCarloView = {
     },
 };
 const delay: CompletedMonteCarloView = {
-    resultId: 'captured-delay',
+    resultId: 'captured-delay', completionOrder: 3,
     key: 'delay-front',
     view: {
         kind: 'delay', side: 'front', theta: 20, polarization: 's',
@@ -47,7 +47,7 @@ const delay: CompletedMonteCarloView = {
     },
 };
 const spectrum: CompletedMonteCarloView = {
-    resultId: 'captured-spectrum',
+    resultId: 'captured-spectrum', completionOrder: 1,
     key: 'spectrum-total',
     view: {
         kind: 'spectrum', side: 'total', theta: 0, polarization: 'avg', char: 'T', lambdaStart: 500,
@@ -108,6 +108,41 @@ function completeField(copyId: string, seed: number, mean: number) {
     });
     return errorAnalysisSession.peek(design, copyId).result!.viewResults![0]!;
 }
+
+it('follows view completion across copies and keeps the order through settings changes and cached views', () => {
+    const selection = { mcView: 'field' };
+    const runs = () => errorAnalysisSession.valuesForCopies(design, 'result').filter(r => r !== null);
+    const latest = () => selectReportMonteCarlo(runs(), selection).view;
+    try {
+        const first = completeField('order-first', 101, 15);
+        const second = completeField('order-second', 202, 30);
+        expect(latest()).toBe(second);
+
+        const edited = errorAnalysisSession.write(design, { nTrials: 99, corridorSigma: 3 }, 'order-first');
+        expect(runs()[0]?.seed).toBe(101);
+        expect(latest()).toBe(second);
+        storeView(edited.result!.snapshot, 'order-first', first);
+        const updated = runs()[0]!.viewResults![0]!;
+        expect(updated).toMatchObject({ resultId: first.resultId, completionOrder: first.completionOrder, corridorSigma: 3 });
+        expect(latest()).toBe(second);
+
+        const snapshot = edited.result!.snapshot;
+        const view = { ...field.view, theta: 45 };
+        storeView(snapshot, 'order-first', { key: 'field-45', environment, view, spread: field.spread });
+        const newest = latest();
+        expect(newest?.view).toBe(view);
+        storeView(snapshot, 'order-first', updated);
+        expect(latest()).toBe(newest);
+
+        const recomputed = completeField('order-second', 202, 30);
+        expect(recomputed.resultId).not.toBe(second.resultId);
+        expect(latest()).toBe(recomputed);
+        expect(selectReportMonteCarlo(runs(), { ...selection, mcViewKey: second.resultId }).view).toBeNull();
+    } finally {
+        releaseWindowCopy('order-first');
+        releaseWindowCopy('order-second');
+    }
+});
 
 it('round-trips two seeds with the same view through a template and marks the closed result unavailable', async () => {
     const runs = () => errorAnalysisSession.valuesForCopies(design, 'result').filter(r => r !== null);
@@ -189,7 +224,7 @@ it('prints distinct completed Monte Carlo views from the same recorded run', asy
 });
 
 it('uses the latest matching view by default and keeps explicit results tied to the selected settings', () => {
-    const newerField = { ...field, key: 'field-back-650', resultId: 'captured-field-650' };
+    const newerField = { ...field, key: 'field-back-650', resultId: 'captured-field-650', completionOrder: 4 };
     const updated = { ...run, viewResults: [field, newerField] };
     expect(selectReportMonteCarlo([updated], { mcView: 'field', mcSide: 'back' }).view).toBe(newerField);
     expect(selectReportMonteCarlo([updated], { mcView: 'field', mcViewKey: field.key }).view).toBe(field);
