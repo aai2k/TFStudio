@@ -1465,6 +1465,14 @@ var Progress = class {
   get total() {
     return this._values.total ?? null;
   }
+  /** Current stage of a recorded delay view, delayGrid or delayTrials. */
+  get stage() {
+    return this._values.stage ?? null;
+  }
+  /** Trials completed in the current delay view stage. */
+  get stageDone() {
+    return this._values.stageDone ?? null;
+  }
   /**
    * What a synthesis is doing, an object such as `{ id: 'scanning' }`, or
    * null.

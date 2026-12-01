@@ -2840,6 +2840,8 @@ Sampling takes `runs` (1 to 100,000), `thicknessRelPct`, `thicknessAbsNm`, `inde
 
 Pass `threads` to limit the number of trial workers. It accepts a whole number from 1 to 2³²−1 and is capped by the system's available CPU threads. Sampling defaults to Auto, which uses up to 16 available threads on desktop. A sampling run with an explicit limit reports the effective ceiling in `run.settings.threads`. View evaluation inherits the sampling limit unless you pass a number or `null` (`None`) for Auto. The browser uses one worker.
 
+When evaluating a recorded delay view, the progress callback reports the current stage and how many trials have finished that stage. MCP exposes the same fields in the view job's `progress`.
+
 Each view specifies `side`, `theta` in degrees and `polarization` (`avg`, `s` or `p`).
 
 | `kind` | Settings in addition to geometry | Axes |
@@ -11307,6 +11309,15 @@ design = tf.new_design("AR")
 design.stack("(HL)^2")
 design.monte_carlo(400, 700, step=10, runs=20, progress=lambda p: print(p.trial / p.total))
 ```
+
+### stage and stageDone / stage_done
+
+| JavaScript | Python | Meaning |
+| ---------- | ------ | ------- |
+| `p.stage` | `p.stage` | `delayGrid` while the recorded trials refine the common wavelength grid, then `delayTrials` while their delay statistics are calculated. |
+| `p.stageDone` | `p.stage_done` | Number of trials completed in that stage, from 0 to `p.total`. |
+
+`p.trial` tracks overall progress across both stages. In both languages, `p.reported` uses the raw field names `stage` and `stageDone`.
 
 ### activity
 

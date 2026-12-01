@@ -177,6 +177,16 @@ fn replay_and_trial_design_use_the_sample_snapshot_after_the_source_changes() {
     );
     assert_eq!(selected["result"]["theory"], spread["result"]["theory"]);
     assert_ne!(selected["result"]["values"], spread["result"]["theory"]);
+    let delay_view = json!({
+        "kind": "delay", "side": "front", "theta": 0, "polarization": "avg",
+        "response": "T", "quantity": "gd", "lambdaStart": 550, "lambdaEnd": 552
+    });
+    let delay = mcp.call("monteCarloView", json!({"jobId": job, "view": delay_view}));
+    assert_eq!(
+        delay["progress"],
+        json!({"stage": "delayTrials", "stageDone": 3, "trial": 3, "total": 3})
+    );
+    assert!(spread["progress"].get("stage").is_none());
     let copy = mcp.call(
         "monteCarloTrialDesign",
         json!({"jobId": job, "trial": 2, "name": "Trial copy"}),

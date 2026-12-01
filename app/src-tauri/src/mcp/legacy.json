@@ -4200,7 +4200,7 @@
     {
       "name": "monteCarloView",
       "title": "Evaluate a recorded Monte Carlo view",
-      "description": "Evaluate a spectrum, electric field or delay view using the frozen materials and trials of a sampling job. The result gives x, theory and pointwise statistics, or values for one trial. A stopped view returns null. Use jobStatus with the view job's own jobId to follow progress.",
+      "description": "Evaluate a spectrum, electric field or delay view using the frozen materials and trials of a sampling job. The result gives x, theory and pointwise statistics, or values for one trial. A stopped view returns null. Use jobStatus with the view job's own jobId to follow progress. Delay views report stage (delayGrid or delayTrials) and stageDone alongside the overall trial and total counts.",
       "inputSchema": {
         "type": "object",
         "properties": {

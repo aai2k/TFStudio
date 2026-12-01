@@ -58,7 +58,7 @@ fn controlled(
     }
     let result = evaluate(&control, &mut |_done, _total| {
         #[cfg(target_arch = "wasm32")]
-        if crate::browser::report(progress_frame(&control, _done, _total)) {
+        if crate::browser::report(progress_frame(&control, "i", _done, _total)) {
             control.stop();
         }
     })
@@ -69,8 +69,8 @@ fn controlled(
     result
 }
 
-fn progress_frame(control: &Control, done: usize, total: usize) -> Value {
-    let mut frame = json!({ "i": done, "total": total });
+pub(crate) fn progress_frame(control: &Control, counter: &str, done: usize, total: usize) -> Value {
+    let mut frame = json!({ (counter): done, "total": total });
     if let Some((stage, stage_done)) = control.view_progress() {
         frame["stage"] = json!(stage);
         frame["stageDone"] = json!(stage_done);
@@ -84,7 +84,7 @@ pub(super) fn progress(payload: &Value) -> Value {
         return Value::Null;
     };
     let (done, total) = control.progress();
-    progress_frame(&control, done, total)
+    progress_frame(&control, "i", done, total)
 }
 
 /// Asks run `payload.runId` to end after the chunk of trials under way; whether it was going.

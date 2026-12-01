@@ -25,6 +25,9 @@ mod progress;
 mod pulse;
 mod stress;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use monte_carlo::progress_frame as monte_carlo_progress;
+
 use crate::merit_view::{MeritRequest, MeritView};
 use tf_design::Design;
 use tf_optics::cone::spectrum_in_cone;

@@ -918,6 +918,10 @@ class Progress:
             design.stack("(HL)^2")
             design.monte_carlo(400, 700, step=10, runs=20, progress=lambda p: print(p.trial / p.total))
         """)
+    stage = property(lambda self: self._values.get("stage"),
+                     doc="Current stage of a recorded delay view, delayGrid or delayTrials.")
+    stage_done = property(lambda self: self._values.get("stageDone"),
+                          doc="Trials completed in the current delay view stage.")
     activity = property(lambda self: self._values.get("activity"), doc="""What a synthesis is doing, a
         dict such as {"id": "scanning"}, or None.
 

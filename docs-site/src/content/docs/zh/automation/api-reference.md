@@ -2825,6 +2825,8 @@ for one in design.monte_carlo(400, 700, runs=50, step=5, seed=1, env="all"):
 
 用 `threads` 限制试验的并行工作线程数，可指定 1 至 2³²−1 的整数，实际值受系统可用 CPU 线程数限制。抽样默认采用自动模式，桌面版最多使用 16 个可用线程。明确指定线程数时，抽样结果的 `run.settings.threads` 为生效的上限。视图计算沿用抽样设置，可传入其他线程数或用 `null`（`None`）选择自动模式。浏览器使用一个工作线程。
 
+计算已记录试验的延迟视图时，进度回调会报告当前阶段和该阶段已完成的试验次数。MCP 的视图任务在 `progress` 中提供相同的字段。
+
 每种视图都需指定 `side`、以度为单位的 `theta` 和 `polarization`（`avg`、`s` 或 `p`）。
 
 | `kind` | 除几何条件外的设置 | 坐标轴 |
@@ -11292,6 +11294,15 @@ design = tf.new_design("AR")
 design.stack("(HL)^2")
 design.monte_carlo(400, 700, step=10, runs=20, progress=lambda p: print(p.trial / p.total))
 ```
+
+### stage 和 stageDone / stage_done
+
+| JavaScript | Python | 含义 |
+| ---------- | ------ | ---- |
+| `p.stage` | `p.stage` | 用已记录的试验细化公共波长网格时为 `delayGrid`，计算各试验的延迟统计量时为 `delayTrials`。 |
+| `p.stageDone` | `p.stage_done` | 当前阶段已完成的试验次数，从 0 到 `p.total`。 |
+
+`p.trial` 表示两个阶段的总体进度。两种语言的 `p.reported` 均使用原始字段名 `stage` 和 `stageDone`。
 
 ### activity
 

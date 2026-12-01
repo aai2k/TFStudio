@@ -70,6 +70,17 @@ with tfstudio.TFStudio(exe=sys.argv[1], data_dir=sys.argv[2]) as tf:
     assert run.evaluate(field_view, threads=None, progress=lambda p: progress.append(p.trial)) == field
     assert progress == [0, 4]
     assert len(field["layerBounds"]) == 5 and all(count == 4 for count in field["validCounts"])
+    stages = []
+
+    def remember_stage(p):
+        assert p.stage == p.reported["stage"] and p.stage_done == p.reported["stageDone"]
+        stages.append((p.stage, p.stage_done, p.trial, p.total))
+
+    delay = dict(kind="delay", side="front", theta=0, polarization="avg",
+                 response="T", quantity="gd", lambda_start=540, lambda_end=550)
+    run.evaluate(delay, progress=remember_stage)
+    assert stages[0] == ("delayGrid", 0, 0, 4) and ("delayGrid", 4, 2, 4) in stages
+    assert ("delayTrials", 0, 2, 4) in stages and stages[-1] == ("delayTrials", 4, 4, 4)
     spectrum = dict(kind="spectrum", side="front", theta=0, polarization="avg",
                     char="R", lambda_start=500, lambda_end=540, lambda_step=20)
     trial = run.evaluate(spectrum, trial=1)

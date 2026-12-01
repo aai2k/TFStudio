@@ -198,7 +198,8 @@ pub(crate) fn recorded_view(
     payload["records"] = json!(records);
     let control = Control::new();
     monte_carlo_view(&payload, None, &control, |trial, total| {
-        emit("onProgress", json!([{"trial": trial, "total": total}]));
+        let progress = crate::analysis::monte_carlo_progress(&control, "trial", trial, total);
+        emit("onProgress", json!([progress]));
         if stop.load(Ordering::Relaxed) {
             control.stop();
         }
@@ -398,6 +399,37 @@ mod tests {
             make_run(json!(0)).unwrap_err()["fields"]["option"],
             "threads"
         );
+    }
+
+    #[test]
+    fn delay_progress_reports_each_stage_and_keeps_the_overall_trial_count() {
+        let run = sampled(&design());
+        let view = json!({
+            "kind": "delay", "side": "front", "theta": 15, "polarization": "p",
+            "response": "T", "quantity": "gd", "lambdaStart": 550, "lambdaEnd": 552,
+        });
+        let mut frames = Vec::new();
+        run_job(
+            VIEW,
+            &[run, view, json!({"threads": 1})],
+            &catalog(2.2),
+            &AtomicBool::new(false),
+            |hook, args| {
+                assert_eq!(hook, "onProgress");
+                frames.push(args[0].clone());
+            },
+        )
+        .unwrap();
+        let frame = |stage: &str, stage_done: usize, trial: usize| {
+            json!({"stage": stage, "stageDone": stage_done, "trial": trial, "total": 3})
+        };
+        assert_eq!(frames.first(), Some(&frame("delayGrid", 0, 0)));
+        assert!(frames.contains(&frame("delayGrid", 3, 1)));
+        assert!(frames.contains(&frame("delayTrials", 0, 1)));
+        assert_eq!(frames.last(), Some(&frame("delayTrials", 3, 3)));
+        assert!(frames.iter().all(|frame| frame["total"] == 3));
+        let overall = frames.iter().map(|frame| frame["trial"].as_u64().unwrap());
+        assert!(overall.is_sorted());
     }
 
     #[test]
