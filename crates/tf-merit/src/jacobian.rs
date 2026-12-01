@@ -31,6 +31,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 mod measured;
+#[cfg(test)]
+mod tests;
 
 /// The central-difference step and the bounds the differences stay inside, nm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -71,8 +73,9 @@ pub fn jacobian(
     evaluation: &Evaluation,
     free: &[usize],
 ) -> Result<Option<Vec<Vec<f64>>>, MeritError> {
+    let table = OperandTable::new(operands);
     let block = |start, end| {
-        let builder = builder_of(context, operands, evaluation, free);
+        let builder = table.builder(context, evaluation, free);
         let mut values = Vec::new();
         for (i, op) in operands.iter().enumerate().take(end).skip(start) {
             if !op.enabled || evaluation.values[i].is_none() {
@@ -116,7 +119,8 @@ pub(crate) fn rows_for(
     free: &[usize],
     wanted: &[bool],
 ) -> Result<Vec<Option<Vec<Vec<f64>>>>, MeritError> {
-    let builder = builder_of(context, operands, evaluation, free);
+    let table = OperandTable::new(operands);
+    let builder = table.builder(context, evaluation, free);
     (0..operands.len())
         .map(|i| {
             if !wanted[i] {
@@ -131,24 +135,43 @@ pub(crate) fn rows_for(
         .collect()
 }
 
-fn builder_of<'a>(
-    context: &'a Context,
+struct OperandTable<'a> {
     operands: &'a [Operand],
-    evaluation: &'a Evaluation,
-    free: &'a [usize],
-) -> Builder<'a> {
-    Builder {
-        context,
-        operands,
-        evaluation,
-        free,
-        scales: residual_scales(operands),
-        index_of_id: operands
-            .iter()
-            .enumerate()
-            .map(|(i, op)| (op.id.as_str(), i))
-            .collect(),
-        value_slopes: RefCell::new(HashMap::new()),
+    scales: Vec<f64>,
+    // As in the reference resolver, a repeated id refers to its last row.
+    index_of_id: HashMap<&'a str, usize>,
+}
+
+impl<'rows> OperandTable<'rows> {
+    fn new(operands: &'rows [Operand]) -> Self {
+        #[cfg(test)]
+        tests::record_preparation(operands);
+        Self {
+            operands,
+            scales: residual_scales(operands),
+            index_of_id: operands
+                .iter()
+                .enumerate()
+                .map(|(i, op)| (op.id.as_str(), i))
+                .collect(),
+        }
+    }
+
+    fn builder<'a>(
+        &'a self,
+        context: &'a Context,
+        evaluation: &'a Evaluation,
+        free: &'a [usize],
+    ) -> Builder<'a> {
+        Builder {
+            context,
+            operands: self.operands,
+            evaluation,
+            free,
+            scales: &self.scales,
+            index_of_id: &self.index_of_id,
+            value_slopes: RefCell::default(),
+        }
     }
 }
 
@@ -157,10 +180,8 @@ struct Builder<'a> {
     operands: &'a [Operand],
     evaluation: &'a Evaluation,
     free: &'a [usize],
-    scales: Vec<f64>,
-    /// The row of each id, the last row holding an id winning, as the reference resolver
-    /// finds it.
-    index_of_id: HashMap<&'a str, usize>,
+    scales: &'a [f64],
+    index_of_id: &'a HashMap<&'a str, usize>,
     /// The slope of the value of each row a math row has read, taken once. A row met again on
     /// its own chain reads as having none.
     value_slopes: RefCell<HashMap<usize, Option<Vec<f64>>>>,
