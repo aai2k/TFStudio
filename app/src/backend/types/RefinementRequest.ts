@@ -23,6 +23,10 @@ methods: Array<string>,
  */
 maxIterations: number | null, 
 /**
+ * Maximum native workers for optical evaluations, DE candidates and DLS restarts.
+ */
+threads: number | null, 
+/**
  * The restarts of a multi-start and how far each moves a thickness, in percent either way.
  */
 restarts: number | null, perturbPercent: number | null, 

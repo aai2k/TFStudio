@@ -1,15 +1,15 @@
 //! What the rows of a merit function read: the design as the merit scores it, and its
 //! spectra, kept for the length of one evaluation.
 
+use crate::Workers;
 use crate::error::{MeritError, RowError};
 use crate::needle_scan::{NeedleScanSpec, NeedleSite};
 use crate::operand::{Channel, Pol};
 use num_complex::Complex64;
 use serde_json::Value;
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use tf_design::Design;
 use tf_materials::Material;
 use tf_optics::cone::{ConeNode, ConeSpectrum, MeritConeGrid};
@@ -23,7 +23,7 @@ use tmmcore::{Stack, thickness_hessian};
 const DN_DLAMBDA_REL_STEP: f64 = 1e-3;
 
 /// A material the design names, resolved once and shared by every layer that uses it.
-type Held = Rc<Cow<'static, Material>>;
+type Held = Arc<Cow<'static, Material>>;
 
 fn material(held: &Held) -> &Material {
     held
@@ -31,6 +31,7 @@ fn material(held: &Held) -> &Material {
 
 /// A design, as the merit function scores it.
 pub struct Context {
+    pub(crate) workers: Workers,
     /// The design with the back coating the merit reads: for a symmetric design the front
     /// coating mirrored, whatever the file holds under `backLayers`.
     design: Design,
@@ -43,11 +44,11 @@ pub struct Context {
     exit: Held,
     front: Vec<Layer>,
     back: Vec<Layer>,
-    spectra: RefCell<HashMap<SpectrumKey, Rc<Spectrum>>>,
-    points: RefCell<HashMap<PointKey, Rc<PolarizedPoint>>>,
-    cone_grids: RefCell<HashMap<ConeReadKey, ConeRays>>,
+    spectra: Mutex<HashMap<SpectrumKey, Arc<Spectrum>>>,
+    points: Mutex<HashMap<PointKey, Arc<PolarizedPoint>>>,
+    cone_grids: Mutex<HashMap<ConeReadKey, ConeRays>>,
     /// Set where the variables are the needles of a scan, not the layer thicknesses.
-    needles: Option<Rc<Needles>>,
+    needles: Option<Arc<Needles>>,
 }
 
 /// A needle scan the derivatives of a context are taken for: its places and the materials, which
@@ -65,7 +66,7 @@ type PointKey = (u64, u64, bool);
 
 /// Axis, polarization, channel and wavelength grid of a photometric read.
 type ConeReadKey = (u64, u8, u8, Vec<u64>);
-type ConeRays = Rc<[Rc<[ConeNode]>]>;
+type ConeRays = Arc<[Arc<[ConeNode]>]>;
 
 /// The wavelengths of a photometric read, with their cone rays when the cone is active.
 pub(crate) struct SpectralPoints<'a> {
@@ -162,6 +163,11 @@ enum Variable {
 impl Context {
     /// The context of `design`. Every material it names must resolve, as for a spectrum.
     pub fn new(design: &Design) -> Result<Context, MeritError> {
+        Self::with_workers(design, Workers::default())
+    }
+
+    /// Build a context using the workers owned by this run.
+    pub fn with_workers(design: &Design, workers: Workers) -> Result<Context, MeritError> {
         let surface_mode = design.surface_mode().to_string();
         let mut design = design.clone();
         if surface_mode == "symmetric" {
@@ -172,7 +178,7 @@ impl Context {
             if let Some(held) = resolved.get(id) {
                 return Ok(held.clone());
             }
-            let held = Rc::new(
+            let held = Arc::new(
                 design
                     .material(id)
                     .map_err(|e| MeritError::from(tf_optics::OpticsError::from(e)))?,
@@ -199,6 +205,7 @@ impl Context {
         let mode = resolve_eval_mode(&design);
         let full_system = mode == EvalMode::Total;
         Ok(Context {
+            workers,
             incident,
             substrate,
             exit,
@@ -209,11 +216,16 @@ impl Context {
             surface_mode,
             full_system,
             design,
-            spectra: RefCell::new(HashMap::new()),
-            points: RefCell::new(HashMap::new()),
-            cone_grids: RefCell::new(HashMap::new()),
+            spectra: Mutex::new(HashMap::new()),
+            points: Mutex::new(HashMap::new()),
+            cone_grids: Mutex::new(HashMap::new()),
             needles: None,
         })
+    }
+
+    /// Workers shared by the independent optical batches in this run.
+    pub fn workers(&self) -> &Workers {
+        &self.workers
     }
 
     /// The same design with its derivatives taken in the thickness of the needles of `spec`, at
@@ -226,13 +238,13 @@ impl Context {
             .map(|id| {
                 self.design
                     .material(id)
-                    .map(Rc::new)
+                    .map(Arc::new)
                     .map_err(|e| MeritError::from(tf_optics::OpticsError::from(e)))
             })
             .collect::<Result<Vec<Held>, MeritError>>()?;
         let mut next = self.with_thicknesses(&self.thicknesses_nm());
         next.hold_cone_grids_from(self);
-        next.needles = Some(Rc::new(Needles { spec, materials }));
+        next.needles = Some(Arc::new(Needles { spec, materials }));
         Ok(next)
     }
 
@@ -246,6 +258,7 @@ impl Context {
     /// follows its front. The materials are not resolved again.
     pub fn with_thicknesses(&self, thicknesses_nm: &[f64]) -> Context {
         let mut next = Context {
+            workers: self.workers.clone(),
             design: self.design.clone(),
             mode: self.mode,
             surface_mode: self.surface_mode.clone(),
@@ -256,9 +269,9 @@ impl Context {
             exit: self.exit.clone(),
             front: self.front.clone(),
             back: self.back.clone(),
-            spectra: RefCell::new(HashMap::new()),
-            points: RefCell::new(HashMap::new()),
-            cone_grids: RefCell::new(HashMap::new()),
+            spectra: Mutex::new(HashMap::new()),
+            points: Mutex::new(HashMap::new()),
+            cone_grids: Mutex::new(HashMap::new()),
             needles: None,
         };
         for (k, &thickness_nm) in thicknesses_nm.iter().enumerate() {
@@ -471,18 +484,26 @@ impl Context {
 
     /// The spectrum of the design at the wavelengths and the angle, in the mode the design
     /// is scored in.
-    fn spectrum(&self, lambdas_nm: &[f64], aoi_deg: f64) -> Result<Rc<Spectrum>, RowError> {
+    fn spectrum(&self, lambdas_nm: &[f64], aoi_deg: f64) -> Result<Arc<Spectrum>, RowError> {
         let key = (
             aoi_deg.to_bits(),
             lambdas_nm.iter().map(|l| l.to_bits()).collect::<Vec<_>>(),
         );
-        if let Some(held) = self.spectra.borrow().get(&key) {
+        if let Some(held) = self.spectra.lock().unwrap().get(&key) {
             return Ok(held.clone());
         }
-        let computed = spectrum(&self.design, lambdas_nm, aoi_deg, self.mode)
-            .map_err(|e| RowError::Optics(e.to_string()))?;
-        let computed = Rc::new(computed);
-        self.spectra.borrow_mut().insert(key, computed.clone());
+        let compute = |wavelengths: &[f64]| spectrum(&self.design, wavelengths, aoi_deg, self.mode);
+        let computed = self.workers.map(lambdas_nm.len().div_ceil(64), 1, |i| {
+            let start = i * 64;
+            compute(&lambdas_nm[start..(start + 64).min(lambdas_nm.len())])
+        });
+        let computed = match computed {
+            Some(parts) => join_spectra(parts),
+            None => compute(lambdas_nm),
+        }
+        .map_err(|e| RowError::Optics(e.to_string()))?;
+        let computed = Arc::new(computed);
+        self.spectra.lock().unwrap().insert(key, computed.clone());
         Ok(computed)
     }
 
@@ -535,7 +556,8 @@ impl Context {
         let mut grid = MeritConeGrid::new(&self.design, axis_deg, self.mode);
         let read = cone_read(pol, channel);
         let error = |error: tf_optics::OpticsError| RowError::Optics(error.to_string());
-        if let Some(rays) = self.cone_grids.borrow().get(&key) {
+        let held = self.cone_grids.lock().unwrap().get(&key).cloned();
+        if let Some(rays) = held {
             return lambdas_nm
                 .iter()
                 .zip(rays.iter())
@@ -548,7 +570,9 @@ impl Context {
             indices.sort_by(|&left, &right| lambdas_nm[left].total_cmp(&lambdas_nm[right]));
         }
         let sorted: Vec<_> = indices.iter().map(|&i| lambdas_nm[i]).collect();
-        let sorted_values = grid.seed(&sorted, read).map_err(error)?;
+        let sorted_values = grid
+            .seed_with_workers(&sorted, read, &self.workers)
+            .map_err(error)?;
         let mut values = vec![0.0; sorted_values.len()];
         for (i, value) in indices.into_iter().zip(sorted_values) {
             values[i] = value;
@@ -560,15 +584,16 @@ impl Context {
                     .expect("a seeded wavelength holds rays")
             })
             .collect();
-        self.cone_grids.borrow_mut().insert(key, rays);
+        self.cone_grids.lock().unwrap().insert(key, rays);
         Ok(values)
     }
 
     /// Retain the base read's quadrature when differentiating a perturbed design.
     pub(crate) fn hold_cone_grids_from(&self, base: &Self) {
         self.cone_grids
-            .borrow_mut()
-            .clone_from(&base.cone_grids.borrow());
+            .lock()
+            .unwrap()
+            .clone_from(&base.cone_grids.lock().unwrap());
     }
 
     pub(crate) fn spectral_points<'a>(
@@ -585,10 +610,10 @@ impl Context {
         };
         let rays = if self.cone_active() {
             let key = cone_read_key(lambdas_nm, axis_deg, pol, channel);
-            if !self.cone_grids.borrow().contains_key(&key) {
+            if !self.cone_grids.lock().unwrap().contains_key(&key) {
                 self.cone_property(lambdas_nm, axis_deg, pol, channel)?;
             }
-            Some(self.cone_grids.borrow()[&key].clone())
+            Some(self.cone_grids.lock().unwrap()[&key].clone())
         } else {
             None
         };
@@ -601,6 +626,24 @@ impl Context {
             rays,
         })
     }
+}
+
+fn join_spectra(
+    parts: Vec<Result<Spectrum, tf_optics::OpticsError>>,
+) -> Result<Spectrum, tf_optics::OpticsError> {
+    fn append(to: &mut PolarizedSpectrum, part: PolarizedSpectrum) {
+        to.reflectance.extend(part.reflectance);
+        to.transmittance.extend(part.transmittance);
+        to.absorptance.extend(part.absorptance);
+    }
+    let mut parts = parts.into_iter();
+    let mut result = parts.next().expect("nonempty spectrum grid")?;
+    for part in parts {
+        let part = part?;
+        append(&mut result.s, part.s);
+        append(&mut result.p, part.p);
+    }
+    Ok(result)
 }
 
 fn cone_axis(axis_deg: f64) -> f64 {
@@ -702,18 +745,18 @@ impl Context {
         lambda_nm: f64,
         aoi_deg: f64,
         p_polarized: bool,
-    ) -> Result<Rc<PolarizedPoint>, RowError> {
+    ) -> Result<Arc<PolarizedPoint>, RowError> {
         let key = (lambda_nm.to_bits(), aoi_deg.to_bits(), p_polarized);
-        if let Some(held) = self.points.borrow().get(&key) {
+        if let Some(held) = self.points.lock().unwrap().get(&key) {
             return Ok(held.clone());
         }
-        let point = Rc::new(self.compute_point(
+        let point = Arc::new(self.compute_point(
             lambda_nm,
             aoi_deg,
             p_polarized,
             &self.indices_at(lambda_nm),
         )?);
-        self.points.borrow_mut().insert(key, point.clone());
+        self.points.lock().unwrap().insert(key, point.clone());
         Ok(point)
     }
 

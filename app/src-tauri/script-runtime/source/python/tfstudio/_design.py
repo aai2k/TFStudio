@@ -2985,9 +2985,9 @@ class Design:
                 start from, a whole number from 1 to 2^32 - 1; the same seed,
                 design and settings repeat the run. Default: a fresh one,
                 which the result reports.
-            threads: The workers multi-start and parallel differential
-                evolution use at once. Default: the thread count the app
-                recommends for this computer.
+            threads: Maximum native workers for optical samples, DE candidates and
+                DLS restarts. Omit to use the available CPUs. A completed seeded
+                run gives the same result at every thread count.
             progress: A function called with a Progress each time the run
                 reports. An exception it raises stops the run and goes on.
             stop: A tfstudio.Stop whose stop() ends the run.

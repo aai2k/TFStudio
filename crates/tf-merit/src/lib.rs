@@ -101,4 +101,5 @@ pub use sampling::{
     operand_sample_lambdas, operand_wavelength_span,
 };
 pub use sensitivity::{LayerRank, Perturbation, Scored, Sensitivity, layer_sensitivity};
+pub use tf_optics::Workers;
 pub use weighting::Weighting;

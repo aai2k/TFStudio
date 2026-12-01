@@ -53,6 +53,7 @@ mod needle;
 mod phase;
 mod chip;
 mod spectrum;
+mod workers;
 pub mod total;
 
 pub use admittance::{
@@ -84,5 +85,6 @@ pub use phase::{
     Coefficient, ModelEntry, PhaseEvaluator, PhasePoint, PhaseSide, PhaseValues, PolarizationChoice,
 };
 pub use spectrum::spectrum;
+pub use workers::Workers;
 pub use tf_materials::KnotSide;
 pub use tmmcore::{FieldProfile, Layer as StackLayer, Polarization, PolarizedSpectrum, Spectrum};

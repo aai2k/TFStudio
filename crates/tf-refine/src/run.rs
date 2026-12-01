@@ -6,7 +6,7 @@
 //! for each method that ran to its own end, and whether the user has asked it to stop. A stopped
 //! run still returns the best design it had found, and its [`RunOutcome::completed`] is false.
 //!
-//! Restarts run in sequence. The first to reach the lowest merit wins a tie.
+//! Restarts are reported in seed order. The first to reach the lowest merit wins a tie.
 //! The iteration count of a multi-start is the sum over its restarts.
 
 use crate::engine::{Engine, Options};
@@ -15,9 +15,9 @@ use crate::grouped::{EnvironmentGroup, Group, Grouped};
 use crate::method::Method;
 use crate::rng::Rng;
 use crate::stopping::StopReason;
-use std::rc::Rc;
+use std::sync::Arc;
 use tf_design::{Design, mirror_layers};
-use tf_merit::{Context, Kind, Operand, densify_for_run, evaluate_in};
+use tf_merit::{Context, Kind, Operand, Workers, densify_for_run, evaluate_in};
 use web_time::{Duration, Instant};
 
 /// The merit under which a run is said to have reached its target (the six decimals the window
@@ -103,6 +103,8 @@ pub struct RunSettings {
     /// The iterations of a run of one method; none gives it its own budget. A list gives none:
     /// each method runs to its own.
     pub max_iterations: Option<usize>,
+    /// Maximum native workers for this run. None selects the available CPUs.
+    pub threads: Option<usize>,
     /// The restarts of a multi-start.
     pub restarts: usize,
     /// How far each restart moves each free thickness, in percent either way.
@@ -119,6 +121,7 @@ impl RunSettings {
         RunSettings {
             methods,
             max_iterations: None,
+            threads: None,
             restarts: DEFAULT_RESTARTS,
             perturb_percent: DEFAULT_PERTURB_PERCENT,
             seed: None,
@@ -151,6 +154,9 @@ impl RunSettings {
             return Err(RefineError::Settings(
                 "the iterations are a whole number of 1 or more".into(),
             ));
+        }
+        if self.threads == Some(0) {
+            return Err(RefineError::Settings("threads must be at least one".into()));
         }
         if self.restarts == 0 {
             return Err(RefineError::Settings(
@@ -354,7 +360,8 @@ impl Best {
 struct Flow<'h> {
     base: Design,
     rows: Vec<Operand>,
-    groups: Option<Rc<Grouped>>,
+    groups: Option<Arc<Grouped>>,
+    workers: Workers,
     settings: RunSettings,
     seed: Option<u32>,
     hooks: &'h mut dyn Hooks,
@@ -392,6 +399,7 @@ impl Flow<'_> {
             &self.rows,
             self.options(Method::DampedLeastSquares, 1),
             self.groups.clone(),
+            self.workers.clone(),
         )?;
         Ok(Best::at_engine(&engine, design))
     }
@@ -431,92 +439,73 @@ impl Flow<'_> {
         max_iterations: usize,
         run: Option<&RunProgress>,
     ) -> Result<EngineRun, RefineError> {
-        let mut engine = Engine::with_groups(
+        let engine = Engine::with_groups(
             start,
             &self.rows,
             self.options(method, max_iterations),
             self.groups.clone(),
+            self.workers.clone(),
         )?;
         // A single SQP run compares feasible designs within its own thickness box.
         if self.single() && method == Method::Sqp {
             self.best = Best::at_engine(&engine, start);
         }
-        let mut history = vec![(0, engine.merit())];
-        if let Some(run) = run {
-            self.emit(run, &engine, true);
-        }
-        while !self.hooks.cancelled()
-            && !engine.is_converged()
-            && engine.iterations() < max_iterations
-        {
-            engine.step()?;
-            history.push((engine.iterations(), engine.best_merit()));
+        iterate(engine, start, max_iterations, |engine, force| {
             if let Some(run) = run {
-                self.emit(run, &engine, false);
+                self.emit(run, engine, force);
             }
-        }
-        let converged = engine.is_converged();
-        let hit_cap = !converged || engine.stopped_by() == Some(StopReason::Iterations);
-        if let Some(run) = run {
-            self.emit(run, &engine, true);
-        }
-        engine.restore_best();
-        Ok(EngineRun {
-            merit: engine.best_merit(),
-            optical_merit: engine.optical_merit(),
-            design: engine.design(start),
-            iterations: engine.iterations(),
-            hit_cap,
-            history,
+            self.hooks.cancelled()
         })
     }
 
-    /// Damped least squares from the start of each restart of a multi-start, one after another,
-    /// and the best of them. Restart 0 is the unperturbed start, which a run of a list already
-    /// has as its own entry, so the restarts are 1 to `count`. The hooks hear of each restart
-    /// that ends.
     fn multi_start(
         &mut self,
         count: usize,
         max_iterations: usize,
         run: &RunProgress,
     ) -> Result<Option<EngineRun>, RefineError> {
-        let seed = self.seed.unwrap_or(1);
-        let mut best: Option<EngineRun> = None;
-        let mut total = 0;
-        for restart in 1..=count {
-            if self.hooks.cancelled() {
-                break;
-            }
-            let start = perturbed(
-                &self.base,
-                self.settings.perturb_percent,
-                &mut restart_rng(seed, restart),
-            );
-            let found =
-                self.engine_run(&start, Method::DampedLeastSquares, max_iterations, None)?;
-            total += found.iterations;
-            if best.as_ref().is_none_or(|b| found.merit < b.merit) {
-                best = Some(found);
-            }
-            if let Some(b) = &best {
-                self.hooks.progress(&Progress {
-                    method: run.method,
-                    method_index: run.method_index,
-                    restarts_done: restart,
-                    iteration: run.offset + total,
-                    merit: b.merit,
-                    optical_merit: b.optical_merit,
-                    best_merit: self.best.merit.min(b.merit),
-                    design: &b.design,
-                });
-            }
-        }
-        Ok(best.map(|mut b| {
-            b.iterations = total;
-            b
-        }))
+        let options = self.options(Method::DampedLeastSquares, max_iterations);
+        let inputs = restarts::Starts {
+            design: &self.base,
+            rows: &self.rows,
+            groups: self.groups.clone(),
+            workers: &self.workers,
+            options,
+            percent: self.settings.perturb_percent,
+            seed: self.seed.unwrap_or(1),
+        };
+        inputs.run(count, run, self.best.merit, self.hooks)
     }
+}
+
+mod restarts;
+
+/// Drive the same solver for interactive runs and independent restarts. Observe is called
+/// on the starting point, after each cycle and on the final point. It also checks Stop.
+fn iterate(
+    mut engine: Engine,
+    start: &Design,
+    limit: usize,
+    mut observe: impl FnMut(&Engine, bool) -> bool,
+) -> Result<EngineRun, RefineError> {
+    let mut history = vec![(0, engine.merit())];
+    let mut stopped = observe(&engine, true);
+    while !stopped && !engine.is_converged() && engine.iterations() < limit {
+        engine.step()?;
+        history.push((engine.iterations(), engine.best_merit()));
+        stopped = observe(&engine, false);
+    }
+    let hit_cap = !engine.is_converged() || engine.stopped_by() == Some(StopReason::Iterations);
+    observe(&engine, true);
+    engine.restore_best();
+    Ok(EngineRun {
+        merit: engine.best_merit(),
+        optical_merit: engine.optical_merit(),
+        design: engine.design(start),
+        iterations: engine.iterations(),
+        hit_cap,
+        history,
+    })
 }
 
 /// Where a method stands in the run, for its progress.
@@ -664,13 +653,14 @@ pub fn run_refinement_in_environments(
     let variables = base.thicknesses_nm().len();
     let sampled = densify_for_run(rows.to_vec(), design);
     let mut first_error = None;
+    let workers = Workers::for_run(settings.threads);
     let mut groups = Vec::new();
     let mut uses_base = false;
     for env in environments {
         if hooks.cancelled() {
             return Ok(RunOutcome::ended(RunEnd::Stopped));
         }
-        let context = Context::new(&env.design)?;
+        let context = Context::with_workers(&env.design, workers.clone())?;
         if context.thicknesses_nm().len() != variables
             || context.surface_mode() != base.surface_mode()
             || context.front_layer_count() != base.front_layer_count()
@@ -715,7 +705,7 @@ pub fn run_refinement_in_environments(
         run_prepared(
             design,
             Vec::new(),
-            Some(Rc::new(Grouped(groups))),
+            Some(Arc::new(Grouped(groups))),
             settings,
             hooks,
         )
@@ -725,13 +715,20 @@ pub fn run_refinement_in_environments(
 fn run_prepared(
     design: &Design,
     rows: Vec<Operand>,
-    groups: Option<Rc<Grouped>>,
+    groups: Option<Arc<Grouped>>,
     settings: &RunSettings,
     hooks: &mut dyn Hooks,
 ) -> Result<RunOutcome, RefineError> {
     if hooks.cancelled() {
         return Ok(RunOutcome::ended(RunEnd::Stopped));
     }
+    let workers = groups
+        .as_ref()
+        .and_then(|groups| groups.0.first())
+        .map_or_else(
+            || Workers::for_run(settings.threads),
+            |group| group.context.workers().clone(),
+        );
     let methods = settings.methods.clone();
     // A multi-start of one restart is a plain run of damped least squares, which draws nothing.
     let multi_alone =
@@ -744,6 +741,7 @@ fn run_prepared(
         base: design.clone(),
         rows,
         groups,
+        workers,
         settings: settings.clone(),
         seed,
         hooks,

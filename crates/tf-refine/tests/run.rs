@@ -397,11 +397,64 @@ fn ar_design(file: &File) -> (Design, Vec<Operand>) {
     (design, rows)
 }
 
+#[test]
+fn thread_limits_preserve_seeded_designs_and_histories() {
+    let (design, _) = ar_design(&data());
+    let rows = [Operand::from_value(&serde_json::json!({
+        "id":"pass", "type":"TGT", "enabled":true, "lambdaStart":460, "lambdaEnd":620,
+        "rampPoints":129, "aoi":12, "pol":"avg", "target":0.97, "weight":1
+    }))];
+    for method in ["dls", "sqp", "de", "dls-multi", "sa"] {
+        let run = |threads| {
+            let mut settings = RunSettings::new(named(&[method]));
+            settings.max_iterations = Some(6);
+            settings.threads = Some(threads);
+            settings.restarts = 5;
+            settings.seed = Some(17);
+            run_refinement(&design, &rows, &settings, &mut Quiet).unwrap()
+        };
+        let one = run(1);
+        let four = run(4);
+        assert!(one.completed && four.completed, "{method}");
+        assert_eq!(
+            (one.end, one.iterations, one.merit, one.optical_merit),
+            (four.end, four.iterations, four.merit, four.optical_merit),
+            "{method}"
+        );
+        assert_eq!(one.records[0].history, four.records[0].history, "{method}");
+        assert_eq!(
+            serde_json::to_value(one.design.unwrap().front_layers).unwrap(),
+            serde_json::to_value(four.design.unwrap().front_layers).unwrap(),
+            "{method}"
+        );
+    }
+}
+
 fn named(names: &[&str]) -> Vec<RunMethod> {
     names
         .iter()
         .map(|n| RunMethod::from_name(n).unwrap())
         .collect()
+}
+
+#[test]
+fn stopping_parallel_restarts_retains_the_best_and_skips_later_starts() {
+    let (design, rows) = ar_design(&data());
+    let mut settings = RunSettings::new(named(&["dls-multi"]));
+    settings.restarts = 12;
+    settings.threads = Some(2);
+    settings.max_iterations = Some(10);
+    settings.seed = Some(74);
+    let mut watcher = Watcher {
+        stop_after: Some(1),
+        ..Watcher::default()
+    };
+    let stopped = run_refinement(&design, &rows, &settings, &mut watcher).unwrap();
+    assert_eq!(stopped.end, RunEnd::Stopped);
+    assert!(!stopped.completed && stopped.records.is_empty() && watcher.records.is_empty());
+    assert!(stopped.design.is_some() && stopped.merit.is_some());
+    assert!((1..=2).contains(&watcher.seen));
+    assert!(stopped.iterations <= 20);
 }
 
 #[test]

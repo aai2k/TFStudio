@@ -23,6 +23,8 @@ ribbonIcon: refinement
 
 **Max iter**: the most iterations a one-method run takes; it starts at the method's own budget and the run still stops early on the method's own test. Try all hides it and gives each method its own budget.
 
+**Threads** sets the native CPU limit for a run. Local methods can calculate analytical thickness derivatives at independent wavelengths or merit rows in parallel. Differential Evolution scores candidates in parallel and DLS multi-start shares the workers across restarts. Simulated annealing visits its proposals in order. The browser uses one worker per job.
+
 **Restarts** and **Perturb ±%**: for DLS multi-start and Try all, the number of perturbed starts and how far each thickness is scattered, 20 and 30 % by default.
 
 **Seed**: for Differential Evolution, Simulated Annealing, DLS multi-start and Try all. Left empty, **Run** draws a seed and leaves it in the field, so the same seed, design and settings give the same run again; clear the field to draw afresh.
@@ -48,7 +50,7 @@ d_k &\ge 1\ \text{nm} \qquad \text{for every method; no upper limit without an M
 \end{aligned}
 $$
 
-Try all runs CG, DLS, Newton, Newton-CG, SQP, Trust-region Newton, DE, SA and DLS multi-start in order. Each method uses the same starting design. The run keeps the lowest MF. DLS multi-start refines one restart at a time. Differential Evolution scores the candidates of each generation in order.
+Try all runs CG, DLS, Newton, Newton-CG, SQP, Trust-region Newton, DE, SA and DLS multi-start in order. Each method uses the same starting design. The run keeps the lowest MF. Ties between restarts and selection within a DE generation follow the original seed order.
 
 Needle Automatic leaves the `MNT` and `MXT` rows out, so run Refinement after it to bring them back.
 

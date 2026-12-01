@@ -1,3 +1,4 @@
+import { getThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
 // Starts a refinement run for the Refinement window and shows it. The window's
 // fields become the run's settings; what the run reports lands on the readout,
 // the live design, Best, the Design History and the end-of-run badge.
@@ -36,6 +37,7 @@ function settingsOf(ctx: Context) {
     const single = method !== 'all' && (!Array.isArray(method) || method.length === 1);
     return {
         method,
+        threads: getThreadCount(),
         ...(single ? { maxIter: ctx.maxIterRef.current } : {}),
         nRestarts: ctx.nRestartsRef.current,
         perturbPct: ctx.perturbPctRef.current,

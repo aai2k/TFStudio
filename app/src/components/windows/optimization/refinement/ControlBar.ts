@@ -11,6 +11,7 @@ import { environmentLabel } from '../../design/environments/currentEnvironment.j
 import { warnBadgeStyle } from '../synthesisShared/synthesisHelpers.js';
 import { LiveUpdateSwitch } from '../../../ui/LiveUpdateSwitch.js';
 import { NumberField } from '../../../ui/numberField.js';
+import { getThreadCount, setThreadCount, threadSelectOptions, watchThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
 import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS } from '../../../../utils/refinement/methods.js';
 import { normalizeSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { provisionalMark } from '../provisionalMark.js';
@@ -109,6 +110,22 @@ function seedControl({ running, method, seed, onSeed, t, c }: Props) {
     );
 }
 
+function ThreadControl({ c, t, running }: Pick<Props, 'c' | 't' | 'running'>) {
+    const value = React.useSyncExternalStore(watchThreadCount, getThreadCount, getThreadCount);
+    const choices = threadSelectOptions(t);
+    return h('label', { style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: c.textDim } },
+        t.settings.threads,
+        h('select', {
+            disabled: running || choices.length < 2, value: String(value), title: t.refinement.threadsTip,
+            style: { background: c.bg, color: c.text, border: '1px solid ' + c.border, fontSize: 11 },
+            onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                const count = Number(event.target.value);
+                setThreadCount(count);
+            },
+        }, choices.map(([id, label]) => h('option', { key: id, value: id }, label))),
+    );
+}
+
 // Method selector + max-iter + multi-start (nRestarts / perturbPct) inputs.
 function runControls({ running, method, nRestarts, perturbPct, maxIter, onMethod, onNRestarts, onPerturbPct, onMaxIter, t, c }: Props) {
     const tr = t.refinement;
@@ -133,6 +150,8 @@ function runControls({ running, method, nRestarts, perturbPct, maxIter, onMethod
             h(NumberField, { spin: true, c, min: 1, step: 10, integer: true, value: maxIter, disabled: running,
                 onChange: value => onMaxIter(value!), style: numStyle }),
         ),
+
+        h(ThreadControl, { key: 'threads', c, t, running }),
 
         // Multi-start params (shown for dls-multi and all)
         showMulti && h('span', { style: { fontSize: 11, color: c.textDim, display: 'flex', alignItems: 'center', gap: 3 } },

@@ -48,8 +48,22 @@ export function getThreadCount() {
     return Math.max(1, Math.min(cores, v));
 }
 
+const THREADS_CHANGED = 'tfstudio-optimizer-threads-changed';
+
+export function watchThreadCount(refresh: () => void) {
+    window.addEventListener(THREADS_CHANGED, refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+        window.removeEventListener(THREADS_CHANGED, refresh);
+        window.removeEventListener('storage', refresh);
+    };
+}
+
 export function setThreadCount(n: number) {
-    try { localStorage.setItem(THREADS_KEY, String(Math.max(1, n | 0))); } catch (_) {}
+    try {
+        localStorage.setItem(THREADS_KEY, String(Math.max(1, n | 0)));
+        window.dispatchEvent(new Event(THREADS_CHANGED));
+    } catch (_) {}
 }
 
 // Dropdown choices [value, label] for 1 … all detected cores. `t` (locales) is

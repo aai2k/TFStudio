@@ -32,7 +32,7 @@ use crate::stopping::{
     AcceptedStep, MAX_DAMPING, StopReason, predicted_reduction, scaled_step_ratio, stop_reason,
 };
 use crate::trust_region::TrustRegion;
-use std::rc::Rc;
+use std::sync::Arc;
 use tf_design::Design;
 use tf_merit::{
     Context, Differences, NewtonSystem, Operand, calc_mf, calc_omf, evaluate_in, fd_jacobian,
@@ -130,7 +130,7 @@ enum State {
 pub struct Engine {
     pub(crate) context: Context,
     pub(crate) operands: Vec<Operand>,
-    pub(crate) groups: Option<Rc<Grouped>>,
+    pub(crate) groups: Option<Arc<Grouped>>,
     pub(crate) options: Options,
     pub(crate) locked: Vec<bool>,
     pub(crate) spans: Vec<f64>,
@@ -157,16 +157,23 @@ impl Engine {
         operands: &[Operand],
         options: Options,
     ) -> Result<Engine, RefineError> {
-        Self::with_groups(design, operands, options, None)
+        Self::with_groups(
+            design,
+            operands,
+            options,
+            None,
+            tf_merit::Workers::default(),
+        )
     }
 
     pub(crate) fn with_groups(
         design: &Design,
         operands: &[Operand],
         options: Options,
-        groups: Option<Rc<Grouped>>,
+        groups: Option<Arc<Grouped>>,
+        workers: tf_merit::Workers,
     ) -> Result<Engine, RefineError> {
-        let context = Context::new(design)?;
+        let context = Context::with_workers(design, workers)?;
         let locked = context.locked();
         let thicknesses_nm = box_start(
             &context.thicknesses_nm(),
@@ -670,7 +677,10 @@ pub fn refine_in_environments(
     options: Options,
     max_iterations: usize,
 ) -> Result<Refinement, RefineError> {
-    let options = Options { max_iterations, ..options };
+    let options = Options {
+        max_iterations,
+        ..options
+    };
     let engine = Engine::new_in_environments(design, operands, groups, options)?;
     refine_engine(engine, design, max_iterations)
 }

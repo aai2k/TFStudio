@@ -10,7 +10,7 @@ use crate::error::OpticsError;
 use crate::mode::EvalMode;
 use crate::spectrum::Stacks;
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::sync::Arc;
 use tf_design::Design;
 use tmmcore::PolarizedSpectrum;
 
@@ -193,7 +193,7 @@ pub struct MeritConeGrid<'a> {
     axis_deg: f64,
     mode: EvalMode,
     spec: ConeSpec,
-    nodes: HashMap<usize, Rc<[ConeNode]>>,
+    nodes: HashMap<usize, Arc<[ConeNode]>>,
     counts: Vec<(f64, usize)>,
 }
 
@@ -210,7 +210,7 @@ impl<'a> MeritConeGrid<'a> {
     }
 
     /// The rays held at a seeded wavelength. Wavelengths with the same count share a node set.
-    pub fn nodes_at(&self, wavelength_nm: f64) -> Option<Rc<[ConeNode]>> {
+    pub fn nodes_at(&self, wavelength_nm: f64) -> Option<Arc<[ConeNode]>> {
         let index = self
             .counts
             .binary_search_by(|(lambda, _)| lambda.total_cmp(&wavelength_nm))
@@ -230,6 +230,33 @@ impl<'a> MeritConeGrid<'a> {
         Ok(channel(&rays.average_over(nodes, self.axis_deg)?)[0])
     }
 
+    /// Settle each distinct wavelength independently before applying the common neighbour rule.
+    pub fn seed_with_workers(
+        &mut self,
+        wavelengths: &[f64],
+        channel: impl Fn(&ConeSpectrum) -> &[f64] + Sync,
+        workers: &crate::Workers,
+    ) -> Result<Vec<f64>, OpticsError> {
+        let mut unique = wavelengths.to_vec();
+        unique.dedup();
+        let blocks = workers.map(unique.len().div_ceil(4), 1, |i| {
+            let start = i * 4;
+            let mut local = Self::new(self.design, self.axis_deg, self.mode);
+            unique[start..(start + 4).min(unique.len())]
+                .iter()
+                .map(|&nm| local.settle(nm, &channel))
+                .collect::<Result<Vec<_>, _>>()
+        });
+        let Some(blocks) = blocks else {
+            return self.seed(wavelengths, channel);
+        };
+        let mut settled = Vec::with_capacity(unique.len());
+        for block in blocks {
+            settled.extend(block?);
+        }
+        self.finish_seed(wavelengths, unique, &settled, channel)
+    }
+
     /// Settle the starting grid and raise each sample to its nearest neighbours' node count.
     /// Wavelengths are in ascending order.
     pub fn seed(
@@ -243,12 +270,25 @@ impl<'a> MeritConeGrid<'a> {
             .iter()
             .map(|&wavelength| self.settle(wavelength, &channel))
             .collect::<Result<Vec<_>, _>>()?;
+        self.finish_seed(wavelengths_nm, unique, &settled, channel)
+    }
+
+    fn finish_seed(
+        &mut self,
+        wavelengths_nm: &[f64],
+        unique: Vec<f64>,
+        settled: &[(usize, f64)],
+        channel: impl Fn(&ConeSpectrum) -> &[f64],
+    ) -> Result<Vec<f64>, OpticsError> {
         self.counts.clear();
         let mut values = Vec::with_capacity(unique.len());
-        for (i, (&wavelength, &(own, average))) in unique.iter().zip(&settled).enumerate() {
+        for (i, (&wavelength, &(own, average))) in unique.iter().zip(settled).enumerate() {
             let lower = settled.get(i.wrapping_sub(1)).map_or(0, |r| r.0);
             let upper = settled.get(i + 1).map_or(0, |r| r.0);
             let count = own.max(lower).max(upper);
+            self.nodes
+                .entry(count)
+                .or_insert_with(|| cone_nodes(&self.spec, self.axis_deg, Some(count)).into());
             self.counts.push((wavelength, count));
             values.push(if count > own {
                 self.at_count(wavelength, count, &channel)?

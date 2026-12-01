@@ -2715,6 +2715,7 @@ export default {
       sa:          'Simulated Annealing — global, gradient-free; accepts uphill moves then cools.',
       all:         'Run every method from the same start and keep the best result (DLS multi-start last).',
     },
+    threadsTip: 'Maximum CPU threads for this run. Independent optical samples, DE candidates and DLS restarts can run together. The same seed gives the same completed result at any thread count.',
     maxIterTip:    'Maximum optimizer iterations (the run still stops early at convergence). Defaults to the selected method’s natural budget.',
     stalledTip:    'No improvement for many iterations — at a (local) minimum for this method.',
     seed:          'Seed:',

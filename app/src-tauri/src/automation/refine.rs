@@ -59,7 +59,7 @@ fn settings(value: Option<&Value>) -> Result<RunSettings, Value> {
             "a whole number of 1 or more",
             usize::MAX as f64,
         ),
-        ("threads", "a whole number of 1 or more", f64::MAX),
+        ("threads", "a whole number of 1 or more", f64::from(u32::MAX)),
         (
             "seed",
             "a whole number from 1 to 2^32 - 1",
@@ -76,8 +76,8 @@ fn settings(value: Option<&Value>) -> Result<RunSettings, Value> {
                 "maxIter" => settings.max_iterations = Some(number as usize),
                 "nRestarts" => settings.restarts = number as usize,
                 "seed" => settings.seed = Some(number as u32),
-                // The native runner owns scheduling. The thread count was an execution hint.
-                _ => {}
+                "threads" => settings.threads = Some(number as usize),
+                _ => unreachable!("known count setting"),
             }
         }
     }

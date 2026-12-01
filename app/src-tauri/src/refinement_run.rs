@@ -40,6 +40,8 @@ pub struct RefinementRequest {
     pub methods: Vec<String>,
     /// The iterations of a run of one method; none gives it its own budget.
     pub max_iterations: Option<u32>,
+    /// Maximum native workers for optical evaluations, DE candidates and DLS restarts.
+    pub threads: Option<u32>,
     /// The restarts of a multi-start and how far each moves a thickness, in percent either way.
     pub restarts: Option<u32>,
     pub perturb_percent: Option<f64>,
@@ -225,6 +227,7 @@ impl RefinementRequest {
             }
         }
         let mut settings = RunSettings::new(methods);
+        settings.threads = self.threads.map(|n| n as usize);
         settings.max_iterations = self.max_iterations.map(|n| n as usize);
         if let Some(n) = self.restarts {
             settings.restarts = n as usize;
@@ -400,6 +403,7 @@ mod tests {
             operands: None,
             methods: methods.iter().map(|m| m.to_string()).collect(),
             max_iterations: Some(40),
+            threads: Some(2),
             restarts: None,
             perturb_percent: None,
             seed: None,

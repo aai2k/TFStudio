@@ -36,6 +36,15 @@ pub(crate) struct Differential {
     stall: usize,
 }
 
+fn score_population(engine: &Engine, candidates: &[Vec<f64>]) -> Vec<f64> {
+    let score = |index: usize| engine.merit_of(&candidates[index]);
+    engine
+        .context
+        .workers()
+        .map(candidates.len(), 2, score)
+        .unwrap_or_else(|| (0..candidates.len()).map(score).collect())
+}
+
 impl Differential {
     /// The starting population, scored. At least `max(10, 5 n)` members for `n` free layers, the
     /// low end of the `5 n` to `10 n` range Storn and Price recommend: with fewer members than
@@ -53,18 +62,8 @@ impl Differential {
             stall: 0,
         };
         de.population = de.draw_population(engine, &free, size);
-        let merits: Vec<f64> = de
-            .population
-            .iter()
-            .enumerate()
-            .map(|(p, member)| {
-                if p == 0 {
-                    engine.merit
-                } else {
-                    engine.merit_of(member)
-                }
-            })
-            .collect();
+        let mut merits = vec![engine.merit];
+        merits.extend(score_population(engine, &de.population[1..]));
         de.ingest_population(engine, merits);
         de
     }
@@ -157,7 +156,7 @@ impl Differential {
         let trials: Vec<Vec<f64>> = (0..size)
             .map(|i| self.make_trial(engine, &free, i))
             .collect();
-        let merits: Vec<f64> = trials.iter().map(|t| engine.merit_of(t)).collect();
+        let merits = score_population(engine, &trials);
         let previous_best = engine.best_merit;
         for (i, trial) in trials.into_iter().enumerate() {
             if merits[i] <= self.merits[i] {

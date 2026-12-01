@@ -2607,7 +2607,7 @@ Refines the layer thicknesses against the merit function, as the Refinement wind
 | `nRestarts` | `n_restarts` | `20` | The restarts of a multi-start method. |
 | `perturbPct` | `perturb_pct` | `30` | How far a multi-start method moves each thickness at a restart, %. |
 | `seed` | `seed` |  | The number the random draws of a method that makes them start from, a whole number from 1 to 2^32 - 1; the same seed, design and settings repeat the run. Without it, a fresh one, which the result reports. |
-| `threads` | `threads` |  | A positive whole number accepted for client compatibility. The Rust refinement runner chooses how to schedule its work. |
+| `threads` | `threads` |  | Maximum native workers for independent optical samples, DE candidates and DLS restarts. Omit to use the available CPUs. Thread count preserves the completed seeded result. |
 | `progress` | `progress` |  | **JavaScript**: A function called with a Progress each time the run reports. An error it throws ends the run, which then rejects with it, the design as it was.<br>**Python**: A function called with a Progress each time the run reports. An exception it raises stops the run and goes on. |
 | `stop` | `stop` |  | **JavaScript**: An AbortSignal; aborting its AbortController ends the run, which then leaves the design as it was.<br>**Python**: A tfstudio.Stop whose stop() ends the run. |
 

@@ -4002,7 +4002,7 @@
           },
           "threads": {
             "type": "integer",
-            "description": "Workers of a run that splits its work"
+            "description": "Maximum native workers for optical evaluations, DE candidates and DLS restarts. Defaults to the available CPUs."
           },
           "waitSeconds": {
             "type": "number",

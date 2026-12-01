@@ -3366,6 +3366,7 @@ const locale: LocaleShape<typeof en> = {
       sa: 'Ricottura simulata: globale, senza gradiente; accetta passi in salita e poi raffredda.',
       all: 'Esegue ogni metodo dalla stessa partenza e tiene il risultato migliore (DLS multi-start per ultimo).',
     },
+    threadsTip: 'Numero massimo di thread CPU per il calcolo. Campioni ottici, candidati DE e partenze DLS indipendenti possono essere calcolati in parallelo. A parità di seme il risultato finale è identico.',
     maxIterTip: 'Numero massimo di iterazioni (la corsa si ferma comunque prima alla convergenza). Il valore predefinito è il budget proprio del metodo scelto.',
     stalledTip: 'Nessun miglioramento per molte iterazioni: è un minimo (locale) per questo metodo.',
     seed: 'Seme:',

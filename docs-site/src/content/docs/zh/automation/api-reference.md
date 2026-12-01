@@ -2592,7 +2592,7 @@ for one in design.stress(env="all"):
 | `nRestarts` | `n_restarts` | `20` | 多次启动方法的重启次数。 |
 | `perturbPct` | `perturb_pct` | `30` | 多次启动方法在每次重启时对每个厚度的扰动幅度，单位 %。 |
 | `seed` | `seed` |  | 使用随机抽样的方法所用的起始数，1 到 2^32 - 1 之间的整数；相同的种子、设计和设置会重复同样的运行。不给出时，使用一个新的种子，并在结果中给出。 |
-| `threads` | `threads` |  | 为兼容现有客户端而接受的正整数。Rust 精炼器自行安排运行任务。 |
+| `threads` | `threads` |  | 本机可用来并行计算独立光学采样点、DE 候选解和 DLS 多起点的最大线程数。省略时使用可用 CPU。改变线程数不会改变相同种子下的最终结果。 |
 | `progress` | `progress` |  | **JavaScript**：一个函数，运行每次报告时以一个 Progress 调用它。它抛出的错误会结束运行，运行随即以该错误拒绝，设计保持原样。<br>**Python**：一个函数，运行每次报告时以一个 Progress 调用它。它引发的异常会停止运行，并继续向外传递。 |
 | `stop` | `stop` |  | **JavaScript**：一个 AbortSignal；中止其 AbortController 会结束运行，设计保持原样。<br>**Python**：一个 tfstudio.Stop，调用其 stop() 会结束运行。 |
 

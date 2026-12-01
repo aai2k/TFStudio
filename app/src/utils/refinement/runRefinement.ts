@@ -19,6 +19,7 @@ type Design<L extends SavedLayer> = Omit<SavedDesign, 'frontLayers' | 'backLayer
 type Settings = {
     method: string | string[];
     maxIter?: number | null;
+    threads?: number | null;
     nRestarts?: number | null;
     perturbPct?: number | null;
     seed?: number | null;
@@ -80,6 +81,7 @@ function requestFor(design: Design<SavedLayer>, operands: SavedMeritOperand[], s
         operands,
         methods: methodsOf(settings.method),
         maxIterations: settings.maxIter ?? null,
+        threads: settings.threads ?? null,
         restarts: settings.nRestarts ?? null,
         perturbPercent: settings.perturbPct ?? null,
         seed: settings.seed ?? null,

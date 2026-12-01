@@ -1,7 +1,7 @@
 use super::{EnvironmentGroup, Group, Grouped, scores};
 use crate::engine::{Engine, Options};
 use crate::error::RefineError;
-use std::rc::Rc;
+use std::sync::Arc;
 use tf_design::Design;
 use tf_merit::{Context, Operand, calc_mf, calc_omf, evaluate_in};
 
@@ -9,7 +9,7 @@ fn candidate_groups(
     base: &Context,
     rows: &[Operand],
     environments: Vec<EnvironmentGroup>,
-) -> Result<(Vec<Operand>, Option<Rc<Grouped>>), RefineError> {
+) -> Result<(Vec<Operand>, Option<Arc<Grouped>>), RefineError> {
     let variables = base.thicknesses_nm().len();
     let mut groups = Vec::new();
     let mut uses_base = false;
@@ -46,7 +46,7 @@ fn candidate_groups(
     if uses_base && groups.len() == 1 {
         return Ok((groups.remove(0).rows, None));
     }
-    Ok((Vec::new(), Some(Rc::new(Grouped(groups)))))
+    Ok((Vec::new(), Some(Arc::new(Grouped(groups)))))
 }
 
 impl Engine {
@@ -60,7 +60,13 @@ impl Engine {
     ) -> Result<Self, RefineError> {
         let context = Context::new(design)?;
         let (base_rows, groups) = candidate_groups(&context, rows, environments)?;
-        Self::with_groups(design, &base_rows, options, groups)
+        Self::with_groups(
+            design,
+            &base_rows,
+            options,
+            groups,
+            tf_merit::Workers::default(),
+        )
     }
 }
 

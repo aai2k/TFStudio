@@ -174,21 +174,25 @@ fn add_curvature(
             Kind::RangeTarget(_) => {
                 let lambdas = operand_sample_lambdas(op);
                 let q = band_quadrature_weights(lambdas.len());
-                for (s, &lambda) in lambdas.iter().enumerate() {
-                    let second = second_at(lambda)?;
-                    add_scaled(hessian, r[first + s] * (op.weight * q[s]).sqrt(), &second);
-                }
+                context.workers.try_for_each(
+                    lambdas.len(),
+                    |s| second_at(lambdas[s]),
+                    |s, second| {
+                        add_scaled(hessian, r[first + s] * (op.weight * q[s]).sqrt(), &second);
+                    },
+                )?;
             }
             Kind::BandAverage(_) => {
                 let lambdas = operand_sample_lambdas(op);
                 let weights = band_quadrature_weights(lambdas.len());
-                add_sum(
-                    hessian,
+                let sum = sum_second(
+                    &context.workers,
+                    hessian.len(),
                     &lambdas,
                     &weights,
-                    r[first] * sqrt_weight,
                     &second_at,
                 )?;
+                add_scaled(hessian, r[first] * sqrt_weight, &sum);
             }
             Kind::Integral(_) => {
                 let lambdas = operand_sample_lambdas(op);
@@ -207,13 +211,14 @@ fn add_curvature(
                 for w in &mut weights {
                     *w *= inverse;
                 }
-                add_sum(
-                    hessian,
+                let sum = sum_second(
+                    &context.workers,
+                    hessian.len(),
                     &lambdas,
                     &weights,
-                    r[first] * sqrt_weight,
                     &second_at,
                 )?;
+                add_scaled(hessian, r[first] * sqrt_weight, &sum);
             }
             // The thickness limits are piecewise linear in the thicknesses, the total thickness
             // is linear, a worst case has no curvature here, and a constant has none.
@@ -223,27 +228,29 @@ fn add_curvature(
     Ok(())
 }
 
-/// `H += coefficient * sum_s w_s second_s`, a sample of no weight not read.
-fn add_sum(
-    hessian: &mut [Vec<f64>],
+/// The weighted sum of second derivatives, skipping samples of zero weight.
+fn sum_second(
+    workers: &crate::Workers,
+    n: usize,
     lambdas: &[f64],
     weights: &[f64],
-    coefficient: f64,
-    second_at: &dyn Fn(f64) -> Result<Vec<Vec<f64>>, MeritError>,
-) -> Result<(), MeritError> {
-    let n = hessian.len();
+    second_at: &(impl Fn(f64) -> Result<Vec<Vec<f64>>, MeritError> + Sync),
+) -> Result<Vec<Vec<f64>>, MeritError> {
     let mut sum = vec![vec![0.0; n]; n];
-    for (s, &lambda) in lambdas.iter().enumerate() {
-        if weights[s].is_nan() || weights[s] <= 0.0 {
-            continue;
-        }
-        let second = second_at(lambda)?;
-        for a in 0..n {
-            for b in a..n {
-                sum[a][b] += weights[s] * second[a][b];
+    workers.try_for_each(
+        lambdas.len(),
+        |s| {
+            if weights[s].is_nan() || weights[s] <= 0.0 {
+                Ok(None)
+            } else {
+                second_at(lambdas[s]).map(Some)
             }
-        }
-    }
-    add_scaled(hessian, coefficient, &sum);
-    Ok(())
+        },
+        |s, second| {
+            if let Some(second) = second {
+                add_scaled(&mut sum, weights[s], &second);
+            }
+        },
+    )?;
+    Ok(sum)
 }

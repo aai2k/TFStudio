@@ -71,25 +71,38 @@ pub fn jacobian(
     evaluation: &Evaluation,
     free: &[usize],
 ) -> Result<Option<Vec<Vec<f64>>>, MeritError> {
-    let builder = builder_of(context, operands, evaluation, free);
-    let mut out = Vec::new();
-    for (i, op) in operands.iter().enumerate() {
-        if !op.enabled || evaluation.values[i].is_none() {
-            continue;
-        }
-        match builder.rows_of(i) {
-            Ok(Some(rows)) => out.extend(rows),
-            Ok(None) => return Ok(None),
-            Err(source) => {
-                return Err(MeritError::Row {
-                    row: i + 1,
-                    type_code: op.type_code.clone(),
-                    source,
-                });
+    let block = |start, end| {
+        let builder = builder_of(context, operands, evaluation, free);
+        let mut values = Vec::new();
+        for (i, op) in operands.iter().enumerate().take(end).skip(start) {
+            if !op.enabled || evaluation.values[i].is_none() {
+                continue;
             }
+            let rows = builder.rows_of(i).map_err(|source| MeritError::Row {
+                row: i + 1,
+                type_code: op.type_code.clone(),
+                source,
+            })?;
+            let Some(rows) = rows else { return Ok(None) };
+            values.extend(rows);
         }
+        Ok(Some(values))
+    };
+    let count = operands.len();
+    let Some(blocks) = context.workers.map(count.div_ceil(8), 1, |index| {
+        let start = index * 8;
+        block(start, (start + 8).min(count))
+    }) else {
+        return block(0, count);
+    };
+    let mut rows = Vec::new();
+    for result in blocks {
+        let Some(values) = result? else {
+            return Ok(None);
+        };
+        rows.extend(values);
     }
-    Ok(Some(out))
+    Ok(Some(rows))
 }
 
 /// The rows of the Jacobian of each row of `operands` over the variables `free`, only for the
@@ -434,14 +447,18 @@ impl Builder<'_> {
         }
         let lambdas = operand_sample_lambdas(op);
         let q = band_quadrature_weights(lambdas.len());
-        for (s, &lambda) in lambdas.iter().enumerate() {
-            let (value, d) = phase_point(self.context, op, row, lambda, true)?;
-            let d = d.expect("a derivative was asked for");
-            let weighted = q[s] * (value - op.target);
-            for (c, &variable) in self.free.iter().enumerate() {
-                out[c] += weighted * d[variable];
-            }
-        }
+        let context = self.context;
+        context.workers.try_for_each(
+            lambdas.len(),
+            |s| phase_point(context, op, row, lambdas[s], true),
+            |s, (value, derivative)| {
+                let d = derivative.expect("a derivative was asked for");
+                let weighted = q[s] * (value - op.target);
+                for (c, &variable) in self.free.iter().enumerate() {
+                    out[c] += weighted * d[variable];
+                }
+            },
+        )?;
         let rms_scale = k / computed;
         for value in &mut out {
             *value *= rms_scale;
@@ -490,12 +507,15 @@ impl Builder<'_> {
         let mut row = self.zeros();
         if matches!(op.kind, Kind::BandAverage(_)) {
             let q = band_quadrature_weights(lambdas.len());
-            for (s, weight) in q.into_iter().enumerate() {
-                let (_, d) = points.point(s)?;
-                for (c, &k) in self.free.iter().enumerate() {
-                    row[c] += weight * d[k];
-                }
-            }
+            self.context.workers.try_for_each(
+                q.len(),
+                |s| points.point(s),
+                |s, (_, d)| {
+                    for (c, &k) in self.free.iter().enumerate() {
+                        row[c] += q[s] * d[k];
+                    }
+                },
+            )?;
             for value in &mut row {
                 *value *= scale;
             }
@@ -514,14 +534,16 @@ impl Builder<'_> {
         let lambdas = operand_sample_lambdas(op);
         let points = self.spectral_points(op, &lambdas)?;
         let q = band_quadrature_weights(lambdas.len());
-        q.into_iter()
-            .enumerate()
-            .map(|(s, q)| {
-                let (_, d) = points.point(s)?;
-                let weight = (op.weight * q).sqrt();
-                Ok(self.free.iter().map(|&k| weight * d[k]).collect())
-            })
-            .collect()
+        let free = self.free;
+        let row = |s: usize| {
+            let (_, d) = points.point(s)?;
+            let weight = (op.weight * q[s]).sqrt();
+            Ok(free.iter().map(|&k| weight * d[k]).collect())
+        };
+        match self.context.workers.map(q.len(), 12, row) {
+            Some(rows) => rows.into_iter().collect(),
+            None => (0..q.len()).map(row).collect(),
+        }
     }
 
     /// The derivative of a range target's value, the RMS `V` of its deviations: at weight 1 its
