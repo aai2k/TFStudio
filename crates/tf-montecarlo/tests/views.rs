@@ -285,6 +285,7 @@ fn delay_includes_the_standalone_nominal_grid_and_uses_direct_values_of_every_tr
     let nominal = delay_spectrum(&base, PolarizationChoice::S, 550.0, 560.0, false);
     design.back_layers[0].thickness_nm = Some(60.0);
     let trial = evaluator(&design);
+    let knots = base.knot_wavelengths_nm();
     let x = result["x"].as_array().unwrap();
     assert!(
         nominal
@@ -294,6 +295,11 @@ fn delay_includes_the_standalone_nominal_grid_and_uses_direct_values_of_every_tr
     );
     for (i, nm) in x.iter().enumerate() {
         let nm = nm.as_f64().unwrap();
+        if knots.contains(&nm) {
+            assert!(result["theory"][i].is_null());
+            assert!(result["mean"][i].is_null());
+            continue;
+        }
         let expected = base
             .evaluate(nm, PolarizationChoice::S)
             .values
@@ -306,6 +312,58 @@ fn delay_includes_the_standalone_nominal_grid_and_uses_direct_values_of_every_tr
             .ok()
             .map_or(f64::NAN, |v| v.gdd_fs2);
         approx(&result["mean"][i], expected);
+    }
+}
+
+#[test]
+fn delay_masks_the_orders_that_jump_at_each_materials_own_knot() {
+    let mut input = json!({
+        "design": {
+            "incidentMedium": "builtin:Air", "substrate": {"material": "test:linear"},
+            "frontLayers": [{"material": "test:pchip", "thickness": 115.0}],
+            "materials": {
+                "test:pchip": {"id": "test:pchip", "formulaNum": -1,
+                    "tabData": [[525, 2.0, 0], [550, 1.8, 0], [575, 1.75, 0]]},
+                "test:linear": {"id": "test:linear", "formulaNum": -1, "interp": "linear",
+                    "tabData": [[525, 1.4, 0], [555, 1.6, 0], [575, 1.45, 0]]}
+            }
+        },
+        "options": {"samplesOnly": true},
+        "view": {"kind": "delay", "side": "front", "theta": 15, "polarization": "s",
+                 "quantity": "gd", "response": "T", "lambdaStart": 545, "lambdaEnd": 560},
+        "records": [{"dThkF": [0]}, {"dThkF": [0]}], "record": {"dThkF": [0]}
+    });
+    let design = Design::from_json(&input["design"].to_string()).unwrap();
+    let evaluator =
+        PhaseEvaluator::new(&design, PhaseSide::Front, Coefficient::Transmission, 15.0).unwrap();
+    let reference = delay_spectrum(&evaluator, PolarizationChoice::S, 545.0, 560.0, false);
+    let knots = &reference.knot_samples;
+    assert_eq!(knots.len(), 2);
+    assert!((knots[0].gd_fs[0] - knots[0].gd_fs[1]).abs() < 1e-12);
+    assert!((knots[0].gdd_fs2[0] - knots[0].gdd_fs2[1]).abs() > 0.1);
+    assert!((knots[1].gd_fs[0] - knots[1].gd_fs[1]).abs() > 0.01);
+    for quantity in ["phase", "gd", "gdd", "cdc", "tod"] {
+        input["view"]["quantity"] = json!(quantity);
+        let spread = monte_carlo_view(&input, None, &Control::new(), |_, _| {}).unwrap();
+        let overlay = monte_carlo_trial_view(&input, None).unwrap();
+        assert_eq!(spread["x"], overlay["x"]);
+        assert_eq!(spread["theory"], spread["mean"], "{quantity}");
+        assert_eq!(spread["theory"], overlay["values"], "{quantity}");
+        for knot in knots {
+            let i = knot.index;
+            assert_eq!(spread["x"][i], knot.wavelength_nm);
+            let defined = quantity == "phase" || (quantity == "gd" && knot.wavelength_nm == 550.0);
+            assert_eq!(
+                spread["theory"][i].is_number(),
+                defined,
+                "{quantity} at {}",
+                knot.wavelength_nm
+            );
+            assert_eq!(spread["validCounts"][i], if defined { 2 } else { 0 });
+            for neighbor in [i - 1, i + 1] {
+                assert!(spread["theory"][neighbor].is_number(), "{quantity}");
+            }
+        }
     }
 }
 

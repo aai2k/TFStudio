@@ -3,9 +3,9 @@ use crate::error::MonteCarloError;
 use serde::Deserialize;
 use tf_design::Design;
 use tf_optics::{
-    Coefficient, DelaySpectrum, PhaseEvaluator, PhasePoint, PhaseSide, PolarizationChoice,
-    chromatic_dispersion_coefficient, delay_spectrum, delay_wavelengths,
-    delay_wavelengths_with_samples, unwrapped_phase_rad,
+    Coefficient, PhaseEvaluator, PhasePoint, PhaseSide, PolarizationChoice,
+    chromatic_dispersion_coefficient, delay_wavelengths, delay_wavelengths_with_samples,
+    unwrapped_phase_rad,
 };
 
 pub(super) type DelaySample = (f64, f64);
@@ -29,6 +29,17 @@ enum Quantity {
     Gdd,
     Tod,
     Cdc,
+}
+
+impl Quantity {
+    fn derivative_order(self) -> i32 {
+        match self {
+            Self::Phase => 0,
+            Self::Gd => 1,
+            Self::Gdd | Self::Cdc => 2,
+            Self::Tod => 3,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -77,30 +88,9 @@ impl DelayParameters {
                 "The wavelengths must be positive and ordered.",
             ));
         }
-        let evaluator = self.evaluator(design, g)?;
-        let DelaySpectrum {
-            wavelengths_nm,
-            phase_deg,
-            gd_fs,
-            gdd_fs2,
-            tod_fs3,
-            cdc_fs_per_nm,
-            ..
-        } = delay_spectrum(
-            &evaluator,
-            polarization(g),
-            self.lambda_start,
-            self.lambda_end,
-            false,
-        );
-        let values = match self.quantity {
-            Quantity::Phase => phase_deg,
-            Quantity::Gd => gd_fs,
-            Quantity::Gdd => gdd_fs2,
-            Quantity::Tod => tod_fs3,
-            Quantity::Cdc => cdc_fs_per_nm,
-        };
-        Ok((wavelengths_nm, values))
+        let refined = self.refine(design, g, true)?;
+        let values = self.on_grid(design, g, &refined.wavelengths, &refined.samples)?;
+        Ok((refined.wavelengths, values))
     }
 
     pub(super) fn values(
@@ -167,12 +157,19 @@ impl DelayParameters {
                 .map(f64::to_degrees)
                 .collect());
         }
+        // A spread has one value per wavelength. A material knot can have two
+        // different one-sided limits for the requested phase derivative.
+        let knots = evaluator.derivative_knots_nm(self.quantity.derivative_order());
         // The trial grid is a sorted subset of the shared grid.
         let mut samples = samples.iter().copied().peekable();
         Ok(wavelengths
             .iter()
             .map(|&nm| {
-                samples.next_if(|&(known, _)| known == nm).map_or_else(
+                let saved = samples.next_if(|&(known, _)| known == nm);
+                if knots.binary_search_by(|knot| knot.total_cmp(&nm)).is_ok() {
+                    return f64::NAN;
+                }
+                saved.map_or_else(
                     || self.read_value(&evaluator.evaluate(nm, pol)),
                     |(_, value)| value,
                 )

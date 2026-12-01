@@ -25,6 +25,8 @@ Use **View** in the top toolbar to change the calculation. The side selector in 
 - **Electric Field** offers **Front** and **Back**. Choose polarization in the toolbar. Settings include one wavelength, angle, field quantity and component, and the depth axis and its optical reference wavelength. The spread compares equal fractional depths within each layer, shown on the nominal stack's depth axis.
 - **GD/GDD** offers **Front** and **Back**. Choose the quantity, reflection or transmission, and polarization in the toolbar. Settings include the wavelength range, angle, vertical scale, and reference wavelength. All trials use the same wavelength grid, refined where the original or perturbed designs develop sharp features.
 
+At a node of a material table, the two sides can give different phase derivatives. Monte Carlo leaves the affected value blank at that wavelength. Linear interpolation can affect GD, GDD, TOD, and CDC. PCHIP preserves GD at its nodes. The standalone **Group Delay / GDD** window shows the one-sided limits.
+
 **Run** draws errors using the current Errors settings. Switching the view, side, or environment evaluates those same trials. The **Monte Carlo** settings include **#trials** and the **corridor** width. **Stop** ends the active calculation.
 
 **Errors** strip:
