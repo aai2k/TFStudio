@@ -2,8 +2,8 @@ import { resolveXRange, resolveYRange } from './chartRange.js';
 import { axisTicksSVG, axisLabelsSVG } from './chartAxes.js';
 import { seriesPolylinesSVG, legendLayout, legendSVG, LEGEND_ROW_HEIGHT } from './chartSeries.js';
 
-export type ChartSeries = { x: number[]; y: (number | null)[]; color?: string; label?: string; dash?: string; step?: boolean };
-export type ChartConfig = { width?: number; height?: number; series?: ChartSeries[]; xLabel?: string; yLabel?: string; yMin?: number | null; yMax?: number | null; xMin?: number | null; xMax?: number | null; legend?: boolean };
+export type ChartSeries = { x: number[]; y: (number | null)[]; color?: string; label?: string; dash?: string; step?: boolean; breakAtGaps?: boolean };
+export type ChartConfig = { width?: number; height?: number; series?: ChartSeries[]; xLabel?: string; yLabel?: string; yMin?: number | null; yMax?: number | null; xMin?: number | null; xMax?: number | null; legend?: boolean; xGuides?: number[] };
 export type Geometry = { xMin: number; xMax: number; yMin: number; yMax: number; mL: number; mR: number; mT: number; mB: number; pw: number; ph: number; width: number; height: number; sx: (x: number) => number; sy: (y: number) => number };
 
 const M_LEFT = 56, M_RIGHT = 16, M_TOP = 14, M_BOTTOM = 46;
@@ -34,7 +34,7 @@ export function lineChartSVG(cfg: ChartConfig) {
     width = 720, height = 320, series = [],
     xLabel = '', yLabel = '',
     yMin: yMinFix, yMax: yMaxFix, xMin: xMinFix, xMax: xMaxFix,
-    legend = true,
+    legend = true, xGuides = [],
   } = cfg;
 
   const mL = M_LEFT, mR = M_RIGHT, mT = M_TOP, mB = M_BOTTOM;
@@ -68,6 +68,11 @@ export function lineChartSVG(cfg: ChartConfig) {
   const clipId = `tf-plot-${mL}-${mT}-${pw}-${ph}`;
   parts.push(`<clipPath id="${clipId}"><rect x="${mL}" y="${mT}" width="${pw}" height="${ph}"/></clipPath>`);
   parts.push(`<g clip-path="url(#${clipId})">`);
+  for (const guide of xGuides) {
+    if (guide <= xMin || guide >= xMax || !Number.isFinite(guide)) continue;
+    const x = sx(guide).toFixed(1);
+    parts.push(`<line x1="${x}" x2="${x}" y1="${mT}" y2="${mT + ph}" stroke="#bbb" stroke-dasharray="3 3"/>`);
+  }
   parts.push(...seriesPolylinesSVG(all, sx, sy));
   parts.push('</g>');
   parts.push(...axisLabelsSVG(geom, xLabel, yLabel));

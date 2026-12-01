@@ -13,6 +13,11 @@ import type { ErrorAnalysisSession } from './monteCarloTypes.js';
 // and never saved. Empty means the next run draws a fresh one.
 export const errorAnalysisSession = createWindowSession<ErrorAnalysisSession, SavedDesign | null | undefined>({
     ...sessionDefaults('errorAnalysis') as Omit<ErrorAnalysisSession, 'seed' | 'result'>,
+    fieldWavelength: null,
+    fieldAxisReference: null,
+    delayReference: null,
+    delayYMin: null,
+    delayYMax: null,
     seed: null,
     result: null,
 }, {

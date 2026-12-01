@@ -1,4 +1,4 @@
-type Material = { formulaNum?: number | null; coefficients?: unknown; tabData?: unknown; kTable?: unknown; interp?: string; dispersionFit?: { active?: boolean } | null; catalogUid?: unknown };
+type Material = { formulaNum?: number | null; coefficients?: unknown; tabData?: unknown; kTable?: unknown; interp?: string; dispersionFit?: { active?: boolean } | null; catalogUid?: unknown; frozen?: unknown };
 type Design = { materials?: Record<string, Material> | null };
 
 /**
@@ -72,7 +72,7 @@ export function withFollowedCopies<T extends Design | null | undefined>(design: 
     let materials: Record<string, Material> | null = null;
     for (const [id, record] of Object.entries(design?.materials || {})) {
         const local = localCatalogUid(id);
-        if (!record?.catalogUid || local == null || record.catalogUid === local) continue;
+        if (!record?.catalogUid || record.frozen === true || local == null || record.catalogUid === local) continue;
         const registered = getMaterialById(id);
         if (!registered || fingerprintOf(record) !== fingerprintOf(registered)) continue;
         (materials ||= { ...design!.materials })[id] = { ...record, catalogUid: local };
@@ -90,7 +90,7 @@ export function withFollowedCopies<T extends Design | null | undefined>(design: 
 export function followsBeyondFile(design: Design | null | undefined, saved: Design | null | undefined) {
     return Object.entries(design?.materials || {}).some(([id, record]) => {
         const fileCopy = saved?.materials?.[id];
-        if (!fileCopy || !record?.catalogUid || record.catalogUid !== localCatalogUid(id)) return false;
+        if (!fileCopy || !record?.catalogUid || record.frozen === true || record.catalogUid !== localCatalogUid(id)) return false;
         return fileCopy.catalogUid !== record.catalogUid && !catalogServes(fileCopy, id);
     });
 }
@@ -115,6 +115,7 @@ export function followedDesigns<T extends Design>(designs: Record<string, T> | n
  * catalog with other n,k.
  */
 export function catalogServes(record: Material | null | undefined, id: string) {
+    if (record?.frozen === true) return false;
     const registered = getMaterialById(id);
     return !!registered && !fromAnotherCatalog(record, id, registered);
 }

@@ -9,28 +9,37 @@ type LegendItem = { s: ChartSeries; x: number };
 // refractive-index profile, which is a piecewise-constant n(z) and would
 // otherwise look like sloped "hills".
 function seriesPoints(s: ChartSeries, sx: Scale, sy: Scale) {
-  const pts = [];
+  const segments: string[][] = [];
+  let pts: string[] = [];
   let prevY = null;
   for (let i = 0; i < s.x.length; i++) {
     const yv = s.y[i];
-    if (yv == null || !isFinite(yv)) continue;
+    if (yv == null || !Number.isFinite(yv)) {
+      if (s.breakAtGaps && pts.length) {
+        segments.push(pts);
+        pts = [];
+        prevY = null;
+      }
+      continue;
+    }
     const X = sx(s.x[i]!), Y = sy(yv);
     // Left-hand staircase: hold the previous value across to this x, then jump.
     if (s.step && prevY != null) pts.push(`${X.toFixed(1)},${prevY.toFixed(1)}`);
     pts.push(`${X.toFixed(1)},${Y.toFixed(1)}`);
     prevY = Y;
   }
-  return pts;
+  if (pts.length) segments.push(pts);
+  return segments;
 }
 
 // Series polylines.
 export function seriesPolylinesSVG(all: ChartSeries[], sx: Scale, sy: Scale) {
   const parts = [];
   for (const s of all) {
-    const pts = seriesPoints(s, sx, sy);
-    if (!pts.length) continue;
     const dash = s.dash ? ` stroke-dasharray="${s.dash}"` : '';
-    parts.push(`<polyline fill="none" stroke="${s.color || '#1565c0'}" stroke-width="1.4"${dash} points="${pts.join(' ')}"/>`);
+    for (const segment of seriesPoints(s, sx, sy)) {
+      parts.push(`<polyline fill="none" stroke="${s.color || '#1565c0'}" stroke-width="1.4"${dash} points="${segment.join(' ')}"/>`);
+    }
   }
   return parts;
 }

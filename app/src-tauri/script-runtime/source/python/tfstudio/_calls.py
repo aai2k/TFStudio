@@ -154,10 +154,10 @@ class Calls:
         return self._call("setBatchMeasurements", design, worksheet)
 
     def characterizeFilm(self, design, options, hooks=None):
-        return self._run("characterizeFilm", design, options, hooks)
+        return self._run("characterizeFilm", design, options, hooks=hooks)
 
     def fitBatchMeasurements(self, design, options, hooks=None):
-        return self._run("fitBatchMeasurements", design, options, hooks)
+        return self._run("fitBatchMeasurements", design, options, hooks=hooks)
 
     def batchMeasurementSurface(self, design, options):
         return self._call("batchMeasurementSurface", design, options)
@@ -251,7 +251,16 @@ class Calls:
         return self._call("stress", design, options)
 
     def monteCarlo(self, design, options, hooks=None):
-        return self._run("monteCarlo", design, options, hooks)
+        return self._run("monteCarlo", design, options, hooks=hooks)
+
+    def sampleMonteCarlo(self, design, options=None, hooks=None):
+        return self._run("sampleMonteCarlo", design, options, hooks=hooks)
+
+    def monteCarloView(self, sampled, view, options=None, hooks=None):
+        return self._run("monteCarloView", sampled, view, options, hooks=hooks)
+
+    def monteCarloTrialDesign(self, sampled, number, name=None):
+        return self._call("monteCarloTrialDesign", sampled, number, name)
 
     def layerSensitivity(self, design, options=None):
         return self._call("layerSensitivity", design, options)
@@ -269,13 +278,13 @@ class Calls:
         return self._call("checkSpecification", design)
 
     def estimateYield(self, design, options=None, hooks=None):
-        return self._run("estimateYield", design, options, hooks)
+        return self._run("estimateYield", design, options, hooks=hooks)
 
     def refine(self, design, settings, hooks=None):
-        return self._run("refine", design, settings, hooks)
+        return self._run("refine", design, settings, hooks=hooks)
 
     def synthesize(self, design, request, hooks=None):
-        return self._run("synthesize", design, request, hooks)
+        return self._run("synthesize", design, request, hooks=hooks)
 
     def runHooks(self, method):
         return self._call("runHooks", method)
@@ -311,7 +320,7 @@ class Calls:
         refused.code, refused.fields = error.get("code"), error.get("fields")
         raise refused
 
-    def _run(self, call, design, options, hooks):
+    def _run(self, call, *args, hooks):
         """A run's answer, its hooks given as the API takes them: functions
         by hook name, and signal a Stop."""
         hooks = {} if hooks is None else hooks
@@ -325,7 +334,7 @@ class Calls:
         for name, hook in given.items():
             if not callable(hook):
                 raise TFStudioError("{}: {} is a function".format(call, name))
-        return self._call(call, design, options, hooks=given, run_stop=run_stop)
+        return self._call(call, *args, hooks=given, run_stop=run_stop)
 
 
 def _absolute(path):

@@ -7,10 +7,12 @@ import { withDefaults } from '../../../../utils/report/blocks.js';
 import { yScaleOf } from '../../analysis/opticalEvaluation/yScale.js';
 import { DISPERSION_QUANTITY_KEYS } from '../../../../utils/report/sections/dispersion.js';
 import { polText } from '../../../../utils/report/sections/format.js';
+import { monteCarloReportSide, monteCarloReportViewName } from '../../../../utils/report/reportData/monteCarlo.js';
+import type { MonteCarloReportSelection } from '../../../../utils/report/reportData/monteCarlo.js';
 import type en from '../../../../constants/locales/en.js';
 type Words = typeof en.report.window;
 type Units = typeof en.units;
-type Settings = { lambdaStart: number; lambdaEnd: number; thetas?: number[]; plot: string; tableStep: number; stackDiagram?: boolean; columns: string | number; extended?: boolean; groupPeriods?: boolean; table?: boolean; text?: string; curves?: Record<string, boolean>; yScale?: string; spectralUnit?: string; characteristic: string; illuminant: string; observer: string; theta: number; pol: string; polarization: string; target: string; side: string; quantities?: Record<string, boolean>; showPsi?: boolean; showDelta?: boolean; lambda?: number | null; envelope?: boolean };
+type Settings = { lambdaStart: number; lambdaEnd: number; thetas?: number[]; plot: string; tableStep: number; stackDiagram?: boolean; columns: string | number; extended?: boolean; groupPeriods?: boolean; table?: boolean; text?: string; curves?: Record<string, boolean>; yScale?: string; spectralUnit?: string; characteristic: string; illuminant: string; observer: string; theta: number; pol: string; polarization: string; target: string; side: string; quantities?: Record<string, boolean>; showPsi?: boolean; showDelta?: boolean; lambda?: number | null; envelope?: boolean } & MonteCarloReportSelection;
 
 export function blockName(W: object, type: string) {
     return ((W as Words).blockNames as Record<string, string> | undefined)?.[type] || type;
@@ -20,10 +22,10 @@ const range = (s: Settings, units: Units) => `${s.lambdaStart}-${s.lambdaEnd} ${
 const angles = (list?: number[]) => (list || []).map(a => `${a}°`).join(', ');
 const lambdaText = (W: Words, lambda: number | null | undefined, units: Units) => (lambda == null ? W.useRef : `${lambda} ${units.nm}`);
 
-function plotAndTable(W: Words, s: Settings) {
+function plotAndTable(W: Words, s: Settings, points = false) {
     const parts: string[] = [];
     if (s.plot === 'none') parts.push(W.summaryNoPlot);
-    parts.push(s.tableStep > 0 ? W.summaryTable(s.tableStep) : W.summaryNoTable);
+    parts.push(s.tableStep > 0 ? (points ? W.mcSummaryPoints(s.tableStep) : W.summaryTable(s.tableStep)) : W.summaryNoTable);
     return parts;
 }
 
@@ -56,7 +58,10 @@ const SUMMARIES: Record<string, (W: Words, s: Settings, units: Units) => (string
     ],
     efield: (W, s, units) => [W.sourceWindows.efield, lambdaText(W, s.lambda, units), `${s.theta}°`, polText(W, s.pol)],
     riProfile: (W, s, units) => [W.sourceWindows.riProfile, lambdaText(W, s.lambda, units)],
-    monteCarlo: (W, s) => [W.sourceWindows.monteCarlo, W.lastRun, s.envelope ? W.envelope : null, ...plotAndTable(W, s)],
+    monteCarlo: (W, s) => [
+        monteCarloReportViewName(s.mcView ?? 'spectrum', W), s.mcSide ? monteCarloReportSide(s.mcSide, W) : null,
+        W.lastRun, s.envelope ? W.envelope : null, ...plotAndTable(W, s, s.mcView === 'field'),
+    ],
     worksheet: W => [W.sourceWindows.worksheet, W.asInWindow],
 };
 

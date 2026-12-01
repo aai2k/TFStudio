@@ -52,8 +52,12 @@ fn nominal_indices(design: &Design, layers: &[Layer], wavelength_nm: f64) -> Vec
 
 impl Context {
     pub fn new(request: Request) -> Result<Context, crate::error::MonteCarloError> {
-        let lambdas_nm = request.params.grid()?;
         let options = &request.options;
+        let lambdas_nm = if options.samples_only {
+            Vec::new()
+        } else {
+            request.params.grid()?
+        };
         // Every side read by an environment whose spread is computed, or that judges an enabled
         // check, gets errors.
         let modes: Vec<EvalMode> = match &request.environments {
@@ -88,12 +92,14 @@ impl Context {
                 modes
             }
         };
-        let uses_front = modes
-            .iter()
-            .any(|m| matches!(m, EvalMode::Front | EvalMode::Total));
-        let uses_back = modes
-            .iter()
-            .any(|m| matches!(m, EvalMode::Back | EvalMode::Total));
+        let uses_front = options.retain_all_sides
+            || modes
+                .iter()
+                .any(|m| matches!(m, EvalMode::Front | EvalMode::Total));
+        let uses_back = options.retain_all_sides
+            || modes
+                .iter()
+                .any(|m| matches!(m, EvalMode::Back | EvalMode::Total));
         let design = &request.design;
         let reference = design
             .reference_wavelength_nm

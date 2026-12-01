@@ -8,15 +8,51 @@ import {
 import { trialThicknessPatch } from './trialReplay.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { trialCurveRequest } from '../../../../utils/physics/errorAnalysis/monteCarloRequest.js';
+import { evaluateOnAnalysisWorker } from '../useAnalysisEvaluation.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { Dispatch, SetStateAction } from 'react';
-import type { RunResult } from './monteCarloTypes.js';
+import type { CompletedMonteCarloView, MonteCarloTrial, RunResult } from './monteCarloTypes.js';
 declare const React: typeof import('react');
-type Props = { result: RunResult; currentDesign: SavedDesign; c: Palette & { inputBg?: string }; t: typeof en; corridorSigma: number; updateDesign: (patch: Partial<SavedDesign>) => void; onClose: () => void; environment: string };
+type Props = {
+    result: RunResult; currentDesign: SavedDesign; c: Palette & { inputBg?: string }; t: typeof en;
+    corridorSigma: number; updateDesign: (patch: Partial<SavedDesign>) => void; onClose: () => void;
+    environment: string; selectedView?: CompletedMonteCarloView;
+    onCreateDesign?: (design: SavedDesign) => Promise<string | null> | undefined;
+};
 
-const { createElement: h, useCallback, useMemo, useState } = React;
+const { createElement: h, useCallback, useMemo, useRef, useState } = React;
+
+function useTrialSave(
+    snapshot: RunResult['snapshot'], trial: MonteCarloTrial | null, ea: typeof en.errorAnalysis,
+    onCreateDesign: Props['onCreateDesign'], onClose: Props['onClose'],
+) {
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState(false);
+    const savingRef = useRef(false);
+    const saveTrial = async () => {
+        if (!onCreateDesign || !trial || savingRef.current) return;
+        savingRef.current = true;
+        setSaving(true);
+        setSaveError(false);
+        try {
+            const copy = await evaluateOnAnalysisWorker('monteCarloTrialDesign', {
+                design: snapshot.design, useEmbeddedMaterials: snapshot.useEmbeddedMaterials, record: trial,
+                name: ea.trialDesignName(snapshot.design.name || '', trial.i),
+                offsetLabel: ea.trialMaterialOffset,
+            }) as SavedDesign;
+            if (await onCreateDesign(copy)) onClose();
+            else setSaveError(true);
+        } catch {
+            setSaveError(true);
+        } finally {
+            savingRef.current = false;
+            setSaving(false);
+        }
+    };
+    return { saveTrial, saving, canSave: !!onCreateDesign, saveError };
+}
 
 function TabButton({ id, label, tab, setTab, c }: { id: string; label: string; tab: string; setTab: Dispatch<SetStateAction<string>>; c: Palette }) {
     return h('button', {
@@ -30,7 +66,7 @@ function TabButton({ id, label, tab, setTab, c }: { id: string; label: string; t
     }, label);
 }
 
-export function TrialsModal({ result, currentDesign, c, t, corridorSigma, updateDesign, onClose, environment }: Props) {
+export function TrialsModal({ result, currentDesign, c, t, corridorSigma, updateDesign, onClose, environment, selectedView, onCreateDesign }: Props) {
     const ea = t.errorAnalysis || {};
     const trials = result.trials || [];
     const [selected, setSelected] = useState(0);
@@ -40,7 +76,9 @@ export function TrialsModal({ result, currentDesign, c, t, corridorSigma, update
     const { snapshot } = result;
     const { design } = snapshot;
     const trial = trials[selected] || null;
-    const plotInputs = useMemo(() => trial ? trialCurveRequest(snapshot, trial, environment) : null,
+    const save = useTrialSave(snapshot, trial, ea, onCreateDesign, onClose);
+    const plotInputs = useMemo(() => trial && snapshot.options.samplesOnly !== true
+        ? trialCurveRequest(snapshot, trial, environment) : null,
         [snapshot, trial, environment]);
     const front = design.frontLayers;
     const back = design.backLayers;
@@ -59,9 +97,10 @@ export function TrialsModal({ result, currentDesign, c, t, corridorSigma, update
     const spread = useMemo(() => buildSpectralSpread(result, corridorSigma), [result, corridorSigma]);
     const rows = buildTrialDetailRows({ design, front, back, trial, hasFront, hasBack });
     const panel = tab === 'stats'
-        ? h(TrialStatisticsPanel, { result, stats, spread, corridorSigma, c, ea, units: t.units })
+        ? h(TrialStatisticsPanel, { result, stats, spread, corridorSigma, c, t, ea, units: t.units, selectedView })
         : h(TrialDetailsPanel, {
             trials, selected, setSelected, trial, loaded, loadThicknesses, canLoad: !!patch, rows, c, t, ea, plotInputs, split, setSplit,
+            snapshot, selectedView, ...save,
         });
 
     return h('div', {

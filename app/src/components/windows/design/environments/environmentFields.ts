@@ -14,7 +14,7 @@
  * set.
  */
 import {
-    BASE_ENVIRONMENT, constantsMissingIn, environmentById, environmentsOf, sameMaterial, valueFor,
+    BASE_ENVIRONMENT, constantsMissingIn, environmentById, environmentsOf, nominalLayerMaterialId, sameMaterial, valueFor,
 } from '../../../../utils/environments/environments.js';
 import { setEnvironment } from '../../../../utils/environments/environmentEdits.js';
 import { designTemperature, temperatureChange } from '../../../../utils/environments/environmentTemperature.js';
@@ -135,7 +135,8 @@ export function environmentPatch(design: SavedDesign, next: Partial<SavedDesign>
  * layer names now, so it can be taken out.
  */
 export function layerMaterials(design: SavedDesign) {
-    const named = [...(design.frontLayers || []), ...(design.backLayers || [])].map(layer => layer.material);
+    const named = [...(design.frontLayers || []), ...(design.backLayers || [])]
+        .map(layer => layer.material && nominalLayerMaterialId(design, layer.material));
     const held = environmentsOf(design).slice(1).flatMap(env => [
         ...Object.keys(env.thicknessFactors || {}), ...Object.keys(env.materialSwaps || {}),
     ]);

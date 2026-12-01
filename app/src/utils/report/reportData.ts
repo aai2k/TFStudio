@@ -31,12 +31,14 @@ import {
 } from './reportData/profiles.js';
 import { computeGdGdd } from './reportData/dispersion.js';
 import { computeWorksheet } from './reportData/worksheet.js';
+import { selectReportMonteCarlo } from './reportData/monteCarlo.js';
 import { withDefaults } from './blocks.js';
 import { gridEvenIn } from '../physics/spectralAxis.js';
 import type { SavedDesign } from '../io/newDesign.js';
-type Settings = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep?: number; spectralUnit: string; thetas: number[]; theta: number; polarization: string; pol: string; lambda?: number | null };
+import type { MonteCarloReportRun, MonteCarloReportSelection } from './reportData/monteCarlo.js';
+type Settings = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep?: number; spectralUnit: string; thetas: number[]; theta: number; polarization: string; pol: string; lambda?: number | null } & MonteCarloReportSelection;
 type Block = { id: string; type: string; on: boolean; settings?: object | null };
-type External = { specification?: (design: SavedDesign) => object[] | null; worksheet?: (design: SavedDesign) => Parameters<typeof computeWorksheet>[1]; monteCarlo?: (design: SavedDesign) => object | null };
+type External = { specification?: (design: SavedDesign) => object[] | null; worksheet?: (design: SavedDesign) => Parameters<typeof computeWorksheet>[1]; monteCarlo?: (design: SavedDesign) => { result: MonteCarloReportRun } | null };
 
 export {
   resolveMaterial, materialName, designEvalMode, buildSpectrum,
@@ -67,7 +69,7 @@ const COMPUTE: Record<string, (design: SavedDesign, settings: Settings, external
   }),
   gdGdd:        (design, s) => computeGdGdd(design, s),
   worksheet:    (design, _s, external) => computeWorksheet(design, external.worksheet?.(design)),
-  monteCarlo:   (design, _s, external) => external.monteCarlo?.(design) || { missing: true },
+  monteCarlo:   (design, s, external) => selectReportMonteCarlo(external.monteCarlo?.(design)?.result ?? null, s, design),
 };
 
 /**

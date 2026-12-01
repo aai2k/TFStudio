@@ -1,10 +1,11 @@
 import { createElement as h } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import en from '../../../../constants/locales/en.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
-import { ErrorEditor } from './ErrorControls.js';
+import { ErrorControls, ErrorEditor } from './ErrorControls.js';
+import { errorAnalysisSession } from './sessionState.js';
 import { useErrorAnalysis } from './useErrorAnalysis.js';
 
 afterEach(cleanup);
@@ -34,4 +35,40 @@ it('explains each error input when hovering its field name', () => {
     }
     expect(screen.getByTitle(ea.perMaterialTip).textContent).toBe(ea.perMaterial);
     expect(screen.getByTitle(ea.keepOPTDisabledTip).textContent).toBe(ea.keepOPT);
+});
+
+it('keeps the side independent of the design mode and restores it when returning to T/R/A', () => {
+    const ea = en.errorAnalysis;
+    const design = {
+        ...makeDefaultDesign('Coating', 'mc-view-controls'),
+        frontLayers: [{ id: 'f', material: 'builtin:SiO2', thickness: 100 }],
+        backLayers: [{ id: 'b', material: 'builtin:TiO2', thickness: 90 }],
+    };
+    function Toolbar() {
+        const state = useErrorAnalysis({ design, evalMode: 'front', noLayersMessage: ea.noLayers });
+        return h(ErrorControls, { c: getPalette('Charcoal'), t: en, ea, state, notices: [], trailing: [], axisRange: null });
+    }
+
+    try {
+        render(h(Toolbar));
+        const picker = screen.getByRole('combobox', { name: ea.viewLabel });
+        const total = screen.getByRole('button', { name: ea.sides.total });
+        fireEvent.click(total);
+        expect(total.getAttribute('aria-pressed')).toBe('true');
+
+        fireEvent.change(picker, { target: { value: 'field' } });
+        expect(screen.queryByRole('button', { name: ea.sides.total })).toBeNull();
+        const back = screen.getByRole('button', { name: en.eField.back });
+        fireEvent.click(back);
+        expect(back.getAttribute('aria-pressed')).toBe('true');
+        fireEvent.click(screen.getByRole('button', { name: en.analysisChrome.settings }));
+        expect(screen.getByText(en.eField.wavelength)).toBeTruthy();
+        expect(screen.getByText(en.eField.component)).toBeTruthy();
+        expect(screen.getByText(ea.runSettings)).toBeTruthy();
+
+        fireEvent.change(picker, { target: { value: 'spectrum' } });
+        expect(screen.getByRole('button', { name: ea.sides.total }).getAttribute('aria-pressed')).toBe('true');
+    } finally {
+        errorAnalysisSession.reset(design);
+    }
 });

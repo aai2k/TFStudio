@@ -18,6 +18,10 @@ type State = ReturnType<typeof useGDGDDState>;
 type Editor = ReturnType<typeof useGdGddTargetEditor>;
 type Text = typeof en.gdgdd;
 type SetupProps = { c: Palette; t: typeof en; text: Text; state: State; raw: RawSpectrum | null; autoRange: ReturnType<typeof autoYRange> };
+type DelaySettingsProps = Omit<SetupProps, 'raw' | 'state'> & {
+    state: Pick<State, 'theta' | 'setTheta' | 'lamStart' | 'setLamStart' | 'lamEnd' | 'setLamEnd'
+        | 'yMin' | 'setYMin' | 'yMax' | 'setYMax' | 'yAuto' | 'setYAuto' | 'showRef' | 'setShowRef' | 'refLam' | 'setRefLam'>;
+};
 
 const { createElement: h } = React;
 
@@ -74,16 +78,7 @@ export function GDControls({ c, t, text, state, raw, autoRange, notices, editor 
             h(GDSetup, { key: 'setup', c, t, text, state, raw, autoRange }),
         ],
     },
-        h(ChoiceGroup, {
-            label: text.quantity, activeId: state.quantity, onSelect: state.setQuantity, c,
-            items: [
-                { id: 'phase', label: text.phase, title: text.phaseTip },
-                { id: 'gd', label: text.quantityShort.gd, title: text.gdTip },
-                { id: 'gdd', label: text.quantityShort.gdd, title: text.gddTip },
-                { id: 'cdc', label: text.quantityShort.cdc, title: text.cdcTip },
-                { id: 'tod', label: text.quantityShort.tod, title: text.todTip },
-            ],
-        }),
+        h(DelayQuantity, { c, text, quantity: state.quantity, onSelect: state.setQuantity }),
         h(ResponseChoice, { c, t, activeId: state.target, onSelect: state.setTarget }),
         h(ChoiceGroup, {
             label: text.pol, activeId: state.pol, onSelect: state.setPol, c,
@@ -104,10 +99,31 @@ export function GDControls({ c, t, text, state, raw, autoRange, notices, editor 
     );
 }
 
+export function DelayQuantity({ c, text, quantity, onSelect }: { c: Palette; text: Text; quantity: string; onSelect: (value: string) => void }) {
+    return h(ChoiceGroup, {
+        label: text.quantity, activeId: quantity, onSelect, c,
+        items: [
+            { id: 'phase', label: text.phase, title: text.phaseTip },
+            { id: 'gd', label: text.quantityShort.gd, title: text.gdTip },
+            { id: 'gdd', label: text.quantityShort.gdd, title: text.gddTip },
+            { id: 'cdc', label: text.quantityShort.cdc, title: text.cdcTip },
+            { id: 'tod', label: text.quantityShort.tod, title: text.todTip },
+        ],
+    });
+}
+
 function GDSetup({ c, t, text, state, raw, autoRange }: SetupProps) {
     return h(SettingsMenu, {
         c, t, windowId: 'gdGddEvaluation', label: t.analysisChrome.settings, width: 300,
     },
+        h(DelaySettingRows, { c, t, text, state, autoRange }),
+        h(SettingDivider, { c }),
+        h(SamplingNote, { c, t, raw, sets: state.sets }),
+    );
+}
+
+export function DelaySettingRows({ c, t, text, state, autoRange }: DelaySettingsProps) {
+    return h(React.Fragment, null,
         h(SettingRow, { c, label: text.aoi },
             h(NumInput, {
                 value: state.theta, min: 0, max: 89, step: 1, c, width: 60,
@@ -139,8 +155,6 @@ function GDSetup({ c, t, text, state, raw, autoRange }: SetupProps) {
                 onChange: state.setRefLam,
             }),
         ),
-        h(SettingDivider, { c }),
-        h(SamplingNote, { c, t, raw, sets: state.sets }),
     );
 }
 
@@ -149,7 +163,7 @@ function GDSetup({ c, t, text, state, raw, autoRange }: SetupProps) {
  * divergence spikes at reflection minima; the count it excluded is reported in
  * the notice badge rather than here.
  */
-function YAxisSetting({ c, text, state, autoRange }: Pick<SetupProps, 'c' | 'text' | 'state' | 'autoRange'>) {
+function YAxisSetting({ c, text, state, autoRange }: Omit<DelaySettingsProps, 't'>) {
     const effective = autoRange?.range || [0, 1];
     const shown = (value: number | null) => Number.isFinite(value) ? value : null;
     const low = shown(state.yMin) ?? effective[0]!;

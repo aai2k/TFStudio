@@ -13,7 +13,7 @@ export type Colors = ComponentProps<typeof SettingsMenu>['c'] & ComponentProps<t
 type Params = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep: number; thetas: number[] };
 type Words = ComponentProps<typeof AoiChips>['oe'] & { stepIn: (unit: string) => string; yAuto: string; aoi: string };
 type SpectralProps = { c: Colors; oe: Words; units: Record<SpectralUnitId, string>; params: Params; setParams: Dispatch<SetStateAction<Params>>; spectralUnit: string; setSpectralUnit: (value: string) => void };
-type VerticalProps = { c: Colors; oe: Words; yAuto: boolean; setYAuto: (value: boolean) => void; yMin: number; setYMin: (value: number) => void; yMax: number; setYMax: (value: number) => void; yScale: string; setYScale: (value: string) => void };
+type VerticalProps = { c: Colors; oe: Words; yAuto: boolean; setYAuto: (value: boolean) => void; yMin: number; setYMin: (value: number) => void; yMax: number; setYMax: (value: number) => void; yScale: string; setYScale: (value: string) => void; quantity?: string };
 export type SetupProps = Omit<SpectralProps, 'units'> & VerticalProps & { setThetas: (values: number[]) => void; t: NonNullable<ComponentProps<typeof SettingsMenu>['t']> & { analysisChrome: { settings: string }; units: Record<SpectralUnitId, string> } };
 
 const { createElement: h } = React;
@@ -61,7 +61,7 @@ const Y_BOUNDS = { min: -10, max: 200 };
 // as percentages whichever unit is selected, so the two ends of the range keep
 // their meaning when the unit changes under them. Shared with the report's
 // spectrum block.
-export function VerticalRange({ c, oe, yAuto, setYAuto, yMin, setYMin, yMax, setYMax, yScale, setYScale }: VerticalProps) {
+export function VerticalRange({ c, oe, yAuto, setYAuto, yMin, setYMin, yMax, setYMax, yScale, setYScale, quantity }: VerticalProps) {
     const range = yRangeControl(yScale, yMin, yMax, Y_BOUNDS);
     return h(SettingRow, { c, label: 'Y' },
         h(CheckField, {
@@ -81,7 +81,8 @@ export function VerticalRange({ c, oe, yAuto, setYAuto, yMin, setYMin, yMax, set
         }),
         h(SelectField, {
             c, value: yScaleOf(yScale).id, onChange: setYScale,
-            options: Y_SCALE_IDS.map(id => ({ id, label: yScaleOf(id).short })),
+            options: Y_SCALE_IDS.filter(id => id !== 'OD' || quantity == null || quantity === 'T')
+                .map(id => ({ id, label: yScaleOf(id).short })),
         }),
     );
 }

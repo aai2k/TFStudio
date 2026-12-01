@@ -80,6 +80,7 @@ export function ReportWindow({ c, t }: { c: Palette; t: typeof en }) {
                 : h(CenteredMessage, { c, message: t.windowChrome.noDesign }),
             selected && h(BlockSettingsPanel, {
                 c, W, t, block: selected, index: selectedIndex, count: r.blocks.length, design: r.design,
+                monteCarloViews: r.monteCarloViews,
                 onChange: r.setBlockSettings as Parameters<typeof BlockSettingsPanel>[0]['onChange'], onMove: r.moveBlock, onRemove: r.removeBlock,
                 onClose: () => setSelectedId(null),
             }),

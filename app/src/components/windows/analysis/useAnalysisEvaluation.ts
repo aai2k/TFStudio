@@ -9,7 +9,7 @@ import type { electronApi } from '../../../backend/electronApi.js';
 
 declare const React: typeof import('react');
 
-type Material = { shiftOf?: unknown; mixOf?: unknown; scatterOf?: unknown };
+type Material = { shiftOf?: unknown; mixOf?: unknown; scatterOf?: unknown; trialOffset?: unknown };
 type Design = { materials?: Record<string, Material>; qualifiers?: object[]; frontLayers?: { material: string }[]; backLayers?: { material: string }[]; surfaceMode?: string };
 type Payload = {
     design?: Design; candidateDesign?: Design; designs?: Design[]; operands?: Record<string, unknown>[];
@@ -28,7 +28,7 @@ const { useEffect, useState } = React;
 // (inhomogeneities/model.js) or roughness was given (roughnessScattering/model.js) already
 // carries the definitions it needs, those of its materials and the shifts, mixes and scatter
 // layers made of them.
-const derives = (record: Material) => record?.shiftOf || record?.mixOf || record?.scatterOf;
+const derives = (record: Material) => record && !record.trialOffset && (record.shiftOf || record.mixOf || record.scatterOf);
 const carriesDerived = (design: Design) => Object.values(design?.materials || {}).some(derives);
 const embedded = (design: Design): Design => (carriesDerived(design) ? design : embedDesignMaterials(design));
 
@@ -49,14 +49,14 @@ function portable(payload: Payload | null) {
 }
 
 const FAILED = { data: null, error: 'ANALYSIS_EVALUATION_FAILED', busy: false };
+const FROZEN_MONTE_CARLO = new Set(['monteCarloRun', 'trialCurve', 'monteCarloView', 'monteCarloTrialView', 'monteCarloTrialDesign']);
 
 // Asks the backend to run `operation` on `payload`.
 function runOnBackend(operation: string, payload: Payload | null): Promise<unknown> {
     const run = (window as AnalysisWindow).electronAPI?.analysisEvaluate;
     if (!run) return Promise.reject(new Error('The backend has no analysis evaluation.'));
-    // Both requests already carry the run's material definitions and environment designs.
-    if (operation === 'monteCarloRun' || operation === 'trialCurve') return run(operation, payload);
-    const sent = portable(payload)!;
+    // These requests already carry the run's material definitions and frozen environments.
+    const sent = (FROZEN_MONTE_CARLO.has(operation) ? payload : portable(payload))!;
     // A design's specification is judged environment by environment, each on the design that
     // environment sees, one evaluation of the backend for each. A design whose materials resolve
     // nowhere here has no results.
@@ -68,7 +68,7 @@ function runOnBackend(operation: string, payload: Payload | null): Promise<unkno
                 (id: string) => toleranceSpecInputs(design as Parameters<typeof toleranceSpecInputs>[0], recipe as Parameters<typeof toleranceSpecInputs>[1], id)).catch(() => null)));
     }
     // The witness chip's glass is a material outside the design: its definition travels with it.
-    const glass = sent.options?.chipMaterial || sent.setup?.chips?.chipMaterial;
+    const glass = sent?.options?.chipMaterial || sent?.setup?.chips?.chipMaterial;
     if (['monitorWorksheet', 'autoChipLambdas', 'processSteps', 'processLive'].includes(operation) && glass) {
         return run(operation, { ...sent, design: designWithPool(payload!.design!, [{ id: glass }]) });
     }

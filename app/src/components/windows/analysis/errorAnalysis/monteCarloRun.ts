@@ -5,24 +5,12 @@ import { evaluateOnAnalysisWorker } from '../useAnalysisEvaluation.js';
 const PROGRESS_MS = 150;
 
 /**
- * One Monte Carlo run on the backend (`monteCarloRun`): the draws, the spectra, the specification's
- * checks and the statistics are all its own. `options` are `monteCarloRequest`'s, plain data only.
- * The result is the same for the same seed on any computer.
- *
- * stop() ends the run after the chunk of trials under way and `done` resolves to the result of
- * the trials done so far, the first N: the result of a run of N trials with the same seed.
- * stop({ keep: false }) resolves `done` to null. `done` rejects with the run's error.
- *
- * Returns { done, stop }.
- * @param {unknown} design
- * @param {unknown} params
- * @param {unknown} options
- * @param {(progress: unknown) => void} [onProgress]
+ * Sampling and evaluating a view use separate jobs. Only sampling can keep a
+ * partial result after Stop, because a view summarizes the entire sample.
  */
-export function startMonteCarloRun<D>(design: D, params: unknown, options: unknown, onProgress: (progress: unknown) => void = () => {}) {
-    const snapshot = structuredClone(monteCarloRequest(design, params, options));
+function startJob(operation: 'monteCarloRun' | 'monteCarloView', payload: object, onProgress: (progress: unknown) => void) {
     const runId = `mc-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const request = evaluateOnAnalysisWorker('monteCarloRun', { ...snapshot, runId });
+    const request = evaluateOnAnalysisWorker(operation, { ...payload, runId });
     let keepResult = true;
     let finished = false;
     let retryStop = false;
@@ -43,10 +31,19 @@ export function startMonteCarloRun<D>(design: D, params: unknown, options: unkno
         .finally(() => { finished = true; clearInterval(poll); });
     return {
         done,
-        snapshot,
         stop: ({ keep = true }: { keep?: boolean } = {}) => {
             keepResult = keep;
             if (!finished) requestStop();
         },
     };
+}
+
+export function startMonteCarloRun<D>(design: D, params: unknown, options: unknown, onProgress: (progress: unknown) => void = () => {}) {
+    const snapshot = structuredClone(monteCarloRequest(design, params, options));
+    return { ...startJob('monteCarloRun', snapshot, onProgress), snapshot };
+}
+
+export function startMonteCarloView(payload: object, onProgress: (progress: unknown) => void) {
+    const job = startJob('monteCarloView', payload, onProgress);
+    return { done: job.done, stop: () => job.stop({ keep: false }) };
 }

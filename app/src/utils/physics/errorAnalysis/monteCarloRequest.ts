@@ -16,7 +16,16 @@ import { resolveEvalMode } from '../evalMode.js';
 type Design = NonNullable<Parameters<typeof embedDesignMaterials>[0]> & { mfEvalMode?: string; qualifiers?: Qualifier[] | null };
 type Qualifier = { env?: string | null; [key: string]: unknown };
 type Grid = { lambdaStart?: number; lambdaEnd?: number; lambdaStep?: number; theta?: number | null; polarization?: string | null };
-type Settings = { char?: string; evalMode?: string; qualifiers?: Qualifier[] | null; environments?: string[]; [key: string]: unknown };
+type Settings = {
+    char?: string;
+    evalMode?: string;
+    qualifiers?: Qualifier[] | null;
+    environments?: string[];
+    samplesOnly?: boolean;
+    perMaterialErrors?: boolean;
+    keepOpticalThickness?: boolean;
+    [key: string]: unknown;
+};
 type Resolver = ReturnType<typeof designMaterialLookup>;
 const layerFactors = environmentLayerFactors as unknown as (design: Design, id: string, layers: NonNullable<Design['frontLayers']>, resolve: Resolver) => ReturnType<typeof environmentLayerFactors>;
 
@@ -58,16 +67,30 @@ function environmentInput(design: Design, id: string, evalMode: string, resolveM
 // The environments of a run: those whose spread is computed (`ids`, environment 1 alone without
 // them), those each trial is judged in (every one that is on), and for each check of the
 // specification the ones that judge it.
-function environmentsRequest(design: Design, ids: string[] | undefined, evalMode: string, qualifiers: Qualifier[], resolveMat: Resolver) {
+function environmentsRequest(design: Design, resolveMat: Resolver, { ids, evalMode, qualifiers, samplesOnly }: {
+    ids?: string[]; evalMode: string; qualifiers: Qualifier[]; samplesOnly?: boolean;
+}) {
     const spreads = ids?.length ? ids : [BASE_ENVIRONMENT];
     const judged = environmentsInAll(design);
     const judgedIds = judged.map(({ env }) => env.id);
     const judging = (q: Qualifier) => (q.env == null ? judged : judged.filter(({ env }) => env.id === q.env && isEnvironmentOn(env)));
+    const qualifierEnvironments = qualifiers.map(q => judging(q).map(({ env }) => env.id));
+    const neededForChecks = new Set(qualifierEnvironments.flatMap((ids, index) => qualifiers[index]?.enabled === false ? [] : ids));
+    const unavailable: { id: string; reason: string }[] = [];
+    const list = [...new Set([...spreads, ...judgedIds])].flatMap(id => {
+        try {
+            return [environmentInput(design, id, evalMode, resolveMat)];
+        } catch (error) {
+            if (!samplesOnly || id === BASE_ENVIRONMENT || neededForChecks.has(id)) throw error;
+            unavailable.push({ id, reason: error instanceof Error ? error.message : String(error) });
+            return [];
+        }
+    });
+    const available = new Set(list.map(env => env.id));
     return {
-        list: [...new Set([...spreads, ...judgedIds])].map(id => environmentInput(design, id, evalMode, resolveMat)),
-        spreads,
-        judged: judgedIds,
-        qualifierEnvironments: qualifiers.map(q => judging(q).map(({ env }) => env.id)),
+        list, spreads: spreads.filter(id => available.has(id)), judged: judgedIds.filter(id => available.has(id)),
+        qualifierEnvironments: qualifierEnvironments.map(ids => ids.filter(id => available.has(id))),
+        ...(unavailable.length ? { unavailable } : {}),
     };
 }
 
@@ -85,15 +108,21 @@ const gridOf = (params: Grid) => ({
  */
 export function monteCarloRequest<T>(design: T, params: unknown, options: unknown) {
     const { environments: ids, ...settings } = options as Settings;
-    const embedded = embedDesignMaterials(design as T & Design);
+    const portable = embedDesignMaterials(design as T & Design);
+    const embedded = settings.samplesOnly && portable.materials
+        ? { ...portable, materials: Object.fromEntries(Object.entries(portable.materials)
+            .map(([id, material]) => [id, { ...material as object, frozen: true }])) }
+        : portable;
     const qualifiers = settings.qualifiers || (design as Design).qualifiers || [];
     return {
         design: embedded,
-        useEmbeddedMaterials: unresolvedMaterials(embedded).length === 0,
+        useEmbeddedMaterials: settings.samplesOnly || unresolvedMaterials(embedded).length === 0,
         params: gridOf(params as Grid),
         options: { ...settings, qualifiers },
         environments: hasEnvironments(embedded)
-            ? environmentsRequest(embedded, ids, settings.evalMode ?? 'front', qualifiers, designMaterialLookup(embedded))
+            ? environmentsRequest(embedded, designMaterialLookup(embedded), {
+                ids, evalMode: settings.evalMode ?? 'front', qualifiers, samplesOnly: settings.samplesOnly,
+            })
             : null,
     };
 }

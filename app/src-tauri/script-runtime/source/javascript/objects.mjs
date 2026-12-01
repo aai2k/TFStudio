@@ -57,6 +57,8 @@ __export(api_exports, {
   merit: () => merit,
   monitorWorksheet: () => monitorWorksheet,
   monteCarlo: () => monteCarlo,
+  monteCarloTrialDesign: () => monteCarloTrialDesign,
+  monteCarloView: () => monteCarloView,
   needleProfile: () => needleProfile,
   newDesign: () => newDesign,
   openDesign: () => openDesign,
@@ -70,6 +72,7 @@ __export(api_exports, {
   readZemaxCoating: () => readZemaxCoating,
   refine: () => refine,
   removeEnvironment: () => removeEnvironment,
+  sampleMonteCarlo: () => sampleMonteCarlo,
   roughness: () => roughness,
   runHooks: () => runHooks,
   saveCodevCoating: () => saveCodevCoating,
@@ -311,6 +314,15 @@ function runHooks(...args) {
 }
 function monteCarlo(design, options, hooks) {
   return job("monteCarlo", [design, options], hooks);
+}
+function sampleMonteCarlo(design, options, hooks) {
+  return job("sampleMonteCarlo", [design, options], hooks);
+}
+function monteCarloView(sampled, view, options, hooks) {
+  return job("monteCarloView", [sampled, view, options], hooks);
+}
+function monteCarloTrialDesign(sampled, number, name) {
+  return call("monteCarloTrialDesign", name === void 0 ? [sampled, number] : [sampled, number, name]);
 }
 function estimateYield(design, options, hooks) {
   return job("estimateYield", [design, options], hooks);
@@ -13193,6 +13205,39 @@ var LayerThicknesses = class {
 };
 
 // src/api/objects/design.js
+class MonteCarloRun {
+  #sampled;
+  constructor(sampled) {
+    this.#sampled = sampled;
+  }
+  get nTrials() {
+    return this.#sampled.nTrials;
+  }
+  get seed() {
+    return this.#sampled.seed;
+  }
+  get settings() {
+    return structuredClone(this.#sampled.settings);
+  }
+  get spec() {
+    return structuredClone(this.#sampled.spec);
+  }
+  get trials() {
+    return structuredClone(this.#sampled.trials);
+  }
+  /** Evaluate the recorded trials, or pass a one-based trial number to read its curve. */
+  async evaluate(view, options) {
+    const { progress, stop, ...settings } = optionsOf("evaluate", options);
+    const control = hooksFor(progress, stop, () => ["onProgress"]);
+    const words = { method: "evaluate", call: "monteCarloView", extra: ["progress", "stop"] };
+    return ended(control, () => worded(words, () => monteCarloView(this.#sampled, view, defined(settings), control.hooks)));
+  }
+  /** Return a new Design with the chosen trial's thicknesses and material offsets. */
+  trialDesign(number, name) {
+    const words = { method: "trialDesign", call: "monteCarloTrialDesign" };
+    return new Design(worded(words, () => monteCarloTrialDesign(this.#sampled, number, name)));
+  }
+}
 var STEPS = { nm: "absolute", percent: "relative" };
 var SETUP_NAMES = {
   referenceWavelength: "reference",
@@ -14949,6 +14994,14 @@ var Design = class _Design {
     const words = { method: "monteCarlo", call: "monteCarlo", hidden: ["from", "to"], extra: ["progress", "stop"] };
     const run = () => worded(words, () => monteCarlo(this._data, { ...defined(settings), from: start, to: end }, control.hooks));
     return madeIn(this._data, settings.env, await ended(control, run), (found, environment) => new MonteCarlo(found, scored(environment), mode, environment));
+  }
+  /** Draw and retain the trials once for spectrum, electric field and group delay analyses. */
+  async sampleMonteCarlo(options) {
+    const { progress, stop, ...settings } = optionsOf("sampleMonteCarlo", options);
+    const control = hooksFor(progress, stop, () => ["onProgress"]);
+    const words = { method: "sampleMonteCarlo", call: "sampleMonteCarlo", extra: ["progress", "stop"] };
+    const sampled = await ended(control, () => worded(words, () => sampleMonteCarlo(this._data, defined(settings), control.hooks)));
+    return new MonteCarloRun(sampled);
   }
   /**
    * How much the merit moves when each layer's thickness is off, as the

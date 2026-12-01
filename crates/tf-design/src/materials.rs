@@ -125,7 +125,14 @@ impl Design {
                 return (Err(DesignError::MissingMaterial { id: id.to_string() }), MaterialStatus::Missing);
             }
             let (material, status) = self.resolve_at(&base, depth + 1);
-            return (material.map(|m| Cow::Owned(m.shifted(dn, dk))), status);
+            return (material.map(|m| {
+                let shifted = m.shifted(dn, dk);
+                let named = derived.as_ref().and_then(|record| record["name"].as_str());
+                Cow::Owned(match named {
+                    Some(name) => shifted.with_identity(id, name),
+                    None => shifted,
+                })
+            }), status);
         }
         let two = derived.as_ref().and_then(|record| {
             mix_of(record)
@@ -179,8 +186,9 @@ impl Design {
         let conflict = registered.as_ref().is_some_and(|(uid, value, _)| {
             from_another_catalog(record.as_ref(), uid.as_deref(), value)
         });
+        let frozen = record.as_ref().is_some_and(|record| record["frozen"].as_bool() == Some(true));
         if let Some((_, _, material)) = registered
-            && !conflict
+            && !conflict && !frozen
         {
             return (Ok(Cow::Owned(material)), MaterialStatus::Catalog);
         }
@@ -251,7 +259,7 @@ impl Design {
     /// The material of a Herpin equivalent layer, made from the layer when the file
     /// does not carry it (files of 1.6.3 to 1.8.4 do not): a constant index E with no
     /// absorption, at the reference wavelength the group was collapsed at.
-    fn herpin_record(&self, id: &str) -> Option<Value> {
+    pub(crate) fn herpin_record(&self, id: &str) -> Option<Value> {
         if !id.starts_with(HERPIN_PREFIX) {
             return None;
         }

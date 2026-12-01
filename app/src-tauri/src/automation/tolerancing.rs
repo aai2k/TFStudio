@@ -1,4 +1,7 @@
 mod environments;
+mod recorded;
+
+pub(super) use recorded::trial_design;
 
 use super::{CallResult, error, parse_design};
 use serde_json::{Value, json};
@@ -42,6 +45,11 @@ pub(super) fn run(
     stop: &AtomicBool,
     mut emit: impl FnMut(&str, Value),
 ) -> CallResult {
+    match name {
+        recorded::SAMPLE => return recorded::sample(args, catalogs, stop, emit),
+        recorded::VIEW => return recorded::evaluate_view(args, stop, emit),
+        _ => {}
+    }
     let yield_only = name == "estimateYield";
     let raw = args
         .first()
@@ -169,7 +177,8 @@ fn settings(call: &str, given: &Value, design: &Design) -> Result<(Params, Optio
             |n| n.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&n),
         )? as u32)
     };
-    let (from, to) = if call == "estimateYield" {
+    let sampling = call == recorded::SAMPLE;
+    let (from, to) = if call == "estimateYield" || sampling {
         let reference = design.reference_wavelength_nm();
         let at = if reference == 0.0 { 550.0 } else { reference };
         (at, at)
@@ -191,24 +200,32 @@ fn settings(call: &str, given: &Value, design: &Design) -> Result<(Params, Optio
         theta_deg: theta,
         polarization,
     };
+    let flag = |name| match given.get(name) {
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| bad_value(call, name, "true or false", value)),
+        None => Ok(false),
+    };
     let options = Options {
         quantity: quantity.chars().next().unwrap_or('R'),
         eval_mode: mode,
         eval_mode_name: mode.name().to_string(),
         trials,
-        corridor_sigma: 1.0,
+        corridor_sigma: number("corridorSigma", 1.0, "a number above 0", |n| n > 0.0)?,
         rms_abs_nm,
         rms_rel_pct,
         rms_re_n,
         rms_im_n,
         distribution: Distribution::parse(&distribution),
         distribution_name: distribution,
-        keep_optical_thickness: false,
-        per_material_errors: false,
+        keep_optical_thickness: flag("keepOpticalThickness")?,
+        per_material_errors: flag("perMaterialErrors")?,
         seed,
         evaluate_spec: false,
         qualifiers: Vec::new(),
-        record_trials: false,
+        record_trials: sampling,
+        retain_all_sides: sampling,
+        samples_only: sampling,
     };
     Ok((params, options))
 }

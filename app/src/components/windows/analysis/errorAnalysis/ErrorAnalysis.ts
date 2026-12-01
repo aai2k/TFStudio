@@ -6,7 +6,8 @@
  */
 
 import { useDesign } from '../../../../state/DesignContext.js';
-import { useMaterialRangeNotice } from '../../../materials/MaterialRangeNotice.js';
+import { useMaterialLambdaNotice, useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
+import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
@@ -19,14 +20,16 @@ import { TrialsModal } from './TrialsModal.js';
 import { hasPerturbableLayers } from './trialModel.js';
 import { chip, formatYieldInterval, yieldColor } from './ui.js';
 import { useErrorAnalysis } from './useErrorAnalysis.js';
+import { monteCarloDelayRange } from './viewModel.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { MonteCarloSpec } from './monteCarloTypes.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 declare const React: typeof import('react');
 type State = ReturnType<typeof useErrorAnalysis>;
 type Words = typeof en.errorAnalysis;
 
-const { createElement: h } = React;
+const { createElement: h, useMemo } = React;
 
 
 /** How many trials met the design's spec, and which qualifier failed the most. */
@@ -50,66 +53,75 @@ function SpecStatus({ spec, c, ea }: { spec: MonteCarloSpec; c: Palette; ea: Wor
     );
 }
 
-function runControls({ state, ea, c }: { state: State; ea: Words; c: Palette }) {
+function runControls({ state, ea, c, hasLayers }: { state: State; ea: Words; c: Palette; hasLayers: boolean }) {
     const buttons = [];
-    if (state.shown?.trials?.length && !state.running) {
+    if (state.result?.trials?.length && !state.sampling) {
         buttons.push(h(ActionButton, {
             key: 'trials', c, label: ea.viewTrials, title: ea.viewTrialsTip,
             onClick: () => state.setShowTrials(true),
         }));
     }
+    if (state.retryView) {
+        buttons.push(h(ActionButton, {
+            key: 'view', c, label: ea.evaluateView, title: ea.evaluateViewHint, onClick: state.retryView,
+        }));
+    }
     buttons.push(state.running
         ? h(ActionButton, { key: 'run', c, label: ea.stop, onClick: state.stop })
-        : h(ActionButton, { key: 'run', c, label: ea.run, onClick: state.handleRun }));
+        : h(ActionButton, { key: 'run', c, label: ea.run, onClick: state.handleRun, disabled: !hasLayers }));
     return buttons;
 }
 
-export function ErrorAnalysis({ c, t }: { c: Palette; t: typeof en }) {
+function useViewMaterialNotice(state: State, t: typeof en) {
+    const { view, shownDesign, setParams } = state;
+    const field = view.kind === 'field';
+    const materials = useMemo(() => rangeMaterials(shownDesign, view.side), [shownDesign, view.side]);
+    const range = useMaterialsRangeNotice(materials, field ? NaN : view.lambdaStart, field ? NaN : view.lambdaEnd, t,
+        ([from, to]) => setParams(view.kind === 'delay' ? { delayStart: from, delayEnd: to } : { lambdaStart: from, lambdaEnd: to }));
+    const wavelength = useMaterialLambdaNotice(shownDesign, field ? view.wavelengthNm : NaN, t,
+        fieldWavelength => setParams({ fieldWavelength }), view.side);
+    return field ? wavelength : range;
+}
+
+export function ErrorAnalysis({ c, t, onCreateDesign }: { c: Palette; t: typeof en; onCreateDesign?: (design: SavedDesign) => Promise<string | null> | undefined }) {
     const ea = t.errorAnalysis;
     const dt = t.dataTable;
     const { design, evalMode, updateDesign } = useDesign();
     const state = useErrorAnalysis({ design, evalMode, noLayersMessage: ea.noLayers });
-    // The run as the window shows it: the spread in the environment the
-    // droplist names (useErrorAnalysis.js shownSpread).
-    const { shown: result, error, running, corridorSigma, showEnvelope } = state;
-    const columns = statisticsColumns(t, state.char, corridorSigma);
-    const rows = statisticsRows(result, corridorSigma);
-    const { setParams } = state;
-    const fixRange = ([from, to]: [number, number]) =>
-        setParams(previous => ({ ...previous, lambdaStart: from, lambdaEnd: to }));
-    const rangeNotice = useMaterialRangeNotice(
-        state.shownDesign, state.params.lambdaStart, state.params.lambdaEnd, t, fixRange);
+    const { result, error, running, sampling, progress, corridorSigma, showEnvelope } = state;
+    const selectedView = sampling ? undefined : state.selectedView;
+    const columns = statisticsColumns(t, selectedView, corridorSigma);
+    const rows = statisticsRows(selectedView, corridorSigma);
+    const rangeNotice = useViewMaterialNotice(state, t);
+    const axisRange = useMemo(() => monteCarloDelayRange(selectedView, corridorSigma, showEnvelope), [selectedView, corridorSigma, showEnvelope]);
     const csv = useCsvExport(
         () => csvFromRows(columns, rows),
-        () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_montecarlo.csv`,
+        () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_montecarlo_${state.view.kind}.csv`,
     );
 
-    // The environment shown needs a layer to perturb on the side it is scored on.
-    if (!hasPerturbableLayers(state.shownDesign, state.shownMode)) {
-        return h(CenteredMessage, { c, message: ea.noLayers });
-    }
+    const hasLayers = hasPerturbableLayers(design, 'total');
+    let message = ea.clickRun;
+    if (state.retryView) message = ea.evaluateViewHint;
+    if (state.environmentNotRecorded) message = state.unavailableEnvironment ?? ea.environmentNotRecorded;
+    if (!hasLayers || !state.viewAvailable) message = state.view.kind === 'field' ? t.eField.noLayers : ea.noLayers;
+    if (progress) message = `${sampling ? ea.running : ea.evaluatingView}: ${progress.i}/${progress.total}`;
 
     return h(AnalysisWindow, { c },
         h(ErrorControls, {
-            c, t, ea, state,
-            trailing: runControls({ state, ea, c }),
+            c, t, ea, state, axisRange,
+            trailing: runControls({ state, ea, c, hasLayers }),
             notices: [
                 error && { label: error, tone: 'error' },
                 rangeNotice,
-            ].filter((notice): notice is Exclude<typeof notice, '' | null> => Boolean(notice)),
+            ].filter((notice): notice is Exclude<typeof notice, '' | null | undefined> => Boolean(notice)),
         }),
-        running && h(ProgressHairline, { progress: state.progress, c }),
+        progress && h(ProgressHairline, { progress, c }),
         h(PlotArea, null,
-            result
-                ? h(ErrorChart, { result, char: state.char, c, corridorSigma, showEnvelope, tr: t.errorAnalysis, lambdaAxis: t.spectralAxis.lambdaShort })
-                : h(CenteredMessage, {
-                    c,
-                    message: running
-                        ? `${ea.running}: ${state.progress.i}/${state.progress.total}`
-                        : ea.clickRun,
-                }),
+            selectedView
+                ? h(ErrorChart, { result: selectedView, c, t, corridorSigma, showEnvelope, yRange: state.manualRange ?? axisRange?.range })
+                : h(CenteredMessage, { c, message }),
         ),
-        h(BadgeRow, { c, t, design, environment: state.environment }),
+        h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
             c, label: ea.editorTitle, summary: errorEditorSummary(state, ea, t.units),
             open: state.showEditor, setOpen: state.setShowEditor,
@@ -129,8 +141,8 @@ export function ErrorAnalysis({ c, t }: { c: Palette; t: typeof en }) {
             ),
         }, h(ResultsGrid<(typeof rows)[number]>, { columns, rows, c })),
         state.showTrials && result?.trials && h(TrialsModal, {
-            result, currentDesign: design, c, t, corridorSigma, updateDesign,
-            environment: state.environment.views[0]!.id,
+            result, selectedView, currentDesign: design, c, t, corridorSigma, updateDesign, onCreateDesign,
+            environment: state.environmentId,
             onClose: () => state.setShowTrials(false),
         }),
     );

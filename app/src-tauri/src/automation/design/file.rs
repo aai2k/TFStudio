@@ -110,7 +110,9 @@ fn embed_catalog_records(design: &mut Value, catalogs: &Catalogs) {
         };
         let local = catalogs.local_uid(&id);
         let existing = design["materials"].get(&id);
-        if from_another_catalog(existing, local, registered) {
+        if existing.is_some_and(|record| record["frozen"] == true)
+            || from_another_catalog(existing, local, registered)
+        {
             continue;
         }
         let mut record = registered.clone();

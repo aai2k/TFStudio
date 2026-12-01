@@ -17,7 +17,7 @@
  * Ranges are stored on materials in µm; everything here returns nm, the unit
  * the evaluation code and the UI both work in.
  */
-import { computedMaterialIds, resolveDesignMaterial } from './designMaterials.js';
+import { computedMaterialIds, offsetMaterialModel, resolveDesignMaterial } from './designMaterials.js';
 import { materialTableExtentsNm } from './materialDispersion.js';
 
 export type RangeNm = [number, number];
@@ -57,7 +57,8 @@ function hasTabulatedData(material: RangeMaterial | null | undefined) {
  * extrapolated past the band it was fitted over but still dispersive.
  */
 function indexHeldFlat(material: RangeMaterial) {
-    return !!material?.getNK?.nInterpolator || hasTabulatedData(material);
+    const model = (material && offsetMaterialModel(material)) || material;
+    return !!model.getNK?.nInterpolator || hasTabulatedData(model);
 }
 
 /**
@@ -77,12 +78,13 @@ function indexHeldFlat(material: RangeMaterial) {
  */
 export function materialRangeNm(material: RangeMaterial | null | undefined): RangeNm | null {
     if (!material) return null;
+    const model: RangeMaterial = offsetMaterialModel(material) || material;
 
     const bounds: RangeNm[] = [];
-    const declared: RangeNm = [Number(material.lambdaMin) * UM_TO_NM, Number(material.lambdaMax) * UM_TO_NM];
-    const declares = material.rangeDeclared === true || hasTabulatedData(material);
+    const declared: RangeNm = [Number(model.lambdaMin) * UM_TO_NM, Number(model.lambdaMax) * UM_TO_NM];
+    const declares = model.rangeDeclared === true || hasTabulatedData(model);
     if (declares && declared.every(Number.isFinite)) bounds.push(declared);
-    bounds.push(...materialTableExtentsNm(material) as RangeNm[]);
+    bounds.push(...materialTableExtentsNm(model) as RangeNm[]);
     if (!bounds.length) return null;
 
     const min = Math.max(...bounds.map(bound => bound[0]));

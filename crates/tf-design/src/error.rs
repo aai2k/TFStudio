@@ -51,6 +51,8 @@ pub enum DesignError {
     /// A value an edit was given is not a number that can be used there.
     #[error("The {what} is not a usable number.")]
     InvalidValue { what: &'static str },
+    #[error("The trial's {field} does not match the saved layers.")]
+    TrialDraws { field: &'static str },
     /// A new layer is a quarter wave at the reference wavelength, which needs the
     /// index of its material there.
     #[error("{id} has no refractive index at {lambda_nm} nm, the reference wavelength.")]

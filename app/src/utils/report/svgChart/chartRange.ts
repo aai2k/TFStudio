@@ -7,7 +7,11 @@ import type { ChartSeries } from './lineChart.js';
 // Min/max of a field ('x' or 'y') across every series.
 function dataExtent(all: ChartSeries[], field: 'x' | 'y'): [number, number] {
   let lo = +Infinity, hi = -Infinity;
-  for (const s of all) for (const v of s[field]) { if (v! < lo) lo = v!; if (v! > hi) hi = v!; }
+  for (const s of all) for (const v of s[field]) {
+    if (v == null || !Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
   return [lo, hi];
 }
 

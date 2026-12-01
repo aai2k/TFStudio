@@ -1,5 +1,5 @@
 import {
-    CheckField, ChoiceGroup, FieldLabel, NumInput, RangeField, SelectField, ToggleButton,
+    CheckField, FieldLabel, NumInput, SelectField, ToggleButton,
 } from '../chrome/controls.js';
 import { ControlRow, EditorBody, FieldGrid } from '../chrome/layout.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
@@ -8,8 +8,9 @@ import { MAX_SEED } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { ReactNode } from 'react';
-import type { ErrorAnalysisSession } from './monteCarloTypes.js';
 import type { useErrorAnalysis } from './useErrorAnalysis.js';
+import { ErrorViewControls, ErrorViewSettings } from './ErrorViewControls.js';
+import type { autoYRange } from '../gdGddEvaluation/viewModel.js';
 declare const React: typeof import('react');
 type State = ReturnType<typeof useErrorAnalysis>;
 type Common = { c: Palette; ea: typeof en.errorAnalysis; state: State };
@@ -18,34 +19,24 @@ type Notice = { label: ReactNode; detail?: ReactNode; tone?: string; action?: { 
 const { createElement: h } = React;
 
 /**
- * Which characteristic the trials are drawn for and whether the realized
- * extremes are shown. The spectral range and the run size are settings; the
- * error magnitudes are edited in the strip below the plot, beside the trial
- * count that was drawn with them.
+ * The active analysis and the common Monte Carlo display and run controls.
  */
-export function ErrorControls({ c, t, ea, state, notices, trailing }: Common & { t: typeof en; notices: Notice[]; trailing: ReactNode[] }) {
+export function ErrorControls({ c, t, ea, state, notices, trailing, axisRange }: Common & { t: typeof en; notices: Notice[]; trailing: ReactNode[]; axisRange: ReturnType<typeof autoYRange> }) {
     const colors = useAnalysisColors('errorAnalysis');
     return h(ControlRow, {
         c,
         trailing: [
             ...trailing,
             h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),
-            h(ErrorSetup, { key: 'setup', c, t, ea, state }),
+            h(ErrorSetup, { key: 'setup', c, t, ea, state, axisRange }),
         ],
     },
-        h(ChoiceGroup, {
-            ariaLabel: 'T/R/A', activeId: state.char, onSelect: state.setChar, c, tour: 'quantity',
-            items: [
-                { id: 'T', label: 'T' },
-                { id: 'R', label: 'R' },
-                { id: 'A', label: 'A' },
-            ],
-        }),
+        h(ErrorViewControls, { c, t, state }),
         // A layer of the plot rather than a choice, so it reads as a pressed
         // button beside the T/R/A switches instead of a bare tick box.
         h(ToggleButton, {
             c, label: ea.envelope, active: state.showEnvelope, title: ea.envelopeTip,
-            color: colors[state.char],
+            color: state.view.kind === 'spectrum' ? colors[state.char] : undefined,
             onClick: () => state.setShowEnvelope(!state.showEnvelope),
         }),
     );
@@ -57,49 +48,13 @@ const DISTRIBUTION_NOTE: Record<string, 'sigmaNoteUniform' | 'sigmaNoteTruncated
     gaussian: 'sigmaNoteGaussian',
 };
 
-function ErrorSetup({ c, t, ea, state }: Common & { t: typeof en }) {
-    const { params, setParams } = state;
-    const patch = (next: Partial<ErrorAnalysisSession>) => setParams(previous => ({ ...previous, ...next }));
+function ErrorSetup({ c, t, ea, state, axisRange }: Common & { t: typeof en; axisRange: ReturnType<typeof autoYRange> }) {
     return h(SettingsMenu, {
         c, t, windowId: 'errorAnalysis', label: t.analysisChrome.settings, width: 300,
     },
-        h(SettingRow, { c, label: ea.lambdaRange },
-            h(RangeField, {
-                c, unit: t.units.nm, width: 60,
-                from: {
-                    value: params.lambdaStart, positive: true, step: 10,
-                    onChange: value => patch({ lambdaStart: value as number }),
-                },
-                to: {
-                    value: params.lambdaEnd, positive: true, step: 10,
-                    onChange: value => patch({ lambdaEnd: value as number }),
-                },
-            }),
-        ),
-        h(SettingRow, { c, label: ea.step },
-            h(NumInput, {
-                value: params.lambdaStep, positive: true, step: 1, c, width: 60,
-                onChange: value => patch({ lambdaStep: value! > 0 ? value as number : 5 }),
-            }),
-        ),
-        h(SettingRow, { c, label: ea.aoi },
-            h(NumInput, {
-                value: params.theta, min: 0, max: 89, step: 1, c, width: 60,
-                onChange: value => patch({ theta: value as number }),
-            }),
-        ),
-        h(SettingRow, { c, label: ea.pol },
-            h(ChoiceGroup, {
-                ariaLabel: ea.pol, activeId: params.polarization, c,
-                onSelect: value => patch({ polarization: value }),
-                items: [
-                    { id: 'avg', label: ea.polAvg },
-                    { id: 's', label: 's' },
-                    { id: 'p', label: 'p' },
-                ],
-            }),
-        ),
+        h(ErrorViewSettings, { c, t, state, axisRange }),
         h(SettingDivider, { c }),
+        h(FieldLabel, { c }, ea.runSettings),
         h(SettingRow, { c, label: ea.nTrials, title: ea.nTrialsTip },
             h(NumInput, {
                 value: state.nTrials, min: 1, max: 100000, step: 50, c, width: 72,

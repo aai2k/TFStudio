@@ -60,7 +60,7 @@ pub use admittance::{
     reflection_coefficient, sample_arc,
 };
 pub use delays::{
-    DelaySpectrum, InvalidPoint, KnotSample, chromatic_dispersion_coefficient, delay_spectrum,
+    DelaySpectrum, InvalidPoint, KnotSample, chromatic_dispersion_coefficient, delay_spectrum, delay_wavelengths,
     uniform_delay_spectrum, unwrapped_phase_rad,
 };
 pub use dispersion::{IndexJet, index_jet};
@@ -72,7 +72,7 @@ pub use error::OpticsError;
 pub use field::{
     DesignField, FIELD_SAMPLES_PER_LAYER, FieldLayer, FieldPolarization, FieldSide, design_field,
 };
-pub use grid::{wavelength_grid, wavelength_grid_up_to};
+pub use grid::{wavelength_grid, wavelength_grid_up_to, wavenumber_grid};
 pub use jacobian::{Derivatives, PointStacks, ThicknessJacobian, thickness_jacobian_at};
 pub use material_dispersion::{
     SlabKnot, SlabPoint, SlabRefusal, SlabSpectrum, SlabValues, slab_point, slab_spectrum,

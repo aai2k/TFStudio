@@ -106,7 +106,7 @@ const SETTINGS_DEFAULTS = {
     quantity: 'amplitude', component: 'total',
   }),
   riProfile:    () => ({ lambda: null, plot: 'm' }),
-  monteCarlo:   () => ({ plot: 'm', tableStep: 10, envelope: false }),
+  monteCarlo:   () => ({ plot: 'm', tableStep: 10, envelope: false, mcView: 'spectrum', mcSide: '', mcViewKey: '' }),
 };
 
 export function defaultSettings(type: string) {

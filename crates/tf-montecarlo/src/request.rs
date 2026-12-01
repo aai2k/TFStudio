@@ -102,6 +102,10 @@ pub struct Options {
     pub evaluate_spec: bool,
     pub qualifiers: Vec<Value>,
     pub record_trials: bool,
+    /// Retain draws for both coatings so a recorded trial can be evaluated on either side.
+    pub retain_all_sides: bool,
+    /// Draw trials and judge their specifications without evaluating any spectral spreads.
+    pub samples_only: bool,
 }
 
 impl Options {
@@ -137,6 +141,8 @@ impl Options {
             evaluate_spec: flag("evaluateSpec"),
             qualifiers,
             record_trials: flag("recordTrials"),
+            retain_all_sides: flag("retainAllSides"),
+            samples_only: flag("samplesOnly"),
         }
     }
 }

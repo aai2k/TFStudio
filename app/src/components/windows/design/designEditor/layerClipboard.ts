@@ -1,5 +1,6 @@
 import { dispersionFingerprint } from '../../../../utils/materials/catalogStamps.js';
 import { isBuiltinId, savedMaterialIds, savedMaterialRecord } from '../../../../utils/materials/designMaterials.js';
+import { baseMaterialId } from '../../../../utils/environments/temperatureModel.js';
 import { newLayerId } from '../../../../utils/io/newDesign.js';
 import type { SavedLayer, SavedMaterial } from '../../../../utils/io/newDesign.js';
 
@@ -74,22 +75,57 @@ function isOriginalLayer(layer: SavedLayer) {
     return !layer.herpin || isHerpin(layer.herpin);
 }
 
+function sameDefinition(a: SavedMaterial, b: SavedMaterial) {
+    const derived = (record: SavedMaterial) => JSON.stringify([
+        record.shiftOf, record.dn, record.dk, record.trialOffset, record.mixOf,
+        record.fraction, record.scatterOf, record.sigmaNm,
+    ]);
+    return (a.frozen === true) === (b.frozen === true) &&
+        dispersionFingerprint(a) === dispersionFingerprint(b) && derived(a) === derived(b);
+}
+
+function remapDefinition(record: SavedMaterial, remapId: (id: string) => string) {
+    if (typeof record.shiftOf === 'string') return { ...record, shiftOf: remapId(record.shiftOf) };
+    for (const key of ['mixOf', 'scatterOf']) {
+        const ids = record[key];
+        if (Array.isArray(ids)) return { ...record, [key]: ids.map(id => typeof id === 'string' ? remapId(id) : id) };
+    }
+    return record;
+}
+
+type PasteDefinitions = {
+    copied: Materials; materials: Map<string, SavedMaterial>; held?: Materials | null;
+    remapped: Map<string, string>; visiting: Set<string>;
+};
+
+function pastedMaterialId(id: string, definitions: PasteDefinitions): string {
+    const { copied, materials, held, remapped, visiting } = definitions;
+    const base = baseMaterialId(id);
+    const record = Object.hasOwn(copied, base) ? copied[base] : undefined;
+    if (!record || isBuiltinId(base) || visiting.has(base)) return id;
+    if (!remapped.has(base)) {
+        visiting.add(base);
+        const candidate = remapDefinition(record, dependency => pastedMaterialId(dependency, definitions));
+        visiting.delete(base);
+        const existing = savedMaterialRecord({ materials: held }, base);
+        const key = existing && !sameDefinition(existing, candidate) ? `pasted-${newLayerId()}` : base;
+        remapped.set(base, key);
+        if (!materials.has(key)) materials.set(key, key === base ? candidate : { ...candidate, id: key });
+    }
+    return id.slice(0, id.length - base.length) + remapped.get(base)!;
+}
+
 export function materialDefinitionsForPaste(sources: ClipboardLayer[], held?: Materials | null) {
-    const ids = new Set(savedMaterialIds({ frontLayers: sources }));
+    const copied = Object.fromEntries(sources.flatMap(source => Object.entries(source.materials || {})));
+    const ids = savedMaterialIds({ frontLayers: sources, materials: copied });
     const materials = new Map(Object.entries(held || {}));
     const remapped = new Map<string, string>();
-    const existingDesign = { materials: held };
-    const copied = new Map(sources.flatMap(source => Object.entries(source.materials || {})));
-    for (const [id, record] of copied) {
-        if (!ids.has(id) || isBuiltinId(id)) continue;
-        const existing = savedMaterialRecord(existingDesign, id);
-        const key = existing && dispersionFingerprint(existing) !== dispersionFingerprint(record)
-            ? `pasted-${newLayerId()}` : id;
-        remapped.set(id, key);
-        if (!materials.has(key)) materials.set(key, record);
-    }
+    const definitions = { copied, materials, held, remapped, visiting: new Set<string>() };
+    const remapId = (id: string) => pastedMaterialId(id, definitions);
+    for (const id of ids) remapId(id);
+
     function remapLayer<T extends SavedLayer>(layer: T): T {
-        const material = layer.material && (remapped.get(layer.material) ?? layer.material);
+        const material = layer.material && remapId(layer.material);
         const herpin = layer.herpin;
         return { ...layer, material, ...(herpin ? { herpin: { ...herpin, originalLayers: herpin.originalLayers.map(remapLayer) } } : {}) };
     }

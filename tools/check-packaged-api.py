@@ -42,6 +42,7 @@ def check_current_client(exe, data):
 import os
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import tfstudio
 
 assert Path(tfstudio.__file__).resolve().parents[1] == Path(os.environ["PYTHONPATH"])
@@ -53,11 +54,32 @@ with tfstudio.TFStudio(exe=sys.argv[1], data_dir=sys.argv[2]) as tf:
     assert design.batch_measurements()["worksheet"]["settings"]["thicknessNm"] == 250
     batch = design.fit_batch_measurements(settings={"thickness_nm": 250})
     assert batch == {"results": [], "completed": 0, "total": 0, "stopped": False}
+
+    design.stack("(HL)^2", H="TiO2", L="SiO2")
+    progress = []
+    run = design.sample_monte_carlo(runs=4, index_re=0.01, seed=7, progress=lambda p: progress.append(p.trial))
+    assert run.n_trials == len(run.trials) == 4 and run.seed == 7
+    assert progress[-1] == 4
+    field = run.evaluate(dict(kind="field", side="front", theta=0, polarization="s",
+                              wavelength_nm=550, quantity="amplitude", component="total", x_unit="nm"))
+    assert len(field["layerBounds"]) == 5 and all(count == 4 for count in field["validCounts"])
+    spectrum = dict(kind="spectrum", side="front", theta=0, polarization="avg",
+                    char="R", lambda_start=500, lambda_end=540, lambda_step=20)
+    trial = run.evaluate(spectrum, trial=1)
+    assert trial["x"] == [500, 520, 540]
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "Trial 1.tfs"
+        run.trial_design(1, "Trial 1").save(path)
+        saved = tf.open_design(path)
+        reflectance = saved.spectrum(500, 540, step=20).R
+        assert saved.name == "Trial 1" and design.name == "Batch"
+        assert len(reflectance) == len(trial["values"])
+        assert all(abs(nominal * 100 - value) < 1e-10 for nominal, value in zip(reflectance, trial["values"]))
 """
     subprocess.run([sys.executable, "-B", "-c", script, str(exe), str(data)],
                    cwd=data, env=dict(os.environ, PYTHONPATH=str(source)),
                    check=True, timeout=TIMEOUT_SECONDS)
-    print("Passed Python source client import and Batch Measurements calls")
+    print("Passed Python source client import, Batch Measurements and Monte Carlo calls")
 
 
 @contextmanager

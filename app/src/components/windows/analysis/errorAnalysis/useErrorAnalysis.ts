@@ -1,11 +1,13 @@
 import { normalizeSeed, randomSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
-import { BASE_ENVIRONMENT, environmentsOf, hasEnvironments, isEnvironmentOn } from '../../../../utils/environments/environments.js';
+import { environmentsOf, hasEnvironments } from '../../../../utils/environments/environments.js';
 import { startMonteCarloRun } from './monteCarloRun.js';
 import { hasPerturbableLayers } from './trialModel.js';
 import { errorAnalysisSession } from './sessionState.js';
 import { useWindowCopy, useWindowSession } from '../../windowSession.js';
-import { useRefreshRevision } from '../../../../state/refreshAll.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { monteCarloManualRange } from './viewModel.js';
+import { fieldSides, monteCarloView } from './viewSelection.js';
+import { storeView, useTrialView } from './useTrialView.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { Dispatch, SetStateAction } from 'react';
 import type { ErrorAnalysisSession, MonteCarloProgress, MonteCarloResult, RunResult } from './monteCarloTypes.js';
@@ -24,42 +26,15 @@ type RunOptions = Pick<ErrorAnalysisSession, 'char' | 'nTrials' | 'corridorSigma
     setResult: (value: RunResult | null) => void;
     setSeed: (value: number | null) => void;
     environments?: string[];
-    shownView?: { design: SavedDesign | null | undefined; mode: string };
     noLayersMessage: string;
 };
 
 const { useCallback, useEffect, useMemo, useRef, useState } = React;
 
-// The curves of one environment's spread, as a run lists each environment's.
-const SPREAD_KEYS = ['lambda', 'theory', 'mean', 'stdev', 'lower', 'upper', 'envLower', 'envUpper'] as const;
-
-/**
- * The environments a run on `design` computes the spread of, by id: every
- * environment that is on and `shownId`, the one the window shows, in the
- * design's order, and environment 1 first in any case, so the run's own
- * curves, which the Report prints, are always the design's. Undefined on a
- * design without environments, whose run computes the design alone.
- */
-export function runEnvironments(design: SavedDesign | null | undefined, shownId: string) {
+/** Materialize all environments for subsequent views of these draws, even those excluded from yield. */
+function runEnvironments(design: SavedDesign | null | undefined) {
     if (!hasEnvironments(design)) return undefined;
-    return environmentsOf(design)
-        .filter(env => env.id === BASE_ENVIRONMENT || isEnvironmentOn(env) || env.id === shownId)
-        .map(env => env.id);
-}
-
-/**
- * `result` as the window shows it in environment `id`: its spread in that
- * environment in place of the first one's, its yield and trials as they are.
- * A result without spreads of its own, a run on a design without
- * environments, is environment 1's. Null when the run did not compute that
- * environment, or there is no result.
- */
-export function shownSpread<T extends MonteCarloResult>(result: T | null, id: string): T | null {
-    if (!result) return null;
-    if (!result.environments) return id === BASE_ENVIRONMENT ? result : null;
-    const spread = result.environments.find(entry => entry.id === id);
-    if (!spread) return null;
-    return { ...result, ...Object.fromEntries(SPREAD_KEYS.map(key => [key, spread[key]])) };
+    return environmentsOf(design).map(env => env.id);
 }
 
 function runSettings(options: RunOptions, design: SavedDesign, seed: number) {
@@ -73,6 +48,7 @@ function runSettings(options: RunOptions, design: SavedDesign, seed: number) {
         distribution, perMaterialErrors: perMaterial,
         keepOpticalThickness: keepOPT && (rmsReN > 0 || rmsImN > 0),
         evaluateSpec: qualifiers.length > 0, qualifiers, recordTrials: true, environments,
+        retainAllSides: true, samplesOnly: true,
     };
 }
 
@@ -81,18 +57,15 @@ function runSettings(options: RunOptions, design: SavedDesign, seed: number) {
  * (monteCarloRun.js). The corridor width goes to the run too, so the run
  * records the k its corridor was drawn with. `runRef` holds the run while it
  * goes, so Stop can end it; a stopped run's result is the trials reported,
- * and none when it reported none. `shownView`, the environment shown (`{
- * design, mode }`, environment 1 by default), needs a layer to perturb on the
- * side it is scored on; without one the run sets `noLayersMessage`, the
- * window's own words for it.
+ * and none when it reported none. Both coatings are sampled independently of
+ * the evaluation side, and the request is frozen for every subsequent view.
  */
 export async function executeRun(options: RunOptions) {
     const {
-        design, params, evalMode, nTrials, seed, runRef,
-        setError, setRunning, setProgress, setResult, setSeed,
-        shownView = { design, mode: evalMode }, noLayersMessage,
+        design, params, nTrials, seed, runRef,
+        setError, setRunning, setProgress, setResult, setSeed, noLayersMessage,
     } = options;
-    if (!design || !hasPerturbableLayers(shownView.design, shownView.mode)) {
+    if (!design || !hasPerturbableLayers(design, 'total')) {
         setError(noLayersMessage);
         return;
     }
@@ -141,8 +114,9 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     const [session, setField, patchSession] = useWindowSession(errorAnalysisSession, design);
     const {
         char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct, rmsReN, rmsImN,
-        distribution, perMaterial, keepOPT, showEnvelope, seed, result,
+        distribution, perMaterial, keepOPT, showEnvelope, seed,
     } = session;
+    const result = session.result?.snapshot.design.id === design?.id ? session.result : null;
     // The evaluation grid is held as flat keys so Settings can edit each of them,
     // and gathered back into the shape the spectrum functions take.
     const { lambdaStart, lambdaEnd, lambdaStep, theta, polarization } = session;
@@ -171,76 +145,57 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
 
     // Run status is deliberately not stored: a window that reopens mid-run shows
     // no result rather than a progress bar for a run it is no longer driving.
-    const [running, setRunning] = useState(false);
+    const [sampling, setRunning] = useState(false);
     const [progress, setProgress] = useState({ i: 0, total: 0 });
     const [error, setError] = useState<string | null>(null);
     const [showTrials, setShowTrials] = useState(false);
     const runRef = useRef<RunHandle | null>(null);
 
-    // The environment shown, Current or one the droplist names; a run computes
-    // it beside every environment that is on, so the droplist moves between
-    // them on the same trials without a new run.
     const environment = useEnvironmentChoice(design as SavedDesign);
-    const shownView = environment.views[0]!;
-    const environments = useMemo(() => runEnvironments(design, shownView.id), [design, shownView.id]);
-    const shown = useMemo(() => shownSpread(result, shownView.id), [result, shownView.id]);
+    const environmentId = environment.views[0]!.id;
+    const savedEnvironment = result?.snapshot.environments?.list.find(entry => entry.id === environmentId);
+    const shownDesign = (savedEnvironment && 'design' in savedEnvironment ? savedEnvironment.design
+        : result?.snapshot.design ?? environment.views[0]!.design) as SavedDesign;
+    const sides = fieldSides(shownDesign);
+    const view = monteCarloView(session, shownDesign);
+    const viewAvailable = view.kind !== 'field' || sides[view.side];
+    const evaluated = useTrialView(result, view, environmentId, sampling, viewAvailable);
+    const selectedView = evaluated.selectedView;
+    const environments = useMemo(() => runEnvironments(design), [design]);
+    const manualRange = monteCarloManualRange(view, session);
+
+    useEffect(() => {
+        if (result && selectedView) storeView(result.snapshot, copyId, selectedView);
+    }, [result, copyId, selectedView, corridorSigma, showEnvelope, manualRange?.[0], manualRange?.[1]]);
 
     const run = useCallback(() => executeRun({
         design, params, evalMode, char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct,
         rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, runRef,
-        setError, setRunning, setProgress, setResult, setSeed, environments, shownView, noLayersMessage,
+        setError, setRunning, setProgress, setResult, setSeed, environments, noLayersMessage,
     }), [design, params, evalMode, char, nTrials, corridorSigma,
-        rmsAbsNm, rmsRelPct, rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, environments, shownView,
+        rmsAbsNm, rmsRelPct, rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, environments,
         noLayersMessage, setResult]);
 
-    // A run goes on when the window is closed, docked elsewhere or its tab
-    // switched, and its result lands in the window's session.
-    const stop = useCallback(() => {
-        runRef.current?.stop();
-        setRunning(false);
-    }, []);
-
-    // Once a run has been made, it is made again when the design, the channel,
-    // the angle, the polarization or the surface changes, and after Refresh all
-    // has read the files again.
-    const refreshRevision = useRefreshRevision();
-    const hasRunRef = useRef(!!result);
-    const didMountRef = useRef(false);
-    useEffect(() => {
-        if (!didMountRef.current) {
-            didMountRef.current = true;
-            return;
-        }
-        if (hasRunRef.current && !running) run();
-    }, [design?.id, char, params.theta, params.polarization, evalMode, refreshRevision]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    // An environment the last run did not compute, one that is off chosen
-    // after it or while it went, is run again with the seed that run was drawn
-    // from: the same trials, seen in that environment as well. Once for each
-    // result and environment, so a run that fails is not started again and again.
-    const missing = !!result && !shown;
-    const ranFor = useRef<{ result: MonteCarloResult | null; id: string } | null>(null);
-    useEffect(() => {
-        if (!missing || running) return;
-        if (ranFor.current?.result === result && ranFor.current?.id === shownView.id) return;
-        ranFor.current = { result, id: shownView.id };
-        run();
-    }, [missing, running, shownView.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-    const handleRun = useCallback(async () => {
-        hasRunRef.current = true;
-        await run();
-    }, [run]);
+    const stop = () => {
+        if (sampling) runRef.current?.stop();
+        else evaluated.stop();
+    };
+    const evaluationProgress = evaluated.status?.progress;
+    const running = sampling || !!evaluationProgress;
 
     return {
         design, evalMode,
-        params, setParams, char, setChar, nTrials, setNTrials,
+        params, setParams, char, setChar, nTrials, setNTrials, session,
         corridorSigma, setCorridorSigma, rmsAbsNm, setRmsAbsNm,
         rmsRelPct, setRmsRelPct, rmsReN, setRmsReN, rmsImN, setRmsImN,
         distribution, setDistribution, perMaterial, setPerMaterial, keepOPT, setKeepOPT,
-        seed, setSeed, result, running, progress, error, showTrials, setShowTrials,
-        showEnvelope, setShowEnvelope, stop, handleRun,
-        environment, shown, shownDesign: shownView.design, shownMode: shownView.mode,
+        seed, setSeed, result, running, sampling, progress: sampling ? progress : evaluationProgress,
+        error: error ?? evaluated.status?.error, showTrials, setShowTrials,
+        showEnvelope, setShowEnvelope, stop, handleRun: run,
+        environment, environmentId, selectedView, shownDesign, view, viewAvailable, sides, manualRange,
+        environmentNotRecorded: evaluated.environmentNotRecorded,
+        unavailableEnvironment: evaluated.unavailableEnvironment,
+        retryView: evaluated.canEvaluate && !selectedView && !running ? evaluated.retry : null,
         showEditor: session.showEditor, setShowEditor: (value: SetStateAction<boolean>) => setField('showEditor', value),
         showTable: session.showTable, setShowTable: (value: SetStateAction<boolean>) => setField('showTable', value),
     };

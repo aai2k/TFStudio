@@ -221,6 +221,13 @@ impl Material {
         next
     }
 
+    /// Name a derived material without changing the model it evaluates.
+    pub fn with_identity(mut self, id: &str, name: &str) -> Material {
+        self.record.id = id.to_owned();
+        self.record.name = name.to_owned();
+        self
+    }
+
     /// The same material at another temperature, with n mapped to
     /// `n_scale * n + n_offset` and k kept at each wavelength.
     pub fn at_temperature(self, id: &str, n_scale: f64, n_offset: f64) -> Material {

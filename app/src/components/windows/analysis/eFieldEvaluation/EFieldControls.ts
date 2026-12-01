@@ -9,7 +9,11 @@ import type { Palette } from '../../../../constants/colorPalettes.ts';
 import type en from '../../../../constants/locales/en.js';
 import type { useEFieldState } from './useEFieldState.js';
 declare const React: typeof import('react');
-type Props = { c: Palette; t: typeof en; ef: typeof en.eField; state: ReturnType<typeof useEFieldState>; notices: Parameters<typeof NoticeBadge>[0]['notices'] };
+type State = ReturnType<typeof useEFieldState>;
+type Props = { c: Palette; t: typeof en; ef: typeof en.eField; state: State; notices: Parameters<typeof NoticeBadge>[0]['notices'] };
+type FieldSettingsProps = { c: Palette; ef: typeof en.eField; state: Pick<State,
+    'lambda' | 'theta' | 'display' | 'axisRefFromDesign' | 'axisRefLambda' | 'setLambda' | 'setTheta'
+    | 'setQuantity' | 'setComponent' | 'setXUnit' | 'setAxisRefFromDesign' | 'setAxisRefLambda'> };
 const { createElement: h } = React;
 
 // Wide enough for the longest quantity, component and depth-unit name on one
@@ -45,7 +49,7 @@ export function EFieldControls({ c, t, ef, state, notices }: Props) {
  * while the box is ticked, typed when it is not. It does not enter the field
  * calculation, only where the curve's depths land.
  */
-function AxisReferenceRow({ c, ef, state }: Omit<Props, 't' | 'notices'>) {
+function AxisReferenceRow({ c, ef, state }: FieldSettingsProps) {
     const optical = isOpticalUnit(state.display.xUnit);
     return h(SettingRow, { c, label: ef.axisRef },
         h(CheckField, {
@@ -64,7 +68,12 @@ function AxisReferenceRow({ c, ef, state }: Omit<Props, 't' | 'notices'>) {
 function EFieldSetup({ c, t, ef, state }: Omit<Props, 'notices'>) {
     return h(SettingsMenu, {
         c, t, windowId: 'eFieldEvaluation', label: t.analysisChrome.settings,
-    },
+    }, h(FieldSettingRows, { c, ef, state }));
+}
+
+/** The field profile's incident conditions, quantity, component and depth scale. */
+export function FieldSettingRows({ c, ef, state }: FieldSettingsProps) {
+    return h(React.Fragment, null,
         h(SettingRow, { c, label: ef.wavelength },
             h(NumInput, {
                 value: state.lambda, positive: true, step: 10, c, width: 72,

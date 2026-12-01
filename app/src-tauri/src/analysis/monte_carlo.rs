@@ -9,7 +9,10 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 use tf_materials::Catalogs;
-use tf_montecarlo::{Control, Request, run_with_control, trial_curve};
+use tf_montecarlo::{
+    Control, MonteCarloError, Request, monte_carlo_trial_view, monte_carlo_view, run_with_control,
+    trial_curve,
+};
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Control>>>> = LazyLock::new(Mutex::default);
 
@@ -35,19 +38,32 @@ pub(super) fn monte_carlo_run(
 ) -> Result<Value, String> {
     let request = Request::from_json(&payload, request_catalogs(&payload, catalogs))
         .map_err(|error| error.to_string())?;
+    controlled(&payload, |control, progress| {
+        run_with_control(request, control, progress)
+    })
+}
+
+fn controlled(
+    payload: &Value,
+    evaluate: impl FnOnce(&Control, &mut dyn FnMut(usize, usize)) -> Result<Value, MonteCarloError>,
+) -> Result<Value, String> {
     let control = Arc::new(Control::new());
-    let id = run_id(&payload).map(str::to_string);
-    if let Some(id) = &id {
-        runs().insert(id.clone(), control.clone());
+    let id = run_id(payload);
+    if let Some(id) = id {
+        let mut active = runs();
+        if active.contains_key(id) {
+            return Err("This Monte Carlo run is already active.".into());
+        }
+        active.insert(id.to_string(), control.clone());
     }
-    let result = run_with_control(request, &control, |_done, _total| {
+    let result = evaluate(&control, &mut |_done, _total| {
         #[cfg(target_arch = "wasm32")]
         if crate::browser::report(json!({ "i": _done, "total": _total })) {
             control.stop();
         }
     })
     .map_err(|e| e.to_string());
-    if let Some(id) = &id {
+    if let Some(id) = id {
         runs().remove(id);
     }
     result
@@ -74,6 +90,27 @@ pub(super) fn stop(payload: &Value) -> Value {
 /// The curve of the trial a record holds beside the design's own, `{ lambda, values, design }`.
 pub(super) fn trial(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
     trial_curve(payload, request_catalogs(payload, catalogs)).map_err(|error| error.to_string())
+}
+
+/// Spread of one view over the trials already recorded by the run.
+pub(super) fn view(payload: &Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
+    controlled(payload, |control, progress| {
+        monte_carlo_view(
+            payload,
+            request_catalogs(payload, catalogs),
+            control,
+            progress,
+        )
+    })
+}
+
+/// The nominal and one recorded trial in a selected view.
+pub(super) fn trial_view(
+    payload: &Value,
+    catalogs: Option<Arc<Catalogs>>,
+) -> Result<Value, String> {
+    monte_carlo_trial_view(payload, request_catalogs(payload, catalogs))
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -130,6 +167,26 @@ mod tests {
         assert_eq!(curve["values"].as_array().unwrap().len(), 4);
         assert_ne!(curve["values"], curve["design"]);
         assert_eq!(curve["design"], run["theory"]);
+    }
+
+    #[test]
+    fn both_view_routes_read_the_frozen_run_and_its_records() {
+        let mut request = payload("new-views", 1);
+        request["options"]["samplesOnly"] = json!(true);
+        request["options"]["retainAllSides"] = json!(true);
+        let run = evaluate("monteCarloRun", request.clone(), None).unwrap();
+        request["view"] = json!({
+            "kind": "field", "side": "front", "theta": 0.0, "polarization": "s",
+            "wavelengthNm": 632.8, "quantity": "fractionSquared", "component": "total", "xUnit": "nm"
+        });
+        request["records"] = run["trials"].clone();
+        request["record"] = run["trials"][0].clone();
+        let stats = evaluate("monteCarloView", request.clone(), None).unwrap();
+        let trial = evaluate("monteCarloTrialView", request, None).unwrap();
+        assert_eq!(stats["x"], trial["x"]);
+        assert_eq!(stats["theory"], trial["theory"]);
+        assert_eq!(stats["mean"], trial["values"]);
+        assert_eq!(stats["layerBounds"], json!([0.0, 100.0, 160.0]));
     }
 
     #[test]

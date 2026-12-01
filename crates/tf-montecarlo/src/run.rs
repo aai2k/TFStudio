@@ -21,7 +21,7 @@ use tf_refine::Rng;
 
 /// How many trials are drawn and then evaluated together, which is also how often a run looks
 /// for a request to stop.
-const CHUNK: usize = 16;
+pub(crate) const CHUNK: usize = 16;
 
 /// What a caller of a run can say to it and hear from it while it goes.
 #[derive(Default)]
@@ -48,6 +48,18 @@ impl Control {
             self.total.load(Ordering::SeqCst),
         )
     }
+
+    pub(crate) fn begin(&self, total: usize) {
+        self.total.store(total, Ordering::SeqCst);
+    }
+
+    pub(crate) fn finished(&self, done: usize) {
+        self.done.store(done, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.stop.load(Ordering::SeqCst)
+    }
 }
 
 /// A seed for a run that was not given one, from the clock.
@@ -61,13 +73,37 @@ fn random_seed() -> u32 {
 /// The requested quantity and polarization of the design in `mode`, on the run's grid.
 fn curve(context: &Context, design: &Design, mode: EvalMode) -> Result<Vec<f64>, MonteCarloError> {
     let request = &context.request;
-    let result = spectrum_in_cone(design, &context.lambdas_nm, request.params.theta_deg, mode)?;
-    let part = match request.params.polarization.as_str() {
+    spectrum_curve(
+        design,
+        &context.lambdas_nm,
+        SpectrumReading {
+            theta_deg: request.params.theta_deg,
+            mode,
+            polarization: &request.params.polarization,
+            quantity: request.options.quantity,
+        },
+    )
+}
+
+pub(crate) struct SpectrumReading<'a> {
+    pub theta_deg: f64,
+    pub mode: EvalMode,
+    pub polarization: &'a str,
+    pub quantity: char,
+}
+
+pub(crate) fn spectrum_curve(
+    design: &Design,
+    wavelengths_nm: &[f64],
+    reading: SpectrumReading<'_>,
+) -> Result<Vec<f64>, MonteCarloError> {
+    let result = spectrum_in_cone(design, wavelengths_nm, reading.theta_deg, reading.mode)?;
+    let part = match reading.polarization {
         "s" => result.s,
         "p" => result.p,
         _ => result.average,
     };
-    Ok(match request.options.quantity {
+    Ok(match reading.quantity {
         'T' => part.transmittance,
         'A' => part.absorptance,
         _ => part.reflectance,
@@ -120,20 +156,40 @@ fn evaluate_chunk(
     drawn: &[Draws],
     first: usize,
 ) -> Result<Vec<Evaluated>, MonteCarloError> {
-    let threads = std::thread::available_parallelism()
-        .map_or(1, usize::from)
-        .min(drawn.len())
-        .max(1);
-    if threads == 1 {
+    let evaluate =
+        |index, draws: &Draws| evaluate_trial(context, spreads, draws, first + index + 1);
+    if spreads.is_empty()
+        && (!context.request.options.evaluate_spec || context.request.options.qualifiers.is_empty())
+    {
         return drawn
             .iter()
             .enumerate()
-            .map(|(k, draws)| evaluate_trial(context, spreads, draws, first + k + 1))
+            .map(|(i, draws)| evaluate(i, draws))
             .collect();
     }
-    let per_thread = drawn.len().div_ceil(threads);
+    ordered_chunk(drawn, evaluate)
+}
+
+/// Evaluate each input independently, returning values in the original order.
+pub(crate) fn ordered_chunk<I: Sync, O: Send>(
+    inputs: &[I],
+    evaluate: impl Fn(usize, &I) -> Result<O, MonteCarloError> + Sync,
+) -> Result<Vec<O>, MonteCarloError> {
+    let threads = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(inputs.len())
+        .max(1);
+    if threads == 1 {
+        return inputs
+            .iter()
+            .enumerate()
+            .map(|(k, input)| evaluate(k, input))
+            .collect();
+    }
+    let per_thread = inputs.len().div_ceil(threads);
+    let evaluate = &evaluate;
     std::thread::scope(|scope| {
-        let handles: Vec<_> = drawn
+        let handles: Vec<_> = inputs
             .chunks(per_thread)
             .enumerate()
             .map(|(part, slice)| {
@@ -141,19 +197,12 @@ fn evaluate_chunk(
                     slice
                         .iter()
                         .enumerate()
-                        .map(|(k, draws)| {
-                            evaluate_trial(
-                                context,
-                                spreads,
-                                draws,
-                                first + part * per_thread + k + 1,
-                            )
-                        })
+                        .map(|(k, input)| evaluate(part * per_thread + k, input))
                         .collect::<Result<Vec<_>, _>>()
                 })
             })
             .collect();
-        let mut all = Vec::with_capacity(drawn.len());
+        let mut all = Vec::with_capacity(inputs.len());
         for handle in handles {
             all.extend(handle.join().expect("a trial thread panicked")?);
         }
@@ -164,6 +213,9 @@ fn evaluate_chunk(
 /// The environments whose spread the run computes: those the request lists, or environment 1
 /// alone on a design without environments.
 fn spread_environments(request: &Request) -> Vec<Arc<Environment>> {
+    if request.options.samples_only {
+        return Vec::new();
+    }
     match &request.environments {
         Some(environments) => environments.spreads.clone(),
         None => vec![Arc::new(Environment {
@@ -246,7 +298,7 @@ fn run_controlled(
     let spreads = spread_environments(&context.request);
     let mut statistics = Statistics::open(&context.request, theories(&context, &spreads)?);
     let total = context.request.options.trials;
-    control.total.store(total, Ordering::SeqCst);
+    control.begin(total);
     let mut rng = Rng::new(seed);
     let mut done = 0;
     let cancelled = || external_stop.is_some_and(|flag| flag.load(Ordering::SeqCst));
@@ -267,9 +319,9 @@ fn run_controlled(
                 break;
             }
         }
-        control.done.store(done, Ordering::SeqCst);
+        control.finished(done);
         on_progress(done, total);
-        if control.stop.load(Ordering::SeqCst) {
+        if control.is_stopped() {
             break;
         }
     }

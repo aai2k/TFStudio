@@ -25,7 +25,7 @@ The detailed signatures below are generated from the JavaScript and Python clien
 | Coating files | `saveZemaxCoating`, `readZemaxCoating`, `importZemaxCoating`, `saveCodevCoating`, `readCodevCoating`, `importCodevCoating` |
 | Measured curves | `readSpectrumFile`, `readEllipsometryFile`, `measuredDifference`, `addMeasuredCurves`, `exportMeasuredCurves`, `fitMeasured` |
 | Batch measurements and film characterization | `batchMeasurements`, `setBatchMeasurements`, `batchMeasurementSurface`, `characterizeFilm`, `fitBatchMeasurements` |
-| Refinement, synthesis and tolerancing | `runHooks`, `refine`, `synthesize`, `monteCarlo`, `estimateYield` |
+| Refinement, synthesis and tolerancing | `runHooks`, `refine`, `synthesize`, `monteCarlo`, `estimateYield`, `sampleMonteCarlo`, `monteCarloView`, `monteCarloTrialDesign` |
 
 Merit supports photometric cone averaging, measured rows, PPEF and signed film force. Refinement and synthesis score enabled environments from a shared recipe, including temperature changes and material substitutions. Coned synthesis can follow a different numerical trajectory from the legacy app.
 
@@ -2824,6 +2824,56 @@ design.environments.add(name="Under water", incident_medium="H2O")
 for one in design.monte_carlo(400, 700, runs=50, step=5, seed=1, env="all"):
     print(one.environment["number"], one.environment["name"], max(one.stdev))
 ```
+
+### sampleMonteCarlo / sample_monte_carlo
+
+| JavaScript | Python |
+| ---------- | ------ |
+| `await design.sampleMonteCarlo(options)` | `design.sample_monte_carlo(**options)` |
+| `await run.evaluate(view, { env, trial, progress, stop })` | `run.evaluate(view, env=..., trial=..., progress=..., stop=...)` |
+| `run.trialDesign(number, name)` | `run.trial_design(number, name)` |
+
+Draw one set of layer errors, then evaluate it from several views or save any recorded trial. The run carries the original design and the sampled errors on both sides. Read the number of completed trials as `run.nTrials` in JavaScript or `run.n_trials` in Python. Both clients expose `seed`, `settings`, `spec` and `trials`.
+
+Sampling takes `runs` (1 to 100,000), `thicknessRelPct`, `thicknessAbsNm`, `indexRe`, `indexIm`, `distribution`, `seed`, `perMaterialErrors`, `keepOpticalThickness` and `corridorSigma`. Use snake_case names in Python. Pass `progress` and `stop` to sampling or evaluation as for `monteCarlo`. Stopped sampling retains the completed trials, and stopped evaluation returns `null` or `None`.
+
+Each view specifies `side`, `theta` in degrees and `polarization` (`avg`, `s` or `p`).
+
+| `kind` | Settings in addition to geometry | Axes |
+| --- | --- | --- |
+| `spectrum` | `char` (`T`, `R` or `A`), `lambdaStart`, `lambdaEnd`, `lambdaStep`. For even wavenumber spacing, set `evenIn: "wavenumber"` and `wavenumberStep` in cm⁻¹. Sides are `front`, `back` or `total`. | Wavelength in nm. Set `yScale` to `percent` (default), `fraction`, `dB` or `OD` (`T` only). |
+| `field` | `wavelengthNm`, `quantity` (`amplitude`, `fractionSquared` or `absoluteSquared`), `component` (`total`, `tangential` or `normal`), `xUnit` (`nm`, `OT`, `QWOT` or `FWOT`) and optional `axisRefNm`. Sides are `front` and `back`. | Depth on the nominal stack, field in V/m, percent or (V/m)² |
+| `delay` | `lambdaStart`, `lambdaEnd`, `response` (`R` or `T`), `quantity` (`gd`, `gdd`, `tod`, `cdc` or `phase`) and optional `referenceNm`. Sides are `front` and `back`. | Wavelength in nm, ordinate in fs, fs², fs³, fs/nm or degrees |
+
+Evaluation returns `x` and `theory`, plus `mean`, `stdev`, `envLower`, `envUpper` and `validCounts` for the whole run. With a one-based `trial` number it returns that trial's `values` alongside the nominal curve. Field evaluations include `layerBounds` and the effective `xUnit`. Absolute field values use an incident irradiance of 1 W/m². A referenced phase evaluation returns the effective reference wavelength and counts only trials with a phase value there. Points without an optical value are `null` or `None`. Use `env` to select an environment by number or ID. Omit it for the original environment.
+
+```javascript
+const design = tf.newDesign('AR');
+design.stack('(HL)^2');
+const run = await design.sampleMonteCarlo({ runs: 40, indexRe: 0.01, seed: 7 });
+const field = { kind: 'field', side: 'front', theta: 0, polarization: 's',
+  wavelengthNm: 550, quantity: 'amplitude', component: 'total', xUnit: 'nm' };
+const spread = await run.evaluate(field);
+const first = await run.evaluate(field, { trial: 1 });
+console.log(spread.mean.length, first.values.length);
+const trial = run.trialDesign(1, 'AR trial 1');
+trial.save(`${trial.name}.tfs`);
+```
+
+```python
+design = tf.new_design("AR")
+design.stack("(HL)^2")
+run = design.sample_monte_carlo(runs=40, index_re=0.01, seed=7)
+field = dict(kind="field", side="front", theta=0, polarization="s",
+             wavelength_nm=550, quantity="amplitude", component="total", x_unit="nm")
+spread = run.evaluate(field)
+first = run.evaluate(field, trial=1)
+print(len(spread["mean"]), len(first["values"]))
+trial = run.trial_design(1, "AR trial 1")
+trial.save(f"{trial.name}.tfs")
+```
+
+The raw calls are `sampleMonteCarlo(design, options)`, `monteCarloView(run, view, { env, trial })` and `monteCarloTrialDesign(run, number, name)`. Pass the sampling call's entire result to the next two calls. The trial-design call returns the design data for `saveDesign`.
 
 ### layerSensitivity / layer_sensitivity
 

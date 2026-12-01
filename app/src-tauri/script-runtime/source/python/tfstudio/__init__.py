@@ -28,6 +28,7 @@ from ._inhomogeneities import Inhomogeneities
 from ._integrals import Integrals
 from ._material_dispersion import MaterialDispersion
 from ._merit import Merit, MeritRow
+from ._monte_carlo import MonteCarloRun
 from ._pulse import Pulse
 from ._roughness import Roughness
 from ._results import (AngleCurve, CheckResult, CleanReport, Curve, LayerSensitivity, MonteCarlo, Progress, RunResult,
@@ -45,6 +46,6 @@ __all__ = ["TFStudio", "Design", "Substrate", "Layers", "Layer", "Environments",
            "SpecReport", "CheckResult", "Yield", "Spectrum", "Curve", "IndexProfile", "LayerThicknesses", "Admittance",
            "ElectricField", "Color", "Integrals", "Ellipsometry", "AngleCurve", "GroupDelay", "Pulse", "Inhomogeneities",
            "Roughness", "Stress", "Progress",
-           "RunResult", "MonteCarlo", "LayerSensitivity", "SensitivityRow", "CleanReport", "Materials", "Material",
+           "RunResult", "MonteCarlo", "MonteCarloRun", "LayerSensitivity", "SensitivityRow", "CleanReport", "Materials", "Material",
            "MaterialDispersion", "App",
            "AppDesign", "Stop", "TFStudioError", "AppError", "ServerError"]

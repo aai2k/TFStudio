@@ -47,6 +47,14 @@ type Layer = { material?: string | null; herpin?: { version?: number; equivalent
 type Design = { incidentMedium?: string | null; exitMedium?: string | null; substrate?: { material?: string | null } | null; frontLayers?: readonly Layer[] | null; backLayers?: readonly Layer[] | null; materials?: Record<string, unknown> | null };
 type Material = CatalogMaterial & { getNK: NonNullable<ReturnType<typeof makeGetNK>> };
 type Resolution = { material: Material; status: 'embedded' | 'catalog' | 'missing' | 'unset'; conflict?: boolean };
+const MAX_DERIVATION_DEPTH = 8;
+const missing = (): Resolution => ({ material: getMaterial('Air') as Material, status: 'missing' });
+const shiftModels = new WeakMap<object, Material>();
+
+/** An offset leaves the validity range and data coverage of its base unchanged. */
+export function offsetMaterialModel(material: object) {
+    return shiftModels.get(material);
+}
 
 // Material objects built from embedded records, keyed by the record itself.
 // Embedded records live on the design, which is React state and is posted to
@@ -147,24 +155,68 @@ export function withHerpinRecords<T extends Design | null | undefined>(design: T
  * @returns {{ material: Object, status: 'embedded'|'catalog'|'missing'|'unset', conflict?: true }}
  */
 export function resolveDesignMaterial(design: Design | null | undefined, id: string | null | undefined): Resolution {
+    return resolveAt(design, id, 0);
+}
+
+function resolveAt(design: Design | null | undefined, id: string | null | undefined, depth: number): Resolution {
     if (!id) return { material: getMaterial('Air') as Material, status: 'unset' };
-    if (parseThermalId(id)) return resolvedAtTemperature(resolveDesignMaterial(design, baseMaterialId(id)), id);
+    if (parseThermalId(id)) {
+        return depth >= MAX_DERIVATION_DEPTH ? missing() : resolvedAtTemperature(resolveAt(design, baseMaterialId(id), depth + 1), id);
+    }
 
     const record = (design?.materials?.[id] ?? herpinRecordFromLayers(design, id)) as SavedMaterial | null | undefined;
+    return typeof record?.shiftOf === 'string' ? fromShift(design, record, depth) : resolveStored(id, record);
+}
+
+function resolveStored(id: string, record: SavedMaterial | null | undefined): Resolution {
     const registered = getMaterialById(id);
     const conflict = !!registered && fromAnotherCatalog(record, id, registered);
-    if (registered && !conflict) return { material: registered, status: 'catalog' };
+    if (registered && !conflict && record?.frozen !== true) return { material: registered, status: 'catalog' };
     if (record) return fromRecord(record, conflict);
 
     // Reachable before initCatalogs runs, when the registry is still empty.
     const legacy = (MATERIAL_MAP as Record<string, Material>)[id];
-    return legacy ? { material: legacy, status: 'catalog' } : { material: getMaterial('Air') as Material, status: 'missing' };
+    return legacy ? { material: legacy, status: 'catalog' } : missing();
+}
+
+// Keep the base model's units, range and constants. Sample it before applying
+// the net offset, so a table's interpolation and any dispersion fit are retained.
+function fromShift(design: Design | null | undefined, record: SavedMaterial, depth: number): Resolution {
+    let ds = depth;
+    let nominalId = record.shiftOf as string;
+    const shifts: SavedMaterial[] = [record];
+    while (ds < MAX_DERIVATION_DEPTH) {
+        ds++;
+        const next = design?.materials?.[nominalId] as SavedMaterial | undefined;
+        if (typeof next?.shiftOf !== 'string') {
+            const base = resolveAt(design, nominalId, ds);
+            if (base.status === 'missing') return base;
+            const sum = (key: 'dn' | 'dk') => shifts.reduceRight((total, shift) => {
+                const delta = shift[key];
+                return total + (typeof delta === 'number' && Number.isFinite(delta) ? delta : 0);
+            }, 0);
+            const dn = sum('dn'), dk = sum('dk');
+            const getNK = (lambda: number): [number, number] => {
+                const [n, k] = base.material.getNK(lambda);
+                return [n + dn, Math.max(0, k + dk)];
+            };
+            const material = {
+                ...base.material, ...record, getNK,
+                formulaNum: null, tabData: undefined, coefficients: undefined, kTable: undefined, dispersionFit: undefined,
+            } as Material;
+            shiftModels.set(material, base.material);
+            return { material, status: 'embedded' };
+        }
+        shifts.push(next);
+        nominalId = next.shiftOf;
+    }
+    return missing();
 }
 
 // resolveDesignMaterial's answer for the definition the design carries.
 function fromRecord(record: SavedMaterial, conflict: boolean): Resolution {
     const material = embeddedMaterial(record);
-    if (!material) return { material: getMaterial('Air') as Material, status: 'missing' };
+    if (!material) return missing();
     return conflict ? { material, status: 'embedded', conflict } : { material, status: 'embedded' };
 }
 
@@ -279,7 +331,18 @@ export function savedMaterialIds(design: Design) {
             pending.push(original);
         }
     }
+    for (const id of ids) {
+        const record = design.materials?.[id] as SavedMaterial | undefined;
+        for (const base of materialDependencies(record)) ids.add(baseMaterialId(base));
+    }
     return [...ids];
+}
+
+/** Material IDs used by the dispersion definition itself. */
+export function materialDependencies(record: SavedMaterial | undefined) {
+    return [record?.shiftOf, ...(Array.isArray(record?.mixOf) ? record.mixOf : []),
+        ...(Array.isArray(record?.scatterOf) ? record.scatterOf : [])]
+        .filter((id): id is string => typeof id === 'string');
 }
 
 /**
@@ -289,13 +352,15 @@ export function savedMaterialIds(design: Design) {
  * still the author's data, for a program that can read it).
  */
 export function savedMaterialRecord(design: Design | null | undefined, id: string) {
+    const record = design?.materials?.[id] as SavedMaterial | undefined;
+    if (typeof record?.shiftOf === 'string' || record?.frozen === true) return record;
     const { material, status } = resolveDesignMaterial(design, id);
     if (status === 'catalog') {
         const uid = localCatalogUid(id);
         return { ...stripGetNK(material), ...(uid ? { catalogUid: uid } : {}) };
     }
     if (status === 'embedded') return stripGetNK(material);
-    return (design?.materials?.[id] as SavedMaterial | undefined) ?? null;
+    return record ?? null;
 }
 
 /**

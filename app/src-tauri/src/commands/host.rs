@@ -487,7 +487,7 @@ pub async fn host_analysis_evaluate(
     let catalogs = state.session().catalogs().cloned();
     if matches!(operation.as_str(),
         "edgeSearchRun" | "monitoringRun" | "monitoringPlan" | "monitoringPreview" |
-        "pulseAnalysisRun" | "plotPointsRun"
+        "pulseAnalysisRun" | "plotPointsRun" | "monteCarloRun" | "monteCarloView"
     ) {
         return tauri::async_runtime::spawn_blocking(move || crate::analysis::evaluate(&operation, payload, catalogs))
             .await.map_err(|error| error.to_string())?;

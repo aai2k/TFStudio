@@ -23,7 +23,7 @@ declare const React: typeof import('react');
 type Words = typeof en.materialEditor;
 type Units = typeof en.units;
 type Material = Parameters<typeof computeReadOnlyCurves>[0] & { id: string; name?: string; formulaNum: number; coefficients?: number[];
-    tabData?: number[][]; nd?: number; vd?: number; density?: number; comment?: string; status?: number;
+    tabData?: number[][]; nd?: number; vd?: number; density?: number; comment?: string; status?: number; shiftOf?: unknown;
     mechanical?: Record<string, number> | null; color?: string };
 type TableOptions = { c: EditorColors; units: Units; wrapStyle?: CSSProperties; fill?: boolean };
 type ViewProps = { selectedMat: Material; sampledTable: number[][]; chartRef: RefObject<HTMLDivElement | null>;
@@ -171,7 +171,7 @@ export function renderReadOnlyMaterial({
             selectedMat.status != null && statusBadge(selectedMat.status, t),
             h('div', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 } },
                 selectedMat.nd && h('span', { style: { fontSize: 12, color: c.textDim } }, `n_d = ${selectedMat.nd.toFixed(5)}`),
-                h('button', {
+                !selectedMat.shiftOf && h('button', {
                     onClick: () => openCopyPicker(selectedMat),
                     style: smallBtn(c, { whiteSpace: 'nowrap' })
                 }, me.copyToCatalog)

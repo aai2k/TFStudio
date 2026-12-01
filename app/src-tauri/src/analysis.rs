@@ -15,6 +15,7 @@ mod material_dispersion;
 mod monitor;
 mod monitor_simulation;
 mod monte_carlo;
+mod trial_design;
 mod needle_manual;
 mod entry_metrics;
 mod layer_sensitivity;
@@ -27,7 +28,7 @@ mod stress;
 use crate::merit_view::{MeritRequest, MeritView};
 use tf_design::Design;
 use tf_optics::cone::spectrum_in_cone;
-use tf_optics::{EvalMode, wavelength_grid_up_to};
+use tf_optics::{EvalMode, wavelength_grid_up_to, wavenumber_grid};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tf_materials::Catalogs;
@@ -71,6 +72,9 @@ pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>
         "monteCarloProgress" => Ok(monte_carlo::progress(&payload)),
         "monteCarloStop" => Ok(monte_carlo::stop(&payload)),
         "trialCurve" => monte_carlo::trial(&payload, catalogs),
+        "monteCarloView" => monte_carlo::view(&payload, catalogs),
+        "monteCarloTrialView" => monte_carlo::trial_view(&payload, catalogs),
+        "monteCarloTrialDesign" => trial_design::save(&payload, catalogs),
         "filterSetup" => filter::filter_setup(&payload, catalogs),
         "filterPrototype" => filter::filter_prototype(&payload, catalogs),
         "filterCurve" => filter::filter_curve(&payload, catalogs),
@@ -161,22 +165,6 @@ fn status_monitors(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Va
 /// The most values one answer may hold: a wavelength counts once for every angle.
 const MAX_POINTS: usize = 100_000;
 
-/// The wavelengths whose wavenumbers 10^7 / lambda (cm^-1, lambda in nm) are evenly spaced
-/// `step_cm1` apart, ascending, with the ends of the range as given (`buildWavenumberGrid` of the
-/// JavaScript app).
-fn wavenumber_grid(start_nm: f64, end_nm: f64, step_cm1: f64, limit: usize) -> Result<Vec<f64>, String> {
-    let first = 1e7 / start_nm;
-    let offsets = wavelength_grid_up_to(0.0, first - 1e7 / end_nm, step_cm1, limit).map_err(|e| e.to_string())?;
-    let mut lambdas: Vec<f64> = offsets.iter().map(|o| (1e7 / (first - o) * 1e9).round() / 1e9).collect();
-    if let Some(head) = lambdas.first_mut() {
-        *head = (start_nm * 1e9).round() / 1e9;
-    }
-    if let Some(tail) = lambdas.last_mut() {
-        *tail = (end_nm * 1e9).round() / 1e9;
-    }
-    Ok(lambdas)
-}
-
 fn number(value: Option<&Value>, default: f64) -> f64 {
     value.and_then(Value::as_f64).unwrap_or(default)
 }
@@ -210,7 +198,7 @@ fn optical_spectra(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Va
         }
         list
     } else if params.get("evenIn").and_then(Value::as_str) == Some("wavenumber") {
-        wavenumber_grid(start, end, number(params.get("wavenumberStep"), 100.0), limit)?
+        wavenumber_grid(start, end, number(params.get("wavenumberStep"), 100.0), limit).map_err(|e| e.to_string())?
     } else {
         let step = number(params.get("lambdaStep"), 5.0);
         wavelength_grid_up_to(start, end, step, limit).map_err(|e| e.to_string())?

@@ -228,7 +228,8 @@ fn requested_hooks(
     args: &[Value],
     hooks: Option<Value>,
 ) -> Result<Vec<String>, String> {
-    if route.is_job() && args.len() > 2 {
+    let positional = if name == "monteCarloView" { 3 } else { 2 };
+    if route.is_job() && args.len() > positional {
         return Err(format!(
             "{name}: its hooks go by name in hooks, not in args"
         ));

@@ -17,6 +17,8 @@ import { BUILTIN_TEMPLATES, DEFAULT_TEMPLATE_ID, blocksFromTemplate } from '../.
 import { gatherDesignData } from '../../../../utils/report/reportData.js';
 import { composeReport } from '../../../../utils/report/template.js';
 import { errorAnalysisSession } from '../../analysis/errorAnalysis/sessionState.js';
+import type { CompletedMonteCarloView } from '../../analysis/errorAnalysis/monteCarloTypes.js';
+import type { MonteCarloReportRun } from '../../../../utils/report/reportData/monteCarlo.js';
 import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { monitorWorksheetSession } from '../../simulation/monitorWorksheet/sessionState.js';
 import { useFineSpecification } from '../../design/specification/useSpecificationResults.js';
@@ -30,8 +32,10 @@ declare const React: typeof import('react');
 type Block = Parameters<typeof useBlockActions>[0]['blocks'][number];
 type Session = ReturnType<typeof reportSession.peek>;
 type Patch = (changes: Partial<Session>) => void;
-type ExternalRow = { id: string; monteCarlo: Record<string, unknown>; worksheet: Record<string, unknown> };
-type External = { monteCarlo: (design: SavedDesign) => object | null; worksheet: (design: SavedDesign) => object | null };
+type ExternalRow = { id: string; monteCarlo: MonteCarloReportRun | null; worksheet: Record<string, unknown> };
+type External = Required<Pick<NonNullable<Parameters<typeof gatherDesignData>[2]>, 'monteCarlo' | 'worksheet'>> & {
+    monteCarloViews: CompletedMonteCarloView[];
+};
 type Status = { kind: 'ok' | 'err' | 'busy'; msg: string } | null;
 type Host = Window & { electronAPI?: { getAppVersion?: () => Promise<string> } };
 const { useCallback, useEffect, useMemo, useRef, useState } = React;
@@ -58,6 +62,7 @@ export function reportLocale(code: string) {
         mw: loc.monitorWorksheet || {},
         meritFunctionEditor: loc.meritFunctionEditor || {},
         units: loc.units || {},
+        analysisLocale: loc,
     };
 }
 
@@ -74,7 +79,6 @@ function useStoreTick(store: { watch: (fn: () => void) => () => void }) {
 // write to any other key of those windows (a divider position, a field being
 // typed) leaves the page alone. A Monte-Carlo run carries the settings it was
 // made with, so the run is all the report reads from that window.
-const MONTE_CARLO_KEYS = ['result'];
 const WORKSHEET_KEYS = ['char', 'theta', 'polarization', 'layersPerChip', 'witnessRatio', 'signalErrorPct', 'absSignalErrorPct', 'maxTerminationErrPct', 'chipMaterial'];
 
 const pick = (values: object, keys: string[]) => Object.fromEntries(keys.map(key => [key, (values as Record<string, unknown>)[key]]));
@@ -89,7 +93,7 @@ function readExternal(designs: SavedDesign[]): ExternalRow[] {
         const side = resolveAvailableSide(worksheet.side, front, back);
         return {
             id: design.id,
-            monteCarlo: pick(errorAnalysisSession.peek(design), MONTE_CARLO_KEYS),
+            monteCarlo: errorAnalysisSession.peek(design).result,
             worksheet: { ...pick(worksheet, WORKSHEET_KEYS), side, ...worksheet.plans[side] },
         };
     });
@@ -97,7 +101,7 @@ function readExternal(designs: SavedDesign[]): ExternalRow[] {
 
 function sameExternal(a: ExternalRow[], b: ExternalRow[]) {
     return a.length === b.length && a.every((entry, i) =>
-        entry.id === b[i]!.id && sameValues(entry.monteCarlo, b[i]!.monteCarlo) && sameValues(entry.worksheet, b[i]!.worksheet));
+        entry.id === b[i]!.id && entry.monteCarlo === b[i]!.monteCarlo && sameValues(entry.worksheet, b[i]!.worksheet));
 }
 
 // What other windows hold and the report prints as is: the Monte-Carlo
@@ -113,12 +117,14 @@ function useExternalResults(designs: SavedDesign[]): External {
     const current = kept.current;
     return useMemo(() => {
         const byId = new Map(current.map(entry => [entry.id, entry]));
+        const views = current.flatMap(entry => entry.monteCarlo?.viewResults ?? []);
         return {
             monteCarlo: (design: SavedDesign) => {
-                const result = byId.get(design.id)?.monteCarlo?.result;
+                const result = byId.get(design.id)?.monteCarlo;
                 return result ? { result } : null;
             },
             worksheet: (design: SavedDesign) => byId.get(design.id)?.worksheet || null,
+            monteCarloViews: [...new Map(views.map(view => [view.key, view])).values()],
         };
     }, [current]);
 }
@@ -312,6 +318,7 @@ export function useReportWindow({ t }: { t: typeof en }) {
         activeDesignId: designCtx.activeDesignId ?? design?.id ?? null,
         scope: state.scope, selectedIds: state.selectedIds, chosen,
         blocks, templateId: state.templateId,
+        monteCarloViews: external.monteCarloViews,
         doc, paper: state.paper, lang, branding,
         html, error, status, previewPaper, exportReady,
         setDoc, setPaper, setLang,

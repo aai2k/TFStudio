@@ -1,25 +1,31 @@
 ---
 title: Monte Carlo
-description: See how random manufacturing errors blur your spectrum and what yield you can expect against the design Specification.
+description: See how manufacturing errors affect spectra, electric fields, dispersion, and specification yield.
 ribbonIcon: error-analysis
 ---
 
-Monte Carlo answers a practical question: if your coater deposits every layer with a realistic random error, how much does the spectrum move, and how often does the result still pass your Specification? Each trial is a copy of the design with fresh random errors in every layer; the window draws the spread of the trials and, against a specification, the yield.
+Monte Carlo estimates how a coating responds to random thickness and index errors. Each trial applies one set of errors to the layers on both coatings. Use that set to see how the spectrum, electric field, or group delay moves and how often the coating still passes its specification.
 
 <!-- shot: error-analysis | 200 trials of 1 % thickness error on the 8-layer 400-1000 nm AR, seed 1, the corridor and the yield against its specification, Errors strip folded -->
 ![Monte Carlo](/screenshots/error-analysis.png)
 
 ## Computed quantities
 
-- **Theoretical** spectrum of the unchanged design (solid), **mean** over the trials (dotted), and the corridor **mean ± k·σ** (shaded), in percent; optionally the **min/max** envelope of all trials.
+- **Theoretical** curve of the original design (solid), **mean** over the trials (dotted), and the corridor **mean ± k·σ** (shaded). **Min/max** shows the envelope of the sampled trials.
 - **Yield**, on a design with a [specification](/design/specification/): the share of trials that pass every requirement, with its 95 % interval, and a red chip with the fail rate of each requirement that fails.
-- **View trials…**: per-environment yields, the requirements and the layers most often behind a failure, and every trial with its $\Delta d$, $\Delta n$ and $\Delta k$. **Load thicknesses into design** copies one trial onto the design, as one undo step.
+- **View trials…** shows per-environment yields, the requirements that failed, and each trial's $\Delta d$, $\Delta n$, and $\Delta k$. **Load thicknesses into design** applies the selected trial's thicknesses in one undo step. **Save trial as new design…** copies the design from the start of the run and applies the selected trial's thickness and index errors. The copy keeps the merit function, specification, loaded curves, and environments. Offset materials appear in the copy's local material catalog and are saved with its `.tfs` file.
 
 A wide corridor means the design is sensitive to manufacturing error. The mean can sit off the theoretical curve where the spectrum is curved: the mean reflectance at an antireflection minimum drifts upward, because every error raises R there.
 
 ## Controls and settings
 
-**T / R / A**, and in **Settings** the **λ** range and step, **AOI** and polarization. The trials run off the window's thread; **Stop** ends a run and keeps the trials counted so far. The surface mode set in the [Design Editor](/design/design-editor/) decides which coatings get errors.
+Use **View** in the top toolbar to change the calculation. The side selector in Monte Carlo is independent of the surface mode in the [Design Editor](/design/design-editor/).
+
+- **T/R/A** offers **Front**, **Back**, and **Total**. Choose one spectral quantity, angle, and polarization. Settings include the spectral range, sampling, and vertical scale.
+- **Electric Field** offers **Front** and **Back**. Choose polarization in the toolbar. Settings include one wavelength, angle, field quantity and component, and the depth axis and its optical reference wavelength. The spread compares equal fractional depths within each layer, shown on the nominal stack's depth axis.
+- **GD/GDD** offers **Front** and **Back**. Choose the quantity, reflection or transmission, and polarization in the toolbar. Settings include the wavelength range, angle, vertical scale, and reference wavelength. All trials use the same wavelength grid, refined where the original or perturbed designs develop sharp features.
+
+**Run** draws errors using the current Errors settings. Switching the view, side, or environment evaluates those same trials. The **Monte Carlo** settings include **#trials** and the **corridor** width. **Stop** ends the active calculation.
 
 **Errors** strip:
 
@@ -30,7 +36,6 @@ A wide corridor means the design is sensitive to manufacturing error. The mean c
 - **σ Re(n) / σ Im(n)**: index errors. k cannot go below zero, so on a layer with $k = 0$ the $\operatorname{Im}(n)$ error only adds absorption.
 - **per-material**: one index error per material instead of per layer, a material drift rather than monitoring scatter.
 - **keep n·d**: ties the thickness error to the index error so the optical thickness at the reference wavelength stays constant. With thickness errors alone it cancels them.
-- **corridor**: $k$ in mean $\pm k \cdot \sigma$, the corridor's width, display only.
 
 **Environment**: on a design with more than one [environment](/design/environments/), **Current** follows the environment the Design Editor shows and a numbered one holds the window on it even while it is switched off. A trial draws one set of errors, and each environment sees its own coating with the same errors, so switching shows another environment's spread from the same trials. A trial passes when it passes in every environment it is judged in. The choice is not saved with the design.
 

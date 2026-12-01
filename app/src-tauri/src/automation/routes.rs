@@ -21,6 +21,7 @@ pub(super) enum Route {
     Refine,
     Synthesize,
     Tolerancing,
+    ToleranceDesign,
 }
 
 use Route::*;
@@ -102,6 +103,9 @@ pub(super) const CALLS: &[(&str, Route)] = &[
     ("synthesize", Synthesize),
     ("monteCarlo", Tolerancing),
     ("estimateYield", Tolerancing),
+    ("sampleMonteCarlo", Tolerancing),
+    ("monteCarloView", Tolerancing),
+    ("monteCarloTrialDesign", ToleranceDesign),
 ];
 
 pub(super) fn lookup(name: &str) -> Option<Route> {
@@ -126,7 +130,9 @@ pub(super) fn hooks(method: &str) -> &'static [&'static str] {
         "needle" => &["signal", "onStart", "onProgress", "onGeneration"],
         "ge" | "structural" => &["signal", "onStart", "onProgress", "onRow"],
         "deep" => &["signal", "onStart", "onEvent"],
-        "characterizeFilm" | "fitBatchMeasurements" => &["signal", "onProgress"],
+        "characterizeFilm" | "fitBatchMeasurements" | "sampleMonteCarlo" | "monteCarloView" => {
+            &["signal", "onProgress"]
+        }
         _ => &[],
     }
 }

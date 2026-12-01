@@ -59,6 +59,32 @@ describe("monteCarloRequest", () => {
     expect(base).toBeDefined();
     expect(base && "design" in base).toBe(false);
   });
+
+  it("freezes material records and keeps a bad inactive environment out of the samples-only request", () => {
+    const film = { id: "film", name: "Film", formulaNum: 102, coefficients: [1.73] };
+    const thermal = {
+      ...design,
+      frontLayers: [layer("f", film.id, 100)],
+      materials: { [film.id]: film },
+      environments: [
+        { id: "base" },
+        { id: "hot", enabled: false, temperatureC: 80, substrate: { material: "missing:glass" } },
+      ],
+    };
+    const request = monteCarloRequest(thermal, params, {
+      samplesOnly: true, environments: ["base", "hot"], qualifiers: [{ id: "T", env: "hot", enabled: true }],
+    });
+    expect(request.useEmbeddedMaterials).toBe(true);
+    expect(request.design.materials?.film).toEqual({ ...film, frozen: true });
+    expect(request.environments?.list.map(entry => entry.id)).toEqual(["base"]);
+    expect(request.environments?.unavailable).toEqual([{ id: "hot", reason: expect.stringContaining("missing:glass") }]);
+    expect(request.environments?.qualifierEnvironments).toEqual([[]]);
+
+    thermal.environments[1]!.enabled = true;
+    expect(() => monteCarloRequest(thermal, params, {
+      samplesOnly: true, environments: ["base", "hot"], qualifiers: [{ id: "T", env: "hot", enabled: true }],
+    })).toThrow("missing:glass");
+  });
 });
 
 describe("trialCurveRequest", () => {

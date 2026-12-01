@@ -45,7 +45,12 @@ impl LogUnit {
         } else {
             fraction.max(LOG_READING_FLOOR)
         };
-        self.sign() * self.scale() * held.log10()
+        self.unclamped_value(held)
+    }
+
+    /// The logarithmic reading before applying the optimizer's numerical floor.
+    pub fn unclamped_value(self, fraction: f64) -> f64 {
+        self.sign() * self.scale() * fraction.log10()
     }
 
     /// The residual scale sigma of a row in this unit: `scale / ln 10` makes a row score

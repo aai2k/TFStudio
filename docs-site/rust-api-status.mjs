@@ -25,6 +25,7 @@ const categories = {
   Refine: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],
   Synthesize: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],
   Tolerancing: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],
+  ToleranceDesign: ['Refinement, synthesis and tolerancing', '优化、综合与容差分析'],
 };
 
 function readCalls() {

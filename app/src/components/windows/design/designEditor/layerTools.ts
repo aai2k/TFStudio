@@ -236,7 +236,7 @@ export function expandHerpinLayer(design: Design, side: Side, layerIdToExpand: s
     // an otherwise-orphaned design-scoped material alive.
     const otherSide = design.surfaceMode === 'symmetric' && side === 'front'
         ? [] : side === 'front' ? design.backLayers || [] : design.frontLayers || [];
-    const stillUsed = savedMaterialIds({ frontLayers: nextLayers, backLayers: otherSide }).includes(layer.material);
+    const stillUsed = savedMaterialIds({ frontLayers: nextLayers, backLayers: otherSide, materials }).includes(layer.material);
     if (!stillUsed && materials?.[layer.material]) {
         materials = { ...materials };
         delete materials[layer.material];

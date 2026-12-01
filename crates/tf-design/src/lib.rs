@@ -23,9 +23,11 @@ mod edit;
 mod error;
 mod file;
 mod layer_ops;
+mod material_snapshot;
 mod materials;
 mod text;
 mod thermal;
+mod trial_design;
 
 pub use catalogs::{CATALOG_FOLDERS, CatalogLoad, load_catalogs, with_catalog_uid};
 pub use design::{Design, Extra, Layer, Substrate, new_design_id, new_layer_id};
@@ -33,5 +35,7 @@ pub use edit::{DormantReason, Follows, MAX_THICKNESS_NM, Side, SurfaceMode, Thic
 pub use error::DesignError;
 pub use file::TFS_VERSION;
 pub use layer_ops::{cleanup_layers, mirror_layers};
+pub use material_snapshot::freeze_materials;
 pub use materials::MaterialStatus;
 pub use thermal::{TemperatureEffects, ThermalChange, thermal_base_id};
+pub use trial_design::{saved_trial_design, trial_offset_base};

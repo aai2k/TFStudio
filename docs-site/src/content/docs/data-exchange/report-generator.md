@@ -15,7 +15,7 @@ A report is an ordered list of blocks, each a table with an optional plot.
 
 - In every report: title, design facts with the stack diagram, layer table, materials, and notes. A template can switch them off but not remove them.
 - From the analysis windows: spectrum, color, integral values, group delay with GDD and TOD, ellipsometry, electric field, refractive index profile, the specification verdict, the merit function operands and a signature line.
-- **Monte Carlo** prints the last run of the [Monte Carlo](/analysis/error-analysis/) window for the design, with its curves, statistics per wavelength and yield; it does not repeat the run.
+- **Monte Carlo** prints a completed spectrum, electric field, or group delay view from the last [Monte Carlo](/analysis/error-analysis/) run. The plot and table use the recorded trials, with the run's error settings, seed, and yield.
 - **Monitoring worksheet** prints the witness-chip table of the [Monitor Worksheet](/simulation/monitor-worksheet/), one row per layer, with that window's chip plan, wavelengths, chip glass and settings for the design.
 
 The layer table lists number, material, thickness and QWOT, layer 1 next to the substrate on both sides. A long stack flows into side-by-side columns, about 150 layers to a page.
@@ -23,6 +23,8 @@ The layer table lists number, material, thickness and QWOT, layer 1 next to the 
 ## Controls and settings
 
 **Add block**, at the foot of the list, adds a block with the settings its window shows now, or its saved defaults if it has not been opened. Tick a block to include it and drag to reorder; its gear sets range and step, angles, curves, plot size and how densely the table samples the curve, and moves or removes it. The spectrum block carries Optical Evaluation's own controls: angle chips, curves with s and p, spectral unit, and the vertical scale (percent, fraction, dB or optical density) with its range.
+
+Add a Monte Carlo block for each view you want to print. In each block's settings choose the view, side, and optionally a specific result from the run. The **Latest matching result** option follows the most recent calculation for that view and side. If the result is missing, select the matching view and settings in the Monte Carlo window to evaluate the recorded trials. The block identifies the design the trials came from and flags differences in the coating stack or material data. Electric field tables sample by number of points and include layer boundaries.
 
 Layer table: **n, OT, FWOT columns** adds the optical-thickness family, trading columns for width. **Group identical periods** merges a repeated period such as (H L) × 24 into one row; only rows identical at the printed precision merge, so a refined stack prints every layer.
 

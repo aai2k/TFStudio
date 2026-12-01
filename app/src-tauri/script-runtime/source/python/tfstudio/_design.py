@@ -20,6 +20,7 @@ from ._stress import Stress
 from ._integrals import Integrals
 from ._production import edge_filter_of, monitor_worksheet_of, process_steps_of, run_options
 from ._merit import Merit
+from ._monte_carlo import MonteCarloRun
 from ._names import api_names
 from ._needle import candidate_argument, needle_profile_of
 from ._pulse import Pulse
@@ -3139,6 +3140,20 @@ class Design:
         return self._in_environment(
             lambda found, environment: MonteCarlo(found, mode_in(self._data, environment, mode), mode, environment),
             result, settings.get("env"))
+
+    def sample_monte_carlo(self, **settings):
+        """Record manufacturing errors once for spectrum, field and delay calculations.
+
+        Accepts runs, thickness_rel_pct, thickness_abs_nm, index_re, index_im,
+        distribution, seed, per_material_errors, keep_optical_thickness,
+        corridor_sigma, progress and stop. A stopped sampling run returns the
+        trials it completed. The result retains the design used for the run.
+        """
+        hooks = run_hooks(settings, lambda: ["onProgress"])
+        words = Words("sampleMonteCarlo", "sample_monte_carlo", extra=("progress", "stop"))
+        with worded(words):
+            sampled = self._calls.sampleMonteCarlo(self._data, api_names(settings), hooks)
+        return MonteCarloRun(self._calls, sampled)
 
     def layer_sensitivity(self, *, step="nm", **settings):
         """How much the merit moves when each layer's thickness is off, as

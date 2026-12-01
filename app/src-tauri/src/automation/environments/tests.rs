@@ -303,3 +303,29 @@ fn hot_environment_total_spectrum_matches_javascript() {
         }
     }
 }
+
+#[test]
+fn a_saved_trial_offsets_the_swapped_hot_material_and_keeps_its_thickness_factor() {
+    let (raw, catalogs) = thermal_design();
+    let env = &raw["environments"][1];
+    let original = parse_design(&raw, &catalogs).unwrap();
+    let projected = materialize(&raw, env, "spectrum", &catalogs).unwrap();
+    let expected = parse_design(&projected, &catalogs).unwrap();
+    let count = original.front_layers.len();
+    let trial = tf_design::saved_trial_design(
+        original.clone(),
+        &json!({ "i": 1, "dThkF": vec![0.3; count], "dThkB": vec![0.0; original.back_layers.len()], "dnF": vec![0.02; count], "dkF": vec![-0.001; count] }),
+        "Hot trial", "trial offset",
+    ).unwrap();
+    let saved = serde_json::to_value(trial).unwrap();
+    let projected_trial = materialize(&saved, env, "spectrum", &catalogs).unwrap();
+    let hot_trial = parse_design(&projected_trial, &catalogs).unwrap();
+    let factors = layer_thickness_factors(&raw, env, &original, &original.front_layers);
+    for (index, (actual, nominal)) in hot_trial.front_layers.iter().zip(&expected.front_layers).enumerate() {
+        close(actual.thickness_nm(), nominal.thickness_nm() + 0.3 * factors[index].unwrap_or(1.0));
+        let result = hot_trial.layer_material(actual).unwrap().nk(430.0);
+        let expected = expected.layer_material(nominal).unwrap().nk(430.0);
+        close(result.n, expected.n + 0.02);
+        close(result.k, (expected.k - 0.001).max(0.0));
+    }
+}

@@ -1,9 +1,10 @@
 import { environmentLabel } from '../../design/environments/currentEnvironment.js';
 import { formatYieldInterval, tableStyles, yieldColor } from './ui.js';
+import { trialViewSummary } from './trialViewSummary.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { CSSProperties } from 'react';
-import type { MonteCarloResult, MonteCarloSpec, MonteCarloYield, MonteCarloEnvironment } from './monteCarloTypes.js';
+import type { CompletedMonteCarloView, MonteCarloResult, MonteCarloSpec, MonteCarloYield, MonteCarloEnvironment } from './monteCarloTypes.js';
 import type { buildLayerStatistics, buildSpectralSpread } from './trialModel.js';
 declare const React: typeof import('react');
 type Words = typeof en.errorAnalysis;
@@ -85,15 +86,13 @@ function WorstLayers({ c, ea, units, layers, haveFails, th, td }: Common & Table
     );
 }
 
-const formatPercent = (value: number | null | undefined) => value == null ? '—' : (value * 100).toFixed(2) + '%';
-
-function OverviewStatistics({ result, corridorSigma, blockLbl, c, ea }: Common & { result: MonteCarloResult; corridorSigma: number; blockLbl: CSSProperties }) {
+function OverviewStatistics({ result, label, corridorSigma, blockLbl, c, ea }: Common & { result: MonteCarloResult; label: string; corridorSigma: number; blockLbl: CSSProperties }) {
     const sp = result.spec;
     const yieldCol = yieldColor(c, sp?.yield);
     return h(React.Fragment, null,
         h('div', { style: blockLbl }, ea.statsOverview || 'Overview'),
         h(StatRow, { c, label: ea.trialsDone || 'Trials', value: String(result.nTrials) }),
-        h(StatRow, { c, label: ea.statCharacteristic || 'Characteristic', value: String(result.char) }),
+        label && h(StatRow, { c, label: ea.statCharacteristic, value: label }),
         corridorSigma != null && h(StatRow, { c, label: ea.statCorridor || 'Corridor', value: `±${corridorSigma}σ` }),
         sp && h(StatRow, {
             c, label: ea.specYield || 'Spec yield',
@@ -111,17 +110,18 @@ function OverviewStatistics({ result, corridorSigma, blockLbl, c, ea }: Common &
     );
 }
 
-function SpreadStatistics({ spread, corridorSigma, blockLbl, c, ea, units }: Common & { spread: Spread; corridorSigma: number; blockLbl: CSSProperties; units: Units }) {
+function SpreadStatistics({ spread, blockLbl, c, ea, format, xUnit }: Common & { spread: Spread; blockLbl: CSSProperties;
+    format: (value: number | null | undefined) => string; xUnit: string }) {
     return h(React.Fragment, null,
-        h('div', { style: blockLbl }, ea.statsSpread || 'Spectral spread (Monte Carlo σ)'),
-        h(StatRow, { c, label: ea.statMeanSigma || 'Mean σ', value: formatPercent(spread.meanSig) }),
+        h('div', { style: blockLbl }, ea.statsSpread),
+        h(StatRow, { c, label: ea.statMeanSigma, value: format(spread.meanSig) }),
         h(StatRow, {
-            c, label: ea.statPeakSigma || 'Peak σ',
-            value: `${formatPercent(spread.maxSig)}${spread.maxLam != null ? `  @ ${spread.maxLam} ${units.nm}` : ''}`,
+            c, label: ea.statPeakSigma,
+            value: `${format(spread.maxSig)}${spread.maxLam != null ? `  @ ${Number(spread.maxLam.toPrecision(6))} ${xUnit}` : ''}`,
         }),
         h(StatRow, {
-            c, label: ea.statCorridorWidth || `Mean corridor width (±${corridorSigma ?? 1}σ)`,
-            value: formatPercent(spread.meanWidth),
+            c, label: ea.statCorridorWidth,
+            value: format(spread.meanWidth),
         }),
     );
 }
@@ -140,7 +140,9 @@ function WorstLayersSection({ layers, haveFails, blockLbl, th, td, c, ea, units 
     );
 }
 
-export function TrialStatisticsPanel({ result, stats, spread, corridorSigma, c, ea, units }: Common & { result: MonteCarloResult; stats: Stats; spread: Spread; corridorSigma: number; units: Units }) {
+export function TrialStatisticsPanel({ result, selectedView, stats, spread, corridorSigma, c, ea, t, units }: Common & {
+    result: MonteCarloResult; selectedView?: CompletedMonteCarloView; stats: Stats; spread: Spread; corridorSigma: number; t: typeof en; units: Units;
+}) {
     const { th, td } = tableStyles(c);
     const blockLbl: CSSProperties = { fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: c.textDim, margin: '4px 0 2px' };
     const sp = result.spec;
@@ -149,10 +151,11 @@ export function TrialStatisticsPanel({ result, stats, spread, corridorSigma, c, 
         .sort((a, b) => b.failRate - a.failRate);
     const haveFails = stats.nFailTrials > 0;
     const layers = (haveFails ? stats.byOffender : stats.byRms).slice(0, 12);
+    const summary = trialViewSummary({ result, selectedView, legacy: spread, corridorSigma, t });
 
     return h('div', { style: { flex: 1, minHeight: 0, overflowY: 'auto', padding: '10px 14px' } },
-        h(OverviewStatistics, { result, corridorSigma, blockLbl, c, ea }),
-        h(SpreadStatistics, { spread, corridorSigma, blockLbl, c, ea, units }),
+        h(OverviewStatistics, { result, label: summary.label, corridorSigma, blockLbl, c, ea }),
+        summary.spread && h(SpreadStatistics, { spread: summary.spread, blockLbl, c, ea, format: summary.format, xUnit: summary.xUnit }),
         sp && h('div', { style: blockLbl }, ea.worstReqs || 'Worst requirements'),
         h(WorstRequirements, { c, ea, sp, offenders, th, td }),
         h(WorstLayersSection, { layers, haveFails, blockLbl, th, td, c, ea, units }),

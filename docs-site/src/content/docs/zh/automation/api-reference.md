@@ -25,7 +25,7 @@ description: "TFStudio 脚本所用的对象，JavaScript 与 Python 两种写�
 | 镀膜文件 | `saveZemaxCoating`, `readZemaxCoating`, `importZemaxCoating`, `saveCodevCoating`, `readCodevCoating`, `importCodevCoating` |
 | 实测曲线 | `readSpectrumFile`, `readEllipsometryFile`, `measuredDifference`, `addMeasuredCurves`, `exportMeasuredCurves`, `fitMeasured` |
 | 批量测量与薄膜表征 | `batchMeasurements`, `setBatchMeasurements`, `batchMeasurementSurface`, `characterizeFilm`, `fitBatchMeasurements` |
-| 优化、综合与容差分析 | `runHooks`, `refine`, `synthesize`, `monteCarlo`, `estimateYield` |
+| 优化、综合与容差分析 | `runHooks`, `refine`, `synthesize`, `monteCarlo`, `estimateYield`, `sampleMonteCarlo`, `monteCarloView`, `monteCarloTrialDesign` |
 
 评价函数支持实测曲线、PPEF、光谱的光锥平均，以及带符号的薄膜力。膜厚优化和综合使用同一膜层方案，在各启用环境中评分，并考虑温度变化和材料替换。在光锥照明下，综合过程的数值轨迹可能与旧版不同。
 
@@ -2809,6 +2809,56 @@ design.environments.add(name="Under water", incident_medium="H2O")
 for one in design.monte_carlo(400, 700, runs=50, step=5, seed=1, env="all"):
     print(one.environment["number"], one.environment["name"], max(one.stdev))
 ```
+
+### sampleMonteCarlo / sample_monte_carlo
+
+| JavaScript | Python |
+| ---------- | ------ |
+| `await design.sampleMonteCarlo(options)` | `design.sample_monte_carlo(**options)` |
+| `await run.evaluate(view, { env, trial, progress, stop })` | `run.evaluate(view, env=..., trial=..., progress=..., stop=...)` |
+| `run.trialDesign(number, name)` | `run.trial_design(number, name)` |
+
+抽取一组膜层误差后，可以在多个视图中使用同一组试验，也可以保存其中一次试验。计算结果保留原始设计和两侧的抽样误差。已完成的试验次数在 JavaScript 中为 `run.nTrials`，在 Python 中为 `run.n_trials`。两种客户端都提供 `seed`、`settings`、`spec` 和 `trials`。
+
+抽样选项包括 `runs`（1 至 100,000）、`thicknessRelPct`、`thicknessAbsNm`、`indexRe`、`indexIm`、`distribution`、`seed`、`perMaterialErrors`、`keepOpticalThickness` 和 `corridorSigma`。Python 使用下划线命名。抽样和视图计算的 `progress` 与 `stop` 参数和 `monteCarlo` 一致。停止抽样会保留已完成的试验，停止视图计算会返回 `null` 或 `None`。
+
+每种视图都需指定 `side`、以度为单位的 `theta` 和 `polarization`（`avg`、`s` 或 `p`）。
+
+| `kind` | 除几何条件外的设置 | 坐标轴 |
+| --- | --- | --- |
+| `spectrum` | `char`（`T`、`R` 或 `A`）、`lambdaStart`、`lambdaEnd`、`lambdaStep`。按等波数间隔采样时，将 `evenIn` 设为 `"wavenumber"`，并用 cm⁻¹ 指定 `wavenumberStep`。可选前面 `front`、后面 `back` 或整体 `total`。 | 波长为 nm。`yScale` 可设为 `percent`（默认）、`fraction`、`dB` 或 `OD`（仅适用于 `T`）。 |
+| `field` | `wavelengthNm`、`quantity`（`amplitude`、`fractionSquared` 或 `absoluteSquared`）、`component`（`total`、`tangential` 或 `normal`）、`xUnit`（`nm`、`OT`、`QWOT` 或 `FWOT`）以及可选的 `axisRefNm`。可选 `front` 或 `back`。 | 标称膜系的深度，电场为 V/m、百分比或 (V/m)² |
+| `delay` | `lambdaStart`、`lambdaEnd`、`response`（`R` 或 `T`）、`quantity`（`gd`、`gdd`、`tod`、`cdc` 或 `phase`）以及可选的 `referenceNm`。可选 `front` 或 `back`。 | 波长为 nm，纵坐标为 fs、fs²、fs³、fs/nm 或度 |
+
+视图计算返回 `x` 和 `theory`。整组试验还返回 `mean`、`stdev`、`envLower`、`envUpper` 和 `validCounts`。指定从 1 开始的 `trial` 编号时，同时返回该次试验的 `values` 和标称曲线。电场视图还包括 `layerBounds` 和实际采用的 `xUnit`。绝对电场值按 1 W/m² 的入射辐照度计算。计算相对相位时会返回实际采用的参考波长，并仅统计在该波长处有相位值的试验。没有光学计算值的点以 `null` 或 `None` 表示。用 `env` 按编号或 ID 选择环境。省略时使用原始环境。
+
+```javascript
+const design = tf.newDesign('AR');
+design.stack('(HL)^2');
+const run = await design.sampleMonteCarlo({ runs: 40, indexRe: 0.01, seed: 7 });
+const field = { kind: 'field', side: 'front', theta: 0, polarization: 's',
+  wavelengthNm: 550, quantity: 'amplitude', component: 'total', xUnit: 'nm' };
+const spread = await run.evaluate(field);
+const first = await run.evaluate(field, { trial: 1 });
+console.log(spread.mean.length, first.values.length);
+const trial = run.trialDesign(1, 'AR trial 1');
+trial.save(`${trial.name}.tfs`);
+```
+
+```python
+design = tf.new_design("AR")
+design.stack("(HL)^2")
+run = design.sample_monte_carlo(runs=40, index_re=0.01, seed=7)
+field = dict(kind="field", side="front", theta=0, polarization="s",
+             wavelength_nm=550, quantity="amplitude", component="total", x_unit="nm")
+spread = run.evaluate(field)
+first = run.evaluate(field, trial=1)
+print(len(spread["mean"]), len(first["values"]))
+trial = run.trial_design(1, "AR trial 1")
+trial.save(f"{trial.name}.tfs")
+```
+
+原始调用为 `sampleMonteCarlo(design, options)`、`monteCarloView(run, view, { env, trial })` 和 `monteCarloTrialDesign(run, number, name)`。后两个调用都接收抽样调用的完整结果。试验设计调用返回可交给 `saveDesign` 的设计数据。
 
 ### layerSensitivity / layer_sensitivity
 

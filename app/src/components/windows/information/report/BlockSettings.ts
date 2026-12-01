@@ -19,16 +19,21 @@ import { blockName } from './blockText.js';
 import { TextArea, AngleListField, PanelButton } from './controls.js';
 import { RAIL_WIDTH } from './BlockRail.js';
 import { DISPERSION_QUANTITY_KEYS } from '../../../../utils/report/sections/dispersion.js';
+import {
+    describeReportMonteCarloView, monteCarloReportSide, monteCarloReportViewName, reportMonteCarloViews,
+} from '../../../../utils/report/reportData/monteCarlo.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import type { MonteCarloReportSelection } from '../../../../utils/report/reportData/monteCarlo.js';
+import type { CompletedMonteCarloView } from '../../analysis/errorAnalysis/monteCarloTypes.js';
 import type en from '../../../../constants/locales/en.js';
 
 declare const React: typeof import('react');
 type Words = typeof en.report.window;
-type Settings = { plot: string; tableStep: number; lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep: number; thetas: number[]; spectralUnit: string; yAuto: boolean; yMin: number; yMax: number; yScale: string; curves: Record<string, boolean>; lambda: number | null; theta: number; stackDiagram: boolean; columns: string | number; extended: boolean; groupPeriods: boolean; table: boolean; text: string; characteristic: string; pol: string; observer: string; illuminant: string; step: number; exposure: string; polarization: string; target: string; side: string; quantities: Record<string, boolean>; showPsi: boolean; showDelta: boolean; envelope: boolean };
+type Settings = { plot: string; tableStep: number; lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep: number; thetas: number[]; spectralUnit: string; yAuto: boolean; yMin: number; yMax: number; yScale: string; curves: Record<string, boolean>; lambda: number | null; theta: number; stackDiagram: boolean; columns: string | number; extended: boolean; groupPeriods: boolean; table: boolean; text: string; characteristic: string; pol: string; observer: string; illuminant: string; step: number; exposure: string; polarization: string; target: string; side: string; quantities: Record<string, boolean>; showPsi: boolean; showDelta: boolean; envelope: boolean } & MonteCarloReportSelection;
 type SetField = (key: string, value: unknown) => void;
 type Common = { c: Palette; W: Words; s: Settings; set: SetField };
-type FormProps = Common & { t: typeof en; patch: (changes: object) => void; design?: SavedDesign | null };
+type FormProps = Common & { t: typeof en; patch: (changes: object) => void; design?: SavedDesign | null; monteCarloViews?: CompletedMonteCarloView[] };
 const { createElement: h } = React;
 
 const FONT = 'system-ui, -apple-system, sans-serif';
@@ -43,13 +48,14 @@ function PlotRow({ c, W, s, set }: Common) {
         h(ChoiceGroup, { c, items: plotItems(W), activeId: s.plot, onSelect: id => set('plot', id) }));
 }
 
-// A table is on when its step is positive; switching it on restores a 10 nm step.
-function TableRow({ c, W, s, set }: Common) {
+// A table is on when its step is positive. Field tables sample by row so the
+// step has the same meaning on physical and optical depth axes.
+function TableRow({ c, W, s, set, points = false }: Common & { points?: boolean }) {
     const on = s.tableStep > 0;
     return h(SettingRow, { c, label: W.tableEvery },
         h(CheckField, { c, label: '', checked: on, onChange: e => set('tableStep', e.target.checked ? 10 : 0) }),
-        h(NumInput, { c, value: on ? s.tableStep : 10, positive: true, step: 1, width: 56, disabled: !on, onChange: v => set('tableStep', v) }),
-        h('span', { style: { fontSize: 11, color: c.textDim } }, W.nm));
+        h(NumInput, { c, value: on ? s.tableStep : 10, positive: true, integer: points, step: 1, width: 56, disabled: !on, onChange: v => set('tableStep', v) }),
+        h('span', { style: { fontSize: 11, color: c.textDim } }, points ? W.mcPoints : W.nm));
 }
 
 function RangeRows({ c, W, s, set }: Common) {
@@ -128,6 +134,40 @@ const COLOR_ANGLE_TOP = ANALYSIS_DEFAULTS.colorEvaluation.lists.thetas.max;
 const EXPOSURES = ANALYSIS_DEFAULTS.colorEvaluation.enums.exposure.options;
 
 const polItems = (W: Words) => [{ id: 'avg', label: W.polAvg }, { id: 's', label: 's' }, { id: 'p', label: 'p' }];
+
+function monteCarloRows({ c, t, W, s, set, patch, monteCarloViews = [] }: FormProps) {
+    const view = s.mcView ?? 'spectrum';
+    const side = s.mcSide ?? '';
+    const key = s.mcViewKey ?? '';
+    const sides = view === 'spectrum' ? ['front', 'back', 'total'] : ['front', 'back'];
+    const results = reportMonteCarloViews(monteCarloViews, s);
+    const resultOptions = results.map(entry => ({ id: entry.key, label: describeReportMonteCarloView(entry, t) }));
+    if (key && !results.some(entry => entry.key === key)) resultOptions.push({ id: key, label: W.mcUnavailableResult });
+    return [
+        h(SettingRow, { c, key: 'view', label: W.mcView },
+            h(SelectField, {
+                c, width: 216, value: view,
+                options: ['spectrum', 'field', 'delay'].map(id => ({ id, label: monteCarloReportViewName(id, W) })),
+                onChange: id => patch({ mcView: id, mcSide: id === 'spectrum' || side !== 'total' ? side : '', mcViewKey: '' }),
+            })),
+        h(SettingRow, { c, key: 'side', label: W.mcSide },
+            h(SelectField, {
+                c, width: 216, value: side,
+                options: [{ id: '', label: W.mcAnySide }, ...sides.map(id => ({ id, label: monteCarloReportSide(id, W) }))],
+                onChange: id => patch({ mcSide: id, mcViewKey: '' }),
+            })),
+        h(SettingRow, { c, key: 'result', label: W.mcResult },
+            h(SelectField, {
+                c, width: 216, value: key,
+                options: [{ id: '', label: W.mcLatestResult }, ...resultOptions], onChange: id => set('mcViewKey', id),
+            })),
+        h('div', { key: 'hint', style: { fontSize: 10, color: c.textDim, lineHeight: 1.5, marginBottom: 6 } }, W.monteCarloHint),
+        h(PlotRow, { key: 'plot', c, W, s, set }),
+        h(TableRow, { key: 'table', c, W, s, set, points: view === 'field' }),
+        h(SettingRow, { c, key: 'envelope', label: '' },
+            h(CheckField, { c, label: W.envelope, checked: !!s.envelope, onChange: e => set('envelope', e.target.checked) })),
+    ];
+}
 
 const FORMS: Record<string, (props: FormProps) => import('react').ReactNode> = {
     facts: ({ c, W, s, set }) => h(CheckField, { c, label: W.stackDiagram, checked: !!s.stackDiagram, onChange: e => set('stackDiagram', e.target.checked) }),
@@ -210,13 +250,7 @@ const FORMS: Record<string, (props: FormProps) => import('react').ReactNode> = {
         h(LambdaRow, { key: 'lambda', c, W, s, set, design }),
         h(PlotRow, { key: 'plot', c, W, s, set }),
     ],
-    monteCarlo: ({ c, W, s, set }) => [
-        h('div', { key: 'hint', style: { fontSize: 10, color: c.textDim, lineHeight: 1.5, marginBottom: 6 } }, W.monteCarloHint),
-        h(PlotRow, { key: 'plot', c, W, s, set }),
-        h(TableRow, { key: 'table', c, W, s, set }),
-        h(SettingRow, { c, key: 'envelope', label: '' },
-            h(CheckField, { c, label: W.envelope, checked: !!s.envelope, onChange: e => set('envelope', e.target.checked) })),
-    ],
+    monteCarlo: monteCarloRows,
     worksheet: ({ c, W }) => h('div', { style: { fontSize: 10, color: c.textDim, lineHeight: 1.5 } }, W.worksheetHint),
 };
 
@@ -235,7 +269,7 @@ export function OverlayCatcher({ onClose }: { onClose: () => void }) {
     return h('div', { onClick: onClose, style: { position: 'absolute', inset: 0, zIndex: 49 } });
 }
 
-export function BlockSettingsPanel({ c, W, t, block, index, count, design, onChange, onMove, onRemove, onClose }: { c: Palette; W: Words; t: typeof en; block: { id: string; type: string; settings: object }; index: number; count: number; design?: SavedDesign | null; onChange: (id: string, changes: object) => void; onMove: (id: string, delta: number) => void; onRemove: (id: string) => void; onClose: () => void }) {
+export function BlockSettingsPanel({ c, W, t, block, index, count, design, monteCarloViews, onChange, onMove, onRemove, onClose }: { c: Palette; W: Words; t: typeof en; block: { id: string; type: string; settings: object }; index: number; count: number; design?: SavedDesign | null; monteCarloViews?: CompletedMonteCarloView[]; onChange: (id: string, changes: object) => void; onMove: (id: string, delta: number) => void; onRemove: (id: string) => void; onClose: () => void }) {
     // Completed with the type's defaults, so a block made before a setting
     // existed still shows every control.
     const s = withDefaults(block.type, block.settings) as Settings;
@@ -247,7 +281,7 @@ export function BlockSettingsPanel({ c, W, t, block, index, count, design, onCha
         h(OverlayCatcher, { key: 'catcher', onClose }),
         h('div', { key: 'panel', style: overlayPanelStyle(c, 340) },
             h('div', { style: { fontSize: 12, fontWeight: 600, paddingBottom: 6 } }, blockName(W, block.type)),
-            Form ? Form({ c, W, t, s, set, patch, design }) : null,
+            Form ? Form({ c, W, t, s, set, patch, design, monteCarloViews }) : null,
             h('div', { style: { display: 'flex', gap: 6, marginTop: 10, paddingTop: 8, borderTop: `1px solid ${c.border}` } },
                 h(PanelButton, { c, label: W.moveUp, disabled: index === 0, onClick: () => onMove(block.id, -1) }),
                 h(PanelButton, { c, label: W.moveDown, disabled: index >= count - 1, onClick: () => onMove(block.id, 1) }),

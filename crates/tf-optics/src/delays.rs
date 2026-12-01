@@ -325,33 +325,53 @@ pub fn delay_spectrum(
     lambda_end_nm: f64,
     preview: bool,
 ) -> DelaySpectrum {
-    let (start, end) = (
-        lambda_start_nm.min(lambda_end_nm),
-        lambda_start_nm.max(lambda_end_nm),
-    );
     let mut points = Points {
         evaluator,
         polarization,
         cache: HashMap::new(),
     };
+    let (wavelengths, knots, base_count, adaptive_count) =
+        delay_grid(&mut points, lambda_start_nm, lambda_end_nm, preview);
+    spectrum_values(points, wavelengths, &knots, base_count, adaptive_count)
+}
+
+/// Wavelengths sampled by a delay spectrum, without preparing its output curves.
+pub fn delay_wavelengths(
+    evaluator: &PhaseEvaluator,
+    polarization: PolarizationChoice,
+    lambda_start_nm: f64,
+    lambda_end_nm: f64,
+) -> Vec<f64> {
+    let mut points = Points {
+        evaluator,
+        polarization,
+        cache: HashMap::new(),
+    };
+    delay_grid(&mut points, lambda_start_nm, lambda_end_nm, false).0
+}
+
+fn delay_grid(
+    points: &mut Points<'_>,
+    lambda_start_nm: f64,
+    lambda_end_nm: f64,
+    preview: bool,
+) -> (Vec<f64>, Vec<f64>, usize, usize) {
+    let (start, end) = (
+        lambda_start_nm.min(lambda_end_nm),
+        lambda_start_nm.max(lambda_end_nm),
+    );
     let base = automatic_grid(start, end, preview);
+    let base_count = base.len();
     // A preview reads no knots either: finding them walks every table the stack uses. The
     // points the refinement added are counted before the knots join them.
-    let (wavelengths, knots, adaptive_point_count) = if preview {
-        (base.clone(), Vec::new(), 0)
-    } else {
-        let refined = adaptive_grid(&base, &mut points);
-        let adaptive = refined.len() - base.len();
-        let (wavelengths, knots) = knot_grid(refined, &evaluator.knot_wavelengths_nm(), start, end);
-        (wavelengths, knots, adaptive)
-    };
-    spectrum_values(
-        points,
-        wavelengths,
-        &knots,
-        base.len(),
-        adaptive_point_count,
-    )
+    if preview {
+        return (base, Vec::new(), base_count, 0);
+    }
+    let refined = adaptive_grid(&base, points);
+    let adaptive = refined.len() - base_count;
+    let (wavelengths, knots) =
+        knot_grid(refined, &points.evaluator.knot_wavelengths_nm(), start, end);
+    (wavelengths, knots, base_count, adaptive)
 }
 
 /// The delays on a requested uniform grid, with the end appended where needed.

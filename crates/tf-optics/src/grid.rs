@@ -71,6 +71,27 @@ pub fn wavelength_grid_up_to(
     Ok(grid)
 }
 
+/// Wavelengths in nm, ascending, with their wavenumbers evenly spaced by `step_cm1`.
+/// Includes the two ends of the wavelength range.
+pub fn wavenumber_grid(
+    start_nm: f64,
+    end_nm: f64,
+    step_cm1: f64,
+    limit: usize,
+) -> Result<Vec<f64>, OpticsError> {
+    let first = 1e7 / start_nm;
+    let offsets = wavelength_grid_up_to(0.0, first - 1e7 / end_nm, step_cm1, limit)?;
+    let round = |nm: f64| (nm * PER_ROUNDING_NM).round() / PER_ROUNDING_NM;
+    let mut lambdas: Vec<f64> = offsets.iter().map(|o| round(1e7 / (first - o))).collect();
+    if let Some(head) = lambdas.first_mut() {
+        *head = round(start_nm);
+    }
+    if let Some(tail) = lambdas.last_mut() {
+        *tail = round(end_nm);
+    }
+    Ok(lambdas)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

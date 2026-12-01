@@ -241,14 +241,19 @@ impl Statistics {
     }
 
     /// The result of the trials so far.
-    pub fn result(&self, request: &Request, seed: u32) -> Value {
+    pub fn result(self, request: &Request, seed: u32) -> Value {
         let options = &request.options;
         let curves: Vec<Value> = self
             .spreads
             .iter()
             .map(|s| s.curves(self.trials_done, options.corridor_sigma))
             .collect();
-        let mut result = curves[0].clone();
+        let mut result = curves.first().cloned().unwrap_or_else(|| {
+            json!({
+                "lambda": [], "theory": [], "mean": [], "stdev": [], "lower": [],
+                "upper": [], "envLower": [], "envUpper": []
+            })
+        });
         result["nTrials"] = json!(self.trials_done);
         result["char"] = json!(options.quantity.to_string());
         result["seed"] = json!(seed);
@@ -264,7 +269,7 @@ impl Statistics {
         });
         result["spec"] = self.spec_summary(request);
         result["trials"] = if options.record_trials {
-            Value::Array(self.records.clone())
+            Value::Array(self.records)
         } else {
             Value::Null
         };

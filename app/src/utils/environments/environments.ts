@@ -36,7 +36,7 @@ import type { SavedLayer } from '../io/newDesign.js';
 
 type Environment = { id: string; name?: string | null; enabled?: boolean; incidentMedium?: string | null; exitMedium?: string | null; substrate?: Substrate | null; thicknessFactors?: Record<string, number> | null; materialSwaps?: Record<string, string> | null; cone?: object | null; mfEvalMode?: string | null; temperatureC?: number | null };
 type Substrate = { material?: string; thickness?: number };
-type Design = { environments?: Environment[] | null; meritOperands?: Array<{ env?: string | null }> | null; incidentMedium?: string | null; exitMedium?: string | null; substrate?: Substrate | null; frontLayers?: SavedLayer[] | null; backLayers?: SavedLayer[] | null; cone?: object | null; mfEvalMode?: string | null; stress?: { temperatureC?: number | null } | null };
+type Design = { environments?: Environment[] | null; meritOperands?: Array<{ env?: string | null }> | null; incidentMedium?: string | null; exitMedium?: string | null; substrate?: Substrate | null; frontLayers?: SavedLayer[] | null; backLayers?: SavedLayer[] | null; cone?: object | null; mfEvalMode?: string | null; stress?: { temperatureC?: number | null } | null; materials?: Record<string, unknown> | null };
 type MaterialDesign = Parameters<typeof designMaterialOf>[0];
 type Resolve = (id: string) => object | null | undefined;
 type Effects = ReturnType<typeof temperatureEffects> & { deltaT: number };
@@ -137,11 +137,41 @@ function depositedAs(env: Environment, named: string, effects: Effects | null) {
     return { factor: (factor ?? 1) * film.thicknessFactor, material: film.id };
 }
 
+function trialOffset(design: Design, id: string) {
+    const record = design.materials?.[id] as { trialOffset?: unknown; shiftOf?: unknown } | undefined;
+    return record?.trialOffset === true && typeof record.shiftOf === 'string'
+        ? { ...record, shiftOf: record.shiftOf } : null;
+}
+
+/** An environment's factor and swap are keyed by the film it perturbs. */
+export function nominalLayerMaterialId(input: object, id: string) {
+    return trialOffset(input as Design, id)?.shiftOf ?? id;
+}
+
+// An environment changes the nominal film first. Keep the trial material's id
+// and apply its measured offsets to the resulting film.
+function trialMaterialsIn(design: Design, env: Environment, effects: Effects | null) {
+    const projected: Record<string, unknown> = {};
+    for (const id of Object.keys(design.materials || {})) {
+        const offset = trialOffset(design, id);
+        if (!offset) continue;
+        const { material } = depositedAs(env, offset.shiftOf, effects);
+        if (material !== offset.shiftOf) projected[id] = { ...offset, shiftOf: material };
+    }
+    return Object.keys(projected).length ? { materials: { ...design.materials, ...projected } } : {};
+}
+
+function layerDeposit(design: Design, env: Environment, named: string, effects: Effects | null) {
+    const nominal = nominalLayerMaterialId(design, named);
+    const deposit = depositedAs(env, nominal, effects);
+    return nominal === named ? deposit : { ...deposit, material: named };
+}
+
 // `layers` as the environment deposits them (depositedAs).
-function layersIn(layers: SavedLayer[], env: Environment, effects: Effects | null) {
+function layersIn(design: Design, layers: SavedLayer[], env: Environment, effects: Effects | null) {
     if (!env.thicknessFactors && !env.materialSwaps && !effects) return layers;
     return layers.map(layer => {
-        const { factor, material } = depositedAs(env, layer.material as string, effects);
+        const { factor, material } = layerDeposit(design, env, layer.material as string, effects);
         if (factor === undefined && material === layer.material) return layer;
         return {
             ...layer,
@@ -209,8 +239,9 @@ export function environmentDesign<T extends object | null | undefined>(input: T,
     return {
         ...design,
         ...setup,
-        frontLayers: layersIn(design.frontLayers || [], env, effects),
-        backLayers: layersIn(design.backLayers || [], env, effects),
+        frontLayers: layersIn(design, design.frontLayers || [], env, effects),
+        backLayers: layersIn(design, design.backLayers || [], env, effects),
+        ...trialMaterialsIn(design, env, effects),
         ...(effects ? heatedFields(design, env, setup.substrate as Substrate, effects) : {}),
         ...(env.cone ? { cone: { ...design.cone, ...env.cone } } : {}),
         ...(env.mfEvalMode ? { mfEvalMode: env.mfEvalMode } : {}),
@@ -232,7 +263,7 @@ export function environmentDeposit(input: object, id: string, resolve: Resolve |
     const env = environmentById(design, id);
     const effects = id === BASE_ENVIRONMENT ? null : effectsIn(design, env as Environment, setupIn(design, env as Environment).substrate as Substrate, resolve);
     return (named: string) => {
-        const { factor, material } = depositedAs(env as Environment, named, effects);
+        const { factor, material } = layerDeposit(design, env as Environment, named, effects);
         return { factor: factor ?? 1, material };
     };
 }
@@ -285,7 +316,10 @@ export function constantsMissingIn(input: object, id: string) {
     const env = environmentById(design, id);
     if (id === BASE_ENVIRONMENT || temperatureChange(design, env as Environment) === 0) return [];
     const spelled = firstSpelling();
-    const films = evaluatedLayers(design, id).map(layer => spelled(valueFor((env as Environment).materialSwaps, layer.material as string) ?? layer.material as string));
+    const films = evaluatedLayers(design, id).map(layer => {
+        const nominal = nominalLayerMaterialId(design, layer.material as string);
+        return spelled(valueFor((env as Environment).materialSwaps, nominal) ?? nominal);
+    });
     return materialsLackingConstants(design as MaterialDesign, films, spelled((setupIn(design, env as Environment).substrate as Substrate).material as string));
 }
 

@@ -1,0 +1,156 @@
+import { expect, it, vi } from 'vitest';
+import en from '../../../constants/locales/en.js';
+import { makeDefaultDesign } from '../../io/newDesign.js';
+import { monteCarloRequest } from '../../physics/errorAnalysis/monteCarloRequest.js';
+import type { SavedDesign } from '../../io/newDesign.js';
+import { newBlock } from '../blocks.js';
+import { gatherDesignData } from '../reportData.js';
+import { buildMonteCarlo } from '../sections/monteCarlo.js';
+import { selectReportMonteCarlo } from './monteCarlo.js';
+import type { MonteCarloReportRun } from './monteCarlo.js';
+import type { CompletedMonteCarloView } from '../../../components/windows/analysis/errorAnalysis/monteCarloTypes.js';
+
+const design = makeDefaultDesign('Report');
+const environment = { id: 'base', number: 1, name: 'Room temperature' };
+const field: CompletedMonteCarloView = {
+    key: 'field-back-550',
+    view: {
+        kind: 'field', side: 'back', theta: 15, polarization: 'p', wavelengthNm: 550,
+        quantity: 'amplitude', component: 'normal', xUnit: 'nm', axisRefNm: 550,
+    },
+    environment,
+    corridorSigma: 2,
+    showEnvelope: true,
+    spread: {
+        x: [0, 10, 10, 20], theory: [2, 4, 6, 8], mean: [3, 5, 7, 9], stdev: [0.5, 1, 0.5, 2],
+        envLower: [1, 3, 5, 7], envUpper: [4, 7, 8, 12], validCounts: [42, 42, 42, 42], layerBounds: [0, 10, 20],
+    },
+};
+const delay: CompletedMonteCarloView = {
+    key: 'delay-front',
+    view: {
+        kind: 'delay', side: 'front', theta: 20, polarization: 's',
+        lambdaStart: 500, lambdaEnd: 540, response: 'T', quantity: 'gdd',
+    },
+    environment,
+    corridorSigma: 1,
+    showEnvelope: false,
+    spread: {
+        x: [500, 510, 520, 530, 540], theory: [-2, -3, null, -5, -6], mean: [-4, -5, null, -7, -8],
+        stdev: [1, 2, null, 3, 1], envLower: [-5, -7, null, -10, -9], envUpper: [-3, -3, null, -4, -7],
+        validCounts: [42, 30, 0, 42, 42],
+    },
+};
+const spectrum: CompletedMonteCarloView = {
+    key: 'spectrum-total',
+    view: {
+        kind: 'spectrum', side: 'total', theta: 0, polarization: 'avg', char: 'T', lambdaStart: 500,
+        lambdaEnd: 600, lambdaStep: 100, wavenumberStep: 100, evenIn: 'wavelength', spectralUnit: 'um',
+    },
+    environment,
+    corridorSigma: 1,
+    showEnvelope: false,
+    spread: {
+        x: [500, 600], theory: [80, 90], mean: [82, 91], stdev: [1, 2],
+        envLower: [78, 89], envUpper: [85, 94], validCounts: [42, 42],
+    },
+};
+const run: MonteCarloReportRun = {
+    nTrials: 42, seed: 714, char: 'T', lambda: [], theory: [], mean: [], stdev: [], lower: [],
+    upper: [], envLower: [], envUpper: [], spec: null, trials: null, environments: null,
+    settings: { corridorSigma: 1, rmsRelPct: 1, rmsAbsNm: 0.2, rmsReN: 0, rmsImN: 0, distribution: 'gaussian', theta: 0, polarization: 'avg' },
+    viewResults: [spectrum, field, delay],
+};
+
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+const cells = (page: Document) => Array.from(page.querySelectorAll('tbody tr'),
+    row => Array.from(row.querySelectorAll('td'), cell => cell.textContent));
+
+it('prints distinct completed Monte Carlo views from the same recorded run', async () => {
+    const blocks = [
+        newBlock('monteCarlo', { mcView: 'field', mcSide: 'back', mcViewKey: field.key, envelope: true }),
+        newBlock('monteCarlo', { mcView: 'delay', mcSide: 'front' }),
+        newBlock('monteCarlo', { tableStep: 100 }),
+    ];
+    const getRun = vi.fn(() => ({ result: run }));
+    const data = await gatherDesignData(design, blocks, { monteCarlo: getRun });
+    const pages = blocks.map(block => parse(buildMonteCarlo({
+        block, data, settings: { tableStep: 10, ...block.settings }, tr: en.report,
+    })));
+    const [fieldPage, delayPage, spectrumPage] = pages as [Document, Document, Document];
+
+    expect(getRun).toHaveBeenCalledTimes(3);
+    for (const page of pages) expect(page.body.textContent).toContain('seed 714');
+    expect(fieldPage.body.textContent).toContain('Back · Environment 1 · Room temperature');
+    expect(fieldPage.body.textContent).toContain('550 nm');
+    expect(fieldPage.querySelector('thead')?.textContent).toContain('V/m');
+    expect(fieldPage.querySelector('svg line[stroke-dasharray="3 3"]')).toBeTruthy();
+    expect(cells(fieldPage)).toEqual([
+        ['0', '2', '3', '0.5', '2', '4', '1', '4', '42'],
+        ['10', '4', '5', '1', '3', '7', '3', '7', '42'],
+        ['10', '6', '7', '0.5', '6', '8', '5', '8', '42'],
+        ['20', '8', '9', '2', '5', '13', '7', '12', '42'],
+    ]);
+
+    expect(delayPage.querySelector('thead')?.textContent).toContain('fs²');
+    expect(delayPage.querySelectorAll('polyline')).toHaveLength(8);
+    expect(cells(delayPage)[2]).toEqual(['520', '–', '–', '–', '–', '–', '0']);
+    expect(cells(delayPage)[1]?.at(-1)).toBe('30');
+    expect(spectrumPage.querySelector('thead')?.textContent).toContain(en.spectralAxis.um);
+    expect(cells(spectrumPage)[0]).toEqual(['0.5', '80', '82', '1', '81', '83', '42']);
+});
+
+it('uses the latest matching view by default and keeps explicit results tied to the selected settings', () => {
+    const newerField = { ...field, key: 'field-back-650' };
+    const updated = { ...run, viewResults: [field, newerField] };
+    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcSide: 'back' }).view).toBe(newerField);
+    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcViewKey: field.key }).view).toBe(field);
+    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcSide: 'front', mcViewKey: field.key }).view).toBeNull();
+    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcViewKey: 'missing' }).view).toBeNull();
+});
+
+it('keeps an older spectrum result and reports when a newer view is unavailable', async () => {
+    const block = newBlock('monteCarlo');
+    const legacy = { ...run, viewResults: undefined, lambda: [500], theory: [0.80], mean: [0.82],
+        stdev: [0.01], lower: [0.81], upper: [0.83], envLower: [0.78], envUpper: [0.85] };
+    const external = { monteCarlo: () => ({ result: legacy }) };
+    const oldData = await gatherDesignData(design, [block], external);
+    const oldPage = parse(buildMonteCarlo({ block, data: oldData, tr: en.report, settings: { tableStep: 10 } }));
+    expect(Number(cells(oldPage)[0]?.[2])).toBe(82);
+
+    const settings = { tableStep: 10, mcView: 'field', mcSide: 'back' };
+    const fieldData = await gatherDesignData(design, [{ ...block, settings }], external);
+    const fieldPage = parse(buildMonteCarlo({ block, data: fieldData, tr: en.report, settings }));
+    expect(fieldPage.body.textContent).toContain(en.report.mcNoView('Electric field · Back'));
+    expect(fieldPage.querySelector('svg')).toBeNull();
+});
+
+it('identifies the captured design and warns about optical edits while retaining the historical curves', async () => {
+    const nominal = {
+        ...design, name: 'Mirror & filter',
+        frontLayers: [{ id: 'film', material: 'builtin:SiO2', thickness: 100 }],
+    };
+    const historical = { ...run, snapshot: monteCarloRequest<SavedDesign>(nominal, {}, {}) };
+    const selection = { mcView: 'field', mcViewKey: field.key };
+    const block = newBlock('monteCarlo', selection);
+    const settings = { tableStep: 10, ...selection };
+    const render = async (current: typeof nominal) => {
+        const data = await gatherDesignData(current, [block], { monteCarlo: () => ({ result: historical }) });
+        return parse(buildMonteCarlo({ block, data, settings, tr: en.report }));
+    };
+    const renamed = await render({ ...nominal, name: 'Renamed', notes: 'Current project notes' });
+    expect(renamed.body.textContent).toContain(en.report.mcSnapshot('Mirror & filter'));
+    expect(renamed.body.textContent).not.toContain(en.report.mcChangedCoating);
+
+    const changed = await render({ ...nominal, frontLayers: [{ ...nominal.frontLayers[0]!, thickness: 110 }] });
+    expect(changed.querySelector('.tf-warn')?.textContent).toBe(en.report.mcChangedCoating);
+    expect(cells(changed)).toEqual(cells(renamed));
+
+    for (const edit of [
+        { cone: { enabled: true, angle: 5 } },
+        { environments: [{ id: 'alternate', incidentMedium: 'builtin:BK7' }] },
+        { qualifiers: [{ id: 'new-check', enabled: true }] },
+    ]) {
+        expect(selectReportMonteCarlo(historical, selection, { ...nominal, ...edit }).coatingChanged).toBe(true);
+    }
+});

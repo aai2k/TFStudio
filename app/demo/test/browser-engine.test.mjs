@@ -194,6 +194,60 @@ test("refinement improves the merit and Monte Carlo evaluates the requested tria
   assert.equal(result.mean.length, 4);
 });
 
+test("the browser reuses Monte Carlo trials across views and preserves the saved trial's optics", () => {
+  const design = {
+    ...ar,
+    name: "Two coatings",
+    surfaceMode: "both_independent",
+    backLayers: [{ id: "back-1", material: "TiO2", thickness: 68 }],
+  };
+  const run = {
+    design,
+    params: { lambdaStart: 450, lambdaEnd: 650, lambdaStep: 50, polarization: "avg" },
+    options: {
+      char: "R", evalMode: "front", nTrials: 3, seed: 39, rmsRelPct: 2, rmsReN: 0.02,
+      recordTrials: true, retainAllSides: true, samplesOnly: true,
+    },
+  };
+  const { trials } = evaluate("monteCarloRun", { ...run, runId: "draw-both" });
+  assert.equal(trials.length, 3);
+  assert.ok(trials.every(record => record.dThkF.length === 1 && record.dThkB.length === 1));
+  const spectrum = {
+    kind: "spectrum", side: "total", theta: 0, polarization: "avg", char: "R",
+    lambdaStart: 450, lambdaEnd: 650, lambdaStep: 50,
+  };
+  const field = {
+    kind: "field", side: "back", theta: 0, polarization: "avg", wavelengthNm: 550,
+    quantity: "fractionSquared", component: "total", xUnit: "nm",
+  };
+  const allSpectra = evaluate("monteCarloView", { ...run, records: trials, view: spectrum, runId: "spectrum" });
+  const fieldProgress = [];
+  const fields = evaluate("monteCarloView", { ...run, records: trials, view: field, runId: "field" }, message => {
+    fieldProgress.push(message);
+    return false;
+  });
+  assert.deepEqual(allSpectra.x, [450, 500, 550, 600, 650]);
+  assert.ok(fields.x.length > 2);
+  assert.ok(fields.validCounts.every(count => count === trials.length));
+  assert.ok(fieldProgress.some(message => message.i === trials.length && message.total === trials.length));
+  assert.equal(evaluate("monteCarloView", {
+    ...run, records: trials, view: field, runId: "cancelled-field",
+  }, () => true), null);
+
+  const record = trials[1];
+  const selected = evaluate("monteCarloTrialView", { ...run, record, view: spectrum });
+  const saved = evaluate("monteCarloTrialDesign", {
+    design, record, name: "Two coatings (trial 2)", offsetLabel: "trial offset",
+  });
+  assert.equal(saved.name, "Two coatings (trial 2)");
+  assert.equal(saved.backLayers.length, 1);
+  const reopened = JSON.parse(read_design(new TextEncoder().encode(JSON.stringify(saved))));
+  const [result] = evaluate("opticalSpectra", {
+    designs: [reopened], params: { lambdas: selected.x, thetas: [0] }, evalModes: ["total"],
+  });
+  selected.values.forEach((value, index) => near(value, result.series[0].R[index] * 100));
+});
+
 test("browser design import uses the desktop file checks and legacy row fixups", () => {
   const design = { ...ar, tfs_version: "1.2", meritOperands: [
     { type: "DEL", enabled: false, env: "water", envEnabled: true },

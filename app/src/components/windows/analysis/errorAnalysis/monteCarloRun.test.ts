@@ -172,6 +172,60 @@ it("keeps progress and completion from a stopped run out of its replacement", as
   }
 });
 
+it("switches side and view with the same trials and ignores an obsolete evaluation", async () => {
+  vi.useFakeTimers();
+  const host = window as unknown as { electronAPI?: unknown };
+  const active = { ...makeDefaultDesign("AR", "view-run"), frontLayers: design.frontLayers, backLayers: [{ ...design.frontLayers[0]!, id: "b" }] };
+  const calls: Call[] = [];
+  let finishSampling: (value: object) => void = () => {};
+  const finishViews: ((value: object) => void)[] = [];
+  host.electronAPI = {
+    analysisEvaluate(operation: string, payload: Record<string, unknown>) {
+      calls.push({ operation, payload });
+      if (operation === "monteCarloRun") return new Promise<object>(resolve => { finishSampling = resolve; });
+      if (operation === "monteCarloView") return new Promise<object>(resolve => { finishViews.push(resolve); });
+      return Promise.resolve(operation === "monteCarloStop" ? true : null);
+    },
+  };
+  const { result, unmount } = renderHook(() => useErrorAnalysis({ design: active, evalMode: "back", noLayersMessage: "no layers" }));
+  const records = [{ i: 1, dThkF: [1], dThkB: [-1] }];
+  const spread = { x: [500], mean: [40], theory: [40], stdev: [0], envLower: [40], envUpper: [40], validCounts: [1] };
+  const views = () => calls.filter(({ operation }) => operation === "monteCarloView");
+  try {
+    act(() => result.current.setParams({ spectrumSide: "total" }));
+    await act(async () => {
+      void result.current.handleRun();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(calls[0]?.payload.options).toMatchObject({ samplesOnly: true, retainAllSides: true, evalMode: "back" });
+    await act(async () => { finishSampling({ nTrials: 1, seed: 1, trials: records }); });
+    expect(views()[0]?.payload).toMatchObject({ records, view: { kind: "spectrum", side: "total" } });
+
+    act(() => result.current.setParams({ viewKind: "field", fieldSide: "back", fieldWavelength: 633 }));
+    expect(views()[1]?.payload).toMatchObject({ records, view: { kind: "field", side: "back", wavelengthNm: 633 } });
+    expect(views()[1]?.payload.design).toBe(views()[0]?.payload.design);
+    expect(calls).toContainEqual({ operation: "monteCarloStop", payload: { runId: views()[0]?.payload.runId } });
+    await act(async () => { finishViews[0]?.(spread); });
+    expect(result.current.selectedView).toBeUndefined();
+    await act(async () => { finishViews[1]?.(spread); });
+    expect(result.current.result?.viewResults?.map(entry => entry.view.kind)).toEqual(["field"]);
+
+    act(() => result.current.setParams({ viewKind: "spectrum" }));
+    expect(views()[2]?.payload).toMatchObject({ records, view: { kind: "spectrum", side: "total" } });
+    await act(async () => { finishViews[2]?.(spread); });
+    expect(result.current.selectedView?.view).toMatchObject({ kind: "spectrum", side: "total" });
+    expect(calls.filter(({ operation }) => operation === "monteCarloRun")).toHaveLength(1);
+    act(() => result.current.setParams({ viewKind: "field" }));
+    expect(views()).toHaveLength(3);
+    expect(result.current.selectedView?.view).toMatchObject({ kind: "field", side: "back" });
+  } finally {
+    unmount();
+    errorAnalysisSession.reset(active);
+    delete host.electronAPI;
+    vi.useRealTimers();
+  }
+});
+
 describe("loading trial thicknesses", () => {
   const first = { id: "a", material: "TiO2", thickness: 100 };
   const second = { id: "b", material: "SiO2", thickness: 40 };

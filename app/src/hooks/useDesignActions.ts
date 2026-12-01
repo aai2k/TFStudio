@@ -329,7 +329,7 @@ export function useDesignActions({ store, tree, persistChange, setInputDialog, s
     // through the same path. Null while no folder is selected, so the window can
     // disable the action instead of appearing to do nothing.
     const createDesignFromWindow = React.useMemo(
-        () => (tree.selectedFolder ? (design: SavedDesign) => { addItemFromDesign(design); } : null),
+        () => (tree.selectedFolder ? (design: SavedDesign) => addItemFromDesign(design) : null),
         [tree.selectedFolder, addItemFromDesign]);
 
     return {

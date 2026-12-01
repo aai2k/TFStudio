@@ -1,4 +1,6 @@
-use super::super::environments::{entries, is_enabled, layer_thickness_factors, materialize, select};
+use super::super::environments::{
+    entries, is_enabled, layer_thickness_factors, materialize, select,
+};
 use super::{error, parse_design};
 use serde_json::Value;
 use std::sync::Arc;
@@ -18,22 +20,27 @@ pub(super) fn prepare(
     let design = &request.design;
     let active = active_environments(all);
     let spreads = spread_indices(call, all, requested, &active)?;
-    require_resolved(design, all)?;
     let judges = qualifier_judges(&request.options.qualifiers, all, &active);
     let checks_scored = |index| judges.iter().any(|rows| rows.contains(&index));
+    let needed = all.iter().enumerate().skip(1)
+        .filter(|(index, _)| !request.options.samples_only || checks_scored(*index))
+        .map(|(_, environment)| environment);
+    require_resolved(design, needed)?;
     let yield_only = call == "estimateYield";
-    let required = |index| {
-        if yield_only {
+    let require_layers_in = |index, mode| {
+        let scored = if yield_only {
             checks_scored(index)
         } else {
             spreads.contains(&index)
+        };
+        if scored && !request.options.samples_only {
+            require_layers(call, design, mode, index + 1)?;
         }
+        Ok::<(), Value>(())
     };
     let base_mode = resolve_eval_mode(design);
     if all.len() == 1 {
-        if required(0) {
-            require_layers(call, design, base_mode, 1)?;
-        }
+        require_layers_in(0, base_mode)?;
         return Ok(None);
     }
     let mut spread_environments = Vec::new();
@@ -51,9 +58,7 @@ pub(super) fn prepare(
         let mode = seen
             .as_ref()
             .map_or(base_mode, |seen| resolve_eval_mode(&seen.design));
-        if required(index) {
-            require_layers(call, design, mode, index + 1)?;
-        }
+        require_layers_in(index, mode)?;
         let made = Arc::new(Environment {
             id: environment_id(environment),
             number: index + 1,
@@ -124,7 +129,7 @@ fn qualifier_judges(qualifiers: &[Value], all: &[Value], active: &[usize]) -> Ve
         .collect()
 }
 
-fn design_seen_in(
+pub(super) fn design_seen_in(
     call: &str,
     raw: &Value,
     design: &Design,
@@ -167,9 +172,9 @@ fn require_layers(call: &str, design: &Design, mode: EvalMode, number: usize) ->
     )))
 }
 
-fn require_resolved(design: &Design, environments: &[Value]) -> Result<(), Value> {
+fn require_resolved<'a>(design: &Design, environments: impl IntoIterator<Item = &'a Value>) -> Result<(), Value> {
     let mut missing = design.unresolved_materials();
-    for environment in environments.iter().skip(1) {
+    for environment in environments {
         let ids = [
             &environment["incidentMedium"],
             &environment["exitMedium"],
