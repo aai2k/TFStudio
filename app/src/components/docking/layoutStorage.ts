@@ -4,35 +4,60 @@
  */
 
 import {
-  makeGroup, addTab, adoptTabIds, findFirstGroup, newTabId, rekeyTree, tabsIn,
+  makeGroup, addTab, findFirstGroup, newTabId, rekeyTree, tabsIn,
 } from './treeUtils.js';
 import { TOOL_CONFIGS } from './windowRegistry.js';
 import type { DockNode, DockTab } from './treeUtils.js';
 
 export type WindowBounds = { left: number; top: number; width: number; height: number };
 type AvailableScreen = Partial<{ availLeft: number; availTop: number; availWidth: number; availHeight: number }>;
-type SavedFloat = { toolId: string; title?: string; bounds?: Partial<WindowBounds> | null };
-type SavedLayout = { type?: undefined; tree?: DockNode | null; floats?: SavedFloat[] | null };
+type SavedFloat = { id?: string; toolId: string; title?: string; bounds?: Partial<WindowBounds> | null };
+type SavedLayout = { type?: undefined; session?: string; tree?: DockNode | null; floats?: SavedFloat[] | null };
 type NativeHost = Window & { electronAPI?: { nativeWindows?: boolean } };
 export type DockFloat = DockTab & { bounds: WindowBounds; popupId?: string };
 
-/** Restore the saved bounds while retaining the identities of open tool copies. */
-export function restoreLayoutCopies(saved: { tree?: DockNode | null; floats: DockFloat[] }, open: readonly DockTab[]) {
-    const tree = adoptTabIds(saved.tree, open) ?? null;
-    const docked = new Set(tabsIn(tree).map(tab => tab.id));
-    const remaining = open.filter(tab => !docked.has(tab.id));
-    const floats = saved.floats.map(float => {
-        const index = remaining.findIndex(tab => tab.toolId === float.toolId);
-        if (index < 0) return float;
-        const [copy] = remaining.splice(index, 1);
-        // A newly placed popup applies the saved rectangle even if its tool
-        // was already open. The copy id keeps that tool's running job alive.
-        return { ...float, id: copy!.id, popupId: float.id };
+const LAYOUT_STORAGE_KEY = 'tfstudio-saved-layout';
+// A tab id is unique for the lifetime of the app. A later launch can reuse the same id.
+const layoutSession = Math.random().toString(36).slice(2);
+type Position = { tab: Pick<SavedFloat, 'toolId' | 'id'>; floating: boolean };
+
+function positions(docked: readonly DockTab[], floating: readonly SavedFloat[]): Position[] {
+    return [...docked.map(tab => ({ tab, floating: false })), ...floating.map(tab => ({ tab, floating: true }))];
+}
+
+function matchOpenCopies(slots: Position[], open: Position[], sameSession: boolean) {
+    const matched = new Map<Position['tab'], string>();
+    const take = (fits: (slot: Position, live: Position) => boolean) => {
+        for (const slot of slots) {
+            if (matched.has(slot.tab)) continue;
+            const i = open.findIndex(live => live.tab.toolId === slot.tab.toolId && fits(slot, live));
+            if (i >= 0) matched.set(slot.tab, open.splice(i, 1)[0]!.tab.id!);
+        }
+    };
+    if (sameSession) take((slot, live) => slot.tab.id === live.tab.id);
+    take((slot, live) => slot.floating === live.floating);
+    take(() => true);
+    return matched;
+}
+
+/** Restore the saved rectangles and preserve the jobs and controls of surviving copies. */
+function restoreLayoutCopies(saved: SavedLayout, docked: readonly DockTab[], floating: readonly DockFloat[]) {
+    const tornOff = saved.floats || [];
+    const matched = matchOpenCopies(positions(tabsIn(saved.tree), tornOff), positions(docked, floating), saved.session === layoutSession);
+    const tree = rekeyTree(saved.tree, tab => matched.get(tab) ?? newTabId()) ?? null;
+    const floats = tornOff.map(f => {
+        const popupId = newTabId();
+        const id = matched.get(f);
+        return {
+            id: id ?? popupId,
+            ...(id ? { popupId } : {}),
+            toolId: f.toolId,
+            title: f.title || TOOL_CONFIGS[f.toolId]?.title || f.toolId,
+            bounds: clampToScreen(f.bounds, typeof screen !== 'undefined' ? screen : null),
+        };
     });
     return { tree, floats };
 }
-
-const LAYOUT_STORAGE_KEY = 'tfstudio-saved-layout';
 
 // Whether a tool can be given a top-level OS window of its own. The desktop
 // bridge says so outright; hosts that stand in for it, such as the browser
@@ -49,9 +74,10 @@ export function hasNativeWindows() {
 export function saveLayout(tree: DockNode | null | undefined, floats: readonly SavedFloat[] = []) {
     try {
         localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify({
-            version: 2,
+            version: 3,
+            session: layoutSession,
             tree,
-            floats: floats.map(f => ({ toolId: f.toolId, title: f.title, bounds: f.bounds })),
+            floats: floats.map(f => ({ id: f.id, toolId: f.toolId, title: f.title, bounds: f.bounds })),
         }));
     } catch {}
 }
@@ -92,21 +118,15 @@ export function hasSavedLayout() {
     catch { return false; }
 }
 
-export function loadSavedLayout() {
+export function loadSavedLayout(docked: readonly DockTab[] = [], floating: readonly DockFloat[] = []) {
     try {
         const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
         if (!raw) return null;
         const saved = JSON.parse(raw) as DockNode | SavedLayout;
         const isTree = saved && (saved.type === 'tabs' || saved.type === 'split');
-        // Re-key on load so restored ids can't collide with this session's
-        // freshly-generated ids (H7).
-        let tree = rekeyTree(isTree ? saved : saved.tree);
-        const floats: DockFloat[] = (isTree ? [] : saved.floats || []).map(f => ({
-            id: newTabId(),
-            toolId: f.toolId,
-            title: f.title || TOOL_CONFIGS[f.toolId]?.title || f.toolId,
-            bounds: clampToScreen(f.bounds, typeof screen !== 'undefined' ? screen : null),
-        }));
+        const restored = restoreLayoutCopies(isTree ? { tree: saved } : saved, docked, floating);
+        let { tree } = restored;
+        const { floats } = restored;
 
         // A layout carrying torn-off tools can reach a host with no window to
         // put them in. They are docked rather than dropped, so restoring keeps

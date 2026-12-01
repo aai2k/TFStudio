@@ -11,7 +11,7 @@ import { ToolContent } from './ToolContent.js';
 import { EmptyDropTarget, EmptyWorkspace } from './EmptyStates.js';
 import { FloatWindows } from './FloatWindows.js';
 import { LAYOUT_PRESETS, makePresetTree } from './layoutPresets.js';
-import { saveLayout, loadSavedLayout, restoreLayoutCopies } from './layoutStorage.js';
+import { saveLayout, loadSavedLayout } from './layoutStorage.js';
 import { answerToolRequest, useDockTree } from './useDockTree.js';
 import { useFloatWindows } from './useFloatWindows.js';
 import { useTabDrag } from './useTabDrag.js';
@@ -132,11 +132,10 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
       const preset = LAYOUT_PRESETS[layoutRequest.id as keyof typeof LAYOUT_PRESETS];
       if (preset) { setTree(keepOpen(makePresetTree(preset.tools))); setFloats([]); }
     } else if (layoutRequest.type === 'restore') {
-      const saved = loadSavedLayout();
+      const saved = loadSavedLayout(tabsIn(treeRef.current), floatsRef.current);
       if (saved) {
-        const next = restoreLayoutCopies(saved, [...tabsIn(treeRef.current), ...floatsRef.current]);
-        setTree(next.tree);
-        setFloats(next.floats);
+        setTree(saved.tree);
+        setFloats(saved.floats);
       }
     } else if (layoutRequest.type === 'save') {
       saveLayout(treeRef.current, floatsWithBounds());

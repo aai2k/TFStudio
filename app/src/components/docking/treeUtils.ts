@@ -26,13 +26,13 @@ export const newTabId = () => 't' + (_tabSeq++);
 // That makes addTab/setSizes/setActiveTab mutate BOTH matching nodes and yields
 // duplicate React keys. Re-keying with the live generators also advances the
 // counters past every id now in the tree, so future ids can't collide either.
-export function rekeyTree<Node extends Tree>(node: Node): Node {
+export function rekeyTree<Node extends Tree>(node: Node, tabId: (tab: DockTab) => string = newTabId): Node {
   if (!node) return node;
   if (node.type === 'tabs') {
-    return { ...node, id: uid(), tabs: (node.tabs || []).map(t => ({ ...t, id: newTabId() })) } as Node;
+    return { ...node, id: uid(), tabs: (node.tabs || []).map(t => ({ ...t, id: tabId(t) })) } as Node;
   }
   if (node.type === 'split') {
-    return { ...node, id: uid(), children: (node.children || []).map(rekeyTree) } as Node;
+    return { ...node, id: uid(), children: (node.children || []).map(child => rekeyTree(child, tabId)) } as Node;
   }
   return { ...(node as DockNode), id: uid() } as Node;
 }
