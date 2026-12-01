@@ -229,6 +229,10 @@ fn field_amplitude_uses_the_nominal_layer_grid_and_omits_a_disappearing_layer() 
     assert_eq!(stats["validCounts"][steps + 1], 1);
     assert_eq!(stats["validCounts"][2 * steps + 1], 2);
     assert!(trials[1]["values"][steps + 1].is_null());
+    assert!(stats["stdev"][steps + 1].is_null());
+    for key in ["mean", "envLower", "envUpper"] {
+        assert_eq!(stats[key][steps + 1], trials[0]["values"][steps + 1]);
+    }
     // The thin film that disappeared changes the index of the last layer's
     // samples in the solved profile, but that layer still occupies its own slot.
     let mut missing = want.clone();

@@ -106,5 +106,5 @@ export function monteCarloDelayRange(completed: CompletedMonteCarloView | undefi
     const { spread, view } = completed;
     const { lower, upper } = monteCarloCorridor(spread, view, corridorSigma);
     const envelope = showEnvelope ? [spread.envLower, spread.envUpper] : [];
-    return autoYRange({ y: spread.theory.concat(lower, upper, ...envelope) });
+    return autoYRange({ y: spread.theory.concat(spread.mean, lower, upper, ...envelope) });
 }

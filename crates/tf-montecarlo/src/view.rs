@@ -351,11 +351,7 @@ impl Point {
     }
 
     fn stdev(&self) -> Option<f64> {
-        match self.count {
-            0 => None,
-            1 => Some(0.0),
-            n => Some((self.m2.max(0.0) / (n - 1) as f64).sqrt()),
-        }
+        (self.count > 1).then(|| (self.m2.max(0.0) / (self.count - 1) as f64).sqrt())
     }
 }
 
