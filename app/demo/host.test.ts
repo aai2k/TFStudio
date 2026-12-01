@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { installElectronApi } from '../../demo/host.js';
-import { mailUrl } from './coatingLibrary/share.js';
+import { installElectronApi } from './host.js';
+import { mailUrl } from '../src/utils/coatingLibrary/share.js';
 
 afterEach(() => {
     vi.unstubAllGlobals();

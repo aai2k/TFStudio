@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "build:wasm": "node ../../tools/build-browser-engine.mjs",
-    "test": "node --test"
+    "test": "node --test test/*.test.mjs && vitest run --config ../vite.demo.config.ts host.test.ts"
   }
 }
