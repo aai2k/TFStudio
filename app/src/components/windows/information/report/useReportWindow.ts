@@ -18,10 +18,8 @@ import { BUILTIN_TEMPLATES, DEFAULT_TEMPLATE_ID, blocksFromTemplate } from '../.
 import { gatherDesignData } from '../../../../utils/report/reportData.js';
 import { composeReport } from '../../../../utils/report/template.js';
 import { errorAnalysisSession } from '../../analysis/errorAnalysis/sessionState.js';
-import type { CompletedMonteCarloView } from '../../analysis/errorAnalysis/monteCarloTypes.js';
 import { useVisibleRequest } from '../../analysis/useVisibleRequest.js';
 import type { MonteCarloReportRun } from '../../../../utils/report/reportData/monteCarlo.js';
-import { reportRunFor } from '../../../../utils/report/reportData/monteCarlo.js';
 import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { monitorWorksheetSession } from '../../simulation/monitorWorksheet/sessionState.js';
 import { useFineSpecification } from '../../design/specification/useSpecificationResults.js';
@@ -37,7 +35,7 @@ type Session = ReturnType<typeof reportSession.peek>;
 type Patch = (changes: Partial<Session>) => void;
 type ExternalRow = { id: string; runs: MonteCarloReportRun[]; worksheet: Record<string, unknown> };
 type External = Required<Pick<NonNullable<Parameters<typeof gatherDesignData>[2]>, 'monteCarlo' | 'worksheet'>> & {
-    monteCarloViews: CompletedMonteCarloView[];
+    monteCarloRuns: MonteCarloReportRun[];
 };
 type Status = { kind: 'ok' | 'err' | 'busy'; msg: string } | null;
 type Host = Window & { electronAPI?: { getAppVersion?: () => Promise<string> } };
@@ -124,14 +122,10 @@ function useExternalResults(designs: SavedDesign[]): External {
     const current = kept.current;
     return useMemo(() => {
         const byId = new Map(current.map(entry => [entry.id, entry]));
-        const views = current.flatMap(entry => entry.runs.flatMap(run => run.viewResults ?? []));
         return {
-            monteCarlo: (design, settings) => {
-                const result = reportRunFor(byId.get(design.id)?.runs ?? [], settings);
-                return result ? { result } : null;
-            },
+            monteCarlo: design => byId.get(design.id)?.runs ?? [],
             worksheet: (design: SavedDesign) => byId.get(design.id)?.worksheet || null,
-            monteCarloViews: [...new Map(views.reverse().map(view => [view.key, view])).values()].reverse(),
+            monteCarloRuns: current.flatMap(entry => entry.runs),
         };
     }, [current]);
 }
@@ -333,7 +327,7 @@ export function useReportWindow({ t }: { t: typeof en }) {
         activeDesignId: designCtx.activeDesignId ?? design?.id ?? null,
         scope: state.scope, selectedIds: state.selectedIds, chosen,
         blocks, templateId: state.templateId,
-        monteCarloViews: external.monteCarloViews,
+        monteCarloRuns: external.monteCarloRuns,
         doc, paper: state.paper, lang, branding,
         html, error, status, previewPaper, exportReady,
         setDoc, setPaper, setLang,

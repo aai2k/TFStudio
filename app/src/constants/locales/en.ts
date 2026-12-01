@@ -5467,7 +5467,7 @@ export default {
         ellipsometry: 'Ellipsometry', efield: 'Electric Field', riProfile: 'Refractive Index Profile',
         gdGdd: 'Group Delay / GDD', monteCarlo: 'Monte Carlo', worksheet: 'Monitor Worksheet',
       },
-      lastRun: 'last run in the window', monteCarloHint: 'Choose a completed view from the last Monte Carlo run. To add a result, select the matching view and settings in the Monte Carlo window.',
+      monteCarloHint: 'Choose a result by its seed and settings. To add a result, select the view and settings in a Monte Carlo window.',
       mcView: 'View', mcSide: 'Side', mcAnySide: 'Any side', mcTotalSide: 'Total', mcResult: 'Result',
       mcLatestResult: 'Latest matching result', mcUnavailableResult: 'Selected result unavailable',
       mcPoints: 'points', mcSummaryPoints: (step: unknown) => `table every ${step} points`,

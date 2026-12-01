@@ -38,7 +38,7 @@ import type { SavedDesign } from '../io/newDesign.js';
 import type { MonteCarloReportRun, MonteCarloReportSelection } from './reportData/monteCarlo.js';
 type Settings = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep?: number; spectralUnit: string; thetas: number[]; theta: number; polarization: string; pol: string; lambda?: number | null } & MonteCarloReportSelection;
 type Block = { id: string; type: string; on: boolean; settings?: object | null };
-type External = { specification?: (design: SavedDesign) => object[] | null; worksheet?: (design: SavedDesign) => Parameters<typeof computeWorksheet>[1]; monteCarlo?: (design: SavedDesign, settings: MonteCarloReportSelection) => { result: MonteCarloReportRun } | null };
+type External = { specification?: (design: SavedDesign) => object[] | null; worksheet?: (design: SavedDesign) => Parameters<typeof computeWorksheet>[1]; monteCarlo?: (design: SavedDesign, settings: MonteCarloReportSelection) => readonly MonteCarloReportRun[] | { result: MonteCarloReportRun } | null };
 
 export {
   resolveMaterial, materialName, designEvalMode, buildSpectrum,
@@ -69,7 +69,10 @@ const COMPUTE: Record<string, (design: SavedDesign, settings: Settings, external
   }),
   gdGdd:        (design, s) => computeGdGdd(design, s),
   worksheet:    (design, _s, external) => computeWorksheet(design, external.worksheet?.(design)),
-  monteCarlo:   (design, s, external) => selectReportMonteCarlo(external.monteCarlo?.(design, s)?.result ?? null, s, design),
+  monteCarlo:   (design, s, external) => {
+    const source = external.monteCarlo?.(design, s);
+    return selectReportMonteCarlo(source && 'result' in source ? [source.result] : source ?? [], s, design);
+  },
 };
 
 /**
@@ -82,8 +85,7 @@ const COMPUTE: Record<string, (design: SavedDesign, settings: Settings, external
  * @param {object} design
  * @param {object[]} blocks
  * @param {object} [external]  what other windows hold: `monteCarlo(design)` returns
- *                             `{ result }`, the window's last run with the settings it
- *                             ran with, or null;
+ *                             the runs from open copies of Monte Carlo, one `{ result }`, or null;
  *                             `worksheet(design)` returns the Monitor Worksheet window's values;
  *                             `specification(design)` returns the design's Specification
  *                             results at the fine step, or null;

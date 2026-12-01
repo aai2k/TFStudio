@@ -20,12 +20,11 @@ import { TextArea, AngleListField, PanelButton } from './controls.js';
 import { RAIL_WIDTH } from './BlockRail.js';
 import { DISPERSION_QUANTITY_KEYS } from '../../../../utils/report/sections/dispersion.js';
 import {
-    describeReportMonteCarloView, monteCarloReportSide, monteCarloReportViewName, reportMonteCarloViews,
+    monteCarloReportSide, monteCarloReportViewName, monteCarloResultOptions,
 } from '../../../../utils/report/reportData/monteCarlo.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
-import type { MonteCarloReportSelection } from '../../../../utils/report/reportData/monteCarlo.js';
-import type { CompletedMonteCarloView } from '../../analysis/errorAnalysis/monteCarloTypes.js';
+import type { MonteCarloReportRun, MonteCarloReportSelection } from '../../../../utils/report/reportData/monteCarlo.js';
 import type en from '../../../../constants/locales/en.js';
 
 declare const React: typeof import('react');
@@ -33,7 +32,7 @@ type Words = typeof en.report.window;
 type Settings = { plot: string; tableStep: number; lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep: number; thetas: number[]; spectralUnit: string; yAuto: boolean; yMin: number; yMax: number; yScale: string; curves: Record<string, boolean>; lambda: number | null; theta: number; stackDiagram: boolean; columns: string | number; extended: boolean; groupPeriods: boolean; table: boolean; text: string; characteristic: string; pol: string; observer: string; illuminant: string; step: number; exposure: string; polarization: string; target: string; side: string; quantities: Record<string, boolean>; showPsi: boolean; showDelta: boolean; envelope: boolean } & MonteCarloReportSelection;
 type SetField = (key: string, value: unknown) => void;
 type Common = { c: Palette; W: Words; s: Settings; set: SetField };
-type FormProps = Common & { t: typeof en; patch: (changes: object) => void; design?: SavedDesign | null; monteCarloViews?: CompletedMonteCarloView[] };
+type FormProps = Common & { t: typeof en; patch: (changes: object) => void; design?: SavedDesign | null; monteCarloRuns?: MonteCarloReportRun[] };
 const { createElement: h } = React;
 
 const FONT = 'system-ui, -apple-system, sans-serif';
@@ -135,14 +134,10 @@ const EXPOSURES = ANALYSIS_DEFAULTS.colorEvaluation.enums.exposure.options;
 
 const polItems = (W: Words) => [{ id: 'avg', label: W.polAvg }, { id: 's', label: 's' }, { id: 'p', label: 'p' }];
 
-function monteCarloRows({ c, t, W, s, set, patch, monteCarloViews = [] }: FormProps) {
+function monteCarloRows({ c, t, W, s, set, patch, monteCarloRuns = [] }: FormProps) {
     const view = s.mcView ?? 'spectrum';
     const side = s.mcSide ?? '';
-    const key = s.mcViewKey ?? '';
     const sides = view === 'spectrum' ? ['front', 'back', 'total'] : ['front', 'back'];
-    const results = reportMonteCarloViews(monteCarloViews, s);
-    const resultOptions = results.map(entry => ({ id: entry.key, label: describeReportMonteCarloView(entry, t) }));
-    if (key && !results.some(entry => entry.key === key)) resultOptions.push({ id: key, label: W.mcUnavailableResult });
     return [
         h(SettingRow, { c, key: 'view', label: W.mcView },
             h(SelectField, {
@@ -158,8 +153,7 @@ function monteCarloRows({ c, t, W, s, set, patch, monteCarloViews = [] }: FormPr
             })),
         h(SettingRow, { c, key: 'result', label: W.mcResult },
             h(SelectField, {
-                c, width: 216, value: key,
-                options: [{ id: '', label: W.mcLatestResult }, ...resultOptions], onChange: id => set('mcViewKey', id),
+                c, width: 216, ...monteCarloResultOptions(monteCarloRuns, s, t), onChange: id => set('mcViewKey', id),
             })),
         h('div', { key: 'hint', style: { fontSize: 10, color: c.textDim, lineHeight: 1.5, marginBottom: 6 } }, W.monteCarloHint),
         h(PlotRow, { key: 'plot', c, W, s, set }),
@@ -269,7 +263,7 @@ export function OverlayCatcher({ onClose }: { onClose: () => void }) {
     return h('div', { onClick: onClose, style: { position: 'absolute', inset: 0, zIndex: 49 } });
 }
 
-export function BlockSettingsPanel({ c, W, t, block, index, count, design, monteCarloViews, onChange, onMove, onRemove, onClose }: { c: Palette; W: Words; t: typeof en; block: { id: string; type: string; settings: object }; index: number; count: number; design?: SavedDesign | null; monteCarloViews?: CompletedMonteCarloView[]; onChange: (id: string, changes: object) => void; onMove: (id: string, delta: number) => void; onRemove: (id: string) => void; onClose: () => void }) {
+export function BlockSettingsPanel({ c, W, t, block, index, count, design, monteCarloRuns, onChange, onMove, onRemove, onClose }: { c: Palette; W: Words; t: typeof en; block: { id: string; type: string; settings: object }; index: number; count: number; design?: SavedDesign | null; monteCarloRuns?: MonteCarloReportRun[]; onChange: (id: string, changes: object) => void; onMove: (id: string, delta: number) => void; onRemove: (id: string) => void; onClose: () => void }) {
     // Completed with the type's defaults, so a block made before a setting
     // existed still shows every control.
     const s = withDefaults(block.type, block.settings) as Settings;
@@ -281,7 +275,7 @@ export function BlockSettingsPanel({ c, W, t, block, index, count, design, monte
         h(OverlayCatcher, { key: 'catcher', onClose }),
         h('div', { key: 'panel', style: overlayPanelStyle(c, 340) },
             h('div', { style: { fontSize: 12, fontWeight: 600, paddingBottom: 6 } }, blockName(W, block.type)),
-            Form ? Form({ c, W, t, s, set, patch, design, monteCarloViews }) : null,
+            Form ? Form({ c, W, t, s, set, patch, design, monteCarloRuns }) : null,
             h('div', { style: { display: 'flex', gap: 6, marginTop: 10, paddingTop: 8, borderTop: `1px solid ${c.border}` } },
                 h(PanelButton, { c, label: W.moveUp, disabled: index === 0, onClick: () => onMove(block.id, -1) }),
                 h(PanelButton, { c, label: W.moveDown, disabled: index >= count - 1, onClick: () => onMove(block.id, 1) }),

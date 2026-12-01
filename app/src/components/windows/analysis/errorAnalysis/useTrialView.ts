@@ -9,9 +9,9 @@ declare const React: typeof import('react');
 const { useEffect } = React;
 
 type Snapshot = RunResult['snapshot'];
-type ViewResult = Omit<CompletedMonteCarloView, 'corridorSigma' | 'showEnvelope' | 'yRange'>;
+type ViewResult = Pick<CompletedMonteCarloView, 'key' | 'view' | 'environment' | 'spread'>;
 
-export function storeView(snapshot: Snapshot, copyId: CopyId, entry: ViewResult) {
+export function storeView(snapshot: Snapshot, copyId: CopyId, entry: ViewResult | CompletedMonteCarloView) {
     const stored = errorAnalysisSession.read(snapshot.design, copyId);
     if (stored.result?.snapshot !== snapshot) return;
     const { corridorSigma, showEnvelope, result } = stored;
@@ -23,7 +23,7 @@ export function storeView(snapshot: Snapshot, copyId: CopyId, entry: ViewResult)
     if (last === entry && sameControls) return;
     const viewResults = [
         ...completed.filter(view => view.key !== entry.key),
-        { ...entry, corridorSigma, showEnvelope, yRange },
+        { ...entry, resultId: 'resultId' in entry ? entry.resultId : crypto.randomUUID(), corridorSigma, showEnvelope, yRange },
     ];
     errorAnalysisSession.write(snapshot.design, { result: { ...result, viewResults } }, copyId);
 }

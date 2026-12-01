@@ -92,7 +92,8 @@ export function buildMonteCarlo(ctx: Context) {
   const name = monteCarloReportViewName(settings.mcView ?? 'spectrum', locale.report.window);
   const subtitle = subtitleOf(ctx, escapeHtml(name));
   if (!result) {
-    return wrap('monteCarlo', title, note(escapeHtml(tt(tr, 'mcNoRun', en.report.mcNoRun))), { subtitle });
+    const missing = settings.mcViewKey ? (tr.window ?? en.report.window).mcUnavailableResult : tt(tr, 'mcNoRun', en.report.mcNoRun);
+    return wrap('monteCarlo', title, note(escapeHtml(missing)), { subtitle });
   }
   if (!view && !legacy) {
     const side = settings.mcSide ? monteCarloReportSide(settings.mcSide, locale.report.window) : null;

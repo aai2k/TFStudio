@@ -10,9 +10,32 @@ import type { SavedDesign, SavedLayer, SavedMaterial } from '../../io/newDesign.
 export type MonteCarloReportSelection = { mcView?: string; mcSide?: string; mcViewKey?: string };
 export type MonteCarloReportRun = Omit<RunResult, 'snapshot'> & Partial<Pick<RunResult, 'snapshot'>>;
 
-export function reportMonteCarloViews(views: readonly CompletedMonteCarloView[], selection: MonteCarloReportSelection) {
+function matchingViews(runs: readonly MonteCarloReportRun[], selection: MonteCarloReportSelection) {
     const { mcView = 'spectrum', mcSide = '' } = selection;
-    return views.filter(entry => entry.view.kind === mcView && (!mcSide || entry.view.side === mcSide));
+    return runs.flatMap(result => (result.viewResults ?? [])
+        .filter(entry => entry.view.kind === mcView && (!mcSide || entry.view.side === mcSide))
+        .map(view => ({ result, view })).reverse());
+}
+
+function selectedResult(matches: ReturnType<typeof matchingViews>, key = '') {
+    if (!key) return matches[0];
+    // Older templates stored the geometry alone. Only an unambiguous match identifies a result.
+    const pinned = matches.filter(({ view }) => view.resultId === key || view.key === key);
+    return pinned.length === 1 ? pinned[0] : undefined;
+}
+
+export function monteCarloResultOptions(runs: readonly MonteCarloReportRun[], settings: MonteCarloReportSelection, t: typeof en) {
+    const matches = matchingViews(runs, settings);
+    const options = matches.map(({ result, view }) => ({
+        id: view.resultId, label: `${t.report.mcSeed(result.seed)} · ${describeReportMonteCarloView(view, t)}`,
+    }));
+    const key = settings.mcViewKey ?? '';
+    const selected = key && selectedResult(matches, key);
+    if (key && !selected) options.push({ id: key, label: t.report.window.mcUnavailableResult });
+    return {
+        value: selected ? selected.view.resultId : key,
+        options: [{ id: '', label: t.report.window.mcLatestResult }, ...options],
+    };
 }
 
 // Compare the coating as a calculation input independently of notes, names,
@@ -41,23 +64,14 @@ function coatingChanged(current: SavedDesign, captured: SavedDesign) {
     });
 }
 
-export function selectReportMonteCarlo(result: MonteCarloReportRun | null, settings: MonteCarloReportSelection, current?: SavedDesign) {
-    const matches = reportMonteCarloViews(result?.viewResults ?? [], settings);
-    const view = (settings.mcViewKey ? matches.find(entry => entry.key === settings.mcViewKey) : matches.at(-1)) ?? null;
-    const legacy = Boolean(
-        result?.lambda?.length && (settings.mcView ?? 'spectrum') === 'spectrum' && !settings.mcViewKey
-        && (!settings.mcSide || result.snapshot?.options.evalMode === settings.mcSide),
-    );
+export function selectReportMonteCarlo(runs: readonly MonteCarloReportRun[], settings: MonteCarloReportSelection, current?: SavedDesign) {
+    const selected = selectedResult(matchingViews(runs, settings), settings.mcViewKey);
+    const oldSpectrum = !selected && !settings.mcViewKey && (settings.mcView ?? 'spectrum') === 'spectrum'
+        ? runs.find(run => run.lambda?.length && (!settings.mcSide || run.snapshot?.options.evalMode === settings.mcSide)) : null;
+    const result = selected?.result ?? oldSpectrum ?? (settings.mcViewKey ? null : runs[0] ?? null);
+    const view = selected?.view ?? null;
     const captured = result?.snapshot?.design;
-    return { result, view, legacy, coatingChanged: Boolean(current && captured && coatingChanged(current, captured)) };
-}
-
-/** Match the plot and its yield, seed and error settings to the same recorded run. */
-export function reportRunFor(runs: readonly MonteCarloReportRun[], settings: MonteCarloReportSelection) {
-    return runs.find(run => {
-        const { view, legacy } = selectReportMonteCarlo(run, settings);
-        return view !== null || legacy;
-    }) ?? runs[0] ?? null;
+    return { result, view, legacy: Boolean(oldSpectrum), coatingChanged: Boolean(current && captured && coatingChanged(current, captured)) };
 }
 
 export function monteCarloReportViewName(kind: string, words: typeof en.report.window) {

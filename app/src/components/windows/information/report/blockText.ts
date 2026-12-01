@@ -60,7 +60,7 @@ const SUMMARIES: Record<string, (W: Words, s: Settings, units: Units) => (string
     riProfile: (W, s, units) => [W.sourceWindows.riProfile, lambdaText(W, s.lambda, units)],
     monteCarlo: (W, s) => [
         monteCarloReportViewName(s.mcView ?? 'spectrum', W), s.mcSide ? monteCarloReportSide(s.mcSide, W) : null,
-        W.lastRun, s.envelope ? W.envelope : null, ...plotAndTable(W, s, s.mcView === 'field'),
+        s.mcViewKey ? null : W.mcLatestResult, s.envelope ? W.envelope : null, ...plotAndTable(W, s, s.mcView === 'field'),
     ],
     worksheet: W => [W.sourceWindows.worksheet, W.asInWindow],
 };

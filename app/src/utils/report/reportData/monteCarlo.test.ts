@@ -1,20 +1,22 @@
 import { errorAnalysisSession } from '../../../components/windows/analysis/errorAnalysis/sessionState.js';
+import { storeView } from '../../../components/windows/analysis/errorAnalysis/useTrialView.js';
 import { releaseWindowCopy } from '../../../components/windows/windowSession.js';
 import { expect, it, vi } from 'vitest';
 import en from '../../../constants/locales/en.js';
 import { makeDefaultDesign } from '../../io/newDesign.js';
 import { monteCarloRequest } from '../../physics/errorAnalysis/monteCarloRequest.js';
 import type { SavedDesign } from '../../io/newDesign.js';
-import { newBlock } from '../blocks.js';
+import { blocksFromTemplate, newBlock, normalizeTemplate, templateFromBlocks } from '../blocks.js';
 import { gatherDesignData } from '../reportData.js';
 import { buildMonteCarlo } from '../sections/monteCarlo.js';
-import { reportRunFor, selectReportMonteCarlo } from './monteCarlo.js';
+import { monteCarloResultOptions, selectReportMonteCarlo } from './monteCarlo.js';
 import type { MonteCarloReportRun } from './monteCarlo.js';
 import type { CompletedMonteCarloView } from '../../../components/windows/analysis/errorAnalysis/monteCarloTypes.js';
 
 const design = makeDefaultDesign('Report');
 const environment = { id: 'base', number: 1, name: 'Room temperature' };
 const field: CompletedMonteCarloView = {
+    resultId: 'captured-field',
     key: 'field-back-550',
     view: {
         kind: 'field', side: 'back', theta: 15, polarization: 'p', wavelengthNm: 550,
@@ -29,6 +31,7 @@ const field: CompletedMonteCarloView = {
     },
 };
 const delay: CompletedMonteCarloView = {
+    resultId: 'captured-delay',
     key: 'delay-front',
     view: {
         kind: 'delay', side: 'front', theta: 20, polarization: 's',
@@ -44,6 +47,7 @@ const delay: CompletedMonteCarloView = {
     },
 };
 const spectrum: CompletedMonteCarloView = {
+    resultId: 'captured-spectrum',
     key: 'spectrum-total',
     view: {
         kind: 'spectrum', side: 'total', theta: 0, polarization: 'avg', char: 'T', lambdaStart: 500,
@@ -76,8 +80,8 @@ it('keeps a view with the seed and yield of the window that computed it', () => 
         errorAnalysisSession.write(design, { result: fieldRun }, 'report-field');
         errorAnalysisSession.write(design, { result: delayRun }, 'report-delay');
         errorAnalysisSession.write(second, { result: null }, 'report-empty');
-        expect(reportRunFor(runs(), { mcView: 'field', mcViewKey: field.key })).toBe(fieldRun);
-        expect(reportRunFor(runs(), { mcView: 'delay' })).toBe(delayRun);
+        expect(selectReportMonteCarlo(runs(), { mcView: 'field', mcViewKey: field.key }).result).toBe(fieldRun);
+        expect(selectReportMonteCarlo(runs(), { mcView: 'delay' }).result).toBe(delayRun);
         changed.mockClear();
         releaseWindowCopy('report-delay');
         expect(changed).toHaveBeenCalledOnce();
@@ -93,6 +97,62 @@ it('keeps a view with the seed and yield of the window that computed it', () => 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const cells = (page: Document) => Array.from(page.querySelectorAll('tbody tr'),
     row => Array.from(row.querySelectorAll('td'), cell => cell.textContent));
+
+function completeField(copyId: string, seed: number, mean: number) {
+    const snapshot = monteCarloRequest<SavedDesign>(design, {}, { samplesOnly: true, seed });
+    const spec = { nTrials: 42, evaluated: 42, passCount: mean, yield: mean / 42, yieldInterval: null, perQualifier: [] };
+    errorAnalysisSession.write(design, { result: { ...run, snapshot, spec, seed, viewResults: [] } }, copyId);
+    storeView(snapshot, copyId, {
+        key: field.key, view: field.view, environment,
+        spread: { ...field.spread, mean: field.spread.x.map(() => mean) },
+    });
+    return errorAnalysisSession.peek(design, copyId).result!.viewResults![0]!;
+}
+
+it('round-trips two seeds with the same view through a template and marks the closed result unavailable', async () => {
+    const runs = () => errorAnalysisSession.valuesForCopies(design, 'result').filter(r => r !== null);
+    const selection = { mcView: 'field', mcSide: 'back' };
+    const first = completeField('report-first', 101, 15);
+    const second = completeField('report-second', 202, 30);
+    try {
+        const { options } = monteCarloResultOptions(runs(), selection, en);
+        expect(options).toHaveLength(3);
+        expect(first.resultId).not.toBe(second.resultId);
+        const blocks = [101, 202].map(seed => {
+            const option = options.find(o => o.label.startsWith(en.report.mcSeed(seed) + ' · '))!;
+            return newBlock('monteCarlo', { ...selection, mcViewKey: option.id });
+        });
+        const saved = templateFromBlocks('Both seeds', blocks);
+        const restored = blocksFromTemplate(normalizeTemplate(JSON.parse(JSON.stringify(saved)))).filter(b => b.type === 'monteCarlo');
+        const pages = async () => {
+            const data = await gatherDesignData(design, restored, { monteCarlo: runs });
+            return restored.map(block => parse(buildMonteCarlo({ block, data, settings: { tableStep: 10, ...block.settings }, tr: en.report })));
+        };
+        const [firstPage, secondPage] = await pages();
+        expect(firstPage!.body.textContent).toContain('seed 101');
+        expect(firstPage!.body.textContent).toContain('15 of 42');
+        expect(cells(firstPage!)[0]?.[2]).toBe('15');
+        expect(secondPage!.body.textContent).toContain('seed 202');
+        expect(secondPage!.body.textContent).toContain('30 of 42');
+        expect(cells(secondPage!)[0]?.[2]).toBe('30');
+
+        const oldSelection = { ...selection, mcViewKey: field.key };
+        expect(selectReportMonteCarlo(runs(), oldSelection).view).toBeNull();
+        expect(monteCarloResultOptions(runs(), oldSelection, en).options.at(-1)?.label).toBe(en.report.window.mcUnavailableResult);
+        releaseWindowCopy('report-first');
+        const [missing, retained] = await pages();
+        expect(missing!.body.textContent).toContain(en.report.window.mcUnavailableResult);
+        expect(missing!.querySelector('table, svg')).toBeNull();
+        expect(missing!.body.textContent).not.toContain('seed 202');
+        expect(cells(retained!)).toEqual(cells(secondPage!));
+        expect(selectReportMonteCarlo(runs(), oldSelection).view).toBe(second);
+        expect(monteCarloResultOptions(runs(), oldSelection, en).value).toBe(second.resultId);
+        expect(selectReportMonteCarlo(runs(), { ...selection, mcViewKey: first.resultId }).result).toBeNull();
+    } finally {
+        releaseWindowCopy('report-first');
+        releaseWindowCopy('report-second');
+    }
+});
 
 it('prints distinct completed Monte Carlo views from the same recorded run', async () => {
     const blocks = [
@@ -129,12 +189,12 @@ it('prints distinct completed Monte Carlo views from the same recorded run', asy
 });
 
 it('uses the latest matching view by default and keeps explicit results tied to the selected settings', () => {
-    const newerField = { ...field, key: 'field-back-650' };
+    const newerField = { ...field, key: 'field-back-650', resultId: 'captured-field-650' };
     const updated = { ...run, viewResults: [field, newerField] };
-    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcSide: 'back' }).view).toBe(newerField);
-    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcViewKey: field.key }).view).toBe(field);
-    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcSide: 'front', mcViewKey: field.key }).view).toBeNull();
-    expect(selectReportMonteCarlo(updated, { mcView: 'field', mcViewKey: 'missing' }).view).toBeNull();
+    expect(selectReportMonteCarlo([updated], { mcView: 'field', mcSide: 'back' }).view).toBe(newerField);
+    expect(selectReportMonteCarlo([updated], { mcView: 'field', mcViewKey: field.key }).view).toBe(field);
+    expect(selectReportMonteCarlo([updated], { mcView: 'field', mcSide: 'front', mcViewKey: field.key }).view).toBeNull();
+    expect(selectReportMonteCarlo([updated], { mcView: 'field', mcViewKey: 'missing' }).view).toBeNull();
 });
 
 it('keeps an older spectrum result and reports when a newer view is unavailable', async () => {
@@ -179,6 +239,6 @@ it('identifies the captured design and warns about optical edits while retaining
         { environments: [{ id: 'alternate', incidentMedium: 'builtin:BK7' }] },
         { qualifiers: [{ id: 'new-check', enabled: true }] },
     ]) {
-        expect(selectReportMonteCarlo(historical, selection, { ...nominal, ...edit }).coatingChanged).toBe(true);
+        expect(selectReportMonteCarlo([historical], selection, { ...nominal, ...edit }).coatingChanged).toBe(true);
     }
 });

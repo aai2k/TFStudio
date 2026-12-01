@@ -6027,7 +6027,7 @@ const locale: LocaleShape<typeof en> = {
         ellipsometry: '椭偏', efield: '电场', riProfile: 'n(z)',
         gdGdd: '群延迟 / GDD', monteCarlo: '蒙特卡洛', worksheet: '监控工作表',
       },
-      lastRun: '窗口中的最近一次计算', monteCarloHint: '从最近一次蒙特卡洛运行中选择已完成的视图。若要添加结果，请在蒙特卡洛窗口中选择对应的视图和设置。',
+      monteCarloHint: '按随机种子和计算设置选择结果。若要添加结果，请在蒙特卡洛窗口中选择相应的视图和设置。',
       mcView: '视图', mcSide: '镀膜面', mcAnySide: '任意面', mcTotalSide: '整体', mcResult: '结果',
       mcLatestResult: '最新的匹配结果', mcUnavailableResult: '所选结果不可用',
       mcPoints: '个点', mcSummaryPoints: (step) => `表格每隔 ${step} 个点`,
