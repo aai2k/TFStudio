@@ -3348,6 +3348,7 @@ const locale: LocaleShape<typeof en> = {
     cycles: '周期数',
     automaticCycles: '自动',
     customCycles: '自定义',
+    otherWriter: '另一个优化窗口正在优化此设计。',
     cyclesTip: '一个周期对应一次优化迭代。自动模式在收敛或达到该方法的安全上限时停止。数值选项设定每次启动的最大周期数。',
     stalledTip: '连续多次迭代没有改善：已到达该方法的（局部）最小值。',
     seed: '随机种子：',

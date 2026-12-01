@@ -3370,6 +3370,7 @@ const locale: LocaleShape<typeof en> = {
     cycles: 'Cicli',
     automaticCycles: 'Automatico',
     customCycles: 'Personalizzato',
+    otherWriter: 'È già in corso un affinamento di questo progetto in un’altra finestra.',
     cyclesTip: 'Un ciclo corrisponde a un’iterazione. In modalità automatica il calcolo termina alla convergenza o al limite di sicurezza del metodo. Un valore numerico fissa il massimo per ogni partenza.',
     stalledTip: 'Nessun miglioramento per molte iterazioni: è un minimo (locale) per questo metodo.',
     seed: 'Seme:',

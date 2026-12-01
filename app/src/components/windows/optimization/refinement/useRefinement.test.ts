@@ -68,3 +68,53 @@ it('sends automatic, preset and custom cycle limits from the toolbar and F5', as
         view.unmount();
     }
 });
+
+it('lets only one Refinement copy write a design, including after Stop while its solver unwinds', async () => {
+    const updateDesign = vi.fn();
+    const context = { design: { id: 'writer-test', frontLayers: [], backLayers: [],
+        meritOperands: [{ id: 'min', type: 'MNT', enabled: true, weight: 1, target: 5 }] },
+        updateDesign, beginOptimization: vi.fn(), endOptimization: vi.fn() } as unknown as ContextType<typeof DesignContext>;
+    const finishes: (() => void)[] = [];
+    const run = vi.spyOn(solver, 'runRefinement').mockImplementation((_design, _rows, _settings, hooks) => {
+        hooks?.onStart?.({ seed: null });
+        return new Promise(resolve => finishes.push(() => resolve({
+            completed: false, stopReason: 'stopped', iter: 0, mf: null, omf: null, mfInitial: null,
+            omfInitial: null, frontLayers: null, backLayers: null, seed: null,
+        })));
+    });
+    let front = 0;
+    const copy = (i: number) => renderHook(() => useRefinement({ t: en }), {
+        wrapper: ({ children }: { children: ReactNode }) => createElement(DesignContext.Provider, { value: context },
+            createElement(WindowVisibilityProvider, { visible: i === front }, children)),
+    });
+    const first = copy(0);
+    const second = copy(1);
+    const progress = (i: number) => run.mock.calls[i]![3]?.onProgress?.({ design: { frontLayers: [], backLayers: [] } });
+    try {
+        act(() => first.result.current.onRun());
+        front = 1;
+        first.rerender();
+        second.rerender();
+        expect(second.result.current.otherWriter).toBe(true);
+        fireEvent.keyDown(window, { key: 'F5' });
+        expect(run).toHaveBeenCalledTimes(1);
+        act(() => progress(0));
+        expect(updateDesign).toHaveBeenCalledTimes(1);
+
+        act(() => first.result.current.onStop());
+        fireEvent.keyDown(window, { key: 'F5' });
+        expect(run).toHaveBeenCalledTimes(2);
+        // A late patch and finalizer from the old solver cannot write or release the new writer.
+        await act(async () => { progress(0); finishes[0]!(); });
+        expect(updateDesign).toHaveBeenCalledTimes(1);
+        expect(first.result.current.otherWriter).toBe(true);
+        act(() => progress(1));
+        expect(updateDesign).toHaveBeenCalledTimes(2);
+        await act(async () => { finishes[1]!(); });
+        expect(first.result.current.otherWriter).toBe(false);
+    } finally {
+        first.unmount();
+        second.unmount();
+        run.mockRestore();
+    }
+});

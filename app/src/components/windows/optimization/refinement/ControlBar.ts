@@ -23,7 +23,7 @@ import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
-type Props = { c: Palette; t: typeof en; running: boolean; canReset: boolean; onRun: () => void; onStop: () => void; onReset: () => void; onBest: () => void; surfaceMode: string; mfEvalMode: string; evalDetail: string[] | null; method: string; nRestarts: number; perturbPct: number; cycles: CycleChoice; seed: number | null; onMethod: (value: string) => void; onNRestarts: (value: number) => void; onPerturbPct: (value: number) => void; onCycles: (value: CycleChoice) => void; onSeed: (value: number | null) => void; iter: number; mf: number | null; mfBest: number | null; mfInitial: number | null; mfProvisional: boolean; evaluating: boolean; restartIdx: number; stopReason: string | null };
+type Props = { c: Palette; t: typeof en; running: boolean; otherWriter: boolean; canReset: boolean; onRun: () => void; onStop: () => void; onReset: () => void; onBest: () => void; surfaceMode: string; mfEvalMode: string; evalDetail: string[] | null; method: string; nRestarts: number; perturbPct: number; cycles: CycleChoice; seed: number | null; onMethod: (value: string) => void; onNRestarts: (value: number) => void; onPerturbPct: (value: number) => void; onCycles: (value: CycleChoice) => void; onSeed: (value: number | null) => void; iter: number; mf: number | null; mfBest: number | null; mfInitial: number | null; mfProvisional: boolean; evaluating: boolean; restartIdx: number; stopReason: string | null };
 type BadgeProps = { design: { surfaceMode: string; mfEvalMode: string }; c: Palette; t: typeof en; style?: CSSProperties; detail?: string[] | null };
 const Optimize = OptimizeBadge as ComponentType<BadgeProps>;
 const EvalMode = EvalModeBadge as ComponentType<BadgeProps>;
@@ -78,12 +78,12 @@ export function refinementEvalBadge(design: SavedDesign | null | undefined, t: t
 }
 
 // Run / Stop / Reset / Best + the surface-mode badges.
-function runButtons({ running, canReset, onRun, onStop, onReset, onBest, surfaceMode, mfEvalMode, evalDetail, t, c }: Props) {
+function runButtons({ running, otherWriter, canReset, onRun, onStop, onReset, onBest, surfaceMode, mfEvalMode, evalDetail, t, c }: Props) {
     const tr = t.refinement;
     return [
         running
             ? h(SolidButton, { c, color: c.error, label: tr.stop, onClick: onStop, tour: 'run' }, tablerIcon('player-stop', 13))
-            : h(SolidButton, { c, color: c.success, label: tr.run, onClick: onRun, tour: 'run' }, tablerIcon('player-play', 13)),
+            : h(SolidButton, { c, color: c.success, label: tr.run, onClick: onRun, disabled: otherWriter, title: otherWriter ? tr.otherWriter : undefined, tour: 'run' }, tablerIcon('player-play', 13)),
         h(WashButton, { c, color: RESET_COLOR, label: tr.reset, onClick: onReset, disabled: !canReset }),
         h(WashButton, { c, color: BEST_COLOR, label: tr.best, onClick: onBest, disabled: !canReset }),
         h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },

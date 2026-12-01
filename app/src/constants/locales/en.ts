@@ -2719,6 +2719,7 @@ export default {
     cycles: 'Cycles',
     automaticCycles: 'Automatic',
     customCycles: 'Custom',
+    otherWriter: 'Another Refinement window is running on this design.',
     cyclesTip: 'One cycle is one optimizer iteration. Automatic stops at convergence or the method’s safety limit. A numeric choice sets the maximum cycles for each start.',
     stalledTip:    'No improvement for many iterations — at a (local) minimum for this method.',
     seed:          'Seed:',

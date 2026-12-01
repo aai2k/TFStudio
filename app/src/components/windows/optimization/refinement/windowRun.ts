@@ -1,3 +1,4 @@
+import { claimRefinementWriter } from './designWriter.js';
 import { cycleLimit, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { getThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
 // Starts a refinement run for the Refinement window and shows it. The window's
@@ -142,15 +143,16 @@ export function startWindowRun(ctx: Context) {
     if (ctx.runningRef.current) return Promise.resolve();
     const design = ctx.designRef.current;
     const settings = settingsOf(ctx);
-    const token = {};
     const controller = new AbortController();
-    ctx.activeRunRef.current = token;
+    const writer = claimRefinementWriter(design.id, controller);
+    if (!writer) return Promise.resolve();
+    ctx.activeRunRef.current = controller;
     ctx.abortRef.current = controller;
     const run: Run = {
         sides: optimizedSides(design.surfaceMode),
         method: settings.method,
         num: null,
-        isCurrent: () => ctx.activeRunRef.current === token,
+        isCurrent: () => ctx.activeRunRef.current === controller && writer.current(),
         onDesign: () => run.isCurrent() && ctx.designRef.current?.id === design.id,
     };
     // One number per Run press, however many methods it runs.
@@ -170,5 +172,5 @@ export function startWindowRun(ctx: Context) {
         .catch(err => {
             console.error('[Refine] the run failed:', err);
             if (run.isCurrent()) endWindowRun(ctx, { completed: false, stopReason: 'stopped' }, run);
-        });
+        }).finally(writer.release);
 }

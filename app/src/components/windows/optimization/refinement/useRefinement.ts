@@ -27,6 +27,7 @@ import {
 import { loadMethod, saveMethod } from './refinementConfig.js';
 import { DEFAULT_SETTINGS, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { clearRefinement, readRefinement, writeRefinement } from './sessionState.js';
+import { busyInAnotherWindow, useOtherRefinementWriter } from './designWriter.js';
 import { startWindowRun } from './windowRun.js';
 import { useMeritValues } from '../useMeritValues.js';
 import { useWindowVisible } from '../../windowVisibility.js';
@@ -188,6 +189,7 @@ function startRun(env: Env, buildCtx: () => Parameters<typeof startWindowRun>[0]
 }
 
 function performReset(env: Env, savedDesign: Stacks | null, updateDesign: Update) {
+    if (busyInAnotherWindow(env.refs.designRef.current.id, env.refs.abortRef.current)) return;
     const { refs, setters } = env;
     discardRun(env);
     // Best has nothing to apply after Reset, also once the window shows this
@@ -222,6 +224,7 @@ function performReset(env: Env, savedDesign: Stacks | null, updateDesign: Update
 // each DLS progress step that improves on it, and at the end of each method of
 // the method flow; it then works while the run is in flight and after a Stop.
 function applyBest(env: Env, updateDesign: Update) {
+    if (busyInAnotherWindow(env.refs.designRef.current.id, env.refs.abortRef.current)) return;
     const best = env.refs.lastBestRef.current;
     if (!best || !best.sides) return;
     stopRun(env);
@@ -229,6 +232,7 @@ function applyBest(env: Env, updateDesign: Update) {
 }
 
 function restoreHistoryEntry(env: Env, entry: HistoryEntry, updateDesign: Update) {
+    if (busyInAnotherWindow(env.refs.designRef.current.id, env.refs.abortRef.current)) return;
     const { refs, setters } = env;
     discardRun(env);
     // Best has nothing to apply over a restored row, also once the window shows
@@ -468,6 +472,7 @@ export function useRefinement({ t }: { t: typeof en }) {
 
     const runningRef      = useRef(false);
     const abortRef        = useRef<AbortController | null>(null);   // AbortController of the run in flight
+    const otherWriter = useOtherRefinementWriter(design?.id, abortRef);
     const activeRunRef    = useRef<object | null>(null);   // the latest run started (windowRun.js)
     const lastBestRef     = useRef<Best | null>(null);   // { mfBest, omf, frontLayers, backLayers }: what Best applies
     const baselineRef     = useRef(false);  // run baseline/checkpoint already taken this session
@@ -544,7 +549,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     return {
         design, operands, selectedId, setSelectedId, computed, evaluationErrors, environmentValues, provisional, mfProvisional,
         evaluating: evaluating && !running,
-        running, iter, mf, mfBest, mfInitial, omf, omfBest, canReset,
+        running, otherWriter, iter, mf, mfBest, mfInitial, omf, omfBest, canReset: canReset && !otherWriter,
         method, nRestarts, perturbPct, restartIdx, cycles, stopReason, seed,
         mfHistory, plotHistory, histEntries, selectedHistoryId,
         onRun: runOpt, onStop: stopOpt, onReset: resetOpt, onBest: bestOpt,
