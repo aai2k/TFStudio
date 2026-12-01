@@ -104,7 +104,13 @@ export function ErrorAnalysis({ c, t, onCreateDesign }: { c: Palette; t: typeof 
     if (state.retryView) message = ea.evaluateViewHint;
     if (state.environmentNotRecorded) message = state.unavailableEnvironment ?? ea.environmentNotRecorded;
     if (!hasLayers || !state.viewAvailable) message = state.view.kind === 'field' ? t.eField.noLayers : ea.noLayers;
-    if (progress) message = `${sampling ? ea.running : ea.evaluatingView}: ${progress.i}/${progress.total}`;
+    const stage = progress?.stage;
+    const stageLabel = stage === 'delayGrid' ? ea.findingDelayFeatures : ea.evaluatingDelayTrials;
+    const shownProgress = progress && { i: progress.stageDone ?? progress.i, total: progress.total };
+    if (shownProgress) {
+        const label = stage ? stageLabel : sampling ? ea.running : ea.evaluatingView;
+        message = `${label} · ${shownProgress.i}/${shownProgress.total}`;
+    }
 
     return h(AnalysisWindow, { c },
         h(ErrorControls, {
@@ -115,7 +121,7 @@ export function ErrorAnalysis({ c, t, onCreateDesign }: { c: Palette; t: typeof 
                 rangeNotice,
             ].filter((notice): notice is Exclude<typeof notice, '' | null | undefined> => Boolean(notice)),
         }),
-        progress && h(ProgressHairline, { progress, c }),
+        shownProgress && h(ProgressHairline, { progress: shownProgress, c }),
         h(PlotArea, null,
             selectedView
                 ? h(ErrorChart, { result: selectedView, c, t, corridorSigma, showEnvelope, yRange: state.manualRange ?? axisRange?.range })

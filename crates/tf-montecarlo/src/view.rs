@@ -7,9 +7,9 @@ mod spectrum;
 
 use crate::error::MonteCarloError;
 use crate::request::{Environment, Request};
-use crate::run::{CHUNK, Control, ordered_chunk};
+use crate::run::{CHUNK, Control, ViewStage, ordered_chunk};
 use crate::trial::Context;
-use delay::DelayParameters;
+use delay::{DelayParameters, DelaySample};
 use field::{FieldAxis, FieldParameters};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -21,6 +21,8 @@ use tf_materials::Catalogs;
 use tf_optics::EvalMode;
 
 const MAX_SPECTRAL_POINTS: usize = 100_000;
+// Reuse pointwise delay values computed during refinement, up to 32 MiB of samples.
+const MAX_DELAY_SAMPLES: usize = (32 * 1024 * 1024) / std::mem::size_of::<DelaySample>();
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -142,7 +144,12 @@ impl View {
         }
     }
 
-    fn values(&self, design: &Design, nominal: &Nominal) -> Result<Vec<f64>, MonteCarloError> {
+    fn values(
+        &self,
+        design: &Design,
+        nominal: &Nominal,
+        samples: &[DelaySample],
+    ) -> Result<Vec<f64>, MonteCarloError> {
         let geometry = self.geometry();
         match self {
             Self::Spectrum { parameters, .. } => parameters.values(design, geometry, &nominal.x),
@@ -151,13 +158,7 @@ impl View {
                 geometry,
                 nominal.field_axis.as_ref().expect("field axis"),
             ),
-            Self::Delay { parameters, .. } => parameters.values(
-                design,
-                geometry,
-                &nominal.x,
-                &nominal.values,
-                nominal.phase_reference,
-            ),
+            Self::Delay { parameters, .. } => parameters.values(design, geometry, nominal, samples),
         }
     }
 }
@@ -198,8 +199,9 @@ impl Replay {
         })
     }
 
-    fn values(&self, record: &Value) -> Result<Vec<f64>, MonteCarloError> {
-        self.view.values(&self.trial_design(record)?, &self.nominal)
+    fn values(&self, record: &Value, samples: &[DelaySample]) -> Result<Vec<f64>, MonteCarloError> {
+        self.view
+            .values(&self.trial_design(record)?, &self.nominal, samples)
     }
 
     fn trial_design(&self, record: &Value) -> Result<Design, MonteCarloError> {
@@ -244,31 +246,41 @@ impl Replay {
         &mut self,
         records: &[Value],
         mut after_batch: impl FnMut(usize) -> bool,
-    ) -> Result<bool, MonteCarloError> {
+    ) -> Result<Option<Vec<Vec<DelaySample>>>, MonteCarloError> {
         let View::Delay {
             geometry,
             parameters,
         } = &self.view
         else {
-            return Ok(true);
+            return Ok(Some(Vec::new()));
         };
         // Positive finite wavelengths sort by their bit patterns.
         let mut grid: BTreeSet<u64> = self.nominal.x.iter().copied().map(f64::to_bits).collect();
+        let mut saved = Vec::new();
+        let mut remaining = MAX_DELAY_SAMPLES;
         let mut done = 0;
         for batch in records.chunks(CHUNK) {
-            for trial_grid in ordered_chunk(batch, |_, record| {
-                parameters.wavelengths(&self.trial_design(record)?, *geometry)
+            let retain_samples = remaining > 0;
+            for trial in ordered_chunk(batch, |_, record| {
+                parameters.refine(&self.trial_design(record)?, *geometry, retain_samples)
             })? {
-                grid.extend(trial_grid.into_iter().map(f64::to_bits));
+                grid.extend(trial.wavelengths.into_iter().map(f64::to_bits));
                 if grid.len() > MAX_SPECTRAL_POINTS {
                     return Err(request_error(
                         "The trials' Group Delay features need more wavelength points than can be held. Use a narrower range.",
                     ));
                 }
+                // Save a prefix of the trials so its indices match the records.
+                if !trial.samples.is_empty() && trial.samples.capacity() <= remaining {
+                    remaining -= trial.samples.capacity();
+                    saved.push(trial.samples);
+                } else {
+                    remaining = 0;
+                }
             }
             done += batch.len();
             if !after_batch(done) {
-                return Ok(false);
+                return Ok(None);
             }
         }
         if grid.len() > self.nominal.x.len() {
@@ -281,7 +293,7 @@ impl Replay {
                 &self.context.draws_from_record(&Value::Null),
                 self.environment.as_ref(),
             );
-            let values = parameters.on_grid(&design, *geometry, &x)?;
+            let values = parameters.on_grid(&design, *geometry, &x, &[])?;
             // The nominal grid is present in every result, so the trial inspector and
             // ensemble use the same reference even when their refined grids differ.
             let phase_reference = held_reference
@@ -294,7 +306,7 @@ impl Replay {
                 phase_reference,
             };
         }
-        Ok(true)
+        Ok(Some(saved))
     }
 
     fn curves(&self) -> Value {
@@ -357,30 +369,45 @@ pub fn monte_carlo_view(
         .filter(|records| !records.is_empty())
         .ok_or_else(|| request_error("There are no recorded trials to evaluate."))?;
     control.begin(records.len());
+    let refine = payload["view"]["kind"] == "delay";
+    if refine {
+        control.view_finished(ViewStage::DelayGrid, 0);
+    }
     on_progress(0, records.len());
     if control.is_stopped() {
         return Ok(Value::Null);
     }
     let mut replay = Replay::new(payload, catalogs)?;
-    let refine = matches!(replay.view, View::Delay { .. });
-    if !replay.refine_delay(records, |done| {
+    let Some(samples) = replay.refine_delay(records, |done| {
         control.finished(done / 2);
+        control.view_finished(ViewStage::DelayGrid, done);
         on_progress(done / 2, records.len());
         !control.is_stopped()
-    })? || control.is_stopped()
-    {
+    })?
+    else {
+        return Ok(Value::Null);
+    };
+    if refine {
+        control.view_finished(ViewStage::DelayTrials, 0);
+        on_progress(records.len() / 2, records.len());
+    }
+    if control.is_stopped() {
         return Ok(Value::Null);
     }
     let mut points: Vec<Point> = replay.nominal.x.iter().map(|_| Point::default()).collect();
     let mut done = 0;
     for batch in records.chunks(CHUNK) {
-        for values in ordered_chunk(batch, |_, record| replay.values(record))? {
+        for values in ordered_chunk(batch, |index, record| {
+            let saved = samples.get(done + index).map_or(&[][..], Vec::as_slice);
+            replay.values(record, saved)
+        })? {
             for (point, value) in points.iter_mut().zip(values) {
                 point.add(value);
             }
         }
         done += batch.len();
         let progress = if refine {
+            control.view_finished(ViewStage::DelayTrials, done);
             (records.len() + done) / 2
         } else {
             done
@@ -409,8 +436,13 @@ pub fn monte_carlo_trial_view(
     catalogs: Option<Arc<Catalogs>>,
 ) -> Result<Value, MonteCarloError> {
     let mut replay = Replay::new(payload, catalogs)?;
-    replay.refine_delay(std::slice::from_ref(&payload["record"]), |_| true)?;
+    let record = &payload["record"];
+    let samples = replay.refine_delay(std::slice::from_ref(record), |_| true)?;
+    let saved = samples
+        .as_ref()
+        .and_then(|trials| trials.first())
+        .map_or(&[][..], Vec::as_slice);
     let mut result = replay.curves();
-    result["values"] = json!(replay.values(&payload["record"])?);
+    result["values"] = json!(replay.values(record, saved)?);
     Ok(result)
 }

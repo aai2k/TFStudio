@@ -3713,6 +3713,8 @@ const locale: LocaleShape<typeof en> = {
     running:       'Идёт расчёт…',
     clickRun:      'Нажмите «Запуск» для статистического анализа ошибок.',
     trialsDone:    'испытаний',
+    findingDelayFeatures: 'Поиск узких спектральных особенностей',
+    evaluatingDelayTrials: 'Расчёт испытаний на общей сетке длин волн',
     allReqsPass: 'Все требования соблюдены в каждом испытании',
     close: 'Закрыть',
     colFailD: 'Δ̄ неудач',

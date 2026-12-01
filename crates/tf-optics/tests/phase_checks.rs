@@ -218,6 +218,42 @@ fn delays_match_differences_of_the_phase_in_angular_frequency() {
 }
 
 #[test]
+fn normal_incidence_average_matches_both_polarizations() {
+    let coated = design(COATED);
+    for angle in [0.0, -0.0] {
+        for (side, coefficient) in [
+            (PhaseSide::Front, Coefficient::Reflection),
+            (PhaseSide::Front, Coefficient::Transmission),
+            (PhaseSide::Back, Coefficient::Reflection),
+            (PhaseSide::Back, Coefficient::Transmission),
+            (PhaseSide::Whole, Coefficient::Transmission),
+        ] {
+            let evaluator = PhaseEvaluator::new(&coated, side, coefficient, angle).unwrap();
+            for wavelength in [350.0, 520.0, 633.0, 800.0, 2500.0] {
+                let s = evaluator.evaluate(wavelength, PolarizationChoice::S);
+                assert!(s.values.is_ok(), "{s:?}");
+                assert_eq!(s, evaluator.evaluate(wavelength, PolarizationChoice::P));
+                assert_eq!(
+                    s,
+                    evaluator.evaluate(wavelength, PolarizationChoice::Average)
+                );
+            }
+        }
+    }
+
+    let matched = design(&PLATE.replace("builtin:SiO2", "builtin:Air"));
+    let evaluator =
+        PhaseEvaluator::new(&matched, PhaseSide::Front, Coefficient::Reflection, 0.0).unwrap();
+    let s = evaluator.evaluate(550.0, PolarizationChoice::S);
+    let p = evaluator.evaluate(550.0, PolarizationChoice::P);
+    let average = evaluator.evaluate(550.0, PolarizationChoice::Average);
+    assert!(s.values.is_err());
+    assert_eq!(average.values, s.values);
+    assert_eq!(average.values, p.values);
+    assert_eq!(average.continuous_order, None);
+}
+
+#[test]
 fn a_material_that_does_not_resolve_is_an_error_and_not_air() {
     let broken = design(&COATED.replace("builtin:SiO2", "builtin:NoSuchMaterial"));
     assert!(matches!(

@@ -3800,6 +3800,8 @@ export default {
     running:       'Running…',
     clickRun:      'Click Run to perform Monte Carlo error analysis.',
     trialsDone:    'trials',
+    findingDelayFeatures: 'Locating narrow spectral features',
+    evaluatingDelayTrials: 'Evaluating trials on the shared wavelength grid',
   },
 
   bbmSim: {

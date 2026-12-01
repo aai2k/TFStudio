@@ -4,7 +4,12 @@ import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { monteCarloRequest } from '../../../../utils/physics/errorAnalysis/monteCarloRequest.js';
 import type { SpectralUnitId } from '../../../../utils/physics/spectralAxis.js';
 
-export interface MonteCarloProgress { i: number; total: number }
+export interface MonteCarloProgress {
+    i: number;
+    total: number;
+    stage?: 'delayGrid' | 'delayTrials';
+    stageDone?: number;
+}
 
 export interface MonteCarloSpread {
     lambda: number[];

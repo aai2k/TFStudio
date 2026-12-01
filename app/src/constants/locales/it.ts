@@ -4441,6 +4441,8 @@ const locale: LocaleShape<typeof en> = {
     running: 'In esecuzione…',
     clickRun: "Clicca Avvia per eseguire l'analisi degli errori Monte Carlo.",
     trialsDone: 'prove',
+    findingDelayFeatures: 'Ricerca delle caratteristiche spettrali strette',
+    evaluatingDelayTrials: 'Calcolo delle prove sulla griglia comune di lunghezze d’onda',
   },
   bbmSim: {
     title: 'Procedura guidata per il monitoraggio a banda larga',

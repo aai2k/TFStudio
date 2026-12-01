@@ -234,6 +234,23 @@ test("the browser reuses Monte Carlo trials across views and preserves the saved
     ...run, records: trials, view: field, runId: "cancelled-field",
   }, () => true), null);
 
+  const delay = {
+    kind: "delay", side: "front", theta: 0, polarization: "avg", response: "R",
+    quantity: "gd", lambdaStart: 550, lambdaEnd: 552,
+  };
+  const delayInput = { ...run, records: trials, view: delay, runId: "delay" };
+  const delayProgress = [];
+  const delays = evaluate("monteCarloView", delayInput, message => {
+    delayProgress.push([message.stage, message.stageDone, message.total]);
+    return false;
+  });
+  assert.ok(delays.validCounts.every(count => count === trials.length));
+  assert.deepEqual(delayProgress, [
+    ["delayGrid", 0, 3], ["delayGrid", 3, 3],
+    ["delayTrials", 0, 3], ["delayTrials", 3, 3],
+  ]);
+  assert.equal(evaluate("monteCarloView", delayInput, ({ stage }) => stage === "delayTrials"), null);
+
   const record = trials[1];
   const selected = evaluate("monteCarloTrialView", { ...run, record, view: spectrum });
   const saved = evaluate("monteCarloTrialDesign", {

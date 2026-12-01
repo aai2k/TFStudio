@@ -1,11 +1,19 @@
-use super::{Geometry, Polarization, Side, request_error};
+use super::{Geometry, Nominal, Polarization, Side, request_error};
 use crate::error::MonteCarloError;
 use serde::Deserialize;
 use tf_design::Design;
 use tf_optics::{
-    Coefficient, DelaySpectrum, PhaseEvaluator, PhaseSide, PolarizationChoice,
-    chromatic_dispersion_coefficient, delay_spectrum, delay_wavelengths, unwrapped_phase_rad,
+    Coefficient, DelaySpectrum, PhaseEvaluator, PhasePoint, PhaseSide, PolarizationChoice,
+    chromatic_dispersion_coefficient, delay_spectrum, delay_wavelengths,
+    delay_wavelengths_with_samples, unwrapped_phase_rad,
 };
+
+pub(super) type DelaySample = (f64, f64);
+
+pub(super) struct Refinement {
+    pub wavelengths: Vec<f64>,
+    pub samples: Vec<DelaySample>,
+}
 
 #[derive(Clone, Copy, Deserialize)]
 enum Response {
@@ -99,30 +107,45 @@ impl DelayParameters {
         &self,
         design: &Design,
         g: Geometry,
-        wavelengths: &[f64],
-        nominal: &[f64],
-        reference: Option<usize>,
+        nominal: &Nominal,
+        samples: &[DelaySample],
     ) -> Result<Vec<f64>, MonteCarloError> {
-        let mut values = self.on_grid(design, g, wavelengths)?;
+        let mut values = self.on_grid(design, g, &nominal.x, samples)?;
         if matches!(self.quantity, Quantity::Phase) {
-            align_phase(&mut values, nominal);
-            apply_reference(reference, &mut values);
+            align_phase(&mut values, &nominal.values);
+            apply_reference(nominal.phase_reference, &mut values);
         }
         Ok(values)
     }
 
-    pub(super) fn wavelengths(
+    pub(super) fn refine(
         &self,
         design: &Design,
         g: Geometry,
-    ) -> Result<Vec<f64>, MonteCarloError> {
+        retain_samples: bool,
+    ) -> Result<Refinement, MonteCarloError> {
         let evaluator = self.evaluator(design, g)?;
-        Ok(delay_wavelengths(
-            &evaluator,
-            polarization(g),
-            self.lambda_start,
-            self.lambda_end,
-        ))
+        // Phase unwraps on the full grid. The other quantities can reuse individual points.
+        let pol = polarization(g);
+        let (wavelengths, samples) = if retain_samples && !matches!(self.quantity, Quantity::Phase)
+        {
+            delay_wavelengths_with_samples(
+                &evaluator,
+                pol,
+                self.lambda_start,
+                self.lambda_end,
+                |point| self.read_value(point),
+            )
+        } else {
+            (
+                delay_wavelengths(&evaluator, pol, self.lambda_start, self.lambda_end),
+                Vec::new(),
+            )
+        };
+        Ok(Refinement {
+            wavelengths,
+            samples,
+        })
     }
 
     pub(super) fn on_grid(
@@ -130,31 +153,46 @@ impl DelayParameters {
         design: &Design,
         g: Geometry,
         wavelengths: &[f64],
+        samples: &[DelaySample],
     ) -> Result<Vec<f64>, MonteCarloError> {
         let evaluator = self.evaluator(design, g)?;
-        let points: Vec<_> = wavelengths
-            .iter()
-            .map(|&nm| evaluator.evaluate(nm, polarization(g)))
-            .collect();
+        let pol = polarization(g);
         if matches!(self.quantity, Quantity::Phase) {
+            let points: Vec<_> = wavelengths
+                .iter()
+                .map(|&nm| evaluator.evaluate(nm, pol))
+                .collect();
             return Ok(unwrapped_phase_rad(&points, false)
                 .into_iter()
                 .map(f64::to_degrees)
                 .collect());
         }
-        Ok(points
-            .into_iter()
-            .zip(wavelengths)
-            .map(|(point, &nm)| {
-                point.values.map_or(f64::NAN, |values| match self.quantity {
-                    Quantity::Phase => unreachable!("phase is unwrapped as a curve"),
-                    Quantity::Gd => values.gd_fs,
-                    Quantity::Gdd => values.gdd_fs2,
-                    Quantity::Tod => values.tod_fs3,
-                    Quantity::Cdc => chromatic_dispersion_coefficient(values.gdd_fs2, nm),
-                })
+        // The trial grid is a sorted subset of the shared grid.
+        let mut samples = samples.iter().copied().peekable();
+        Ok(wavelengths
+            .iter()
+            .map(|&nm| {
+                samples.next_if(|&(known, _)| known == nm).map_or_else(
+                    || self.read_value(&evaluator.evaluate(nm, pol)),
+                    |(_, value)| value,
+                )
             })
             .collect())
+    }
+
+    fn read_value(&self, point: &PhasePoint) -> f64 {
+        point
+            .values
+            .as_ref()
+            .map_or(f64::NAN, |values| match self.quantity {
+                Quantity::Phase => unreachable!("phase is unwrapped as a curve"),
+                Quantity::Gd => values.gd_fs,
+                Quantity::Gdd => values.gdd_fs2,
+                Quantity::Tod => values.tod_fs3,
+                Quantity::Cdc => {
+                    chromatic_dispersion_coefficient(values.gdd_fs2, point.wavelength_nm)
+                }
+            })
     }
 
     pub(super) fn reference_index(&self, wavelengths: &[f64], nominal: &[f64]) -> Option<usize> {

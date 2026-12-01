@@ -1,5 +1,5 @@
 //! Phase, group delay, GDD and TOD of a design at one wavelength.
-//! The calculation uses the `tmmcore` kernel ([`tmmcore::phase_dispersion`]) and its conventions
+//! The calculation uses the `tmmcore` kernel ([`tmmcore::coefficient_phase`]) and its conventions
 //! and units hold: `phase_rad` is Macleod's phase (the negative of `atan2(Im, Re)`
 //! here), GD, GDD and TOD are in fs, fs^2 and fs^3.
 //!
@@ -27,7 +27,7 @@ use std::borrow::Cow;
 use std::f64::consts::PI;
 use tf_design::Design;
 use tf_materials::{KnotSide, Material, Model, ModelPart};
-use tmmcore::{JetLayer, JetStack, Polarization, phase_dispersion};
+use tmmcore::{JetLayer, JetStack, Polarization, coefficient_jets, coefficient_phase};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhaseSide {
@@ -315,6 +315,12 @@ impl PhaseEvaluator {
         match polarization {
             PolarizationChoice::S => self.point(wavelength_nm, Polarization::S, knot_side),
             PolarizationChoice::P => self.point(wavelength_nm, Polarization::P, knot_side),
+            PolarizationChoice::Average if self.angle_deg == 0.0 => {
+                // At normal incidence the two admittances are equal. Keep the
+                // averaging rules for nonfinite values and continuity metadata.
+                let point = self.point(wavelength_nm, Polarization::S, knot_side);
+                average(point.clone(), point)
+            }
             PolarizationChoice::Average => average(
                 self.point(wavelength_nm, Polarization::S, knot_side),
                 self.point(wavelength_nm, Polarization::P, knot_side),
@@ -598,8 +604,9 @@ impl PhaseEvaluator {
                 .collect(),
             incident_sine,
         };
-        let phase = match phase_dispersion(wavelength_nm, self.angle_deg, pol, None, &stack) {
-            Ok(p) => p,
+        let coefficients = match coefficient_jets(wavelength_nm, self.angle_deg, pol, None, &stack)
+        {
+            Ok(coefficients) => coefficients,
             Err(error) => {
                 return Component {
                     outside_range,
@@ -608,13 +615,17 @@ impl PhaseEvaluator {
                 };
             }
         };
-        let (side, label) = match self.coefficient {
-            Coefficient::Reflection => (phase.r, "Reflection"),
-            Coefficient::Transmission => (phase.t, "Transmission"),
+        let (coefficient, log_scale, label) = match self.coefficient {
+            Coefficient::Reflection => (&coefficients.reflection, 0.0, "Reflection"),
+            Coefficient::Transmission => (
+                &coefficients.transmission,
+                coefficients.transmission_log_scale,
+                "Transmission",
+            ),
         };
         Component {
             outside_range,
-            values: side
+            values: coefficient_phase(coefficient, log_scale)
                 .map(|p| PhaseValues {
                     phase_rad: p.phase_rad,
                     gd_fs: p.gd,

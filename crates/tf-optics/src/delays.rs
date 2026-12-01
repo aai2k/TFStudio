@@ -350,6 +350,31 @@ pub fn delay_wavelengths(
     delay_grid(&mut points, lambda_start_nm, lambda_end_nm, false).0
 }
 
+/// A delay grid and selected values already evaluated while finding its wavelengths.
+/// The returned samples are ordered, and omit any unevaluated points, such as added table knots.
+pub fn delay_wavelengths_with_samples<T>(
+    evaluator: &PhaseEvaluator,
+    polarization: PolarizationChoice,
+    lambda_start_nm: f64,
+    lambda_end_nm: f64,
+    select: impl Fn(&PhasePoint) -> T,
+) -> (Vec<f64>, Vec<(f64, T)>) {
+    let mut points = Points {
+        evaluator,
+        polarization,
+        cache: HashMap::new(),
+    };
+    let wavelengths = delay_grid(&mut points, lambda_start_nm, lambda_end_nm, false).0;
+    let mut samples = Vec::with_capacity(wavelengths.len());
+    samples.extend(wavelengths.iter().filter_map(|&nm| {
+        points
+            .cache
+            .get(&nm.to_bits())
+            .map(|point| (nm, select(point)))
+    }));
+    (wavelengths, samples)
+}
+
 fn delay_grid(
     points: &mut Points<'_>,
     lambda_start_nm: f64,

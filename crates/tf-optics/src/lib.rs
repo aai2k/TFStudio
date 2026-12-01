@@ -61,7 +61,7 @@ pub use admittance::{
 };
 pub use delays::{
     DelaySpectrum, InvalidPoint, KnotSample, chromatic_dispersion_coefficient, delay_spectrum, delay_wavelengths,
-    uniform_delay_spectrum, unwrapped_phase_rad,
+    delay_wavelengths_with_samples, uniform_delay_spectrum, unwrapped_phase_rad,
 };
 pub use dispersion::{IndexJet, index_jet};
 pub use ellipsometry::{

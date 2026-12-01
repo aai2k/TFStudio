@@ -4417,6 +4417,8 @@ const locale: LocaleShape<typeof en> = {
     running: '运行中…',
     clickRun: '点击运行以执行蒙特卡洛误差分析。',
     trialsDone: '试验',
+    findingDelayFeatures: '查找窄光谱特征',
+    evaluatingDelayTrials: '在共同的波长网格上计算试验',
   },
   bbmSim: {
     title: '宽带监控向导',

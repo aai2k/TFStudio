@@ -12,8 +12,8 @@ use crate::spec::{Verdict, judge};
 use crate::statistics::{Spread, Statistics};
 use crate::trial::{Context, Draws, draws_record};
 use serde_json::{Value, json};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use tf_design::Design;
 use tf_optics::EvalMode;
 use tf_optics::cone::spectrum_in_cone;
@@ -23,12 +23,20 @@ use tf_refine::Rng;
 /// for a request to stop.
 pub(crate) const CHUNK: usize = 16;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ViewStage {
+    DelayGrid,
+    DelayTrials,
+}
+
 /// What a caller of a run can say to it and hear from it while it goes.
 #[derive(Default)]
 pub struct Control {
     stop: AtomicBool,
     done: AtomicUsize,
     total: AtomicUsize,
+    view_progress: Mutex<Option<(ViewStage, usize)>>,
 }
 
 impl Control {
@@ -49,7 +57,17 @@ impl Control {
         )
     }
 
+    /// The current delay view stage and the number of trials completed in that stage.
+    pub fn view_progress(&self) -> Option<(ViewStage, usize)> {
+        *self.view_progress.lock().unwrap()
+    }
+
+    pub(crate) fn view_finished(&self, stage: ViewStage, done: usize) {
+        *self.view_progress.lock().unwrap() = Some((stage, done));
+    }
+
     pub(crate) fn begin(&self, total: usize) {
+        *self.view_progress.lock().unwrap() = None;
         self.total.store(total, Ordering::SeqCst);
     }
 

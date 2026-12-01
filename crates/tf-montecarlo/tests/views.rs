@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use tf_design::Design;
-use tf_montecarlo::{Control, Request, monte_carlo_trial_view, monte_carlo_view, run};
+use tf_montecarlo::{Control, Request, ViewStage, monte_carlo_trial_view, monte_carlo_view, run};
 use tf_optics::{
     Coefficient, FIELD_SAMPLES_PER_LAYER, FieldPolarization, FieldSide, PhaseEvaluator, PhaseSide,
     PolarizationChoice, delay_spectrum, design_field,
@@ -442,4 +442,33 @@ fn a_cancelled_view_does_not_return_a_partial_spread() {
     assert_eq!(progress.first(), Some(&(0, 22)));
     assert_eq!(control.progress(), *progress.last().unwrap());
     assert!(control.progress().0 < 22);
+}
+
+#[test]
+fn delay_progress_counts_trials_in_each_stage_and_allows_stopping_at_the_transition() {
+    let input = json!({
+        "design": coated(), "options": { "samplesOnly": true },
+        "view": {
+            "kind": "delay", "side": "front", "theta": 0.0, "polarization": "avg",
+            "quantity": "gd", "response": "R", "lambdaStart": 550.0, "lambdaEnd": 551.0
+        },
+        "records": vec![json!({"dThkF": [2, 1, -3]}); 22],
+    });
+    let control = Control::new();
+    let mut progress = Vec::new();
+    let result = monte_carlo_view(&input, None, &control, |done, total| {
+        let stage = control.view_progress().unwrap();
+        progress.push((done, total, stage));
+        if stage == (ViewStage::DelayTrials, 0) {
+            control.stop();
+        }
+    })
+    .unwrap();
+    assert!(result.is_null());
+    assert_eq!(progress.first(), Some(&(0, 22, (ViewStage::DelayGrid, 0))));
+    assert!(progress.contains(&(11, 22, (ViewStage::DelayGrid, 22))));
+    assert_eq!(
+        progress.last(),
+        Some(&(11, 22, (ViewStage::DelayTrials, 0)))
+    );
 }
