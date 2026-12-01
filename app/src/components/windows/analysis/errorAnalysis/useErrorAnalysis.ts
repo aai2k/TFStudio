@@ -159,7 +159,7 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     const sides = fieldSides(shownDesign);
     const view = monteCarloView(session, shownDesign);
     const viewAvailable = view.kind !== 'field' || sides[view.side];
-    const evaluated = useTrialView({ result, view, environmentId, enabled: viewAvailable, copyId, jobs, jobState });
+    const evaluated = useTrialView({ result, view, environmentId, enabled: viewAvailable, copyId, jobs, jobState, threads });
     const selectedView = evaluated.selectedView;
     const environments = useMemo(() => runEnvironments(design), [design]);
     const manualRange = monteCarloManualRange(view, session);

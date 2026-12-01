@@ -308,8 +308,8 @@ it("switches side and view with the same trials and ignores an obsolete evaluati
     await act(async () => { finishSampling({ nTrials: 1, seed: 1, trials: records }); });
     expect(views()[0]?.payload).toMatchObject({ records, options: { threads: 2 }, view: { kind: "spectrum", side: "total" } });
 
-    act(() => result.current.setParams({ viewKind: "field", fieldSide: "back", fieldWavelength: 633 }));
-    expect(views()[1]?.payload).toMatchObject({ records, view: { kind: "field", side: "back", wavelengthNm: 633 } });
+    act(() => result.current.setParams({ viewKind: "field", fieldSide: "back", fieldWavelength: 633, threads: "4" }));
+    expect(views()[1]?.payload).toMatchObject({ records, options: { threads: 4 }, view: { kind: "field", side: "back", wavelengthNm: 633 } });
     expect(views()[1]?.payload.design).toBe(views()[0]?.payload.design);
     expect(calls).toContainEqual({ operation: "monteCarloStop", payload: { runId: views()[0]?.payload.runId } });
     await act(async () => { finishViews[0]?.(spread); });

@@ -28,16 +28,17 @@ export function storeView(snapshot: Snapshot, copyId: CopyId, entry: ViewResult)
     errorAnalysisSession.write(snapshot.design, { result: { ...result, viewResults } }, copyId);
 }
 
-type Projection = ViewTarget & { records: MonteCarloTrial[]; environmentId: string; view: MonteCarloView; copyId: CopyId };
+type Projection = ViewTarget & { records: MonteCarloTrial[]; environmentId: string; view: MonteCarloView; copyId: CopyId; threads: string };
 
-function projectView(jobs: MonteCarloJobs, { snapshot, key, records, environmentId, view, copyId }: Projection) {
+function projectView(jobs: MonteCarloJobs, { snapshot, key, records, environmentId, view, copyId, threads }: Projection) {
     jobs.cancelView();
     const environment = monteCarloViewEnvironment(snapshot, environmentId)!;
     const report = (progress: MonteCarloProgress | null, error: string | null = null) => {
         if (jobs.viewRef.current === control) jobs.patch({ viewStatus: { snapshot, key, progress, error } });
     };
+    const payload = monteCarloViewPayload(snapshot, view, environmentId);
     const job = startMonteCarloView({
-        ...monteCarloViewPayload(snapshot, view, environmentId), records,
+        ...payload, options: { ...payload.options, threads: threads === 'auto' ? undefined : Number(threads) }, records,
     }, value => report(value as MonteCarloProgress));
     const control = { snapshot, key, stop: job.stop };
     jobs.viewRef.current = control;
@@ -52,6 +53,7 @@ function projectView(jobs: MonteCarloJobs, { snapshot, key, records, environment
 }
 
 type TrialViewOptions = {
+    threads: string;
     result: RunResult | null;
     view: MonteCarloView;
     environmentId: string;
@@ -61,7 +63,7 @@ type TrialViewOptions = {
     jobState: ReturnType<MonteCarloJobs['getSnapshot']>;
 };
 
-export function useTrialView({ result, view, environmentId, enabled, copyId, jobs, jobState }: TrialViewOptions) {
+export function useTrialView({ result, view, environmentId, enabled, copyId, jobs, jobState, threads }: TrialViewOptions) {
     const snapshot = result?.snapshot;
     const records = result?.trials;
     const key = monteCarloViewKey(view, environmentId);
@@ -79,11 +81,11 @@ export function useTrialView({ result, view, environmentId, enabled, copyId, job
         }
         const current = jobs.viewRef.current;
         if (current?.snapshot === snapshot && current.key === key) return;
-        projectView(jobs, { snapshot, key, records, environmentId, view, copyId });
+        projectView(jobs, { snapshot, key, records, environmentId, view, copyId, threads });
         // A docking move can unmount this component. Only a new selection or
         // an explicit close releases the work belonging to this copy.
         // The serialized key covers every input to the view, including the environment.
-    }, [key, snapshot, records, shouldProject, copyId, jobs]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [key, snapshot, records, shouldProject, copyId, jobs, threads]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return {
         selectedView,
@@ -91,7 +93,7 @@ export function useTrialView({ result, view, environmentId, enabled, copyId, job
         environmentNotRecorded: !!snapshot && !recorded,
         unavailableEnvironment, canEvaluate,
         retry: () => {
-            if (shouldProject && snapshot && records) projectView(jobs, { snapshot, key, records, environmentId, view, copyId });
+            if (shouldProject && snapshot && records) projectView(jobs, { snapshot, key, records, environmentId, view, copyId, threads });
         },
     };
 }
