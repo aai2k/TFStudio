@@ -2,8 +2,9 @@ import { errorAnalysisSession } from './sessionState.js';
 import { startMonteCarloView } from './monteCarloRun.js';
 import { monteCarloManualRange, monteCarloViewEnvironment, monteCarloViewKey, monteCarloViewPayload } from './viewModel.js';
 import type { CopyId } from '../../windowSession.js';
-import type { MonteCarloJobs, ViewTarget } from './monteCarloJobs.js';
-import type { CompletedMonteCarloView, MonteCarloProgress, MonteCarloTrial, MonteCarloView, MonteCarloViewSpread, RunResult } from './monteCarloTypes.js';
+import { useWindowVisible } from '../../windowVisibility.js';
+import type { MonteCarloJobs } from './monteCarloJobs.js';
+import type { CompletedMonteCarloView, MonteCarloProgress, MonteCarloView, MonteCarloViewSpread, RunResult } from './monteCarloTypes.js';
 
 declare const React: typeof import('react');
 const { useEffect } = React;
@@ -34,11 +35,29 @@ export function storeView(snapshot: Snapshot, copyId: CopyId, entry: ViewResult 
     errorAnalysisSession.write(snapshot.design, { result: { ...result, viewResults } }, copyId);
 }
 
-type Projection = ViewTarget & { records: MonteCarloTrial[]; environmentId: string; view: MonteCarloView; copyId: CopyId; threads: string };
+type ViewRequest = { key: string; environmentId: string; view: MonteCarloView; copyId: CopyId; threads: string };
 
-function projectView(jobs: MonteCarloJobs, { snapshot, key, records, environmentId, view, copyId, threads }: Projection) {
+function followVisibleView(jobs: MonteCarloJobs, request: ViewRequest, pending: RunResult | null, designId: string | undefined, enabled: boolean) {
+    const sampling = jobs.runRef.current;
+    if (sampling) sampling.onBackgroundSamples = undefined;
+    const current = jobs.viewRef.current;
+    if (!pending) jobs.cancelView();
+    else if (current?.snapshot !== pending.snapshot || current.key !== request.key) projectView(jobs, pending, request);
+
+    // If sampling finishes after this tab hides or unmounts, evaluate its last visible selection.
+    return () => {
+        const run = jobs.runRef.current;
+        if (run && enabled && run.designId === designId) {
+            run.onBackgroundSamples = samples => projectView(jobs, samples, request);
+        }
+    };
+}
+
+function projectView(jobs: MonteCarloJobs, result: RunResult, { key, environmentId, view, copyId, threads }: ViewRequest) {
+    const { snapshot, trials: records } = result;
+    const environment = monteCarloViewEnvironment(snapshot, environmentId);
+    if (!environment || !records?.length) return;
     jobs.cancelView();
-    const environment = monteCarloViewEnvironment(snapshot, environmentId)!;
     const report = (progress: MonteCarloProgress | null, error: string | null = null) => {
         if (jobs.viewRef.current === control) jobs.patch({ viewStatus: { snapshot, key, progress, error } });
     };
@@ -59,6 +78,7 @@ function projectView(jobs: MonteCarloJobs, { snapshot, key, records, environment
 }
 
 type TrialViewOptions = {
+    designId: string | undefined;
     threads: string;
     result: RunResult | null;
     view: MonteCarloView;
@@ -69,7 +89,8 @@ type TrialViewOptions = {
     jobState: ReturnType<MonteCarloJobs['getSnapshot']>;
 };
 
-export function useTrialView({ result, view, environmentId, enabled, copyId, jobs, jobState, threads }: TrialViewOptions) {
+export function useTrialView({ designId, result, view, environmentId, enabled, copyId, jobs, jobState, threads }: TrialViewOptions) {
+    const visible = useWindowVisible();
     const snapshot = result?.snapshot;
     const records = result?.trials;
     const key = monteCarloViewKey(view, environmentId);
@@ -80,18 +101,11 @@ export function useTrialView({ result, view, environmentId, enabled, copyId, job
     const recorded = snapshot && monteCarloViewEnvironment(snapshot, environmentId);
     const canEvaluate = enabled && !!records?.length && !!recorded;
     const shouldProject = canEvaluate && !selectedView && !sampling;
+    const request = { key, environmentId, view, copyId, threads };
     useEffect(() => {
-        if (!shouldProject || !snapshot || !records) {
-            jobs.cancelView();
-            return;
-        }
-        const current = jobs.viewRef.current;
-        if (current?.snapshot === snapshot && current.key === key) return;
-        projectView(jobs, { snapshot, key, records, environmentId, view, copyId, threads });
-        // A docking move can unmount this component. Only a new selection or
-        // an explicit close releases the work belonging to this copy.
+        if (visible) return followVisibleView(jobs, request, shouldProject ? result : null, designId, enabled);
         // The serialized key covers every input to the view, including the environment.
-    }, [key, snapshot, records, shouldProject, copyId, jobs, threads]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [visible, designId, key, snapshot, records, enabled, shouldProject, copyId, jobs, threads]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return {
         selectedView,
@@ -99,7 +113,7 @@ export function useTrialView({ result, view, environmentId, enabled, copyId, job
         environmentNotRecorded: !!snapshot && !recorded,
         unavailableEnvironment, canEvaluate,
         retry: () => {
-            if (shouldProject && snapshot && records) projectView(jobs, { snapshot, key, records, environmentId, view, copyId, threads });
+            if (shouldProject && result) projectView(jobs, result, request);
         },
     };
 }

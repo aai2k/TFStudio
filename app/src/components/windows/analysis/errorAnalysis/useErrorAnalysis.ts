@@ -1,7 +1,7 @@
 import { normalizeSeed, randomSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { environmentsOf, hasEnvironments } from '../../../../utils/environments/environments.js';
 import { startMonteCarloRun } from './monteCarloRun.js';
-import { monteCarloJobs } from './monteCarloJobs.js';
+import { monteCarloJobs, type SamplingHandle } from './monteCarloJobs.js';
 import { hasPerturbableLayers } from './trialModel.js';
 import { errorAnalysisSession } from './sessionState.js';
 import { useWindowCopy, useWindowSession } from '../../windowSession.js';
@@ -15,13 +15,12 @@ import type { ErrorAnalysisSession, MonteCarloProgress, MonteCarloResult, RunRes
 
 declare const React: typeof import('react');
 type Params = Pick<ErrorAnalysisSession, 'lambdaStart' | 'lambdaEnd' | 'lambdaStep' | 'theta' | 'polarization'>;
-type RunHandle = { stop: () => void };
 type RunOptions = Pick<ErrorAnalysisSession, 'char' | 'nTrials' | 'corridorSigma' | 'rmsAbsNm' | 'rmsRelPct' | 'rmsReN' | 'rmsImN' | 'distribution' | 'perMaterial' | 'keepOPT' | 'seed'> & {
     design: SavedDesign | null | undefined;
     threads?: string;
     params: Params;
     evalMode: string;
-    runRef: { current: RunHandle | null };
+    runRef: { current: SamplingHandle | null };
     setError: (value: string | null) => void;
     setRunning: (value: boolean) => void;
     setProgress: (value: MonteCarloProgress) => void;
@@ -82,11 +81,14 @@ export async function executeRun(options: RunOptions) {
     // Stop reaches the run from here on: pressed before it starts, it starts none.
     let stopped = false;
     let stopBackend = () => {};
-    const control = { stop() {
-        if (stopped) return;
-        stopped = true;
-        stopBackend();
-    } };
+    const control: SamplingHandle = {
+        designId: design.id,
+        stop() {
+            if (stopped) return;
+            stopped = true;
+            stopBackend();
+        },
+    };
     runRef.current?.stop();
     runRef.current = control;
     const isCurrent = () => runRef.current === control;
@@ -101,7 +103,10 @@ export async function executeRun(options: RunOptions) {
         // A run stopped before it reported a trial has no result, and the one on
         // screen was made with other settings, so it goes too.
         const result = await run.done as MonteCarloResult | null;
-        if (isCurrent()) setResult(result ? { ...result, snapshot: run.snapshot } : null);
+        if (!isCurrent()) return;
+        const samples = result && { ...result, snapshot: run.snapshot };
+        setResult(samples);
+        if (samples && isCurrent()) control.onBackgroundSamples?.(samples);
     } catch (error) {
         if (isCurrent()) setError((error as Error).message || String(error));
     } finally {
@@ -159,7 +164,7 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     const sides = fieldSides(shownDesign);
     const view = monteCarloView(session, shownDesign);
     const viewAvailable = view.kind !== 'field' || sides[view.side];
-    const evaluated = useTrialView({ result, view, environmentId, enabled: viewAvailable, copyId, jobs, jobState, threads });
+    const evaluated = useTrialView({ designId: design?.id, result, view, environmentId, enabled: viewAvailable, copyId, jobs, jobState, threads });
     const selectedView = evaluated.selectedView;
     const environments = useMemo(() => runEnvironments(design), [design]);
     const manualRange = monteCarloManualRange(view, session);

@@ -3,7 +3,8 @@ import { createWindowCopyResource, type CopyId } from '../../windowSession.js';
 import type { MonteCarloProgress, RunResult } from './monteCarloTypes.js';
 
 type JobHandle = { stop: () => void };
-export type ViewTarget = { snapshot: RunResult['snapshot']; key: string };
+export type SamplingHandle = JobHandle & { designId: string; onBackgroundSamples?: (result: RunResult) => void };
+type ViewTarget = { snapshot: RunResult['snapshot']; key: string };
 type ViewStatus = ViewTarget & { progress: MonteCarloProgress | null; error: string | null };
 type JobState = {
     sampling: boolean;
@@ -15,7 +16,7 @@ type JobState = {
 function createJobs(copyId: CopyId) {
     let state: JobState = { sampling: false, progress: { i: 0, total: 0 }, error: null, viewStatus: null };
     const listeners = new Set<() => void>();
-    const runRef: { current: JobHandle | null } = { current: null };
+    const runRef: { current: SamplingHandle | null } = { current: null };
     const viewRef: { current: (ViewTarget & JobHandle) | null } = { current: null };
     const patch = (update: Partial<JobState>) => {
         state = { ...state, ...update };
