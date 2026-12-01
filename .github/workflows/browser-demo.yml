@@ -36,7 +36,9 @@ jobs:
           npm test --prefix demo
           npm exec -- tsc -p demo/tsconfig.json
           npm exec -- vite build --config vite.demo.config.ts
-          test -s demo/dist/index.html
+          test -s demo/dist/demo-telemetry.js
+          version=$(node -p "require('./package.json').version")
+          grep -F "src=\"/demo/demo-telemetry.js\" data-build=\"$version+${GITHUB_SHA:0:12}\"" demo/dist/index.html
           find demo/dist -name '*.wasm' -type f -size +0c | tee "$RUNNER_TEMP/demo-wasm.txt"
           test -s "$RUNNER_TEMP/demo-wasm.txt"
           node -e "require('node:fs').writeFileSync('demo/dist/release.json', JSON.stringify({version:require('./package.json').version,commit:process.env.GITHUB_SHA}))"

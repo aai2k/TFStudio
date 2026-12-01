@@ -1,8 +1,11 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import appPackage from "./package.json" with { type: "json" };
 
 const demoFile = (path: string) => fileURLToPath(new URL(`./demo/${path}`, import.meta.url));
+const commit = process.env.GITHUB_SHA?.match(/^[a-f0-9]{12}/)?.[0];
+const buildStamp = `${appPackage.version}+${commit ?? "dev"}`;
 
 const headers = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -14,7 +17,13 @@ export default defineConfig({
   preview: { headers },
   root: demoFile(""),
   base: "/demo/",
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "stamp-demo-telemetry",
+      transformIndexHtml: (html) => html.replace('data-build="dev"', `data-build="${buildStamp}"`),
+    },
+  ],
   resolve: {
     alias: [
       // Swap the installer at the shared entry point. The desktop bridge and
