@@ -100,9 +100,10 @@ function ErrorSetup({ c, t, ea, state }: Common & { t: typeof en }) {
             }),
         ),
         h(SettingDivider, { c }),
-        h(SettingRow, { c, label: ea.nTrials },
+        h(SettingRow, { c, label: ea.nTrials, title: ea.nTrialsTip },
             h(NumInput, {
                 value: state.nTrials, min: 1, max: 100000, step: 50, c, width: 72,
+                title: ea.nTrialsTip,
                 onChange: value => state.setNTrials(Math.max(1, Math.floor(value as number))),
             }),
         ),
@@ -139,23 +140,29 @@ export function ErrorEditor({ c, ea, state, units }: Common & { units: typeof en
     const magnitudeLabel = (text: string) => (state.distribution === 'gaussian'
         ? text
         : String(text || '').replace('σ', '±'));
+    const magnitudeTip = (tip: string) => `${tip} ${ea.sigmaMagnitudeTip}`;
+    const absTip = magnitudeTip(ea.rmsAbsTip);
+    const relTip = magnitudeTip(ea.rmsRelTip);
+    const reNTip = magnitudeTip(ea.rmsReNTip);
+    const imNTip = magnitudeTip(ea.rmsImNTip);
     const indexErrors = state.rmsReN > 0 || state.rmsImN > 0;
     return h(EditorBody, { c },
         h(FieldGrid, { minWidth: 250 },
-            h(SettingRow, { c, label: ea.nTrials },
+            h(SettingRow, { c, label: ea.nTrials, title: ea.nTrialsTip },
                 h(NumInput, {
                     value: state.nTrials, min: 1, max: 100000, step: 50, c, width: 72,
+                    title: ea.nTrialsTip,
                     onChange: value => state.setNTrials(Math.max(1, Math.floor(value as number))),
                 }),
             ),
-            h(SettingRow, { c, label: ea.seed },
+            h(SettingRow, { c, label: ea.seed, title: ea.seedTip },
                 h(NumInput, {
                     value: state.seed, min: 1, max: MAX_SEED, step: 1, c, width: 96,
                     nullable: true, placeholder: ea.seedRandom, title: ea.seedTip,
                     onChange: value => state.setSeed(value == null ? null : Math.floor(value)),
                 }),
             ),
-            h(SettingRow, { c, label: ea.distribution },
+            h(SettingRow, { c, label: ea.distribution, title: ea.distributionTip },
                 h(SelectField, {
                     value: state.distribution, c, width: 150, title: ea.distributionTip,
                     options: [
@@ -175,30 +182,30 @@ export function ErrorEditor({ c, ea, state, units }: Common & { units: typeof en
             ea[DISTRIBUTION_NOTE[state.distribution] || 'sigmaNoteGaussian']),
         h(SettingDivider, { c }),
         h(FieldGrid, { minWidth: 250 },
-            h(SettingRow, { c, label: magnitudeLabel(ea.rmsAbs) },
+            h(SettingRow, { c, label: magnitudeLabel(ea.rmsAbs), title: absTip },
                 h(NumInput, {
                     value: state.rmsAbsNm, min: 0, max: 1000, step: 0.1, c, width: 72,
-                    title: ea.rmsAbsTip, onChange: value => state.setRmsAbsNm(value as number),
+                    title: absTip, onChange: value => state.setRmsAbsNm(value as number),
                 }),
                 h(FieldLabel, { c }, units.nm),
             ),
-            h(SettingRow, { c, label: magnitudeLabel(ea.rmsRel), tour: 'sigma-rel' },
+            h(SettingRow, { c, label: magnitudeLabel(ea.rmsRel), title: relTip, tour: 'sigma-rel' },
                 h(NumInput, {
                     value: state.rmsRelPct, min: 0, max: 100, step: 0.1, c, width: 72,
-                    title: ea.rmsRelTip, onChange: value => state.setRmsRelPct(value as number),
+                    title: relTip, onChange: value => state.setRmsRelPct(value as number),
                 }),
                 h(FieldLabel, { c }, '%'),
             ),
-            h(SettingRow, { c, label: magnitudeLabel(ea.rmsReN) },
+            h(SettingRow, { c, label: magnitudeLabel(ea.rmsReN), title: reNTip },
                 h(NumInput, {
                     value: state.rmsReN, min: 0, max: 2, step: 0.001, c, width: 72,
-                    title: ea.rmsReNTip, onChange: value => state.setRmsReN(value as number),
+                    title: reNTip, onChange: value => state.setRmsReN(value as number),
                 }),
             ),
-            h(SettingRow, { c, label: magnitudeLabel(ea.rmsImN) },
+            h(SettingRow, { c, label: magnitudeLabel(ea.rmsImN), title: imNTip },
                 h(NumInput, {
                     value: state.rmsImN, min: 0, max: 2, step: 0.001, c, width: 72,
-                    title: ea.rmsImNTip, onChange: value => state.setRmsImN(value as number),
+                    title: imNTip, onChange: value => state.setRmsImN(value as number),
                 }),
             ),
             h(SettingRow, { c, label: '' },

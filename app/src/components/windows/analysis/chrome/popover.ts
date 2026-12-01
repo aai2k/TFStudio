@@ -170,7 +170,7 @@ export function SettingsMenu({ c, t, windowId, label, title, width, children }: 
  * range broken across two lines is harder to read than a wider panel. Pass
  * `wrap` for a row whose control is a growing list, such as the angle chips.
  */
-export function SettingRow({ c, label, wrap = false, tour, children }: Content & { c: Colors; label?: ReactTypes.ReactNode; wrap?: boolean; tour?: string }) {
+export function SettingRow({ c, label, title, wrap = false, tour, children }: Content & { c: Colors; label?: ReactTypes.ReactNode; title?: string; wrap?: boolean; tour?: string }) {
     return h('div', {
         'data-tour': tour,
         style: {
@@ -179,6 +179,7 @@ export function SettingRow({ c, label, wrap = false, tour, children }: Content &
         },
     },
         h('span', {
+            title,
             style: {
                 width: 68, flexShrink: 0, color: c.textDim,
                 fontSize: 11, fontWeight: 500,
