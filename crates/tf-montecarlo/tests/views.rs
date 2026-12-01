@@ -315,9 +315,8 @@ fn delay_includes_the_standalone_nominal_grid_and_uses_direct_values_of_every_tr
     }
 }
 
-#[test]
-fn delay_masks_the_orders_that_jump_at_each_materials_own_knot() {
-    let mut input = json!({
+fn tabulated_delay() -> Value {
+    json!({
         "design": {
             "incidentMedium": "builtin:Air", "substrate": {"material": "test:linear"},
             "frontLayers": [{"material": "test:pchip", "thickness": 115.0}],
@@ -332,7 +331,12 @@ fn delay_masks_the_orders_that_jump_at_each_materials_own_knot() {
         "view": {"kind": "delay", "side": "front", "theta": 15, "polarization": "s",
                  "quantity": "gd", "response": "T", "lambdaStart": 545, "lambdaEnd": 560},
         "records": [{"dThkF": [0]}, {"dThkF": [0]}], "record": {"dThkF": [0]}
-    });
+    })
+}
+
+#[test]
+fn delay_masks_the_orders_that_jump_at_each_materials_own_knot() {
+    let mut input = tabulated_delay();
     let design = Design::from_json(&input["design"].to_string()).unwrap();
     let evaluator =
         PhaseEvaluator::new(&design, PhaseSide::Front, Coefficient::Transmission, 15.0).unwrap();
@@ -365,6 +369,31 @@ fn delay_masks_the_orders_that_jump_at_each_materials_own_knot() {
             }
         }
     }
+}
+
+#[test]
+fn mixed_film_delay_follows_the_knots_of_its_contributing_materials() {
+    let mut input = tabulated_delay();
+    input["design"]["substrate"]["material"] = json!("builtin:BK7");
+    input["design"]["frontLayers"][0]["material"] = json!("test:mix");
+    input["design"]["materials"]["test:mix"] = json!({
+        "id": "test:mix", "mixOf": ["test:linear", "test:pchip"], "fraction": 0.5
+    });
+    let mixed = monte_carlo_trial_view(&input, None).unwrap();
+    let grid = mixed["x"].as_array().unwrap();
+    let pchip = grid.iter().position(|nm| nm == 550.0).unwrap();
+    let linear = grid.iter().position(|nm| nm == 555.0).unwrap();
+    assert!(mixed["values"][pchip].is_number());
+    assert!(mixed["values"][linear].is_null());
+    input["design"]["materials"]["test:mix"]["fraction"] = json!(1.0);
+    let pure = monte_carlo_trial_view(&input, None).unwrap();
+    assert!(
+        pure["values"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(Value::is_number)
+    );
 }
 
 #[test]

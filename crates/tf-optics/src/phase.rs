@@ -338,27 +338,24 @@ impl PhaseEvaluator {
     /// ascending: the wavelengths a curve of GDD or TOD can step at. The whole part has none,
     /// as it reads no knot sides.
     pub fn knot_wavelengths_nm(&self) -> Vec<f64> {
-        self.collect_knots(|_, _| true)
+        self.collect_knots(Material::knot_wavelengths_nm)
     }
 
     /// Knots at which a material used by this coating does not guarantee a
     /// continuous derivative of the requested order.
-    pub fn derivative_knots_nm(&self, order: i32) -> Vec<f64> {
-        self.collect_knots(|material, nm| material.continuous_order_at(nm, None) < order)
+    pub fn derivative_knots_nm(&self, order: u8) -> Vec<f64> {
+        self.collect_knots(|material| material.derivative_knots_nm(order))
     }
 
-    fn collect_knots(&self, include: impl Fn(&Material, f64) -> bool) -> Vec<f64> {
-        let media = match self.side {
+    fn collect_knots(&self, knots_of: impl Fn(&Material) -> Vec<f64>) -> Vec<f64> {
+        let mut knots: Vec<f64> = match self.side {
             PhaseSide::Whole => return Vec::new(),
             PhaseSide::Front => self.stack_media(&self.incident, &self.front),
             PhaseSide::Back => self.stack_media(&self.exit, &self.back),
-        };
-        let mut knots = Vec::new();
-        for material in media {
-            knots.extend(
-                material.knot_wavelengths_nm().into_iter().filter(|&nm| include(material, nm))
-            );
         }
+        .into_iter()
+        .flat_map(knots_of)
+        .collect();
         knots.sort_by(f64::total_cmp);
         knots.dedup();
         knots

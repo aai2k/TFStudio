@@ -6,7 +6,7 @@
 //! and GDD and TOD at a knot of either. A formula is smooth to every order. The end of an
 //! active dispersion fit inside its table is where the value itself steps.
 
-use crate::interpolation::{Interpolation, KnotSide};
+use crate::interpolation::{Interpolation, Interpolator, KnotSide};
 use crate::material::{Material, Source};
 use serde_json::{Value, json};
 
@@ -192,14 +192,30 @@ impl Material {
     /// table are the ends of the material's data and are not listed, nor is any knot inside
     /// the span a fit covers. None for a formula with no k table.
     pub fn knot_wavelengths_nm(&self) -> Vec<f64> {
-        let (tables, scale, fit): (Vec<&[f64]>, f64, _) = match &self.source {
-            Source::Thermal { base, .. } => return base.knot_wavelengths_nm(),
-            Source::Table { n, k, fit } => (vec![n.knots(), k.knots()], 1.0, fit.as_ref()),
-            Source::Formula { k: Some(k), .. } => (vec![k.knots()], 1000.0, None),
+        self.table_knots_nm(None)
+    }
+
+    /// Knots at which an interpolated constituent can make the requested
+    /// derivative discontinuous, including the ends of an active fit.
+    pub fn derivative_knots_nm(&self, order: u8) -> Vec<f64> {
+        self.table_knots_nm(Some(order))
+    }
+
+    fn table_knots_nm(&self, order: Option<u8>) -> Vec<f64> {
+        let (tables, scale, fit): (Vec<&Interpolator>, f64, _) = match &self.source {
+            Source::Thermal { base, .. } => return base.table_knots_nm(order),
+            Source::Table { n, k, fit } => (vec![n, k], 1.0, fit.as_ref()),
+            Source::Formula { k: Some(k), .. } => (vec![k], 1000.0, None),
             Source::Formula { k: None, .. } => return Vec::new(),
+            Source::Mix { first, fraction: 0.0, .. } if order.is_some() => {
+                return first.table_knots_nm(order);
+            }
+            Source::Mix { second, fraction: 1.0, .. } if order.is_some() => {
+                return second.table_knots_nm(order);
+            }
             Source::Mix { first, second, .. } | Source::Scatter { first, second, .. } => {
-                let mut knots = first.knot_wavelengths_nm();
-                knots.extend(second.knot_wavelengths_nm());
+                let mut knots = first.table_knots_nm(order);
+                knots.extend(second.table_knots_nm(order));
                 knots.sort_by(f64::total_cmp);
                 knots.dedup();
                 return knots;
@@ -207,6 +223,8 @@ impl Material {
         };
         let mut knots: Vec<f64> = tables
             .iter()
+            .filter(|table| order.is_none_or(|d| i32::from(d) > ModelPart::Table(table.rule()).continuous_order()))
+            .map(|table| table.knots())
             .flat_map(|xs| xs.iter().skip(1).take(xs.len().saturating_sub(2)))
             .map(|knot| knot * scale)
             .collect();

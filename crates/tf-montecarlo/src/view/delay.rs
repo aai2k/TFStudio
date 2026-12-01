@@ -32,7 +32,7 @@ enum Quantity {
 }
 
 impl Quantity {
-    fn derivative_order(self) -> i32 {
+    fn derivative_order(self) -> u8 {
         match self {
             Self::Phase => 0,
             Self::Gd => 1,
