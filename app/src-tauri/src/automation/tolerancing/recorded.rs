@@ -185,7 +185,7 @@ pub(super) fn evaluate_view(
     if stop.load(Ordering::Relaxed) {
         return Ok(Value::Null);
     }
-    if let Some(trial) = options.get("trial") {
+    if let Some(trial) = options.get("trial").filter(|value| !value.is_null()) {
         payload["record"] = recorded_trial(records, trial, VIEW)?.clone();
         let result =
             monte_carlo_trial_view(&payload, None).map_err(|failure| error(failure.to_string()))?;
@@ -314,6 +314,7 @@ mod tests {
             true
         );
         let base = replay(&run, spectrum("back"), json!({}));
+        assert_eq!(base, replay(&run, spectrum("back"), json!({"trial": null})));
         let thick = replay(&run, spectrum("back"), json!({"env": "thick"}));
         assert_eq!(thick, replay(&run, spectrum("back"), json!({"env": 2})));
         assert_ne!(base["theory"], thick["theory"]);
