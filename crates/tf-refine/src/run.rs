@@ -80,7 +80,7 @@ impl RunMethod {
         }
     }
 
-    /// The iteration limit when the caller supplies none. This applies to each restart.
+    /// Fixed comparison budget for Try all. Multi-start applies it to each restart.
     pub fn default_iterations(self) -> usize {
         match self {
             RunMethod::Engine(Method::ConjugateGradient) => 600,
@@ -93,6 +93,12 @@ impl RunMethod {
             RunMethod::DlsMulti => 500,
         }
     }
+
+    /// The solver can stop at convergence throughout a single-method run.
+    /// Give it four comparison budgets before the automatic safety ceiling.
+    pub fn automatic_iterations(self) -> usize {
+        4 * self.default_iterations()
+    }
 }
 
 /// The settings of one run.
@@ -100,8 +106,8 @@ impl RunMethod {
 pub struct RunSettings {
     /// The methods, tried in this order from the same start. One method is a run of its own.
     pub methods: Vec<RunMethod>,
-    /// The iterations of a run of one method; none gives it its own budget. A list gives none:
-    /// each method runs to its own.
+    /// Optional cycle limit for one method. None uses automatic convergence with a safety
+    /// ceiling. A list of methods uses fixed comparison budgets.
     pub max_iterations: Option<usize>,
     /// Maximum native workers for this run. None selects the available CPUs.
     pub threads: Option<usize>,
@@ -773,7 +779,7 @@ fn run_prepared(
         let limit = if flow.single() {
             settings
                 .max_iterations
-                .unwrap_or_else(|| method.default_iterations())
+                .unwrap_or_else(|| method.automatic_iterations())
         } else {
             method.default_iterations()
         };

@@ -96,7 +96,7 @@ function requestFor(design: Design<SavedLayer>, operands: SavedMeritOperand[], s
  * settings: { method, maxIter, nRestarts, perturbPct, seed }
  *   method      a method id, or a list of ids tried one by one from the same
  *               start, keeping the best; 'all' is every method
- *   maxIter     iteration cap of a one-method run; default the method's budget
+ *   maxIter     cycle limit per start for one method; omit for automatic convergence
  *   nRestarts, perturbPct   multi-start restarts and their ± thickness percent
  *   seed        seed of the stochastic methods; empty draws one (result.seed)
  *   minThickness  the thinnest any layer may get, nm; default the engine's floor

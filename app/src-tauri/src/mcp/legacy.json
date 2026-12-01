@@ -3986,7 +3986,7 @@
           },
           "maxIter": {
             "type": "integer",
-            "description": "Iteration limit of a one-method run. Default: the method's own"
+            "description": "Maximum cycles for one method, per start. Omit for automatic convergence with a method-specific safety ceiling."
           },
           "nRestarts": {
             "type": "integer",

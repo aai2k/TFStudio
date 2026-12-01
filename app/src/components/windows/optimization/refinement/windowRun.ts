@@ -1,3 +1,4 @@
+import { cycleLimit, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { getThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
 // Starts a refinement run for the Refinement window and shows it. The window's
 // fields become the run's settings; what the run reports lands on the readout,
@@ -17,7 +18,7 @@ type RecordRow = Parameters<NonNullable<Hooks['onRecord']>>[0];
 type Result = Awaited<ReturnType<typeof runRefinement>>;
 type Side = 'frontLayers' | 'backLayers';
 type Ref<T> = RefObject<T>;
-type Context = { methodRef: Ref<string | string[]>; maxIterRef: Ref<number>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setRestartIdx: (value: number) => void; t: typeof en };
+type Context = { methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setRestartIdx: (value: number) => void; t: typeof en };
 type Run = { sides: Side[]; method: string | string[]; num: number | null; isCurrent: () => boolean; onDesign: () => boolean };
 
 // Readout values a run reports, and the setter that shows each.
@@ -38,7 +39,7 @@ function settingsOf(ctx: Context) {
     return {
         method,
         threads: getThreadCount(),
-        ...(single ? { maxIter: ctx.maxIterRef.current } : {}),
+        ...(single ? { maxIter: cycleLimit(ctx.cyclesRef.current) } : {}),
         nRestarts: ctx.nRestartsRef.current,
         perturbPct: ctx.perturbPctRef.current,
         seed: ctx.seedRef.current,

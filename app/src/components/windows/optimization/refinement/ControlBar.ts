@@ -12,7 +12,7 @@ import { warnBadgeStyle } from '../synthesisShared/synthesisHelpers.js';
 import { LiveUpdateSwitch } from '../../../ui/LiveUpdateSwitch.js';
 import { NumberField } from '../../../ui/numberField.js';
 import { getThreadCount, setThreadCount, threadSelectOptions, watchThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
-import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS } from '../../../../utils/refinement/methods.js';
+import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS, cyclePresets, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { normalizeSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { provisionalMark } from '../provisionalMark.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
@@ -23,7 +23,7 @@ import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
-type Props = { c: Palette; t: typeof en; running: boolean; canReset: boolean; onRun: () => void; onStop: () => void; onReset: () => void; onBest: () => void; surfaceMode: string; mfEvalMode: string; evalDetail: string[] | null; method: string; nRestarts: number; perturbPct: number; maxIter: number; seed: number | null; onMethod: (value: string) => void; onNRestarts: (value: number) => void; onPerturbPct: (value: number) => void; onMaxIter: (value: number) => void; onSeed: (value: number | null) => void; iter: number; mf: number | null; mfBest: number | null; mfInitial: number | null; mfProvisional: boolean; evaluating: boolean; restartIdx: number; stopReason: string | null };
+type Props = { c: Palette; t: typeof en; running: boolean; canReset: boolean; onRun: () => void; onStop: () => void; onReset: () => void; onBest: () => void; surfaceMode: string; mfEvalMode: string; evalDetail: string[] | null; method: string; nRestarts: number; perturbPct: number; cycles: CycleChoice; seed: number | null; onMethod: (value: string) => void; onNRestarts: (value: number) => void; onPerturbPct: (value: number) => void; onCycles: (value: CycleChoice) => void; onSeed: (value: number | null) => void; iter: number; mf: number | null; mfBest: number | null; mfInitial: number | null; mfProvisional: boolean; evaluating: boolean; restartIdx: number; stopReason: string | null };
 type BadgeProps = { design: { surfaceMode: string; mfEvalMode: string }; c: Palette; t: typeof en; style?: CSSProperties; detail?: string[] | null };
 const Optimize = OptimizeBadge as ComponentType<BadgeProps>;
 const EvalMode = EvalModeBadge as ComponentType<BadgeProps>;
@@ -126,8 +126,30 @@ function ThreadControl({ c, t, running }: Pick<Props, 'c' | 't' | 'running'>) {
     );
 }
 
-// Method selector + max-iter + multi-start (nRestarts / perturbPct) inputs.
-function runControls({ running, method, nRestarts, perturbPct, maxIter, onMethod, onNRestarts, onPerturbPct, onMaxIter, t, c }: Props) {
+function CycleControl({ cycles, onCycles, running, t, c }: Pick<Props, 'cycles' | 'onCycles' | 'running' | 't' | 'c'>) {
+    const tr = t.refinement;
+    return h('span', { title: tr.cyclesTip, style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: c.textDim } },
+        h('label', null, tr.cycles, ' ', h('select', {
+            value: String(cycles.mode), disabled: running,
+            style: { background: c.bg, color: c.text, border: '1px solid ' + c.border, fontSize: 11 },
+            onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                const value = event.target.value;
+                const mode = value === 'automatic' || value === 'custom' ? value : Number(value);
+                onCycles({ ...cycles, mode });
+            },
+        }, h('option', { value: 'automatic' }, tr.automaticCycles),
+        cyclePresets.map(n => h('option', { key: n, value: n }, n)),
+        h('option', { value: 'custom' }, tr.customCycles))),
+        cycles.mode === 'custom' && h(NumberField, {
+            'aria-label': tr.cycles, spin: true, c, min: 1, max: 0xffffffff, step: 1, integer: true,
+            value: cycles.custom, disabled: running, style: numInputStyle(c, running),
+            onChange: value => { if (value !== null) onCycles({ ...cycles, custom: value }); },
+        }),
+    );
+}
+
+// Method, cycles and multi-start controls.
+function runControls({ running, method, nRestarts, perturbPct, cycles, onMethod, onNRestarts, onPerturbPct, onCycles, t, c }: Props) {
     const tr = t.refinement;
     const numStyle = numInputStyle(c, running);
     const showMulti = method === 'dls-multi' || method === 'all';
@@ -142,14 +164,7 @@ function runControls({ running, method, nRestarts, perturbPct, maxIter, onMethod
             }, REFINE_METHODS.map(m => h('option', { key: m, value: m, title: (tr.methodNotes as Record<string, string>)[m] || '' }, (tr.methods as Record<string, string>)[m])))
         ),
 
-        // Max iterations — applies to single-method runs (Try-all uses each
-        // method's own budget). The run still stops early at convergence.
-        method !== 'all' && h('label', { style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: c.textDim },
-            title: tr.maxIterTip },
-            tr.maxIter || 'Max iter:',
-            h(NumberField, { spin: true, c, min: 1, step: 10, integer: true, value: maxIter, disabled: running,
-                onChange: value => onMaxIter(value!), style: numStyle }),
-        ),
+        method !== 'all' && h(CycleControl, { key: 'cycles', cycles, onCycles, running, t, c }),
 
         h(ThreadControl, { key: 'threads', c, t, running }),
 

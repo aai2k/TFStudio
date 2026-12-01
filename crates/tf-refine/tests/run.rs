@@ -438,6 +438,24 @@ fn named(names: &[&str]) -> Vec<RunMethod> {
 }
 
 #[test]
+fn automatic_cycles_stop_at_convergence_and_an_explicit_cap_is_honored() {
+    let (design, rows) = ar_design(&data());
+    let mut settings = RunSettings::new(named(&["dls"]));
+    settings.threads = Some(1);
+    let automatic = run_refinement(&design, &rows, &settings, &mut Quiet).unwrap();
+    let method = settings.methods[0];
+    assert_eq!(method.automatic_iterations(), 2_000);
+    assert_eq!(method.default_iterations(), 500);
+    assert!(automatic.completed && automatic.iterations > 1);
+    assert!(automatic.iterations < method.automatic_iterations());
+    assert_ne!(automatic.end, RunEnd::MaxIterations);
+    settings.max_iterations = Some(1);
+    let one = run_refinement(&design, &rows, &settings, &mut Quiet).unwrap();
+    assert_eq!((one.iterations, one.end), (1, RunEnd::MaxIterations));
+    assert!(automatic.merit.unwrap() <= one.merit.unwrap());
+}
+
+#[test]
 fn stopping_parallel_restarts_retains_the_best_and_skips_later_starts() {
     let (design, rows) = ar_design(&data());
     let mut settings = RunSettings::new(named(&["dls-multi"]));

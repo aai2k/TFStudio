@@ -17,7 +17,7 @@ export const REFINE_METHODS = ['sqp', 'dls', 'cg', 'newton', 'newton-cg', 'trust
 // Order used by 'all'. dls-multi last (slowest).
 export const ALL_ORDER = ['cg', 'dls', 'newton', 'newton-cg', 'sqp', 'trust-region', 'de', 'sa', 'dls-multi'];
 
-// Per-method iteration budget for the single-worker engines. The second-order
+// Fixed comparison budgets for Try all and the optimizer benchmark. The second-order
 // methods (newton / newton-cg / sqp / trust-region) converge quadratically near
 // the minimum, so they need far fewer steps than LM.
 export const MAXITER_FOR: Partial<Record<string, number>> = { cg: 600, dls: 500, newton: 200, 'newton-cg': 200, sqp: 200, 'trust-region': 200, sa: 400, de: 250 };
@@ -32,9 +32,17 @@ export const STOCHASTIC_METHODS = new Set(['de', 'sa', 'dls-multi']);
 // recommends for this computer (settings.js).
 export const DEFAULT_SETTINGS = Object.freeze({ nRestarts: 20, perturbPct: 30 });
 
-// Iteration cap of a one-method run when none is given: the method's natural
-// budget. The run still stops early at convergence.
+// Fixed budget for comparing one of the methods, including each DLS restart.
 export const defaultMaxIter = (method: string) => MAXITER_FOR[method] || 500;
+
+export const cyclePresets = [1, 5, 10, 50] as const;
+export type CycleChoice = { mode: 'automatic' | 'custom' | number; custom: number };
+
+/** A null limit asks the engine to use the selected method's automatic stopping policy. */
+export function cycleLimit({ mode, custom }: CycleChoice): number | null {
+    if (mode === 'automatic') return null;
+    return mode === 'custom' ? custom : mode;
+}
 
 // Unlocked layer count the surface mode exposes; parallel DE needs four.
 export function countFreeVars(design: { surfaceMode?: string | null; frontLayers?: { locked?: boolean }[] | null; backLayers?: { locked?: boolean }[] | null } | null | undefined) {

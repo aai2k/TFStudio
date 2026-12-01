@@ -70,8 +70,7 @@ export const GLOBAL_METHODS = ['de', 'sa'];
 export const SYNTH_ENGINES  = ['dls', 'cg', 'newton', 'newton-cg', 'sqp'];
 export const REFINE_MAXITERS = [60, 200, 500];
 export const DMIN_SWEEP = [1, 40];
-// Per-method iteration budgets: the Refinement window's own (MAXITER_FOR), so
-// the benchmark runs each engine as the window does, to convergence or this cap.
+// Reproduce the fixed budgets used for Try all. A method can still converge earlier.
 export const REFINE_MAXITER = Object.fromEntries(LOCAL_METHODS.map(m => [m, MAXITER_FOR[m]]));
 export const GLOBAL_MAXITER = { de: MAXITER_FOR.de, sa: MAXITER_FOR.sa, 'dls-multi': defaultMaxIter('dls-multi') };
 

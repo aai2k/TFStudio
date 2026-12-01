@@ -2976,8 +2976,8 @@ class Design:
                 in turn; or a list of ids tried one by one from the same
                 start, keeping the best. The Refinement window opens with
                 "sqp" until you pick another method in it. Default "dls".
-            max_iter: The iterations a one-method run may take. Default: the
-                method's own.
+            max_iter: Maximum cycles for one method, per start. Omit for
+                automatic convergence with a method-specific safety ceiling.
             n_restarts: The restarts of a multi-start method.
             perturb_pct: How far a multi-start method moves each thickness at
                 a restart, %.

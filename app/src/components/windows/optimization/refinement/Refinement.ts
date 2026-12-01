@@ -1,3 +1,4 @@
+import { cycleLimit } from '../../../../utils/refinement/methods.js';
 import { useRefinement } from './useRefinement.js';
 import { MFTable } from '../meritFunctionEditor/mfTable/MFTable.js';
 import { ControlBar, refinementEvalBadge } from './ControlBar.js';
@@ -22,7 +23,8 @@ const { createElement: h } = React;
 export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const r = useRefinement({ t });
     const singleRun = r.method !== 'all' && r.method !== 'dls-multi';
-    useReportWindowProgress(windowProgressOf(r.running, singleRun ? { done: r.iter, total: r.maxIter } : null));
+    const limit = cycleLimit(r.cycles);
+    useReportWindowProgress(windowProgressOf(r.running, singleRun && limit !== null ? { done: r.iter, total: limit } : null));
     const environments = useTableEnvironments(r.design, t.meritFunctionEditor);
     const scopeNotice = phaseOperandScopeNotice(r.design, r.operands, t.meritFunctionEditor);
     const rangeNotice = useMeritRangeNotice(r.design as Parameters<typeof useMeritRangeNotice>[0], t);
@@ -39,11 +41,11 @@ export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: ty
             mfProvisional: r.mfProvisional, evaluating: r.evaluating,
             omf: r.omf, omfBest: r.omfBest, canReset: r.canReset,
             method: r.method, nRestarts: r.nRestarts, perturbPct: r.perturbPct, restartIdx: r.restartIdx,
-            maxIter: r.maxIter, stopReason: r.stopReason, seed: r.seed,
+            cycles: r.cycles, stopReason: r.stopReason, seed: r.seed,
             surfaceMode: r.design?.surfaceMode || 'front_only',
             ...refinementEvalBadge(r.design, t),
             onRun: r.onRun, onStop: r.onStop, onReset: r.onReset, onBest: r.onBest,
-            onMethod: r.onMethod, onNRestarts: r.onNRestarts, onPerturbPct: r.onPerturbPct, onMaxIter: r.onMaxIter,
+            onMethod: r.onMethod, onNRestarts: r.onNRestarts, onPerturbPct: r.onPerturbPct, onCycles: r.onCycles,
             onSeed: r.onSeed,
             t, c,
         }),

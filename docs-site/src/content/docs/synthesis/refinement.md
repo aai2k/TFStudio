@@ -21,7 +21,7 @@ ribbonIcon: refinement
 
 **Method**: SQP (the default), Damped Least Squares, Conjugate Gradient, Newton, Newton-CG, Trust-region Newton, DLS multi-start, Differential Evolution, Simulated Annealing, or Try all, keep best. Your choice is remembered across designs.
 
-**Max iter**: the most iterations a one-method run takes; it starts at the method's own budget and the run still stops early on the method's own test. Try all hides it and gives each method its own budget.
+**Cycles** defaults to **Automatic**. One cycle is one optimizer iteration. Automatic stops when the method converges, with a ceiling of 2,000 cycles for DLS (per start for multi-start), 800 for Newton, Newton-CG, trust region and SQP, 2,400 for CG, 1,000 for DE, and 1,600 for SA. Choose **1**, **5**, **10**, **50**, or **Custom** for a shorter or longer run. A fixed limit still permits early convergence. **Try all** uses a fixed comparison budget for each method.
 
 **Threads** sets the native CPU limit for a run. Local methods can calculate analytical thickness derivatives at independent wavelengths or merit rows in parallel. Differential Evolution scores candidates in parallel and DLS multi-start shares the workers across restarts. Simulated annealing visits its proposals in order. The browser uses one worker per job.
 

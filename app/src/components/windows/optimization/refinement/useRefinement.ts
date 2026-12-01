@@ -6,7 +6,7 @@ declare const React: typeof import('react');
 type Ref<T> = { current: T };
 type Set<T> = Dispatch<SetStateAction<T>>;
 type Id = string | number;
-type Refs = { runningRef: Ref<boolean>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; maxIterRef: Ref<number>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<ReturnType<typeof useDesign>['updateDesign']>; baselineRef: Ref<boolean>; lastBestRef: Ref<Best | null>; abortRef: Ref<AbortController | null>; activeRunRef: Ref<object | null>; histRunCount: Ref<number>; seedRef: Ref<number | null> };
+type Refs = { runningRef: Ref<boolean>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<ReturnType<typeof useDesign>['updateDesign']>; baselineRef: Ref<boolean>; lastBestRef: Ref<Best | null>; abortRef: Ref<AbortController | null>; activeRunRef: Ref<object | null>; histRunCount: Ref<number>; seedRef: Ref<number | null> };
 type Setters = { setMf: Set<number | null>; setMfBest: Set<number | null>; setMfInitial: Set<number | null>; setOmf: Set<number | null>; setOmfBest: Set<number | null>; setOmfInitial: Set<number | null>; setIter: Set<number>; setMfHistory: Set<LastRun['mfHistory']>; setRunning: Set<boolean>; setCanReset: Set<boolean>; setRestartIdx: Set<number>; setStopReason: Set<string | null>; setSelectedId: Set<Id | null>; setSavedDesign: Set<Stacks | null>; setHistEntries: Set<HistoryEntry[]>; setComputed: Set<(number | null)[]>; setEvaluationErrors: Set<(string | null)[]>; setEnvironmentValues: Set<unknown>; setSeed: Set<number | null>; setRunOwner: Set<Id | null>; setProvisional: Set<boolean[] | null>; setMfProvisional: Set<boolean> };
 type Env = { refs: Refs; setters: Setters; methodRef: Ref<string | string[]> };
 type Update = ReturnType<typeof useDesign>['updateDesign'];
@@ -25,7 +25,7 @@ import {
     editOperand, addOperands, insertOperandAt, duplicateOperands, deleteOperands, moveOperand,
 } from './operandEdits.js';
 import { loadMethod, saveMethod } from './refinementConfig.js';
-import { DEFAULT_SETTINGS, defaultMaxIter } from '../../../../utils/refinement/methods.js';
+import { DEFAULT_SETTINGS, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { clearRefinement, readRefinement, writeRefinement } from './sessionState.js';
 import { startWindowRun } from './windowRun.js';
 import { useMeritValues } from '../useMeritValues.js';
@@ -461,10 +461,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     const [nRestarts,   setNRestarts]   = useState<number>(DEFAULT_SETTINGS.nRestarts);
     const [perturbPct,  setPerturbPct]  = useState<number>(DEFAULT_SETTINGS.perturbPct);
     const [restartIdx,  setRestartIdx]  = useState(0);
-    // Max iterations: defaults to the method's natural budget (defaultMaxIter);
-    // the run still stops early at convergence, this is just the cap. Resets to
-    // the method default when the method changes; the user can override per run.
-    const [maxIter,     setMaxIter]     = useState(() => defaultMaxIter(loadMethod()));
+    const [cycles, setCycles] = useState<CycleChoice>({ mode: 'automatic', custom: 100 });
     // Seed of the stochastic methods, null to draw a fresh one; a run shows the
     // seed it drew here.
     const [seed,        setSeed]        = useState<number | null>(null);
@@ -481,15 +478,12 @@ export function useRefinement({ t }: { t: typeof en }) {
     const methodRef      = useRef(method);
     const nRestartsRef   = useRef<number>(DEFAULT_SETTINGS.nRestarts);
     const perturbPctRef  = useRef<number>(DEFAULT_SETTINGS.perturbPct);
-    const maxIterRef     = useRef(maxIter);
+    const cyclesRef      = useRef(cycles);
     const seedRef        = useRef(seed);
     useEffect(() => { seedRef.current = seed; }, [seed]);
     useEffect(() => { methodRef.current = method; saveMethod(method); }, [method]);
     useEffect(() => { nRestartsRef.current  = nRestarts;  }, [nRestarts]);
     useEffect(() => { perturbPctRef.current = perturbPct; }, [perturbPct]);
-    useEffect(() => { maxIterRef.current = maxIter; }, [maxIter]);
-    // When the method changes, snap Max iterations back to that method's natural budget.
-    useEffect(() => { setMaxIter(defaultMaxIter(method)); }, [method]);
 
     const checkpointRef = useRef(checkpoint);
 
@@ -505,7 +499,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     // itself a stable ref or setState function, so callbacks that close over it
     // stay correct across renders regardless of which render's `env` they hold.
     const refs = {
-        runningRef, designRef, operandsRef, maxIterRef,
+        runningRef, designRef, operandsRef, cyclesRef,
         nRestartsRef, perturbPctRef, checkpointRef, updateDesignRef,
         baselineRef, lastBestRef, abortRef, activeRunRef, histRunCount, seedRef,
     };
@@ -551,11 +545,11 @@ export function useRefinement({ t }: { t: typeof en }) {
         design, operands, selectedId, setSelectedId, computed, evaluationErrors, environmentValues, provisional, mfProvisional,
         evaluating: evaluating && !running,
         running, iter, mf, mfBest, mfInitial, omf, omfBest, canReset,
-        method, nRestarts, perturbPct, restartIdx, maxIter, stopReason, seed,
+        method, nRestarts, perturbPct, restartIdx, cycles, stopReason, seed,
         mfHistory, plotHistory, histEntries, selectedHistoryId,
         onRun: runOpt, onStop: stopOpt, onReset: resetOpt, onBest: bestOpt,
         onMethod: setMethod, onNRestarts: writeThrough(nRestartsRef, setNRestarts),
-        onPerturbPct: writeThrough(perturbPctRef, setPerturbPct), onMaxIter: writeThrough(maxIterRef, setMaxIter),
+        onPerturbPct: writeThrough(perturbPctRef, setPerturbPct), onCycles: writeThrough(cyclesRef, setCycles),
         onSeed: writeThrough(seedRef, setSeed),
         onEdit: handleEdit, onEditMany: handleEditMany, onAdd: handleAdd, onInsertAt: handleInsertAt, onDuplicate: handleDuplicate,
         onDelete: handleDelete, onMoveUp: handleMoveUp, onMoveDown: handleMoveDown,

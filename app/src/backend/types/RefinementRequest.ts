@@ -19,7 +19,7 @@ operands: unknown,
  */
 methods: Array<string>, 
 /**
- * The iterations of a run of one method; none gives it its own budget.
+ * Optional cycle limit for one method, per start. None uses automatic convergence.
  */
 maxIterations: number | null, 
 /**
