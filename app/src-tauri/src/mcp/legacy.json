@@ -3985,8 +3985,9 @@
             "description": "One of sqp, dls, cg, newton, newton-cg, trust-region, dls-multi, de, sa, or 'all', or a list of them tried in turn from the same start, keeping the best. dls (damped least squares) is the usual first choice"
           },
           "maxIter": {
-            "type": "integer",
-            "description": "Maximum cycles for one method, per start. Omit for automatic convergence with a method-specific safety ceiling."
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "description": "Maximum cycles for one method, per start. Omit or pass null for automatic convergence with a method-specific safety ceiling."
           },
           "nRestarts": {
             "type": "integer",
@@ -4001,8 +4002,10 @@
             "description": "Seed of a method that draws random numbers (de, sa, dls-multi), 1 to 2^32 - 1"
           },
           "threads": {
-            "type": "integer",
-            "description": "Maximum native workers for optical evaluations, DE candidates and DLS restarts. Defaults to the available CPUs."
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 4294967295,
+            "description": "Maximum native workers for optical evaluations, DE candidates and DLS restarts. Omit or pass null to use the available CPUs."
           },
           "waitSeconds": {
             "type": "number",
