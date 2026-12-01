@@ -7,6 +7,7 @@ import { phaseOperandScopeNotice } from '../phaseOperandScope.js';
 import { useMeritRangeNotice } from '../../../materials/MaterialRangeNotice.js';
 import { operandBandLevels } from '../../../../utils/physics/optimizer.js';
 import { useTableEnvironments } from '../meritFunctionEditor/mfTable/tableEnvironments.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import type { ComponentProps, ComponentType } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
@@ -20,6 +21,8 @@ const { createElement: h } = React;
 
 export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const r = useRefinement({ t });
+    const singleRun = r.method !== 'all' && r.method !== 'dls-multi';
+    useReportWindowProgress(windowProgressOf(r.running, singleRun ? { done: r.iter, total: r.maxIter } : null));
     const environments = useTableEnvironments(r.design, t.meritFunctionEditor);
     const scopeNotice = phaseOperandScopeNotice(r.design, r.operands, t.meritFunctionEditor);
     const rangeNotice = useMeritRangeNotice(r.design as Parameters<typeof useMeritRangeNotice>[0], t);

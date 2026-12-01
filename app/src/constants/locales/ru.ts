@@ -955,6 +955,8 @@ const locale: LocaleShape<typeof en> = {
   windowChrome: {
     help:  'Справка по этому окну (F1)',
     close: 'Закрыть',
+    working: 'Вычисление…',
+    workingPercent: (percent: number) => `Вычисление ${percent}%`,
     noDesign: 'Не выбран проект. Откройте или создайте проект.',
   },
   windowError: {

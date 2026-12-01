@@ -13,7 +13,7 @@
 // to the compositor and the Dock button returns the tool to the layout.
 
 import { HelpButton } from '../ui/HelpButton.js';
-import { TabIcon } from './TabGroup.js';
+import { TabIcon, WindowProgressSuffix } from './TabGroup.js';
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
@@ -77,9 +77,9 @@ export function dragOrigin(grab: Point, event: { screenX: number; screenY: numbe
 }
 
 export function FloatFrame({
-    c, t, toolId, title, locale, ribbonStyle = 'colorful', win,
+    c, t, toolId, title, progressLabel, locale, ribbonStyle = 'colorful', win,
     helpAnchor, onDock, onClose, onDragOver, onDrop, children,
-}: { c: Palette; t: Words; toolId: string; title: string; locale: string; ribbonStyle?: string; win: FloatWindow | null;
+}: { c: Palette; t: Words; toolId: string; title: string; progressLabel?: string | null; locale: string; ribbonStyle?: string; win: FloatWindow | null;
     helpAnchor?: string | null; onDock: () => void; onClose: () => void; onDragOver?: (point: Point) => void;
     onDrop?: (point: Point) => void; children?: ReactNode }) {
     const colorful = ribbonStyle !== 'minimalist';
@@ -173,7 +173,8 @@ export function FloatFrame({
                 h(TabIcon, { toolId, colorful }),
                 h('span', {
                     style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
-                }, title)
+                }, title),
+                h(WindowProgressSuffix, { label: progressLabel })
             ),
 
             h('div', { style: { flex: 1 } }),

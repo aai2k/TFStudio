@@ -1,6 +1,8 @@
 import { hasOwnStep } from '../../../../utils/synthesis/qualifiers.js';
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
+import { useVisibleRequest } from '../../analysis/useVisibleRequest.js';
+import { useWindowVisible } from '../../windowVisibility.js';
 declare const React: typeof import('react');
 type Qualifier = Record<string, unknown>;
 type Result = { value: number | null; pass: boolean | null; provisional?: boolean; [key: string]: unknown };
@@ -14,6 +16,7 @@ const pending = (qualifiers: Qualifier[]) => qualifiers.map(() => ({ value: null
 // The final pass reads every check at its own Step. Live results use default steps.
 const OWN = Object.freeze({});
 const COARSE = Object.freeze({ coarse: true });
+const NO_DESIGNS: Design[] = [];
 
 // Results of the first pass, each marked provisional where its check has a
 // Step of its own (hasOwnStep), which that pass does not read at: such a check
@@ -50,13 +53,13 @@ export function useFineSpecification(list: Design[], active: boolean, options: o
     return fine.payload === payload ? fine.data : null;
 }
 
-function followSpecification(latest: () => Design[], options: object, report: (data: Results) => void) {
+function followSpecification(latest: () => Design[] | null, options: object, report: (data: Results) => void) {
     let listening = true;
     let timer: ReturnType<typeof setTimeout>;
     let previous: Design[] | undefined;
     const evaluate = async () => {
         const designs = latest();
-        if (designs !== previous) {
+        if (designs && designs !== previous) {
             previous = designs;
             try {
                 const data = await evaluateOnAnalysisWorker('specification', { designs, ...options, ...COARSE }) as Results;
@@ -75,18 +78,21 @@ function followSpecification(latest: () => Design[], options: object, report: (d
  * it still belongs to the same designs and checks.
  */
 export function useCoarseSpecification(list: Design[], active: boolean, options: object = OWN) {
-    const designs = useSameDesigns(list);
+    const pending = useSameDesigns(list);
+    const request = useVisibleRequest(useMemo(() => ({ designs: pending, active, options }), [pending, active, options]));
+    const { designs = NO_DESIGNS, options: readOptions = OWN } = request ?? {};
     const ids = JSON.stringify(designs.map(design => design.id));
     const checks = useSameDesigns(designs.map(design => design.qualifiers));
-    const scope = useMemo(() => ({ ids, checks, options }), [ids, checks, options]);
-    const wanted = active && checks.some(rows => !!rows?.length);
-    const latest = useRef(designs);
-    latest.current = designs;
+    const scope = useMemo(() => ({ ids, checks, options: readOptions }), [ids, checks, readOptions]);
+    const wanted = request?.active && checks.some(rows => !!rows?.length);
+    const visible = useWindowVisible();
+    const latest = useRef<Design[] | null>(null);
+    latest.current = visible ? designs : null;
     const [answer, setAnswer] = useState<{ scope: typeof scope; data: Results } | null>(null);
 
-    useEffect(() => wanted ? followSpecification(() => latest.current, options, data => setAnswer({
+    useEffect(() => wanted ? followSpecification(() => latest.current, readOptions, data => setAnswer({
         scope, data: data.map((results, i) => results && markProvisional(checks[i] || [], results)),
-    })) : undefined, [wanted, scope, checks, options]);
+    })) : undefined, [wanted, scope, checks, readOptions]);
 
     return wanted && answer?.scope === scope ? answer.data : null;
 }

@@ -29,6 +29,7 @@ import {
     computePareto, TopDesignsPanel as SharedTopDesignsPanel,
 } from '../synthesisShared/synthesisHelpers.js';
 import { useGradualEvolution } from './useGradualEvolution.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 import { bestRowOf } from './geStateHelpers.js';
 
 const { createElement: h, useMemo } = React;
@@ -56,6 +57,7 @@ export function GradualEvolution({ c, theme, t }: { c: Palette; theme: string; t
 
     // ── Render ────────────────────────────────────────────────────────────────
     const running   = phase !== 'idle';
+    useReportWindowProgress(running ? 'running' : null);
     const bestMFVal = bestRowOf(cyclesRef.current)?.mf ?? (mf ?? Infinity);
 
     // Always show the merged timeline; the Side column tags which side each

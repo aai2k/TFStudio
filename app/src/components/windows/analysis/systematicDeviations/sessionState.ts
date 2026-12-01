@@ -8,7 +8,7 @@ export type Deviation = { globalDeltaN: number; globalDeltaK: number; globalThic
 export type Session = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; aoi: number;
     mode: string; channel: Channel | 'all'; sweepChannel: Channel | 'all'; pol: string; showBaseline: boolean; showEditor: boolean; showTable: boolean;
     dev: Deviation | null; sweep: { param: string; from: number; to: number; steps: number; offsetUnit: string };
-    sweepResult: SweepResult | null };
+    sweepResult: SweepResult | null; pendingSweep: symbol | null; sweepError: unknown };
 
 // Deviations are applied to one coating and a sweep can take a while to run, so
 // every slot is per design. `dev` starts null and the hook substitutes an empty
@@ -17,12 +17,14 @@ export type Session = { lambdaStart: number; lambdaEnd: number; lambdaStep: numb
 // The mode, channel, range, step, angle and polarization come from the analysis
 // registry, so Settings edits the same values the window opens with.
 export const systematicDeviationsSession = createWindowSession<Session>({
-    ...sessionDefaults('systematicDeviations') as Omit<Session, 'dev' | 'sweep' | 'sweepResult'>,
+    ...sessionDefaults('systematicDeviations') as Omit<Session, 'dev' | 'sweep' | 'sweepResult' | 'pendingSweep' | 'sweepError'>,
     dev: null,
     // The swept parameter is chosen from the design's own materials, so its
     // options are not something the registry can declare.
     sweep: { param: 'globalThicknessScale', from: 0.95, to: 1.05, steps: 21, offsetUnit: 'nm' },
     sweepResult: null,
+    pendingSweep: null,
+    sweepError: null,
 }, {
     scope: 'design',
     id: 'systematicDeviations',

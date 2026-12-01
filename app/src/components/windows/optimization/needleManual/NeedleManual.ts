@@ -27,6 +27,7 @@ import { LeftSidebar } from './LeftSidebar.js';
 import { PreviewPanel, StopButton } from './PreviewPanel.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { SolidButton } from '../../analysis/chrome/controls.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -40,6 +41,7 @@ const { createElement: h } = React;
 
 export function NeedleManual({ c, theme, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const s = useNeedleManual(t);
+    useReportWindowProgress(s.busy ? 'running' : null);
     const tn = s.tn;
 
     const catalogs = s.catalogs;

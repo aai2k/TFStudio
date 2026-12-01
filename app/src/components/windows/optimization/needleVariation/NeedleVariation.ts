@@ -13,6 +13,7 @@ import {
     MFTrendChart, ControlBar, LeftSidebar, GenerationsTable, TopDesignsPanel,
 } from './needlePanels.js';
 import { useNeedleVariation } from './useNeedleVariation.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 
 import type { Palette } from '../../../../constants/colorPalettes.ts';
 import type en from '../../../../constants/locales/en.js';
@@ -21,6 +22,7 @@ const { createElement: h } = React;
 
 export function NeedleVariation({ c, theme, t }: { c: Palette; theme: string; t: typeof en }) {
     const s = useNeedleVariation(t);
+    useReportWindowProgress(s.running ? 'running' : null);
     const tn = s.tn;
 
     const catalogs = poolCatalogs(s.design, t.pool.designCatalog);

@@ -3,8 +3,10 @@ import { designWithPool } from '../../../utils/synthesis/poolRequest.js';
 import { hasEnvironments } from '../../../utils/environments/environments.js';
 import { evaluateSpecification } from '../../../utils/environments/environmentSpecification.js';
 import { sensitivityEnvironments } from '../../../utils/environments/environmentSensitivity.js';
+import { useReportWindowProgress } from '../windowProgress.js';
 import { toleranceSpecInputs } from './toleranceSpecInputs.js';
 import { computeCurveResults } from './plotEngine/curveRunner.js';
+import { useVisibleRequest } from './useVisibleRequest.js';
 import type { electronApi } from '../../../backend/electronApi.js';
 
 declare const React: typeof import('react');
@@ -22,7 +24,7 @@ type Evaluation<Data, Request> = Answer<Data> & { payload?: Request | null; oper
 type AnalysisWindow = Window & { electronAPI?: Pick<typeof electronApi, 'analysisEvaluate'> };
 type Progress = { done: number; total: number };
 
-const { useEffect, useState } = React;
+const { useEffect, useMemo, useState } = React;
 
 // A design a deviation was made on (systematicDeviations/perturb.js), interlayers were put in
 // (inhomogeneities/model.js) or roughness was given (roughnessScattering/model.js) already
@@ -49,6 +51,7 @@ function portable(payload: Payload | null) {
 }
 
 const FAILED = { data: null, error: 'ANALYSIS_EVALUATION_FAILED', busy: false };
+const EMPTY: Evaluation<never, never> = { data: null, error: null, busy: false, payload: null, operation: null };
 const FROZEN_MONTE_CARLO = new Set(['monteCarloRun', 'trialCurve', 'monteCarloView', 'monteCarloTrialView', 'monteCarloTrialDesign']);
 
 // Asks the backend to run `operation` on `payload`.
@@ -121,13 +124,22 @@ function watchedEvaluation(operation: string, payload: Payload | null, report: (
 export function useAnalysisEvaluation<Data = unknown, Request extends object | null = object | null>(
     active: boolean, operation: string, payload: Request,
 ): Evaluation<Data, Request> {
-    const [state, setState] = useState<Evaluation<Data, Request>>({ data: null, error: null, busy: false, payload: null, operation: null });
+    const latest = useMemo(() => active ? { operation, payload } : null, [active, operation, payload]);
+    const request = useVisibleRequest(latest);
+    const [answered, setAnswered] = useState<{ request: typeof request; evaluation: Evaluation<Data, Request> } | null>(null);
 
-    useEffect(() => (active
-        ? watchedEvaluation(operation, payload as Payload | null, next => setState({ ...next, data: next.data as Data | null, payload, operation }))
-        : undefined), [active, operation, payload]);
+    useEffect(() => {
+        if (!request) return;
+        const { operation, payload } = request;
+        return watchedEvaluation(operation, payload as Payload | null, next => {
+            setAnswered({ request, evaluation: { ...next, data: next.data as Data | null, payload, operation } });
+        });
+    }, [request]);
+    const pending = request != null && request !== answered?.request;
+    useReportWindowProgress(pending ? 'running' : null);
 
-    if (!active || (state.operation === operation && (state.payload === payload || state.data != null))) return state;
+    const state = answered?.evaluation ?? EMPTY;
+    if (!request || !pending || (state.operation === request.operation && state.data != null)) return state;
     return { data: null, error: null, busy: true };
 }
 

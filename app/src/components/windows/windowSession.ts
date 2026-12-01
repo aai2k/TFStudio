@@ -1,11 +1,8 @@
 /**
  * Per-window session state — controls that outlive a remount.
  *
- * Only the active tab of a dock group is mounted, so switching tabs, moving a
- * window between groups, or closing and reopening it unmounts the component and
- * discards every `useState` it held. Controls kept in React state alone
- * therefore snap back to their defaults after a layout change, which loses the
- * ranges, modes and toggles the user selected.
+ * Moving a window between groups or screens can remount its UI. Session-backed
+ * controls retain the ranges, modes and toggles selected in that window copy.
  *
  * A store created here lives at module scope, so it outlives any number of
  * remounts.
@@ -234,10 +231,8 @@ export function windowSessionStores(windowId: string) {
 /**
  * Forget what one copy was holding, for a window the user has closed.
  *
- * Closing is the only thing that drops a copy. A relayout that rebuilds the tree
- * gives every tab a new id, and the records the old ids held are left behind
- * rather than cleared: they are a few small objects, and dropping them would put
- * every window the relayout kept open back to its shipped values.
+ * The layout preserves the ids of copies it keeps open. Dropping an id ends its
+ * work and clears its controls.
  */
 export function releaseWindowCopy(copyId: CopyId) {
     if (copyId == null) return;

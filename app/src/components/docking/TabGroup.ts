@@ -8,6 +8,9 @@ import { ICONS, iconColorForTool } from '../Toolbar.js';
 import { attachTabWheelScroll } from './tabWheel.js';
 import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
+import { titleWithProgress, useWindowProgressLabel } from '../windows/windowProgress.js';
+import type { WindowProgressWords } from '../windows/windowProgress.js';
+import { WindowVisibilityProvider } from '../windows/windowVisibility.js';
 
 // Mini tool icon for a docking tab. Scaled to 14px to sit beside
 // the tab title. In colorful mode it wears the tool's group hue; otherwise it
@@ -22,6 +25,12 @@ export function TabIcon({ toolId, colorful, dim }: { toolId: string; colorful: b
       color: tint || 'inherit', opacity: tint ? (dim ? 0.85 : 1) : (dim ? 0.7 : 0.9)
     }
   }, h('span', { style: { display: 'flex', flexShrink: 0, transform: 'scale(0.7)', transformOrigin: 'top left' } }, icon));
+}
+
+export function WindowProgressSuffix({ label }: { label?: string | null }) {
+  return label ? h('span', {
+    style: { flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
+  }, `· ${label}`) : null;
 }
 
 // Drop targets are a compass at the centre of the group rather than five
@@ -53,13 +62,15 @@ const ZONES = [
 ];
 
 type Zone = { groupId: string; zone: string };
+type ChromeWords = WindowProgressWords & { close: string; help: string };
 type Props = { node: DockGroup; c: Palette; dragActive: boolean; dragSrcGroupId?: string | null;
   dragInsertRef?: MutableRefObject<{ groupId: string; insertIdx: number } | null>; dropTargetRef?: MutableRefObject<Zone | null>;
   forcedZone?: { groupId: string | null; zone: string | null } | null; onTabClick: (groupId: string, index: number) => void; onTabClose: (id: string) => void;
   onTabDragStart: (event: MouseEvent, tab: Tab, groupId: string) => void; onGroupFocus?: (id: string) => void;
-  renderContent: (tab: Tab) => ReactNode; helpAnchorFor?: (id: string) => string; locale: string;
-  t: { docking?: { allTabs?: string; close?: string }; windowTitles?: Record<string, string>; windowChrome: { close: string; help: string } }; ribbonStyle?: string };
-export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, helpAnchorFor, locale, t, ribbonStyle = 'colorful' }: Props) {
+  renderContent: (tab: Tab) => ReactNode; runsInBackground: (toolId: string) => boolean;
+  helpAnchorFor?: (id: string) => string; locale: string;
+  t: { docking?: { allTabs?: string; close?: string }; windowTitles?: Record<string, string>; windowChrome: ChromeWords }; ribbonStyle?: string };
+export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, runsInBackground, helpAnchorFor, locale, t, ribbonStyle = 'colorful' }: Props) {
   const colorful = ribbonStyle !== 'minimalist';
   const [hovZone,     setHovZone]     = useState<string | null>(null);
   const [insertAtIdx, setInsertAtIdx] = useState(-1);  // insertion cursor for same-group reorder
@@ -81,16 +92,24 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
     if (!isSameGroupDrag) setInsertAtIdx(-1);
   }, [isSameGroupDrag]);
 
-  // Detect when the tab strip overflows its width (so the "all tabs" dropdown
-  // appears only when some tabs are clipped — non-intrusive otherwise).
+  // Titles change width as jobs report progress, even when the strip itself
+  // does not resize.
   useEffect(() => {
     const bar = tabBarRef.current;
     if (!bar) return;
-    const measure = () => setOverflowing(bar.scrollWidth > bar.clientWidth + 1);
+    const measure = () => {
+      // The button takes space only while needed. Add its width back when
+      // checking whether every title would fit without it.
+      const available = bar.clientWidth + (ovBtnRef.current?.offsetWidth ?? 0);
+      const clipped = bar.scrollWidth > available + 1;
+      setOverflowing(clipped);
+      if (!clipped) setMenuOpen(false);
+    };
     measure();
     const ro = observeResize(bar, measure);
-    return () => { if (ro) ro.disconnect(); };
-  }, [node.tabs.length]);
+    Array.from(bar.children).forEach(tab => ro?.observe(tab));
+    return () => ro?.disconnect();
+  }, [node.tabs]);
 
   // React delegates wheel events through a passive listener, which cannot cancel
   // vertical page scrolling. A native non-passive listener keeps wheel input on
@@ -201,7 +220,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
           h(DockTab, {
             key: tab.id, tab, idx,
             displayTitle: titleFor(tab),
-            closeTitle: t.windowChrome.close,
+            words: t.windowChrome,
             isActive: idx === node.activeTab,
             c, colorful,
             showInsertBefore: isSameGroupDrag && insertAtIdx === idx,
@@ -263,7 +282,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
               onMouseLeave: (e) => { if (idx !== node.activeTab) e.currentTarget.style.background = 'transparent'; }
             },
               h(TabIcon, { toolId: tab.toolId, colorful, dim: idx !== node.activeTab }),
-              h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' } }, titleFor(tab)),
+              h(OverflowTabTitle, { tab, title: titleFor(tab), words: t.windowChrome }),
               h('span', {
                 onClick: (e) => { e.stopPropagation(); onTabClose(tab.id); },
                 title: dk.close || 'Close',
@@ -298,7 +317,9 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
         backgroundColor: c.panel
       }
     },
-      activeTab && renderContent(activeTab),
+      node.tabs.map(tab => h(DockPanel, {
+        key: tab.id, tab, active: tab === activeTab, retained: runsInBackground(tab.toolId), renderContent,
+      })),
 
       // ── Drop compass (visible during any drag) ───────────────────────────
       // A drag inside this window highlights a button through mouseenter. A drag
@@ -371,10 +392,30 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
 
 // ── Individual tab ──────────────────────────────────────────────────────────
 
-function DockTab({ tab, idx, isActive, c, colorful, displayTitle, closeTitle, showInsertBefore, showInsertAfter, accentColor, onClick, onClose, onDragStart }: { tab: Tab; idx: number; isActive: boolean; c: Palette; colorful: boolean; displayTitle: string; closeTitle: string; showInsertBefore: boolean; showInsertAfter: boolean; accentColor?: string; onClick: () => void; onClose: () => void; onDragStart: (event: MouseEvent) => void }) {
+function DockPanel({ tab, active, retained, renderContent }: {
+  tab: Tab; active: boolean; retained: boolean; renderContent: Props['renderContent'];
+}) {
+  const [visited, setVisited] = useState(active);
+  if (active && !visited) setVisited(true);
+  if (!active && (!retained || !visited)) return null;
+  // A background plot still needs its size while a calculation updates it.
+  return h(WindowVisibilityProvider, { visible: active }, h('div', {
+    inert: !active,
+    'aria-hidden': !active,
+    style: { position: 'absolute', inset: 0, overflow: 'hidden', visibility: active ? 'visible' : 'hidden', opacity: active ? 1 : 0 },
+  }, renderContent(tab)));
+}
+
+function OverflowTabTitle({ tab, title, words }: { tab: Tab; title: string; words: WindowProgressWords }) {
+  const progress = useWindowProgressLabel(tab.id, words);
+  return h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' } },
+    titleWithProgress(title, progress));
+}
+
+function DockTab({ tab, idx, isActive, c, colorful, displayTitle, words, showInsertBefore, showInsertAfter, accentColor, onClick, onClose, onDragStart }: { tab: Tab; idx: number; isActive: boolean; c: Palette; colorful: boolean; displayTitle: string; words: ChromeWords; showInsertBefore: boolean; showInsertAfter: boolean; accentColor?: string; onClick: () => void; onClose: () => void; onDragStart: (event: MouseEvent) => void }) {
   const [hov,      setHov]      = useState(false);
-  const [closeHov, setCloseHov] = useState(false);
   const pendingDragRef = useRef<(() => void) | null>(null);
+  const progress = useWindowProgressLabel(tab.id, words);
 
   const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -414,12 +455,12 @@ function DockTab({ tab, idx, isActive, c, colorful, displayTitle, closeTitle, sh
     onClick,
     onMouseEnter: () => setHov(true),
     onMouseLeave: () => setHov(false),
-    title: displayTitle || tab.title,
+    title: titleWithProgress(displayTitle, progress),
     style: {
       position: 'relative',
       display: 'flex', alignItems: 'center', gap: 5,
       padding: '0 8px 0 12px', flexShrink: 0,
-      maxWidth: 180,
+      maxWidth: progress ? 270 : 180,
       backgroundColor: isActive ? c.panel : hov ? c.hover : 'transparent',
       color: isActive ? c.text : c.textDim,
       borderRight: `1px solid ${c.border}`,
@@ -434,28 +475,33 @@ function DockTab({ tab, idx, isActive, c, colorful, displayTitle, closeTitle, sh
     h(TabIcon, { toolId: tab.toolId, colorful, dim: !isActive }),
     h('span', {
       style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }
-    }, displayTitle || tab.title),
+    }, displayTitle),
+    h(WindowProgressSuffix, { label: progress }),
+    h(TabClose, { c, title: words.close, visible: hov || isActive, onClose }),
+  );
+}
 
-    h('span', {
-      onMouseDown: (e) => e.stopPropagation(),
-      onClick: (e) => { e.stopPropagation(); onClose(); },
-      onMouseEnter: () => setCloseHov(true),
-      onMouseLeave: () => setCloseHov(false),
-      title: closeTitle,
-      style: {
-        flexShrink: 0, width: 16, height: 16,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        borderRadius: 3,
-        opacity: hov || isActive ? 1 : 0,
-        backgroundColor: closeHov ? 'rgba(220,50,50,0.88)' : 'transparent',
-        color: closeHov ? '#fff' : c.textDim,
-        transition: 'opacity 0.12s, background-color 0.12s, color 0.12s',
-        cursor: 'pointer',
-      }
-    },
-      h('svg', { width: 8, height: 8, viewBox: '0 0 8 8', fill: 'none' },
-        h('path', { d: 'M1 1l6 6M7 1L1 7', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })
-      )
+function TabClose({ c, title, visible, onClose }: { c: Palette; title: string; visible: boolean; onClose: () => void }) {
+  const [hovered, setHovered] = useState(false);
+  return h('span', {
+    onMouseDown: (e) => e.stopPropagation(),
+    onClick: (e) => { e.stopPropagation(); onClose(); },
+    onMouseEnter: () => setHovered(true),
+    onMouseLeave: () => setHovered(false),
+    title,
+    style: {
+      flexShrink: 0, width: 16, height: 16,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      borderRadius: 3,
+      opacity: visible ? 1 : 0,
+      backgroundColor: hovered ? 'rgba(220,50,50,0.88)' : 'transparent',
+      color: hovered ? '#fff' : c.textDim,
+      transition: 'opacity 0.12s, background-color 0.12s, color 0.12s',
+      cursor: 'pointer',
+    }
+  },
+    h('svg', { width: 8, height: 8, viewBox: '0 0 8 8', fill: 'none' },
+      h('path', { d: 'M1 1l6 6M7 1L1 7', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' })
     )
   );
 }

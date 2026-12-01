@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { useSpecificationResults } from './useSpecificationResults.js';
 import { useSpecVerdictResults } from '../../../SpecVerdict.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
+import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import type { ContextType, ReactNode } from 'react';
 
 const live = vi.hoisted(() => ({ design: { id: 'test', referenceWavelength: 550 }, preview: true }));
@@ -68,4 +69,31 @@ it('restores a coarse tolerance verdict while a run is in progress', async () =>
     expect(calls[0]).toMatchObject({ coarse: true });
     await finish(0, 0.91);
     expect(result.current[0]?.[0]).toMatchObject({ value: 0.91, pass: true, provisional: true });
+});
+
+it('holds coarse samples until selection returns without interrupting an active evaluation', async () => {
+    vi.useFakeTimers();
+    const { calls, finish } = controlledBackend();
+    let visible = true;
+    const { result, rerender } = renderHook(() => useSpecificationResults(checks), {
+        wrapper: ({ children }: { children: ReactNode }) => createElement(WindowVisibilityProvider, { visible }, children),
+    });
+    live.design = { ...live.design, referenceWavelength: 560 };
+    rerender();
+    visible = false;
+    live.design = { ...live.design, referenceWavelength: 570 };
+    rerender();
+
+    await finish(0, 0.9);
+    expect(result.current[0]?.value).toBe(0.9);
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(calls).toHaveLength(1);
+
+    visible = true;
+    rerender();
+    await act(async () => vi.advanceTimersByTimeAsync(250));
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ coarse: true, wavelength: 570 });
+    await finish(1, 0.8);
+    expect(result.current[0]?.value).toBe(0.8);
 });

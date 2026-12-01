@@ -970,6 +970,8 @@ export default {
   windowChrome: {
     help:  'Help for this window (F1)',
     close: 'Close',
+    working: 'Working…',
+    workingPercent: (percent: number) => `Working ${percent}%`,
     // Drawn in place of a window that works on a design while none is open.
     noDesign: 'No design selected. Open or create a design first.',
   },

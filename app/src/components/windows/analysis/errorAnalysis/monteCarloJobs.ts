@@ -1,4 +1,5 @@
-import { createWindowCopyResource } from '../../windowSession.js';
+import { setWindowProgress, windowProgressOf } from '../../windowProgress.js';
+import { createWindowCopyResource, type CopyId } from '../../windowSession.js';
 import type { MonteCarloProgress, RunResult } from './monteCarloTypes.js';
 
 type JobHandle = { stop: () => void };
@@ -11,13 +12,15 @@ type JobState = {
     viewStatus: ViewStatus | null;
 };
 
-function createJobs() {
+function createJobs(copyId: CopyId) {
     let state: JobState = { sampling: false, progress: { i: 0, total: 0 }, error: null, viewStatus: null };
     const listeners = new Set<() => void>();
     const runRef: { current: JobHandle | null } = { current: null };
     const viewRef: { current: (ViewTarget & JobHandle) | null } = { current: null };
     const patch = (update: Partial<JobState>) => {
         state = { ...state, ...update };
+        const progress = state.sampling ? state.progress : state.viewStatus?.progress;
+        setWindowProgress(copyId, windowProgressOf(!!progress, progress && { done: progress.i, total: progress.total }));
         for (const listen of listeners) listen();
     };
     const cancelView = () => {
@@ -41,6 +44,7 @@ function createJobs() {
             viewRef.current = null;
             run?.stop();
             view?.stop();
+            setWindowProgress(copyId, null);
         },
     };
 }

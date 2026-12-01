@@ -1,6 +1,7 @@
 import { useDesign } from '../../../../state/DesignContext.js';
 import { AnalysisWindow, ControlRow } from '../../analysis/chrome/layout.js';
 import { ActionButton, ChoiceGroup, Divider } from '../../analysis/chrome/controls.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import { ArrangeDialog, BatchSettings, FitOutput } from './BatchControls.js';
@@ -81,6 +82,7 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
         void run.start(all ? jobs : jobs.filter(job => job.rowId === selected?.id));
     }
     const running = run.progress?.running ?? false;
+    useReportWindowProgress(windowProgressOf(running, run.progress));
     return h(AnalysisWindow, { c },
         h('div', { className: 'bm-window', style: {
             '--bm-panel': c.panel, '--bm-bg': c.bg, '--bm-border': c.border,

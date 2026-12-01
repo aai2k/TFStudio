@@ -8,8 +8,8 @@
  * Keys are bound to the canvas, not the document, so the games only receive
  * arrows and space while the canvas has focus.
  *
- * Only the active tab of a dock group is mounted, so switching tabs or closing
- * the window stops the loop and ends the run in progress. Best scores are kept.
+ * Leaving the Games tab unmounts it, which stops the loop and ends the run in
+ * progress. Best scores are kept.
  */
 
 export const W = 720;

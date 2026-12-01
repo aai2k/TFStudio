@@ -1,7 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useSpectra } from './useSpectra.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
+import { WindowVisibilityProvider } from '../../windowVisibility.js';
 
 const design = makeDefaultDesign('Deposition');
 const setup = { activeSide: 'front', secondSurface: 'bare', quantity: 'T', aoi: 0,
@@ -61,4 +63,30 @@ it('publishes completed playback frames and skips requests for superseded positi
     expect(calls.map(call => call.args.frac)).toEqual([0.3]);
     await answer('processLive', { values: [43, 53] });
     expect(result.current.liveSpec?.values).toEqual([43, 53]);
+});
+
+it('finishes the active frame in the background and draws the latest position on return', async () => {
+    const { answer, calls } = deferredBackend();
+    let visible = true;
+    const { result, rerender } = renderHook(({ frac }) => useSpectra(design, setup, deposition(frac)), {
+        initialProps: { frac: 0 },
+        wrapper: ({ children }: { children: ReactNode }) => createElement(WindowVisibilityProvider, { visible }, children),
+    });
+    await answer('processSteps', { lambda: [400, 500], baseline: [40, 50], steps: [] });
+    await waitFor(() => expect(calls.map(call => call.args.frac)).toEqual([0]));
+
+    rerender({ frac: 0.1 });
+    visible = false;
+    rerender({ frac: 0.2 });
+    await answer('processLive', { values: [41, 51] });
+    expect(result.current.liveSpec?.values).toEqual([41, 51]);
+    expect(calls).toEqual([]);
+
+    rerender({ frac: 0.3 });
+    expect(calls).toEqual([]);
+    visible = true;
+    rerender({ frac: 0.3 });
+    await waitFor(() => expect(calls.map(call => call.args.frac)).toEqual([0.3]));
+    await answer('processLive', { values: [42, 52] });
+    expect(result.current.liveSpec?.values).toEqual([42, 52]);
 });

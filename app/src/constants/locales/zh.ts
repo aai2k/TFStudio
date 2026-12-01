@@ -1282,6 +1282,8 @@ const locale: LocaleShape<typeof en> = {
   windowChrome: {
     help: '此窗口的帮助 (F1)',
     close: '关闭',
+    working: '正在计算…',
+    workingPercent: (percent: number) => `正在计算 ${percent}%`,
     noDesign: '未选择设计。请先打开或创建设计。',
   },
   windowError: {

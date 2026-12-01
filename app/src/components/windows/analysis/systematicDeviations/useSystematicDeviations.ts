@@ -13,7 +13,8 @@ import {
 } from '../../../../utils/physics/systematicDeviations.js';
 import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import { systematicDeviationsSession } from './sessionState.js';
-import { useWindowSession } from '../../windowSession.js';
+import { useWindowCopy, useWindowSession, type CopyId } from '../../windowSession.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { BASE_ENVIRONMENT, hasEnvironments } from '../../../../utils/environments/environments.js';
@@ -29,7 +30,7 @@ type OpticalAnswer = { lambda: number[]; series: (Record<string, number[]> & { t
 type Material = { id: string; roles: ('front' | 'back' | 'substrate' | 'incident' | 'exit')[] };
 type Request = ReturnType<typeof deviatedSpectraRequest>;
 
-const { useCallback, useEffect, useMemo, useState } = React;
+const { useCallback, useEffect, useMemo } = React;
 
 // The backend request for the spectrum of `design` with `deviation` made on its
 // recipe and seen in environment `envId` (deviatedSpectraRequest): none, with the
@@ -100,8 +101,37 @@ function useDesignSweep(session: Session, uniqueMats: Material[], patch: (value:
     return { sweep, sweepResult: stale ? null : session.sweepResult };
 }
 
+type SweepInputs = { copyId: CopyId; design: SavedDesign; params: Params; sweep: Sweep; evalMode: string; envId: string };
+
+async function evaluateSweep({ copyId, design, params, sweep, evalMode, envId }: SweepInputs) {
+    const store = systematicDeviationsSession;
+    if (!design?.frontLayers || store.peek(design, copyId).pendingSweep) return;
+    const pendingSweep = Symbol('deviation sweep');
+    store.write(design, { pendingSweep, sweepError: null }, copyId);
+    const finish = (patch: Partial<Session>) => {
+        if (store.peek(design, copyId).pendingSweep === pendingSweep) {
+            store.write(design, { ...patch, pendingSweep: null }, copyId);
+        }
+    };
+    try {
+        const { paramValues, request } = deviationSweepRequest({
+            design, params, baseDev: sweepBaseDeviation(sweep), sweep, evalMode,
+            resolveMat: designMaterialLookup(design), envId,
+        });
+        const answer = await evaluateOnAnalysisWorker('opticalSpectra', request) as Parameters<typeof sweepResultOf>[1];
+        const result: SweepResult = {
+            ...sweepResultOf(paramValues, answer), param: sweep.param, offsetUnit: sweep.offsetUnit || 'nm',
+        };
+        if (hasEnvironments(design)) result.envId = envId;
+        finish({ sweepResult: result });
+    } catch (caught) {
+        finish({ sweepError: caught });
+    }
+}
+
 export function useSystematicDeviations() {
     const { design } = useDesign();
+    const copyId = useWindowCopy();
     const [session, setField, patch] = useWindowSession(systematicDeviationsSession, design);
     const {
         mode, channel, showBaseline, lambdaStart, lambdaEnd, lambdaStep,
@@ -137,9 +167,8 @@ export function useSystematicDeviations() {
     const setPol = (value: string) => setField('pol', value);
     const setSweep = (value: SetStateAction<Sweep>) => setField('sweep', value);
     const setSweepChannel = (value: Channel | 'all') => setField('sweepChannel', value);
-    const setSweepResult = (value: SweepResult | null) => setField('sweepResult', value);
-    const [sweepRunning, setSweepRunning] = useState(false);
-    const [error, setError] = useState<unknown>(null);
+    const sweepRunning = session.pendingSweep !== null;
+    useReportWindowProgress(windowProgressOf(sweepRunning));
 
     const params = useMemo(() => ({
         lambdaStart, lambdaEnd, lambdaStep, theta: aoi, polarization: pol,
@@ -157,28 +186,8 @@ export function useSystematicDeviations() {
     const deviatedM = useDeviatedSpectrum(deviatedRequest);
 
     const runSweep = useCallback(() => {
-        if (!design?.frontLayers) return;
-        setSweepRunning(true);
-        setError(null);
-        (async () => {
-            try {
-                const { paramValues, request } = deviationSweepRequest({
-                    design, params, baseDev: sweepBaseDeviation(sweep), sweep, evalMode,
-                    resolveMat: designMaterialLookup(design), envId,
-                });
-                const result: SweepResult = sweepResultOf(paramValues, await evaluateOnAnalysisWorker('opticalSpectra', request) as Parameters<typeof sweepResultOf>[1]);
-                // The window names the parameter when it draws, in the UI
-                // language of that moment.
-                result.param = sweep.param;
-                result.offsetUnit = sweep.offsetUnit || 'nm';
-                if (hasEnvironments(design)) result.envId = envId;
-                setSweepResult(result);
-            } catch (caught) {
-                setError(caught);
-            }
-            setSweepRunning(false);
-        })();
-    }, [design, params, sweep, evalMode, envId]);
+        void evaluateSweep({ copyId, design, params, sweep, evalMode, envId });
+    }, [copyId, design, params, sweep, evalMode, envId]);
 
     // A sweep that has been run is run again after Refresh all, against the
     // files just read.
@@ -210,7 +219,7 @@ export function useSystematicDeviations() {
         design, dev, mode, channel, showBaseline,
         lambdaStart, lambdaEnd, lambdaStep, aoi, pol,
         sweep, sweepChannel, sweepResult, sweepRunning,
-        error, computeError: deviatedM.error || baselineM.error,
+        error: session.sweepError, computeError: deviatedM.error || baselineM.error,
         baseline: baselineM.s, deviated: deviatedM.s,
         uniqueMats, specDev, environment, shownDesign: shownView.design,
         setMode, setChannel, setShowBaseline,

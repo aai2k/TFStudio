@@ -4,7 +4,7 @@
  */
 
 import {
-  makeGroup, addTab, findFirstGroup, newTabId, rekeyTree,
+  makeGroup, addTab, adoptTabIds, findFirstGroup, newTabId, rekeyTree, tabsIn,
 } from './treeUtils.js';
 import { TOOL_CONFIGS } from './windowRegistry.js';
 import type { DockNode, DockTab } from './treeUtils.js';
@@ -14,7 +14,23 @@ type AvailableScreen = Partial<{ availLeft: number; availTop: number; availWidth
 type SavedFloat = { toolId: string; title?: string; bounds?: Partial<WindowBounds> | null };
 type SavedLayout = { type?: undefined; tree?: DockNode | null; floats?: SavedFloat[] | null };
 type NativeHost = Window & { electronAPI?: { nativeWindows?: boolean } };
-export type DockFloat = DockTab & { bounds: WindowBounds };
+export type DockFloat = DockTab & { bounds: WindowBounds; popupId?: string };
+
+/** Restore the saved bounds while retaining the identities of open tool copies. */
+export function restoreLayoutCopies(saved: { tree?: DockNode | null; floats: DockFloat[] }, open: readonly DockTab[]) {
+    const tree = adoptTabIds(saved.tree, open) ?? null;
+    const docked = new Set(tabsIn(tree).map(tab => tab.id));
+    const remaining = open.filter(tab => !docked.has(tab.id));
+    const floats = saved.floats.map(float => {
+        const index = remaining.findIndex(tab => tab.toolId === float.toolId);
+        if (index < 0) return float;
+        const [copy] = remaining.splice(index, 1);
+        // A newly placed popup applies the saved rectangle even if its tool
+        // was already open. The copy id keeps that tool's running job alive.
+        return { ...float, id: copy!.id, popupId: float.id };
+    });
+    return { tree, floats };
+}
 
 const LAYOUT_STORAGE_KEY = 'tfstudio-saved-layout';
 

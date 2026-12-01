@@ -17,6 +17,7 @@ import { poolCatalogs } from '../synthesisShared/synthesisHelpers.js';
 import { SynthesisShell } from '../synthesisShared/synthesisShell.js';
 import { TrendPlot, ControlBar, LeftSidebar, HistoryTable, TopDesignsPanel } from './structuralPanels.js';
 import { useStructuralOptimizer } from './useStructuralOptimizer.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 
 const { createElement: h } = React;
 
@@ -28,6 +29,7 @@ export function StructuralOptimizer({ c, theme, t }: { c: Palette; theme: string
     const s = useStructuralOptimizer({
         design, updateDesign, checkpoint, beginOptimization, endOptimization, getDesignRevision, t,
     });
+    useReportWindowProgress(windowProgressOf(s.running, s.deepMode ? null : { done: s.iter, total: s.maxIter }));
 
     const catalogs = poolCatalogs(design, t.pool.designCatalog);
     const showSideCol = (design?.surfaceMode || 'front_only') === 'both_independent';

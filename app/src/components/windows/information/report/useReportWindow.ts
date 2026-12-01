@@ -12,12 +12,14 @@
 import { useDesign } from '../../../../state/DesignContext.js';
 import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useWindowSession } from '../../windowSession.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 import { getLocale, getCurrentLocale } from '../../../../constants/locales/index.js';
 import { BUILTIN_TEMPLATES, DEFAULT_TEMPLATE_ID, blocksFromTemplate } from '../../../../utils/report/blocks.js';
 import { gatherDesignData } from '../../../../utils/report/reportData.js';
 import { composeReport } from '../../../../utils/report/template.js';
 import { errorAnalysisSession } from '../../analysis/errorAnalysis/sessionState.js';
 import type { CompletedMonteCarloView } from '../../analysis/errorAnalysis/monteCarloTypes.js';
+import { useVisibleRequest } from '../../analysis/useVisibleRequest.js';
 import type { MonteCarloReportRun } from '../../../../utils/report/reportData/monteCarlo.js';
 import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { monitorWorksheetSession } from '../../simulation/monitorWorksheet/sessionState.js';
@@ -216,9 +218,10 @@ type Item = { design: SavedDesign; data: Awaited<ReturnType<typeof gatherDesignD
 type Inputs = { chosen: SavedDesign[]; blocks: Block[]; external: External; lang: string; tr: ReturnType<typeof reportLocale>; branding: ReturnType<typeof useBranding>; doc: Session['doc']; paper: string; meta: { appName: string; version: string; generatedAt: string }; catalogRevision: number };
 type DataRequest = Pick<Inputs, 'chosen' | 'blocks' | 'external' | 'catalogRevision'>;
 
-function useGathered(request: DataRequest) {
+function useGathered(request: DataRequest | null) {
     const [gathered, setGathered] = useState<{ request: DataRequest; items: Item[]; error: string | null } | null>(null);
     useEffect(() => {
+        if (!request) return;
         let current = true;
         const { chosen, blocks, external } = request;
         Promise.all(chosen.map(async d => ({ design: d, data: await gatherDesignData(d, blocks, external) })))
@@ -234,22 +237,26 @@ function useGathered(request: DataRequest) {
 
 // The page: numbers gathered once per design and block list, then composed. A failure in either
 // step is the window's error rather than React's.
-function useDocument({ chosen, blocks, external, lang, tr, branding, doc, paper, meta, catalogRevision }: Inputs) {
-    const request = useMemo(() => ({ chosen, blocks, external, catalogRevision }), [chosen, blocks, external, catalogRevision]);
+function useDocument(inputs: Inputs | null, openPaper: string) {
+    const { chosen, blocks, external, catalogRevision } = inputs ?? {};
+    const request = useMemo(() => chosen && blocks && external && catalogRevision != null
+        ? { chosen, blocks, external, catalogRevision } : null, [chosen, blocks, external, catalogRevision]);
     const gathered = useGathered(request);
     const composed = useMemo(() => {
-        if (gathered?.request !== request) return null;
+        if (!inputs || !gathered || gathered.request !== request) return null;
         const { items, error } = gathered;
+        const { lang, tr, branding, doc, paper, blocks, meta } = inputs;
         if (error || !items.length) return { items, html: '', error, paper };
         const result = attempt(() => composeReport({ lang, tr, brand: branding, doc, paper, blocks, designs: items, meta }));
         return { items, html: result.value || '', error: result.error, paper };
-    }, [gathered, request, lang, tr, branding, doc, paper, blocks, meta]);
+    }, [gathered, request, inputs]);
     const [last, setLast] = useState(composed);
     useEffect(() => { if (composed) setLast(composed); }, [composed]);
     const page = composed ?? last;
     return {
         items: page?.items ?? [], html: page?.html ?? '', error: page?.error ?? null,
-        previewPaper: page?.paper ?? paper, ready: Boolean(composed?.html),
+        previewPaper: page?.paper ?? openPaper, ready: Boolean(composed?.html),
+        gathering: !!request?.chosen.length && gathered?.request !== request,
     };
 }
 
@@ -305,8 +312,11 @@ export function useReportWindow({ t }: { t: typeof en }) {
         () => ({ chosen, blocks, external, lang, tr, branding, doc, paper: state.paper, meta, catalogRevision: designCtx.catalogRevision }),
         [chosen, blocks, external, lang, tr, branding, doc, state.paper, meta, designCtx.catalogRevision]);
     const inputs = useSettled(liveInputs, preview);
-    const { items, html, error, previewPaper, ready } = useDocument(useWithSpecification(inputs, preview));
-    const inputsAreCurrent = !preview && inputs === liveInputs;
+    const withSpecification = useWithSpecification(inputs, preview);
+    const reportInputs = useVisibleRequest(withSpecification);
+    const { items, html, error, previewPaper, ready, gathering } = useDocument(reportInputs, state.paper);
+    useReportWindowProgress(gathering || status?.kind === 'busy' ? 'running' : null);
+    const inputsAreCurrent = !preview && inputs === liveInputs && reportInputs === withSpecification;
     const exportReady = inputsAreCurrent && ready;
 
     const setDoc = useCallback((key: string, value: string) => patch({ doc: { ...state.doc, [key]: value } }), [patch, state.doc]);

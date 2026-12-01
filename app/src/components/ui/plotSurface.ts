@@ -8,6 +8,7 @@
  */
 
 import { observeResize } from './observeResize.js';
+import { useWindowVisible } from '../windows/windowVisibility.js';
 import type { EChartsInitOpts, EChartsOption, EChartsType, SetOptionOpts } from 'echarts';
 
 type ChartRef = { current: EChartsType | null };
@@ -326,8 +327,15 @@ export function disposeChart(element: HTMLElement | null | undefined, chartRef?:
 
 /** Observe non-React size changes and dispose the renderer on unmount. */
 export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResize?: (chart: EChartsType | null) => void) {
+    const visible = useWindowVisible();
     const resizeCallbackRef = useRef(onResize);
     resizeCallbackRef.current = onResize;
+    useEffect(() => {
+        if (visible) return;
+        const chart = chartRef.current || chartForElement(divRef.current);
+        // The tooltip is attached to the document body, outside the hidden pane.
+        if (chart && !chart.isDisposed?.()) chart.dispatchAction({ type: 'hideTip' });
+    }, [chartRef, divRef, visible]);
     useEffect(() => {
         const element = divRef.current;
         if (!element) return undefined;

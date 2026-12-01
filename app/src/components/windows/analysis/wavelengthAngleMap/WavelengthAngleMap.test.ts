@@ -1,10 +1,11 @@
 import { createElement as h } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import en from '../../../../constants/locales/en.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
-import { useLiveDesign } from '../../../../state/useLiveDesign.js';
+import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
+import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { wavelengthAngleMapSession } from './sessionState.js';
 import { WavelengthAngleMap } from './WavelengthAngleMap.js';
 
@@ -18,10 +19,87 @@ vi.mock('../plotEngine/charts.js', () => ({
         h('output', null, result && JSON.stringify(result.z)),
 }));
 
+function mapInTab(visible: boolean) {
+    return h(WindowVisibilityProvider, { visible },
+        h(WavelengthAngleMap, { c: getPalette('Charcoal'), t: en }));
+}
+
+const settleMap = () => act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
+
 afterEach(() => {
     cleanup();
     wavelengthAngleMapSession.reset();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+it('finishes the active map while hidden and requests only the latest design on return', async () => {
+    vi.useFakeTimers();
+    const initial = makeDefaultDesign();
+    const showDesign = (thickness: number) => vi.mocked(useLiveDesign).mockReturnValue({
+        design: { ...initial, frontLayers: [{ id: 'film', material: 'builtin:SiO2', thickness }] },
+        preview: false,
+    });
+    wavelengthAngleMapSession.write(initial, {
+        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
+        angleStart: 0, angleEnd: 45, angleStep: 45,
+    });
+    let finish = () => {};
+    const analysisEvaluate = vi.fn(async (operation: string, payload: { designs?: { frontLayers?: { thickness: number }[] }[] }) => {
+        if (operation === 'plotPointsStop') return true;
+        if (operation !== 'plotPointsRun') return { done: 1, total: 4 };
+        const thickness = payload.designs?.[0]?.frontLayers?.[0]?.thickness;
+        const values = Array.from({ length: 4 }, () => ({ R: (thickness ?? 0) / 1000 }));
+        return thickness === 100
+            ? new Promise(resolve => { finish = () => resolve({ values }); })
+            : { values };
+    });
+    vi.stubGlobal('electronAPI', { analysisEvaluate });
+    const runs = () => analysisEvaluate.mock.calls.filter(([operation]) => operation === 'plotPointsRun');
+
+    showDesign(100);
+    const view = render(mapInTab(true));
+    await settleMap();
+    expect(runs()).toHaveLength(1);
+
+    showDesign(120);
+    view.rerender(mapInTab(false));
+    await settleMap();
+    expect(runs()).toHaveLength(1);
+    expect(analysisEvaluate.mock.calls.some(([operation]) => operation === 'plotPointsStop')).toBe(false);
+    await act(async () => finish());
+    expect(screen.getByText('[[0.1,0.1],[0.1,0.1]]')).toBeTruthy();
+
+    showDesign(160);
+    view.rerender(mapInTab(false));
+    await settleMap();
+    expect(runs()).toHaveLength(1);
+
+    view.rerender(mapInTab(true));
+    await settleMap();
+    expect(runs()).toHaveLength(2);
+    expect(screen.getByText('[[0.16,0.16],[0.16,0.16]]')).toBeTruthy();
+});
+
+it('waits until visible to calculate a map first mounted in a background tab', async () => {
+    vi.useFakeTimers();
+    const design = makeDefaultDesign();
+    vi.mocked(useLiveDesign).mockReturnValue({ design, preview: false });
+    wavelengthAngleMapSession.write(design, {
+        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
+        angleStart: 0, angleEnd: 45, angleStep: 45,
+    });
+    const analysisEvaluate = vi.fn().mockResolvedValue({ values: Array.from({ length: 4 }, () => ({ R: 0.3 })) });
+    vi.stubGlobal('electronAPI', { analysisEvaluate });
+
+    const view = render(mapInTab(false));
+    await settleMap();
+    expect(analysisEvaluate).not.toHaveBeenCalled();
+
+    view.rerender(mapInTab(true));
+    await settleMap();
+    expect(analysisEvaluate).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('[[0.3,0.3],[0.3,0.3]]')).toBeTruthy();
 });
 
 it.each([
@@ -43,7 +121,7 @@ it.each([
     render(h(WavelengthAngleMap, { c: getPalette('Charcoal'), t: en }));
 
     expect(await screen.findByText('[[0.04,0.041],[0.05,0.051]]')).toBeTruthy();
-    expect(analysisEvaluate).toHaveBeenCalledWith('plotPoints', expect.objectContaining({
+    expect(analysisEvaluate).toHaveBeenCalledWith('plotPointsRun', expect.objectContaining({
         quantity: { family: 'optical', polarization: 'avg', side },
     }));
 });

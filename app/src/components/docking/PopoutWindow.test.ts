@@ -53,6 +53,18 @@ describe("a tool in a window of its own, when it comes home or is closed", () =>
     expect(opened.close).toHaveBeenCalled();
   });
 
+  it("updates the title without reopening the window or recreating its tool", () => {
+    const draw = (title: string) => React.createElement(PopoutWindow, { id: "t-1", title },
+      React.createElement("span", null, "content")) as never;
+    const view = render(draw("Group Delay / GDD"));
+    const tool = opened.win.document.body.querySelector("span");
+    expect(tool).toBeTruthy();
+    view.rerender(draw("Group Delay / GDD · Working 22%"));
+    expect(opened.win.document.title).toBe("Group Delay / GDD · Working 22%");
+    expect(opened.win.document.body.querySelector("span")).toBe(tool);
+    expect(window.open).toHaveBeenCalledOnce();
+  });
+
   it("closes the page as well when the window has no bridge", () => {
     delete (opened.win as { electronAPI?: unknown }).electronAPI;
     mount().unmount();

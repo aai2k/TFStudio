@@ -1285,6 +1285,8 @@ const locale: LocaleShape<typeof en> = {
   windowChrome: {
     help: 'Guida per questa finestra (F1)',
     close: 'Chiudi',
+    working: 'Calcolo in corso…',
+    workingPercent: (percent: number) => `Calcolo ${percent}%`,
     noDesign: 'Nessun design selezionato. Apri o crea prima un design.',
   },
   windowError: {

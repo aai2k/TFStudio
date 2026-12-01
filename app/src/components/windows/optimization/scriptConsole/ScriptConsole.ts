@@ -7,6 +7,7 @@ import { pythonStatus, withExtension } from './scriptLanguage.js';
 import { loadLastScript, saveLastScript, scriptConsoleSession } from './sessionState.js';
 import { useScriptFiles } from './useScriptFiles.js';
 import { errorText, useScriptRun } from './useScriptRun.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import type { ScriptApi } from './useScriptRun.js';
 import type { ScriptSession } from './sessionState.js';
 import type { OutputLine, ScriptFile, ScriptLanguage } from '../../../../backend/scriptConsole.js';
@@ -74,6 +75,7 @@ export function ScriptConsole({ c, t, setInputDialog }: Props) {
         }
     };
 
+    useReportWindowProgress(windowProgressOf(run.running));
     return h(ScriptConsoleLayout, {
         c, t, z, session, status: report.status, fileBusy: files.busy,
         onTextChange: text => patchDraft({ text, errorLine: 0 }),

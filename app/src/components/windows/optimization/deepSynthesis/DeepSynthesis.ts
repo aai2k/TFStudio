@@ -19,6 +19,7 @@ import { poolCatalogs } from '../synthesisShared/synthesisHelpers.js';
 import { SynthesisShell } from '../synthesisShared/synthesisShell.js';
 import { TrendPlot, ControlBar, LeftSidebar, HistoryTable, TopDesignsPanel } from './deepSynthesisPanels.js';
 import { useDeepSynthesis } from './useDeepSynthesis.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
 
@@ -34,6 +35,7 @@ export function DeepSynthesis({ c, t }: { c: Parameters<typeof SynthesisShell>[0
     });
 
     const { view, actions } = s;
+    useReportWindowProgress(view.running ? 'running' : null);
     const showSide = (design.surfaceMode || 'front_only') === 'both_independent';
     const bestMF = view.mfBest ?? Infinity;
 

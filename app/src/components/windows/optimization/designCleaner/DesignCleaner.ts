@@ -27,6 +27,7 @@ import { CleanerOpsTable } from './CleanerOpsTable.js';
 import { CleanerPlaceholder, CleanerSummary } from './CleanerStatus.js';
 import { CleanerThinList } from './CleanerThinList.js';
 import { useDesignCleaner } from './useDesignCleaner.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
@@ -36,7 +37,8 @@ const { createElement: h } = React;
 export function DesignCleaner({ c, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const dc = t.designCleaner;
     const state = useDesignCleaner(dc);
-    const { design, ops, thinList, dMin, progress } = state;
+    const { design, ops, thinList, dMin, progress, applying } = state;
+    useReportWindowProgress(windowProgressOf(applying, progress && { done: progress.step, total: progress.iters }));
 
     if (!design.frontLayers?.length && !design.backLayers?.length) {
         return h(CleanerPlaceholder, { message: dc.noLayers, c });

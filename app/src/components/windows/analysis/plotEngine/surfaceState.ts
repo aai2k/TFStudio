@@ -3,16 +3,16 @@ import {
 } from '../../../../utils/physics/plotQuantities.js';
 import { BASE_ENVIRONMENT } from '../../../../utils/environments/environments.js';
 import { surfaceEnvironment, withEnvironment } from './environmentField.js';
-import { runSurfaceSweep } from './surfaceRunner.js';
+import { createSurfaceJob, surfaceJobFor } from './surfaceJob.js';
 import { plotEngineSession } from './sessionState.js';
-import { useWindowSession } from '../../windowSession.js';
+import { useWindowCopy, useWindowSession } from '../../windowSession.js';
 import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
 import type { SetStateAction } from 'react';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { SurfaceSpec, SurfaceResult } from './surfaceRunner.js';
 declare const React: typeof import('react');
 
-const { useState, useEffect, useMemo, useRef, useCallback } = React;
+const { useState, useEffect, useMemo, useCallback, useSyncExternalStore } = React;
 
 // Reads the surface state from the session store, building a default
 // specification while the design has none of its own yet.
@@ -30,13 +30,16 @@ function useStoredSurfaceState(design: SavedDesign, evalMode: string) {
             return typeof next === 'function' ? next(base) : next;
         });
     }, [setField, design, evalMode]);
+    const setSurfaceResult = useCallback((value: SurfaceResult | null) => {
+        setField('surfaceResult', value);
+    }, [setField]);
     return {
         plotMode: session.plotMode,
         setPlotMode: (value: string) => setField('plotMode', value),
         surfaceSpec,
         setSurfaceSpec,
         surfaceResult: session.surfaceResult,
-        setSurfaceResult: (value: SurfaceResult | null) => setField('surfaceResult', value),
+        setSurfaceResult,
         showTable: session.showTable,
         setShowTable: (value: SetStateAction<boolean>) => setField('showTable', value),
     };
@@ -70,55 +73,21 @@ export function patchSurfaceSpec(previous: SurfaceSpec, patch: Partial<SurfaceSp
     return next;
 }
 
-function useSurfaceCompute(state: ReturnType<typeof useStoredSurfaceState>, design: SavedDesign) {
-    const { surfaceSpec, surfaceResult, setSurfaceResult } = state;
-    const [computing, setComputing] = useState(false);
-    const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-    const active = useRef<AbortController | null>(null);
-    const inputRef = useRef<{ surfaceSpec: SurfaceSpec; design: SavedDesign } | null>(null);
-    if (inputRef.current?.surfaceSpec !== surfaceSpec || inputRef.current?.design !== design) {
-        inputRef.current = { surfaceSpec, design };
-    }
+function useSurfaceCompute(design: SavedDesign, surfaceSpec: SurfaceSpec, surfaceResult: SurfaceResult | null) {
+    const copyId = useWindowCopy();
+    const [standalone] = useState(() => copyId == null ? createSurfaceJob() : null);
+    const job = standalone ?? surfaceJobFor(copyId);
+    const { computing, progress } = useSyncExternalStore(job.subscribe, job.getSnapshot);
+    const inputs = useMemo(() => ({ design, specKey: JSON.stringify(surfaceSpec) }), [design, surfaceSpec]);
+    useEffect(() => job.invalidate(inputs), [job, inputs]);
+    useEffect(() => standalone?.stop, [standalone]);
 
-    const abortSweep = useCallback(() => {
-        active.current?.abort();
-        active.current = null;
-    }, []);
-
-    useEffect(() => {
-        abortSweep();
-        setComputing(false);
-        setProgress(null);
-    }, [surfaceSpec, design, abortSweep]);
-
-    useEffect(() => abortSweep, [abortSweep]);
-
-    const startSweep = useCallback(() => {
-        abortSweep();
-        const controller = new AbortController();
-        active.current = controller;
-        setComputing(true);
-        setProgress(null);
-        const requestInput = inputRef.current;
-        const isCurrent = () => !controller.signal.aborted && inputRef.current === requestInput;
-        runSurfaceSweep({
-            surfaceSpec, design, setSurfaceResult, setComputing,
-            signal: controller.signal, isCurrent,
-            setProgress: progress => { if (isCurrent()) setProgress(progress); },
-        });
-    }, [surfaceSpec, design, abortSweep]);
-
-    const computeSurfaceNow = useCallback(() => {
-        if (!computing) startSweep();
-    }, [computing, startSweep]);
-
-    // Ends the sweep in flight. Nothing of it is drawn, since a grid is only set
-    // once every row is in; a surface already on screen stays.
-    const stop = useCallback(() => {
-        abortSweep();
-        setComputing(false);
-        setProgress(null);
-    }, [abortSweep]);
+    const startSweep = () => job.start(inputs, surfaceSpec, result => {
+        plotEngineSession.write(design, { surfaceResult: withEnvironment(result, surfaceSpec.env ?? undefined) }, copyId);
+    });
+    const computeSurfaceNow = () => {
+        if (!job.getSnapshot().computing) startSweep();
+    };
 
     // After Refresh all a surface on screen, or one being computed, is computed
     // again against the files just read. The design changed in the same render,
@@ -129,7 +98,7 @@ function useSurfaceCompute(state: ReturnType<typeof useStoredSurfaceState>, desi
         startSweep();
     });
 
-    return { computing, progress, computeSurfaceNow, stop };
+    return { computing, progress, computeSurfaceNow, stop: job.stop };
 }
 
 /**
@@ -145,17 +114,17 @@ function useSurfaceCompute(state: ReturnType<typeof useStoredSurfaceState>, desi
  */
 export function useSurfacePlot(design: SavedDesign, evalMode: string, currentId = BASE_ENVIRONMENT) {
     const state = useStoredSurfaceState(design, evalMode);
-    const updateSurface = useCallback((patch: Partial<SurfaceSpec>) => {
-        state.setSurfaceSpec(previous => patchSurfaceSpec(previous, patch, design));
-        state.setSurfaceResult(null);
-    }, [design]);
     const env = surfaceEnvironment(state.surfaceSpec, design, currentId);
     const computedSpec = useMemo(() => withEnvironment(state.surfaceSpec, env), [state.surfaceSpec, env]);
     const kept = state.surfaceResult;
     const surfaceResult = kept && (kept.env ?? BASE_ENVIRONMENT) !== (env ?? BASE_ENVIRONMENT) ? null : kept;
-    const compute = useSurfaceCompute({
-        ...state, surfaceSpec: computedSpec, surfaceResult,
-        setSurfaceResult: result => state.setSurfaceResult(result && withEnvironment(result, env)),
-    }, design);
+    const compute = useSurfaceCompute(design, computedSpec, surfaceResult);
+    const { stop } = compute;
+    const { setSurfaceSpec, setSurfaceResult } = state;
+    const updateSurface = useCallback((patch: Partial<SurfaceSpec>) => {
+        stop();
+        setSurfaceSpec(previous => patchSurfaceSpec(previous, patch, design));
+        setSurfaceResult(null);
+    }, [design, stop, setSurfaceSpec, setSurfaceResult]);
     return { ...state, surfaceResult, ...compute, updateSurface, computedSpec };
 }

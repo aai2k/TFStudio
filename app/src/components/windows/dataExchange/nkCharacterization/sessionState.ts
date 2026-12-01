@@ -38,9 +38,8 @@ export const nkCharacterizationViewSession = createWindowSession({
 /**
  * The last explicit extraction for each design.
  *
- * A dock move or tab switch unmounts the window. Keeping the result here makes
- * it behave like the other analysis windows: the expensive run and its stale
- * marker survive that remount, but are still discarded when the design closes.
+ * The result and its stale marker survive a dock move and are discarded when
+ * the design closes.
  */
 export const nkCharacterizationResultSession = createWindowSession<{ result: Finished['result'] | null; ranWith: string }>({
     result: null,

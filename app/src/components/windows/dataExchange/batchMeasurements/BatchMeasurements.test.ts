@@ -7,6 +7,8 @@ import { getPalette } from '../../../../constants/colorPalettes.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
+import { useWindowProgress } from '../../windowProgress.js';
+import { WindowCopyProvider } from '../../windowSession.js';
 import { SurfaceEquation } from './SurfaceView.js';
 import { BatchMeasurements } from './BatchMeasurements.js';
 import { worksheet, type Design } from './model.js';
@@ -29,17 +31,24 @@ vi.mock('../../../../backend/index.ts', async importOriginal => ({
 vi.mock('../../analysis/opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 vi.mock('../../analysis/ellipsometryEvaluation/EllipsometryChart.js', () => ({ EllipsometryChart: () => null }));
 
+function BatchTitleProgress() {
+    return h('span', { 'data-testid': 'batch-title-progress' }, String(useWindowProgress('batch-fit') ?? 'idle'));
+}
+
 it('writes curve and coordinate edits to the design and keeps a completed fit on cancellation', async () => {
     const x = Array.from({ length: 10 }, (_, i) => 400 + i * 15);
     let design: Design = { ...makeDefaultDesign('Batch witness'), measuredCurves: [
         makeMeasuredCurve({ id: 'transmission', name: 'Witness transmission', quantity: 'T', x, y: x.map(() => 0.8) }),
     ] };
+    let backgrounded = false;
+    const renderBatch = () => h(WindowCopyProvider, { copyId: 'batch-fit' },
+        h('div', { hidden: backgrounded }, h(BatchMeasurements, { c: getPalette('Charcoal'), t: en })));
     const renderWindow = () => h(DesignContext.Provider, { value: {
         design, checkpoint: vi.fn(), updateDesign: (patch: Partial<Design>) => {
             design = { ...design, ...patch };
             rendered.rerender(renderWindow());
         },
-    } as unknown as React.ContextType<typeof DesignContext> }, h(BatchMeasurements, { c: getPalette('Charcoal'), t: en }));
+    } as unknown as React.ContextType<typeof DesignContext> }, h(BatchTitleProgress), renderBatch());
     const rendered = render(renderWindow());
     fireEvent.click(screen.getByRole('button', { name: 'Add position' }));
     fireEvent.click(screen.getByRole('button', { name: 'P01 · T' }));
@@ -66,14 +75,21 @@ it('writes curve and coordinate edits to the design and keeps a completed fit on
     fireEvent.click(screen.getByText('Witness transmission (0°)'));
     fireEvent.click(screen.getByRole('button', { name: 'Fit all' }));
     await waitFor(() => expect(backend.start).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('batch-title-progress').textContent).toBe('0');
+    backgrounded = true;
+    rendered.rerender(renderWindow());
     await act(async () => {
         backend.handler?.({ kind: 'finished', run: 12, end: 'done', error: null,
             result: { thicknessStatus: 'fitted', thicknessNm: 124, residuals: { T: { rms: 0.001 } } } });
     });
     await waitFor(() => expect(backend.start).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('batch-title-progress').textContent).toBe('50');
+    backgrounded = false;
+    rendered.rerender(renderWindow());
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(backend.stop).toHaveBeenCalledWith(12));
     await waitFor(() => expect(within(screen.getByRole('status')).getByText('Cancelled')).toBeTruthy());
+    expect(screen.getByTestId('batch-title-progress').textContent).toBe('idle');
     expect(screen.getByText('124')).toBeTruthy();
     expect(screen.getByText('0.1000')).toBeTruthy();
 });

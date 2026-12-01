@@ -5,12 +5,13 @@ import { useDesign } from '../../state/DesignContext.js';
 import { useUnresolvedMaterials } from '../../utils/materials/useUnresolvedMaterials.js';
 import { ReplaceMaterialsDialog } from '../dialogs/ReplaceMaterialsDialog.js';
 import { MissingMaterialsBanner } from '../materials/MissingMaterialsNotice.js';
-import { helpAnchorFor } from './windowRegistry.js';
+import { helpAnchorFor, runsInBackground } from './windowRegistry.js';
+import { releaseWindowCopy } from '../windows/windowSession.js';
 import { ToolContent } from './ToolContent.js';
 import { EmptyDropTarget, EmptyWorkspace } from './EmptyStates.js';
 import { FloatWindows } from './FloatWindows.js';
 import { LAYOUT_PRESETS, makePresetTree } from './layoutPresets.js';
-import { saveLayout, loadSavedLayout } from './layoutStorage.js';
+import { saveLayout, loadSavedLayout, restoreLayoutCopies } from './layoutStorage.js';
 import { answerToolRequest, useDockTree } from './useDockTree.js';
 import { useFloatWindows } from './useFloatWindows.js';
 import { useTabDrag } from './useTabDrag.js';
@@ -36,7 +37,7 @@ type Context = Pick<TabProps, 'c' | 'dragActive' | 'dragSrcGroupId' | 'dragInser
   handleTabClick: TabProps['onTabClick']; handleTabClose: TabProps['onTabClose']; handleTabDragStart: TabProps['onTabDragStart'];
   handleGroupFocus: TabProps['onGroupFocus']; hasActiveDesign: boolean; missingMaterialIds: string[]; onReplaceMaterials: () => void };
 type LayoutRequest = { type: 'preset'; id: string; ts: number } | { type: 'restore' | 'save'; ts: number };
-const { createElement: h, useState, useEffect } = React;
+const { createElement: h, useState, useEffect, useRef } = React;
 
 // ── Recursive tree renderer ────────────────────────────────────────────────
 //
@@ -70,11 +71,7 @@ export function renderNode(node: DockNode | null, ctx: Context): ReactElement | 
       onTabClose:      ctx.handleTabClose,
       onTabDragStart:  ctx.handleTabDragStart,
       onGroupFocus:    ctx.handleGroupFocus,
-      // Keyed by the tab, not the tool: a group draws whichever of its tabs is
-      // active, at one position in the tree, and two tabs can hold the same
-      // tool. Unkeyed they share one mounted window and one error boundary.
       renderContent:   (tab: DockTab) => h(ToolContent, {
-        key: tab.id,
         copyId: tab.id,
         toolId: tab.toolId,
         c: ctx.c, theme: ctx.theme, t: ctx.t,
@@ -84,7 +81,7 @@ export function renderNode(node: DockNode | null, ctx: Context): ReactElement | 
         missingMaterialIds: ctx.missingMaterialIds,
         onReplaceMaterials: ctx.onReplaceMaterials,
       }),
-      helpAnchorFor,
+      helpAnchorFor, runsInBackground,
       locale: ctx.locale, t: ctx.t, ribbonStyle: ctx.ribbonStyle
     });
   }
@@ -101,6 +98,7 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
   const [dragSrcGroupId, setDragSrcGroupId] = useState<string | null>(null);
   const [forcedZone, setForcedZone]   = useState<{ groupId: string | null; zone: string | null } | null>(null); // zone lit by a drag from a float
   const [replaceMaterialsOpen, setReplaceMaterialsOpen] = useState(false);
+  const openCopies = useRef(new Set<string>());
 
   const {
     tree, setTree, treeRef, lastGroupRef, openTool, placeTab,
@@ -135,10 +133,11 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
       if (preset) { setTree(keepOpen(makePresetTree(preset.tools))); setFloats([]); }
     } else if (layoutRequest.type === 'restore') {
       const saved = loadSavedLayout();
-      // The restored floats keep the ids `loadSavedLayout` drew for them: the
-      // docked tree has already taken what was open, and one id on two windows
-      // would put them both on one set of controls.
-      if (saved) { setTree(keepOpen(saved.tree)); setFloats(saved.floats); }
+      if (saved) {
+        const next = restoreLayoutCopies(saved, [...tabsIn(treeRef.current), ...floatsRef.current]);
+        setTree(next.tree);
+        setFloats(next.floats);
+      }
     } else if (layoutRequest.type === 'save') {
       saveLayout(treeRef.current, floatsWithBounds());
     }
@@ -156,11 +155,15 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
   // has no canvas so it looks fine). Reporting the real list keeps the layout
   // stable across switches.
   useEffect(() => {
-    if (!onWindowListChange) return;
     // Torn-off tools are still open, so they belong on this list too. Leaving
     // them off would let the parent believe the workspace is empty and re-apply
     // a preset over a layout the user is using.
-    onWindowListChange([...tabsIn(tree), ...floats].map(tab => tab.toolId));
+    const open = [...tabsIn(tree), ...floats];
+    const ids = new Set(open.map(tab => tab.id));
+    // Applying a layout can close a copy without using its close button.
+    [...openCopies.current].filter(id => !ids.has(id)).forEach(releaseWindowCopy);
+    openCopies.current = ids;
+    onWindowListChange?.(open.map(tab => tab.toolId));
   }, [tree, floats, onWindowListChange]);
 
   // Everything the tree renderer reads, gathered so the recursion carries one

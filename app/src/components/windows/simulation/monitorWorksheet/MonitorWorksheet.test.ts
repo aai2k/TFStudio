@@ -10,6 +10,9 @@ import { newBlock } from '../../../../utils/report/blocks.js';
 import { useChipPlan } from '../../dataExchange/processSimulator/useChipPlan.js';
 import { reportSession } from '../../information/report/sessionState.js';
 import { useReportWindow } from '../../information/report/useReportWindow.js';
+import { useWindowProgress } from '../../windowProgress.js';
+import { WindowCopyProvider } from '../../windowSession.js';
+import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { MonitorWorksheet } from './MonitorWorksheet.js';
 import { monitorWorksheetSession } from './sessionState.js';
 
@@ -145,6 +148,37 @@ it('shares chip assignments for the same coating and applies Auto λ to the side
     expect(evaluate.mock.lastCall?.[1].options).toMatchObject({
         chipByStep: [4, 1], lambdaByStep: [610, 620],
     });
+});
+
+it('reports an active Auto λ search and defers the updated view while hidden', async () => {
+    const evaluate = stubAnalysis();
+    const copyId = 'auto-wavelength-title';
+    function TitleProgress() {
+        return h('span', { 'data-testid': 'title-progress' }, useWindowProgress(copyId) ?? 'idle');
+    }
+    const title = () => screen.getByTestId('title-progress').textContent;
+    const pane = (visible: boolean) => h(WindowCopyProvider, { copyId },
+        h(WindowVisibilityProvider, { visible }, worksheet(design)), h(TitleProgress));
+    const view = render(pane(true));
+    await screen.findByText('MgF2');
+
+    let finish!: () => void;
+    evaluate.mockImplementationOnce(operation => new Promise(resolve => {
+        expect(operation).toBe('autoChipLambdas');
+        finish = () => resolve({ lambdas: [610, 610] });
+    }));
+    fireEvent.click(button(en.monitorWorksheet.autoLambda));
+    expect(title()).toBe('running');
+
+    view.rerender(pane(false));
+    await act(async () => finish());
+    expect(title()).toBe('idle');
+    expect(monitorWorksheetSession.peek(design).plans.front.lambdaByStep).toEqual([610, 610]);
+    expect(evaluate).toHaveBeenCalledTimes(2);
+
+    view.rerender(pane(true));
+    await waitFor(() => expect(evaluate).toHaveBeenCalledTimes(3));
+    expect(evaluate.mock.lastCall?.[1].options.lambdaByStep).toEqual([610, 610]);
 });
 
 it('prints the selected coating and its plan in the Report', async () => {

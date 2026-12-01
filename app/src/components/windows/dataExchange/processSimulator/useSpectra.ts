@@ -10,6 +10,8 @@ type Steps = { lambda: number[]; baseline: number[]; steps: number[][] };
 import { useRefreshRevision } from '../../../../state/refreshAll.js';
 import { useCatalogRevision } from '../../../../utils/materials/useCatalogRevision.js';
 import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
+import { useVisibleRequest } from '../../analysis/useVisibleRequest.js';
+import { useWindowVisible } from '../../windowVisibility.js';
 
 const { useEffect, useMemo, useRef, useState } = React;
 const NO_WAVELENGTHS: number[] = [];
@@ -31,35 +33,47 @@ function backendSetup(setup: Setup, chipPlan: ModelArgs[2]) {
 
 type Run = { design: NonNullable<ModelArgs[0]>; setup: ReturnType<typeof backendSetup> };
 type Frame = { run: Run; layerIdx: number; frac: number };
+type FrameQueue = { request: Frame | null; next: Frame | null; working: boolean; visible: boolean };
+type LiveResult = { run: Run; values: number[] } | null;
+
+function advanceFrame(queue: FrameQueue, publish: (result: LiveResult) => void) {
+    if (!queue.visible || queue.working || !queue.next) return;
+    const frame = queue.next;
+    queue.next = null;
+    queue.working = true;
+    const finish = (answer: { values: number[] } | null) => {
+        if (queue.request?.run === frame.run) publish(answer && { run: frame.run, values: answer.values });
+    };
+    void Promise.resolve().then(() => evaluateOnAnalysisWorker('processLive', {
+        ...frame.run, layerIdx: frame.layerIdx, frac: frame.frac,
+    })).then(answer => finish(answer as { values: number[] }), () => finish(null)).finally(() => {
+        queue.working = false;
+        advanceFrame(queue, publish);
+    });
+}
 
 // Compute one frame at a time. While it runs, remember the most recent position
-// of the timeline so playback keeps moving without queuing a frame per tick.
+// of the timeline. While hidden, let the current frame finish and wait for the
+// tab to open again before asking for the latest frame.
 function useLiveValues(run: Run | null, layerIdx: number, frac: number) {
-    const [result, setResult] = useState<{ run: Run; values: number[] } | null>(null);
-    const queue = useRef({ run: null as Run | null, next: null as Frame | null, working: false });
+    const visible = useWindowVisible();
+    const requested = useMemo(() => run ? { run, layerIdx, frac } : null, [run, layerIdx, frac]);
+    const request = useVisibleRequest(requested);
+    const [result, setResult] = useState<LiveResult>(null);
+    const queue = useRef<FrameQueue>({ request: null, next: null, working: false, visible });
     useEffect(() => {
         const state = queue.current;
-        return () => { state.run = null; state.next = null; };
+        return () => { state.request = null; state.next = null; };
     }, []);
     useEffect(() => {
         const state = queue.current;
-        state.run = run;
-        state.next = run ? { run, layerIdx, frac } : null;
-        function advance() {
-            if (state.working || !state.next) return;
-            const frame = state.next;
-            state.next = null;
-            state.working = true;
-            void Promise.resolve().then(() => evaluateOnAnalysisWorker('processLive', {
-                ...frame.run, layerIdx: frame.layerIdx, frac: frame.frac,
-            })).then(answer => {
-                if (state.run === frame.run) setResult({ run: frame.run, values: (answer as { values: number[] }).values });
-            }, () => {
-                if (state.run === frame.run) setResult(null);
-            }).finally(() => { state.working = false; advance(); });
+        state.visible = visible;
+        if (state.request !== request) {
+            state.request = request;
+            state.next = request;
         }
-        advance();
-    }, [run, layerIdx, frac]);
+        advanceFrame(state, setResult);
+    }, [request, visible]);
     return result?.run === run ? result.values : null;
 }
 

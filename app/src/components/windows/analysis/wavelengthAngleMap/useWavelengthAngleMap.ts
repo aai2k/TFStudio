@@ -1,15 +1,16 @@
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
-import { runSurfaceSweep } from '../plotEngine/surfaceRunner.js';
+import { runSurfaceSweep, type SurfaceResult } from '../plotEngine/surfaceRunner.js';
+import { useVisibleRequest } from '../useVisibleRequest.js';
 import { useWindowSession } from '../../windowSession.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { wavelengthAngleMapSession } from './sessionState.js';
 import { buildMapSpec } from './mapSpec.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 declare const React: typeof import('react');
 type SurfaceSpec = ReturnType<typeof buildMapSpec>;
-type SurfaceResult = { ok: boolean; x: number[]; y: number[]; z: number[][]; zKey?: string; nPoints?: number; error?: string; errorKey?: string };
 
-const { useEffect, useMemo, useRef, useState } = React;
+const { useEffect, useMemo, useState } = React;
 
 // A design edit arrives as a stream of writes while a field is typed into or a
 // slider dragged. Waiting for the design to settle keeps the sweep off every
@@ -30,27 +31,33 @@ const SETTLE_MS = Math.round(OPTIMIZATION_PREVIEW_MS * 0.6);
 export function useMapSweep(spec: SurfaceSpec, design: SavedDesign) {
     const [result, setResult] = useState<SurfaceResult | null>(null);
     const [computing, setComputing] = useState(false);
-    const requestRef = useRef(0);
+    const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+    useReportWindowProgress(windowProgressOf(computing, progress));
+    const requested = useMemo(() => ({ spec, design }), [spec, design]);
+    const request = useVisibleRequest(requested);
 
     useEffect(() => {
-        const requestId = ++requestRef.current;
+        if (!request) return undefined;
+        const controller = new AbortController();
         const timer = setTimeout(() => {
+            setProgress(null);
             setComputing(true);
-            runSurfaceSweep({
-                surfaceSpec: spec,
-                design,
+            void runSurfaceSweep({
+                surfaceSpec: request.spec,
+                design: request.design,
                 setSurfaceResult: setResult,
                 setComputing,
-                isCurrent: () => requestRef.current === requestId,
+                setProgress,
+                signal: controller.signal,
             });
         }, SETTLE_MS);
-        return () => clearTimeout(timer);
-    }, [spec, design]);
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [request]);
 
-    // The window can be docked away mid-sweep: what is still computing is not shown.
-    useEffect(() => () => { requestRef.current += 1; }, []);
-
-    return { result, computing, progress: null };
+    return { result, computing, progress };
 }
 export function useWavelengthAngleMap() {
     // The design as the other analysis windows see it: sampled while a run is

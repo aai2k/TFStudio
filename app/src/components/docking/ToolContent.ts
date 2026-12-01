@@ -61,10 +61,8 @@ export function ToolContent({ toolId, copyId = null, c, theme, t, setInputDialog
     if (entry.dialog) props.setInputDialog = setInputDialog;
     if (entry.createDesign) props.onCreateDesign = onCreateDesign;
     // Every window is mounted here, so this is the one place a boundary has to
-    // go. What separates one mounted window from another is the tab it belongs
-    // to, which this does not know, so the caller keys the element (see
-    // `renderContent`): two tabs of the same tool would otherwise share a
-    // boundary and one's failure would show on the other.
+    // go. The caller keys the containing panel by copy id so each window has
+    // its own boundary even when two tabs hold the same tool.
     return asCopy(h(ErrorBoundary, {
       label: toolId,
       fallback: (error: unknown, retry: () => void) => h(WindowFailedPane, {

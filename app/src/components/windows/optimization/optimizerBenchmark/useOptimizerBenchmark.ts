@@ -172,6 +172,6 @@ export function useOptimizerBenchmark() {
         sort, toggleSort,
         previewJobs, hasRun, displayJobs, displayCaseIds, estimate,
         run, stop, clear, copied, exportResults, loadDesign,
-        elapsed, pct,
+        running: STORE.running, elapsed, pct,
     };
 }

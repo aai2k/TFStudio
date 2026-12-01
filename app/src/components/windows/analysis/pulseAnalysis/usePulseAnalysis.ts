@@ -101,10 +101,9 @@ function useSpectrumEditor(patch: Patch) {
 
 /**
  * The pulse evaluated in the worker, kept in the window's session with the
- * design, the environment and the request it answers. A tab switch, a dock or
- * a redock mounts the window afresh; a result kept for the same design,
- * environment and request is shown again rather than computed again, and a
- * run stopped for them stays stopped. A new request runs even after Stop.
+ * design, the environment and the request it answers. After docking moves
+ * the window, the same request shows its kept result or stays stopped.
+ * A new request runs even after Stop.
  * `design` is the design the window shows and `env` the id of the
  * environment computed; the payload holds the design that environment sees.
  */

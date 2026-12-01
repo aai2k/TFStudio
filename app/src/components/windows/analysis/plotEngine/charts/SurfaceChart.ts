@@ -6,6 +6,7 @@
 
 import { disposeChart, drawChart, useChartTeardown } from '../../../../ui/plotSurface.js';
 import { chartColors, tooltipContainer } from '../../../../ui/chartOptions.js';
+import { useWindowVisible } from '../../../windowVisibility.js';
 import { plotMargin } from '../../chrome/plot.js';
 import { rasteriseHeatmap } from '../heatmapImage.js';
 import { colorScale } from './colorScales.js';
@@ -155,6 +156,9 @@ function useBarHeight(divRef: DivRef, chartRef: ChartRef) {
 /** The readout the flat map draws for itself, as the pointer moves over it. */
 function useHeatmapReadout(divRef: DivRef, chartRef: ChartRef, { result, spec, design, tracking, t }: { result: SurfaceResult | null; spec: SurfaceSpec; design: SavedDesign; tracking: boolean; t: typeof en }) {
     const [readout, setReadout] = useState<Readout | null>(null);
+    useEffect(() => {
+        if (!tracking) setReadout(null);
+    }, [tracking]);
     const edges = useMemo(() => (result?.ok && tracking ? { x: heatmapEdges(result.x), y: heatmapEdges(result.y) } : null),
         [result, tracking]);
     const clear = () => setReadout(null);
@@ -190,6 +194,7 @@ function surfaceOverlay(result: SurfaceResult | null, prompt: string | undefined
 // sweeps on its own instead of waiting for a Compute press.
 export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: SurfaceResult | null; spec: SurfaceSpec; design: SavedDesign; c: Palette; t: typeof en; prompt?: string }) {
     const labels = t.plotEngine;
+    const visible = useWindowVisible();
     const divRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<EChartsType | null>(null);
     // The band selected on the colour bar. Null is the whole range.
@@ -226,7 +231,7 @@ export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: S
     // Only the image map reads itself out; the 3D surface keeps the tooltip
     // ECharts gives its own mesh.
     const { readout, handlers } = useHeatmapReadout(divRef, chartRef,
-        { result, spec, design, tracking: !!image, t });
+        { result, spec, design, tracking: visible && !!image, t });
     const overlay = surfaceOverlay(result, prompt, labels, c);
     return h('div', {
         style: { width: '100%', height: '100%', position: 'relative', overflow: 'hidden' },

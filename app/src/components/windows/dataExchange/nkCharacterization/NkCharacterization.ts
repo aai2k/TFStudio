@@ -15,6 +15,7 @@ import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { ActionButton } from '../../analysis/chrome/controls.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../../analysis/chrome/layout.js';
+import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import { CharacterizationChart } from './charts.js';
 import { CharacterizationControls, ViewTabs } from './CharacterizationControls.js';
 import { buildCharacterizedDesign } from './resultDesign.js';
@@ -138,6 +139,7 @@ function ChartBody({ c, nk, state, lambdaAxis }: { c: Colors; nk: Words; state: 
 
 export function NkCharacterization({ c, t, onCreateDesign }: { c: Colors; t: typeof en; onCreateDesign?: DesignHandler }) {
     const state = useNkCharacterization();
+    useReportWindowProgress(windowProgressOf(state.running));
     const nk = t.nkCharacterization;
     const dt = t.dataTable;
     const solved = (state.result && !state.result.error ? state.result : null) as CharacterizationResult | null;

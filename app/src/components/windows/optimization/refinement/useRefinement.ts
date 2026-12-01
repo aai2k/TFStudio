@@ -29,6 +29,7 @@ import { DEFAULT_SETTINGS, defaultMaxIter } from '../../../../utils/refinement/m
 import { clearRefinement, readRefinement, writeRefinement } from './sessionState.js';
 import { startWindowRun } from './windowRun.js';
 import { useMeritValues } from '../useMeritValues.js';
+import { useWindowVisible } from '../../windowVisibility.js';
 
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 
@@ -347,7 +348,7 @@ function useOperandDisplaySync({ operands, running, env, t }: { operands: SavedM
 function useWorkerLifecycle({ env, running, beginOptimization, endOptimization }: { env: Env; running: boolean; beginOptimization: () => void; endOptimization: () => void }) {
     const stopOpt = useCallback(() => stopRun(env), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Stop the run when this component unmounts (docking-window/tab switch).
+    // Stop the run when this component unmounts.
     // Without this, its workers keep reporting to the unmounted closure, where
     // runningRef.current is still true, and push transient design changes in
     // the background while the remounted instance shows a stale "Run" button.
@@ -393,16 +394,18 @@ export const writeThrough = <T>(ref: Ref<T>, set: Set<T>) => (value: T) => { ref
 
 // Run dispatcher (Run button + F5) plus Stop/Reset/Best/history-restore.
 function useRunActions({ env, running, buildCtx, savedDesign, updateDesign, stopOpt }: { env: Env; running: boolean; buildCtx: () => Parameters<typeof startWindowRun>[0]; savedDesign: Stacks | null; updateDesign: Update; stopOpt: () => void }) {
+    const visible = useWindowVisible();
     const runOpt = useCallback(() => startRun(env, buildCtx), [buildCtx]); // eslint-disable-line react-hooks/exhaustive-deps
     const resetOpt = useCallback(() => performReset(env, savedDesign, updateDesign), [savedDesign, updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
     const bestOpt = useCallback(() => applyBest(env, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
     const handleRestore = useCallback((entry: HistoryEntry) => restoreHistoryEntry(env, entry, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
+        if (!visible) return;
         const onKey = (e: KeyboardEvent) => runShortcut(e, { running, runOpt, stopOpt });
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [running, runOpt, stopOpt]);
+    }, [visible, running, runOpt, stopOpt]);
 
     return { runOpt, resetOpt, bestOpt, handleRestore };
 }

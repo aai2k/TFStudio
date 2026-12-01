@@ -7,6 +7,7 @@ import { matName } from '../wizardShared.ts';
 import { usableChipGlass } from './chipGlass.js';
 import { monitorWorksheetSession, patchLayerPlan, planForSteps } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { evaluateOnAnalysisWorker, useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
 
@@ -16,7 +17,7 @@ import type { MonitorWorksheetRow } from './worksheetRows.js';
 declare const React: typeof import('react');
 type Worksheet = { rows: MonitorWorksheetRow[]; chips: object[]; xEnd: number; error?: Error | null };
 type Session = ReturnType<typeof monitorWorksheetSession.peek>;
-const { useCallback, useLayoutEffect, useMemo, useRef } = React;
+const { useCallback, useLayoutEffect, useMemo, useRef, useState } = React;
 
 const EMPTY: Worksheet = { rows: [], chips: [], xEnd: 0 };
 const PLAN_INPUTS = ['layersPerChip', 'chipMaterial', 'char', 'theta', 'polarization',
@@ -47,6 +48,8 @@ function worksheetOf(evaluated: { data: unknown; error?: string | null }): Works
 function useAutoLambda(design: SavedDesign, catalogRevision: number, request: { side: Side } | null,
     session: Session, updatePlan: (changes: Partial<Session['plans'][Side]>) => void) {
     const searches = useRef({ front: 0, back: 0 });
+    const [pending, setPending] = useState(0);
+    useReportWindowProgress(pending > 0 ? 'running' : null);
     useLayoutEffect(() => () => {
         searches.current.front++;
         searches.current.back++;
@@ -56,6 +59,7 @@ function useAutoLambda(design: SavedDesign, catalogRevision: number, request: { 
         if (!request) return;
         const { side } = request;
         const search = ++searches.current[side];
+        setPending(count => count + 1);
         try {
             const { lambdas } = await evaluateOnAnalysisWorker('autoChipLambdas', request) as { lambdas?: number[] };
             if (!lambdas || search !== searches.current[side]) return;
@@ -64,6 +68,8 @@ function useAutoLambda(design: SavedDesign, catalogRevision: number, request: { 
             updatePlan({ lambdaByStep: lambdas });
         } catch (error) {
             console.error('[Monitor Worksheet] Auto wavelength search failed', error);
+        } finally {
+            setPending(count => count - 1);
         }
     }, [request, design, session, updatePlan]);
 }

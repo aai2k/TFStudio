@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { createElement, type PropsWithChildren } from "react";
+import { useWindowProgress } from "../windowProgress.js";
+import { WindowCopyProvider } from "../windowSession.js";
+import { WindowVisibilityProvider } from "../windowVisibility.js";
 import { evaluateCancellableAnalysis, useAnalysisEvaluation } from "./useAnalysisEvaluation.js";
 
 type Answer = { resolve: (value: unknown) => void; reject: (error: unknown) => void };
@@ -68,6 +72,56 @@ describe("a display evaluation while its design changes", () => {
     expect(result.current).toMatchObject({ data: null, error: "ANALYSIS_EVALUATION_FAILED" });
     rerender({ operation: "opticalSpectra", payload: { step: 2 } });
     expect(result.current).toMatchObject({ data: null, error: null, busy: true });
+  });
+
+  it("reports a running title while the previous curve is still visible", async () => {
+    const copyId = "evaluation-title";
+    const wrapper = ({ children }: PropsWithChildren) => createElement(WindowCopyProvider, { copyId }, children);
+    const first = { step: 1 }, next = { step: 2 };
+    const { result, rerender } = renderHook(({ active, payload }) => ({
+      view: useAnalysisEvaluation(active, "opticalSpectra", payload),
+      title: useWindowProgress(copyId),
+    }), { wrapper, initialProps: { active: true, payload: first } });
+
+    expect(result.current.title).toBe("running");
+    await act(async () => answer(0).resolve("curve 1"));
+    expect(result.current.title).toBeNull();
+
+    rerender({ active: true, payload: next });
+    expect(result.current).toMatchObject({ view: { data: "curve 1", busy: false }, title: "running" });
+    rerender({ active: false, payload: next });
+    expect(result.current.title).toBeNull();
+
+    rerender({ active: true, payload: next });
+    await act(async () => answer(1).resolve("discarded curve"));
+    expect(result.current).toMatchObject({ view: { data: "curve 1", busy: false }, title: "running" });
+    await act(async () => answer(2).resolve("curve 2"));
+    expect(result.current).toMatchObject({ view: { data: "curve 2", busy: false }, title: null });
+  });
+
+  it("finishes accepted work hidden and evaluates the latest input when selected", async () => {
+    let visible = true;
+    const wrapper = ({ children }: PropsWithChildren) => createElement(WindowVisibilityProvider, { visible }, children);
+    const initial = { step: 1 }, latest = { step: 3 };
+    const { result, rerender } = renderHook(({ payload }) => useAnalysisEvaluation(true, "opticalSpectra", payload), {
+      wrapper, initialProps: { payload: initial },
+    });
+
+    visible = false;
+    rerender({ payload: { step: 2 } });
+    rerender({ payload: latest });
+    expect(answers).toHaveLength(1);
+    await act(async () => answer(0).resolve("curve 1"));
+    expect(result.current.payload).toBe(initial);
+    expect(result.current.data).toBe("curve 1");
+    expect(answers).toHaveLength(1);
+
+    visible = true;
+    rerender({ payload: latest });
+    expect(answers).toHaveLength(2);
+    await act(async () => answer(1).resolve("curve 3"));
+    expect(result.current.payload).toBe(latest);
+    expect(result.current.data).toBe("curve 3");
   });
 });
 

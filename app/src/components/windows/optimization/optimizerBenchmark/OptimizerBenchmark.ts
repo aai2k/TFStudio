@@ -19,6 +19,7 @@ import { useOptimizerBenchmark } from './useOptimizerBenchmark.js';
 import { ConfigPanel } from './ConfigPanel.js';
 import { ProgressBar } from './ProgressBar.js';
 import { ResultsArea } from './ResultsArea.js';
+import { useReportWindowProgress } from '../../windowProgress.js';
 
 import type { Palette } from '../../../../constants/colorPalettes.ts';
 declare const React: typeof import('react');
@@ -26,6 +27,7 @@ const { createElement: h } = React;
 
 export function OptimizerBenchmark({ c }: { c: Palette }) {
     const state = useOptimizerBenchmark();
+    useReportWindowProgress(state.running ? state.pct : null);
     const props = { ...state, c };
     return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', background: c.bg, color: c.text, overflow: 'hidden' } },
         h(ConfigPanel, props),
