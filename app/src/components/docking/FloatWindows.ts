@@ -8,7 +8,7 @@ import { FloatFrame } from './FloatFrame.js';
 import { PopoutWindow } from './PopoutWindow.js';
 import { FloatToolHost } from './ToolContent.js';
 import { helpAnchorFor } from './windowRegistry.js';
-import { titleWithProgress, useWindowProgressLabel } from '../windows/windowProgress.js';
+import { useWindowProgressTitle } from '../windows/windowProgress.js';
 
 import type { MutableRefObject } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
@@ -32,18 +32,18 @@ function FloatingTool({ float, c, theme, t, locale, ribbonStyle, onCreateDesign,
 }: Props & { float: DockFloat }) {
   const { id, toolId, bounds } = float;
   const title = t.windowTitles?.[toolId] || float.title;
-  const progressLabel = useWindowProgressLabel(id, t.windowChrome);
+  const progress = useWindowProgressTitle(id, title, t.windowChrome);
   const popupId = float.popupId ?? id;
   return h(PopoutWindow, {
     key: popupId,
     id: popupId,
-    title: titleWithProgress(title, progressLabel),
+    title: progress.nativeTitle,
     bounds,
     background: c.panel,
     onClose: () => onClose(id),
     onWindowReady: (win: Window) => floatWinsRef.current.set(id, win),
     children: (win: Window | null) => h(FloatFrame, {
-      c, t, locale, ribbonStyle, win, toolId, title, progressLabel,
+      c, t, locale, ribbonStyle, win, toolId, title, progress,
       helpAnchor: helpAnchorFor(toolId),
       onDock: () => onDock(id, null),
       onClose: () => onClose(id),

@@ -59,8 +59,8 @@ describe("a tool in a window of its own, when it comes home or is closed", () =>
     const view = render(draw("Group Delay / GDD"));
     const tool = opened.win.document.body.querySelector("span");
     expect(tool).toBeTruthy();
-    view.rerender(draw("Group Delay / GDD · Working 22%"));
-    expect(opened.win.document.title).toBe("Group Delay / GDD · Working 22%");
+    view.rerender(draw("22% · Group Delay / GDD"));
+    expect(opened.win.document.title).toBe("22% · Group Delay / GDD");
     expect(opened.win.document.body.querySelector("span")).toBe(tool);
     expect(window.open).toHaveBeenCalledOnce();
   });

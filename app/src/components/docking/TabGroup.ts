@@ -8,7 +8,7 @@ import { ICONS, iconColorForTool } from '../Toolbar.js';
 import { attachTabWheelScroll } from './tabWheel.js';
 import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
-import { titleWithProgress, useWindowProgressLabel } from '../windows/windowProgress.js';
+import { useWindowProgressTitle } from '../windows/windowProgress.js';
 import type { WindowProgressWords } from '../windows/windowProgress.js';
 import { WindowVisibilityProvider } from '../windows/windowVisibility.js';
 
@@ -27,10 +27,13 @@ export function TabIcon({ toolId, colorful, dim }: { toolId: string; colorful: b
   }, h('span', { style: { display: 'flex', flexShrink: 0, transform: 'scale(0.7)', transformOrigin: 'top left' } }, icon));
 }
 
-export function WindowProgressSuffix({ label }: { label?: string | null }) {
-  return label ? h('span', {
-    style: { flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
-  }, `· ${label}`) : null;
+/** Ellipsize only the name. The counter keeps its width in tabs, menus and floating headers. */
+export function WindowTitle({ title, progress }: { title: string; progress: string }) {
+  return h(React.Fragment, null,
+    h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, title),
+    progress && h('span', {
+      'aria-hidden': true, style: { flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
+    }, progress === '…' ? progress : `· ${progress}`));
 }
 
 // Drop targets are a compass at the centre of the group rather than five
@@ -407,15 +410,16 @@ function DockPanel({ tab, active, retained, renderContent }: {
 }
 
 function OverflowTabTitle({ tab, title, words }: { tab: Tab; title: string; words: WindowProgressWords }) {
-  const progress = useWindowProgressLabel(tab.id, words);
-  return h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' } },
-    titleWithProgress(title, progress));
+  const progress = useWindowProgressTitle(tab.id, title, words);
+  return h('span', { title: progress.description, 'aria-label': progress.description,
+    style: { display: 'flex', alignItems: 'center', gap: 4, flex: 1, minWidth: 0 } },
+    h(WindowTitle, { title, progress: progress.short }));
 }
 
 function DockTab({ tab, idx, isActive, c, colorful, displayTitle, words, showInsertBefore, showInsertAfter, accentColor, onClick, onClose, onDragStart }: { tab: Tab; idx: number; isActive: boolean; c: Palette; colorful: boolean; displayTitle: string; words: ChromeWords; showInsertBefore: boolean; showInsertAfter: boolean; accentColor?: string; onClick: () => void; onClose: () => void; onDragStart: (event: MouseEvent) => void }) {
   const [hov,      setHov]      = useState(false);
   const pendingDragRef = useRef<(() => void) | null>(null);
-  const progress = useWindowProgressLabel(tab.id, words);
+  const progress = useWindowProgressTitle(tab.id, displayTitle, words);
 
   const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -455,12 +459,13 @@ function DockTab({ tab, idx, isActive, c, colorful, displayTitle, words, showIns
     onClick,
     onMouseEnter: () => setHov(true),
     onMouseLeave: () => setHov(false),
-    title: titleWithProgress(displayTitle, progress),
+    title: progress.description,
+    'aria-label': progress.description,
     style: {
       position: 'relative',
       display: 'flex', alignItems: 'center', gap: 5,
       padding: '0 8px 0 12px', flexShrink: 0,
-      maxWidth: progress ? 270 : 180,
+      maxWidth: 180,
       backgroundColor: isActive ? c.panel : hov ? c.hover : 'transparent',
       color: isActive ? c.text : c.textDim,
       borderRight: `1px solid ${c.border}`,
@@ -473,10 +478,7 @@ function DockTab({ tab, idx, isActive, c, colorful, displayTitle, words, showIns
   },
     insertLine,
     h(TabIcon, { toolId: tab.toolId, colorful, dim: !isActive }),
-    h('span', {
-      style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }
-    }, displayTitle),
-    h(WindowProgressSuffix, { label: progress }),
+    h(WindowTitle, { title: displayTitle, progress: progress.short }),
     h(TabClose, { c, title: words.close, visible: hov || isActive, onClose }),
   );
 }

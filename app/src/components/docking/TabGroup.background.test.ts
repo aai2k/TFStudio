@@ -119,7 +119,8 @@ it('removes temporary tab overflow when a progress suffix disappears', () => {
     const button = screen.getByTitle(en.docking.allTabs);
     Object.defineProperty(button, 'offsetWidth', { value: 30 });
     fireEvent.click(button);
-    expect(screen.getByText(`${gd.title} · ${en.windowChrome.workingPercent(22)}`)).toBeVisible();
+    expect(screen.getAllByText('· 22%')).toHaveLength(2);
+    for (const badge of screen.getAllByText('· 22%')) expect(badge).toHaveStyle({ flexShrink: '0' });
 
     act(() => setWindowProgress(gd.id, null));
     tabsWidth = 190;

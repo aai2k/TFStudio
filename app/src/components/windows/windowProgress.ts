@@ -66,12 +66,11 @@ export function useReportWindowProgress(progress: WindowProgress) {
     React.useEffect(() => () => setWindowProgress(copyId, null, source), [copyId, source]);
 }
 
-export function useWindowProgressLabel(copyId: CopyId, words: WindowProgressWords): string | null {
+export function useWindowProgressTitle(copyId: CopyId, title: string, words: WindowProgressWords) {
     const progress = useWindowProgress(copyId);
-    if (progress === null) return null;
-    return typeof progress === 'number' ? words.workingPercent(progress) : words.working;
-}
-
-export function titleWithProgress(title: string, progress: string | null) {
-    return progress ? `${title} · ${progress}` : title;
+    if (progress === null) return { short: '', description: title, nativeTitle: title };
+    const counted = typeof progress === 'number';
+    const short = counted ? `${progress}%` : '…';
+    const description = counted ? words.workingPercent(progress) : words.working;
+    return { short, description: `${title} · ${description}`, nativeTitle: `${short} · ${title}` };
 }
