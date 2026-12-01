@@ -26,7 +26,7 @@ The layer table lists number, material, thickness and QWOT, layer 1 next to the 
 
 Add a Monte Carlo block for each view you want to print. Choose the view and side, then select **Latest matching result** or a specific result by its seed and settings. **Latest matching result** follows the most recent calculation across open Monte Carlo windows for the design. To add a result, select the view and settings in a Monte Carlo window.
 
-A saved template remembers the specific result you chose. Closing its Monte Carlo window or replacing the run marks that result as unavailable. Older templates that stored only the view settings can use a result when exactly one matches. The block names the design the trials came from and flags changes to the coating or material data. Electric field tables sample by number of points and include layer boundaries.
+A saved template remembers the specific result you chose. Closing its Monte Carlo window or replacing the run marks that result as unavailable. Older templates that stored only the view settings can use a result when exactly one matches. The block names the design the trials came from and flags changes to the coating or material data, including the base temperature and the indices and thicknesses at each recorded environment's temperature. Electric field tables sample by number of points and include layer boundaries.
 
 Layer table: **n, OT, FWOT columns** adds the optical-thickness family, trading columns for width. **Group identical periods** merges a repeated period such as (H L) × 24 into one row; only rows identical at the printed precision merge, so a refined stack prints every layer.
 

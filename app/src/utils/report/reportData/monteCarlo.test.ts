@@ -3,6 +3,7 @@ import { storeView } from '../../../components/windows/analysis/errorAnalysis/us
 import { releaseWindowCopy } from '../../../components/windows/windowSession.js';
 import { expect, it, vi } from 'vitest';
 import en from '../../../constants/locales/en.js';
+import { environmentDesign } from '../../environments/environments.js';
 import { makeDefaultDesign } from '../../io/newDesign.js';
 import { monteCarloRequest } from '../../physics/errorAnalysis/monteCarloRequest.js';
 import type { SavedDesign } from '../../io/newDesign.js';
@@ -276,4 +277,44 @@ it('identifies the captured design and warns about optical edits while retaining
     ]) {
         expect(selectReportMonteCarlo([historical], selection, { ...nominal, ...edit }).coatingChanged).toBe(true);
     }
+});
+
+it('flags the thermal inputs that change a recorded environment and retains its original field data', async () => {
+    const film = { id: 'report:film', formulaNum: 102, coefficients: [1.73],
+        mechanical: { linearExpansionPerK: 5e-6, poissonsRatio: 0.21, dnDtPerK: 8e-6 } };
+    const glass = { id: 'report:glass', formulaNum: 102, coefficients: [1.52],
+        mechanical: { linearExpansionPerK: 7e-6, dnDtPerK: 3e-6 } };
+    const nominal = { ...design, substrate: { material: glass.id, thickness: 1 },
+        backLayers: [{ material: film.id, thickness: 90 }],
+        materials: { [film.id]: film, [glass.id]: glass },
+        environments: [{ id: 'base' }, { id: 'hot', name: 'Oven', temperatureC: 85 }] };
+    const snapshot = monteCarloRequest<SavedDesign>(nominal, {}, { samplesOnly: true, environments: ['base', 'hot'] });
+    const hotView = { ...field, environment: { id: 'hot', number: 2, name: 'Oven' } };
+    const thermalRun = { ...run, snapshot, viewResults: [hotView] };
+    const selection = { mcView: 'field', mcViewKey: hotView.resultId };
+    const block = newBlock('monteCarlo', selection);
+    const render = async (current: SavedDesign) => {
+        const data = await gatherDesignData(current, [block], { monteCarlo: () => [thermalRun] });
+        return parse(buildMonteCarlo({ block, data, settings: { ...selection, tableStep: 10 }, tr: en.report }));
+    };
+    const materialEdit = (material: typeof film | typeof glass, mechanical: Record<string, number>) => ({
+        ...nominal, materials: { ...nominal.materials, [material.id]: { ...material, mechanical: { ...material.mechanical, ...mechanical } } },
+    });
+    const original = await render(nominal);
+    expect(original.querySelector('.tf-warn')).toBeNull();
+    expect(original.body.textContent).toContain('Oven');
+    const recorded = environmentDesign(nominal, 'hot');
+    for (const edited of [
+        { ...nominal, temperatureC: 25 }, materialEdit(film, { dnDtPerK: 11e-6 }),
+        materialEdit(film, { linearExpansionPerK: 9e-6 }), materialEdit(film, { poissonsRatio: 0.29 }),
+        materialEdit(glass, { dnDtPerK: 6e-6 }),
+    ]) {
+        const hot = environmentDesign(edited, 'hot');
+        expect([hot.substrate, hot.backLayers]).not.toEqual([recorded.substrate, recorded.backLayers]);
+        const page = await render(edited);
+        expect(page.querySelector('.tf-warn')?.textContent).toBe(en.report.mcChangedCoating);
+        expect(cells(page)).toEqual(cells(original));
+    }
+    expect((await render({ ...nominal, temperatureC: 20 })).querySelector('.tf-warn')).toBeNull();
+    expect((await render(materialEdit(film, { youngsModulusGPa: 75 }))).querySelector('.tf-warn')).toBeNull();
 });

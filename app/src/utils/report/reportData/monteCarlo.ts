@@ -1,8 +1,9 @@
 import { monteCarloPlotX, monteCarloViewAxis } from '../../../components/windows/analysis/errorAnalysis/viewModel.js';
 import { environmentLabel } from '../../../components/windows/design/environments/currentEnvironment.js';
-import { embedDesignMaterials } from '../../materials/designMaterials.js';
+import { designMaterialLookup, embedDesignMaterials } from '../../materials/designMaterials.js';
 import { dispersionFingerprint } from '../../materials/catalogStamps.js';
-import { environmentsOf } from '../../environments/environments.js';
+import { environmentDesign, environmentsOf } from '../../environments/environments.js';
+import { designTemperature } from '../../environments/environmentTemperature.js';
 import type { CompletedMonteCarloView, RunResult } from '../../../components/windows/analysis/errorAnalysis/monteCarloTypes.js';
 import type en from '../../../constants/locales/en.js';
 import type { SavedDesign, SavedLayer, SavedMaterial } from '../../io/newDesign.js';
@@ -48,7 +49,7 @@ function coatingGeometry(design: SavedDesign) {
     return JSON.stringify([
         design.incidentMedium, design.exitMedium, design.substrate?.material, design.substrate?.thickness,
         design.surfaceMode, design.mfEvalMode, design.cone ?? null, environments, design.qualifiers ?? [],
-        design.referenceWavelength, stack(design.frontLayers), stack(design.backLayers),
+        design.referenceWavelength, designTemperature(design), stack(design.frontLayers), stack(design.backLayers),
     ]);
 }
 
@@ -56,13 +57,23 @@ function materialModel(material: SavedMaterial) {
     return JSON.stringify([dispersionFingerprint(material), material.shiftOf ?? null, material.dn ?? 0, material.dk ?? 0]);
 }
 
-function coatingChanged(current: SavedDesign, captured: SavedDesign) {
-    if (coatingGeometry(current) !== coatingGeometry(captured)) return true;
+function coatingChanged(current: SavedDesign, snapshot: RunResult['snapshot']) {
+    if (coatingGeometry(current) !== coatingGeometry(snapshot.design)) return true;
     const currentMaterials = embedDesignMaterials(current).materials ?? {};
-    return Object.entries(captured.materials ?? {}).some(([id, material]) => {
+    const changedMaterial = Object.entries(snapshot.design.materials ?? {}).some(([id, material]) => {
         const latest = currentMaterials[id];
         return !latest || materialModel(latest) !== materialModel(material);
     });
+    if (changedMaterial) return true;
+    // At another temperature, material constants determine the effective film indices and thicknesses.
+    const resolve = designMaterialLookup(current);
+    try {
+        return (snapshot.environments?.list ?? []).some(env => 'design' in env
+            && coatingGeometry(env.design as SavedDesign) !== coatingGeometry(environmentDesign(current, env.id, resolve)));
+    } catch {
+        // A material required for a recorded environment can be missing from the current design.
+        return true;
+    }
 }
 
 export function selectReportMonteCarlo(runs: readonly MonteCarloReportRun[], settings: MonteCarloReportSelection, current?: SavedDesign) {
@@ -71,7 +82,7 @@ export function selectReportMonteCarlo(runs: readonly MonteCarloReportRun[], set
         ? runs.find(run => run.lambda?.length && (!settings.mcSide || run.snapshot?.options.evalMode === settings.mcSide)) : null;
     const result = selected?.result ?? oldSpectrum ?? (settings.mcViewKey ? null : runs[0] ?? null);
     const view = selected?.view ?? null;
-    const captured = result?.snapshot?.design;
+    const captured = result?.snapshot;
     return { result, view, legacy: Boolean(oldSpectrum), coatingChanged: Boolean(current && captured && coatingChanged(current, captured)) };
 }
 
