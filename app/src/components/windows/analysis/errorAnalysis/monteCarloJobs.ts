@@ -38,6 +38,15 @@ function createJobs(copyId: CopyId) {
             listeners.add(listener);
             return () => { listeners.delete(listener); };
         },
+        evictDesign(id: string | number) {
+            const run = runRef.current;
+            if (run?.designId === id) {
+                runRef.current = null;
+                run.stop();
+                patch({ sampling: false, progress: { i: 0, total: 0 }, error: null });
+            }
+            if (viewRef.current?.snapshot.design.id === id) cancelView();
+        },
         dispose() {
             const run = runRef.current;
             const view = viewRef.current;
@@ -51,4 +60,6 @@ function createJobs(copyId: CopyId) {
 }
 
 export type MonteCarloJobs = ReturnType<typeof createJobs>;
-export const monteCarloJobs = createWindowCopyResource(createJobs, jobs => jobs.dispose());
+export const monteCarloJobs = createWindowCopyResource(
+    createJobs, jobs => jobs.dispose(), (jobs, id) => jobs.evictDesign(id),
+);

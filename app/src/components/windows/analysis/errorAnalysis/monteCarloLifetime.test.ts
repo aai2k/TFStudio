@@ -9,6 +9,7 @@ import { errorAnalysisSession } from './sessionState.js';
 import { useErrorAnalysis } from './useErrorAnalysis.js';
 
 const copyId = 'lifetime-monte-carlo';
+const otherCopy = 'other-monte-carlo';
 const design = (id: string) => ({
     ...makeDefaultDesign(id, id),
     frontLayers: [{ id: 'film', material: 'builtin:TiO2', thickness: 100 }],
@@ -41,17 +42,18 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     releaseWindowCopy(copyId);
+    releaseWindowCopy(otherCopy);
     vi.unstubAllGlobals();
     vi.useRealTimers();
     runs.length = views.length = stopped.length = 0;
 });
 
-function openWindow() {
+function openWindow(id = copyId, initial = first) {
     let visible = true;
-    const wrapper = ({ children }: { children: ReactNode }) => createElement(WindowCopyProvider, { copyId },
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(WindowCopyProvider, { copyId: id },
         createElement(WindowVisibilityProvider, { visible }, children));
     const hook = renderHook(({ active }) => useErrorAnalysis({ design: active, evalMode: 'front', noLayersMessage: 'no layers' }),
-        { wrapper, initialProps: { active: first } });
+        { wrapper, initialProps: { active: initial } });
     return {
         ...hook,
         show(active: typeof first, selected: boolean) {
@@ -124,4 +126,67 @@ it.each(['hidden on another design', 'between docking mounts'])('finishes the ac
     expect(returned.result.current.selectedView?.spread).toEqual(spread);
     expect(stopped).toEqual([]);
     expect(views).toHaveLength(1);
+});
+
+function evict(id: string) {
+    act(() => { window.dispatchEvent(new CustomEvent('tfstudio:design-evict', { detail: { id } })); });
+}
+
+it.each(['sampling', 'view evaluation'])('stops %s for the removed design while its window is unmounted', async phase => {
+    const owner = openWindow();
+    const other = openWindow(otherCopy, second);
+    const title = renderHook(() => useWindowProgress(copyId));
+    const otherTitle = renderHook(() => useWindowProgress(otherCopy));
+    await owner.start();
+    await other.start();
+    if (phase === 'view evaluation') await act(async () => { runs[0]!.finish(samples); });
+    const job = phase === 'view evaluation' ? views[0]! : runs[0]!;
+    owner.unmount();
+    expect(stopped).toEqual([]);
+    expect(title.result.current).toBe(0);
+
+    evict(first.id);
+    expect(stopped).toEqual([job.runId]);
+    expect(title.result.current).toBeNull();
+    expect(otherTitle.result.current).toBe(0);
+    await act(async () => { job.finish(phase === 'view evaluation' ? spread : samples); });
+    expect(errorAnalysisSession.valuesForCopies(first, 'result')).toEqual([]);
+    expect(views.filter(view => view.design?.id === first.id)).toHaveLength(phase === 'view evaluation' ? 1 : 0);
+
+    await act(async () => { runs[1]!.finish(samples); });
+    const remaining = views.at(-1)!;
+    expect(remaining.design?.id).toBe(second.id);
+    await act(async () => { remaining.finish(spread); });
+    expect(other.result.current.selectedView?.spread).toEqual(spread);
+    expect(otherTitle.result.current).toBeNull();
+    expect(stopped).toEqual([job.runId]);
+});
+
+it('drops sampling removed before it reaches the worker', async () => {
+    const tool = openWindow();
+    const title = renderHook(() => useWindowProgress(copyId));
+    act(() => { void tool.result.current.handleRun(); });
+    evict(first.id);
+    tool.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(runs).toEqual([]);
+    expect(title.result.current).toBeNull();
+    expect(errorAnalysisSession.valuesForCopies(first, 'result')).toEqual([]);
+});
+
+it('cannot start a view from an evicted result while its panel is still mounted', async () => {
+    const tool = openWindow();
+    const title = renderHook(() => useWindowProgress(copyId));
+    await tool.start();
+    await act(async () => { runs[0]!.finish(samples); });
+    act(() => tool.result.current.stop());
+    await act(async () => { views[0]!.finish(spread); });
+    await tool.start();
+
+    evict(first.id);
+    expect(views).toHaveLength(1);
+    expect(title.result.current).toBeNull();
+    tool.unmount();
+    await act(async () => { runs[1]!.finish(samples); });
+    expect(errorAnalysisSession.valuesForCopies(first, 'result')).toEqual([]);
 });

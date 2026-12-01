@@ -198,9 +198,22 @@ const allStores = new Set<RegisteredStore>();
 const releaseCopyResources = new Set<(copyId: string | number) => void>();
 const listeners = new Set<Listener>();
 
-/** Hold live work for a logical window through component remounts, and dispose it on close. */
-export function createWindowCopyResource<T extends object>(create: (copyId: CopyId) => T, dispose?: (resource: T) => void) {
+function onDesignEvicted(forget: (id: string | number) => void) {
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    window.addEventListener('tfstudio:design-evict', event => {
+        const id = (event as CustomEvent<{ id?: string | number }>).detail?.id;
+        if (id != null) forget(id);
+    });
+}
+
+/** Keep a window's work across remounts and notify it when a design or the window closes. */
+export function createWindowCopyResource<T extends object>(
+    create: (copyId: CopyId) => T,
+    dispose?: (resource: T) => void,
+    evictDesign?: (resource: T, designId: string | number) => void,
+) {
     const copies = new Map<CopyKey, T>();
+    if (evictDesign) onDesignEvicted(id => copies.forEach(resource => evictDesign(resource, id)));
     releaseCopyResources.add(copyId => {
         const resource = copies.get(copyId);
         copies.delete(copyId);
@@ -437,11 +450,7 @@ export function createWindowSession<S extends object, D extends Design = Design>
 
     // Closing a design drops its slot, so a design-scoped store does not hold a
     // result for every design opened during the session.
-    if (scope === 'design' && typeof window !== 'undefined' && window.addEventListener) {
-        window.addEventListener('tfstudio:design-evict', event => {
-            if ((event as CustomEvent<{ id?: string | number }>).detail?.id != null) forgetDesign(openCopies, (event as CustomEvent<{ id: string | number }>).detail.id);
-        });
-    }
+    if (scope === 'design') onDesignEvicted(id => forgetDesign(openCopies, id));
 
     /**
      * Drop stored values, for `design` in every copy or for everything.

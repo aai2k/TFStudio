@@ -55,6 +55,7 @@ function followVisibleView(jobs: MonteCarloJobs, request: ViewRequest, pending: 
 
 function projectView(jobs: MonteCarloJobs, result: RunResult, { key, environmentId, view, copyId, threads }: ViewRequest) {
     const { snapshot, trials: records } = result;
+    if (errorAnalysisSession.peek(snapshot.design, copyId).result?.snapshot !== snapshot) return;
     const environment = monteCarloViewEnvironment(snapshot, environmentId);
     if (!environment || !records?.length) return;
     jobs.cancelView();
