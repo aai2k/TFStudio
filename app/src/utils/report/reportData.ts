@@ -38,7 +38,7 @@ import type { SavedDesign } from '../io/newDesign.js';
 import type { MonteCarloReportRun, MonteCarloReportSelection } from './reportData/monteCarlo.js';
 type Settings = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; wavenumberStep?: number; spectralUnit: string; thetas: number[]; theta: number; polarization: string; pol: string; lambda?: number | null } & MonteCarloReportSelection;
 type Block = { id: string; type: string; on: boolean; settings?: object | null };
-type External = { specification?: (design: SavedDesign) => object[] | null; worksheet?: (design: SavedDesign) => Parameters<typeof computeWorksheet>[1]; monteCarlo?: (design: SavedDesign) => { result: MonteCarloReportRun } | null };
+type External = { specification?: (design: SavedDesign) => object[] | null; worksheet?: (design: SavedDesign) => Parameters<typeof computeWorksheet>[1]; monteCarlo?: (design: SavedDesign, settings: MonteCarloReportSelection) => { result: MonteCarloReportRun } | null };
 
 export {
   resolveMaterial, materialName, designEvalMode, buildSpectrum,
@@ -69,7 +69,7 @@ const COMPUTE: Record<string, (design: SavedDesign, settings: Settings, external
   }),
   gdGdd:        (design, s) => computeGdGdd(design, s),
   worksheet:    (design, _s, external) => computeWorksheet(design, external.worksheet?.(design)),
-  monteCarlo:   (design, s, external) => selectReportMonteCarlo(external.monteCarlo?.(design)?.result ?? null, s, design),
+  monteCarlo:   (design, s, external) => selectReportMonteCarlo(external.monteCarlo?.(design, s)?.result ?? null, s, design),
 };
 
 /**

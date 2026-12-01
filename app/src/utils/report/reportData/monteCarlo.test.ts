@@ -1,3 +1,5 @@
+import { errorAnalysisSession } from '../../../components/windows/analysis/errorAnalysis/sessionState.js';
+import { releaseWindowCopy } from '../../../components/windows/windowSession.js';
 import { expect, it, vi } from 'vitest';
 import en from '../../../constants/locales/en.js';
 import { makeDefaultDesign } from '../../io/newDesign.js';
@@ -6,7 +8,7 @@ import type { SavedDesign } from '../../io/newDesign.js';
 import { newBlock } from '../blocks.js';
 import { gatherDesignData } from '../reportData.js';
 import { buildMonteCarlo } from '../sections/monteCarlo.js';
-import { selectReportMonteCarlo } from './monteCarlo.js';
+import { reportRunFor, selectReportMonteCarlo } from './monteCarlo.js';
 import type { MonteCarloReportRun } from './monteCarlo.js';
 import type { CompletedMonteCarloView } from '../../../components/windows/analysis/errorAnalysis/monteCarloTypes.js';
 
@@ -61,6 +63,32 @@ const run: MonteCarloReportRun = {
     settings: { corridorSigma: 1, rmsRelPct: 1, rmsAbsNm: 0.2, rmsReN: 0, rmsImN: 0, distribution: 'gaussian', theta: 0, polarization: 'avg' },
     viewResults: [spectrum, field, delay],
 };
+
+it('keeps a view with the seed and yield of the window that computed it', () => {
+    const snapshot = monteCarloRequest<SavedDesign>(design, {}, { samplesOnly: true });
+    const fieldRun = { ...run, snapshot, seed: 1, viewResults: [field] };
+    const delayRun = { ...run, snapshot, seed: 2, viewResults: [delay] };
+    const second = makeDefaultDesign('Another report');
+    const runs = () => errorAnalysisSession.valuesForCopies(design, 'result').filter(r => r !== null);
+    const changed = vi.fn();
+    const unsubscribe = errorAnalysisSession.watch(changed);
+    try {
+        errorAnalysisSession.write(design, { result: fieldRun }, 'report-field');
+        errorAnalysisSession.write(design, { result: delayRun }, 'report-delay');
+        errorAnalysisSession.write(second, { result: null }, 'report-empty');
+        expect(reportRunFor(runs(), { mcView: 'field', mcViewKey: field.key })).toBe(fieldRun);
+        expect(reportRunFor(runs(), { mcView: 'delay' })).toBe(delayRun);
+        changed.mockClear();
+        releaseWindowCopy('report-delay');
+        expect(changed).toHaveBeenCalledOnce();
+        expect(runs()).toEqual([fieldRun]);
+    } finally {
+        unsubscribe();
+        releaseWindowCopy('report-empty');
+        releaseWindowCopy('report-field');
+        releaseWindowCopy('report-delay');
+    }
+});
 
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const cells = (page: Document) => Array.from(page.querySelectorAll('tbody tr'),

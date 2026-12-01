@@ -368,6 +368,17 @@ export function createWindowSession<S extends object, D extends Design = Design>
         return patch ? normalize({ ...current, ...patch }) : { ...current };
     }
 
+    /** Existing values for this design across open copies, most recently written copy first. */
+    function valuesForCopies<K extends keyof S>(design: D, field: K): S[K][] {
+        const key = slotKey(design);
+        const values: S[K][] = [];
+        for (const copy of openCopies.values()) {
+            const state = copy.slots.get(key);
+            if (state) values.push(state[field]);
+        }
+        return values.reverse();
+    }
+
     /**
      * Told after every write to `copyId`: the window's other mounts, and the
      * mounts of a window that shares the store outright.
@@ -389,6 +400,8 @@ export function createWindowSession<S extends object, D extends Design = Design>
         const copy = copyFor(copyId);
         const slot = slotFor(copy, design);
         lastCopy = copyKey(copyId);
+        openCopies.delete(lastCopy);
+        openCopies.set(lastCopy, copy);
         copy.touched = true;
         copy.slots.set(slot, normalize({ ...copy.slots.get(slot)!, ...patch }));
         for (const fn of copy.subscribers) fn();
@@ -452,12 +465,13 @@ export function createWindowSession<S extends object, D extends Design = Design>
     function dropCopy(copyId: CopyId) {
         const key = copyKey(copyId);
         if (key === NO_COPY) return;
-        openCopies.delete(key);
+        if (!openCopies.delete(key)) return;
         if (lastCopy === key) lastCopy = lastOpenKey(openCopies);
+        for (const fn of watchers) fn();
     }
 
     const store = {
-        read, peek, write, reset, subscribe, watch, id, savableKeys: savable,
+        read, peek, write, reset, subscribe, watch, valuesForCopies, id, savableKeys: savable,
         savableValues, rebase, dropCopy,
     };
     const registeredStore = store as unknown as RegisteredStore;

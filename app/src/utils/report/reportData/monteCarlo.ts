@@ -52,6 +52,14 @@ export function selectReportMonteCarlo(result: MonteCarloReportRun | null, setti
     return { result, view, legacy, coatingChanged: Boolean(current && captured && coatingChanged(current, captured)) };
 }
 
+/** Match the plot and its yield, seed and error settings to the same recorded run. */
+export function reportRunFor(runs: readonly MonteCarloReportRun[], settings: MonteCarloReportSelection) {
+    return runs.find(run => {
+        const { view, legacy } = selectReportMonteCarlo(run, settings);
+        return view !== null || legacy;
+    }) ?? runs[0] ?? null;
+}
+
 export function monteCarloReportViewName(kind: string, words: typeof en.report.window) {
     const names: Record<string, string> = {
         spectrum: words.blockNames.spectrum,

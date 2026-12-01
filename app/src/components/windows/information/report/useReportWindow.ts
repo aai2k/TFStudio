@@ -21,6 +21,7 @@ import { errorAnalysisSession } from '../../analysis/errorAnalysis/sessionState.
 import type { CompletedMonteCarloView } from '../../analysis/errorAnalysis/monteCarloTypes.js';
 import { useVisibleRequest } from '../../analysis/useVisibleRequest.js';
 import type { MonteCarloReportRun } from '../../../../utils/report/reportData/monteCarlo.js';
+import { reportRunFor } from '../../../../utils/report/reportData/monteCarlo.js';
 import { offeredSides, resolveAvailableSide } from '../../analysis/availableSide.js';
 import { monitorWorksheetSession } from '../../simulation/monitorWorksheet/sessionState.js';
 import { useFineSpecification } from '../../design/specification/useSpecificationResults.js';
@@ -34,7 +35,7 @@ declare const React: typeof import('react');
 type Block = Parameters<typeof useBlockActions>[0]['blocks'][number];
 type Session = ReturnType<typeof reportSession.peek>;
 type Patch = (changes: Partial<Session>) => void;
-type ExternalRow = { id: string; monteCarlo: MonteCarloReportRun | null; worksheet: Record<string, unknown> };
+type ExternalRow = { id: string; runs: MonteCarloReportRun[]; worksheet: Record<string, unknown> };
 type External = Required<Pick<NonNullable<Parameters<typeof gatherDesignData>[2]>, 'monteCarlo' | 'worksheet'>> & {
     monteCarloViews: CompletedMonteCarloView[];
 };
@@ -95,15 +96,19 @@ function readExternal(designs: SavedDesign[]): ExternalRow[] {
         const side = resolveAvailableSide(worksheet.side, front, back);
         return {
             id: design.id,
-            monteCarlo: errorAnalysisSession.peek(design).result,
+            runs: errorAnalysisSession.valuesForCopies(design, 'result').filter(run => run !== null),
             worksheet: { ...pick(worksheet, WORKSHEET_KEYS), side, ...worksheet.plans[side] },
         };
     });
 }
 
+function sameRuns(a: ExternalRow['runs'], b: ExternalRow['runs']) {
+    return a.length === b.length && a.every((run, i) => run === b[i]);
+}
+
 function sameExternal(a: ExternalRow[], b: ExternalRow[]) {
     return a.length === b.length && a.every((entry, i) =>
-        entry.id === b[i]!.id && entry.monteCarlo === b[i]!.monteCarlo && sameValues(entry.worksheet, b[i]!.worksheet));
+        entry.id === b[i]!.id && sameRuns(entry.runs, b[i]!.runs) && sameValues(entry.worksheet, b[i]!.worksheet));
 }
 
 // What other windows hold and the report prints as is: the Monte-Carlo
@@ -119,14 +124,14 @@ function useExternalResults(designs: SavedDesign[]): External {
     const current = kept.current;
     return useMemo(() => {
         const byId = new Map(current.map(entry => [entry.id, entry]));
-        const views = current.flatMap(entry => entry.monteCarlo?.viewResults ?? []);
+        const views = current.flatMap(entry => entry.runs.flatMap(run => run.viewResults ?? []));
         return {
-            monteCarlo: (design: SavedDesign) => {
-                const result = byId.get(design.id)?.monteCarlo;
+            monteCarlo: (design, settings) => {
+                const result = reportRunFor(byId.get(design.id)?.runs ?? [], settings);
                 return result ? { result } : null;
             },
             worksheet: (design: SavedDesign) => byId.get(design.id)?.worksheet || null,
-            monteCarloViews: [...new Map(views.map(view => [view.key, view])).values()],
+            monteCarloViews: [...new Map(views.reverse().map(view => [view.key, view])).values()].reverse(),
         };
     }, [current]);
 }
