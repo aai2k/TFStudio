@@ -9,7 +9,9 @@ use tf_montecarlo::{
 };
 
 use super::super::environments::{entries, select};
-use super::{CallResult, bad_value, check_options, environments, error, parse_design, settings};
+use super::{
+    CallResult, bad_value, check_options, environments, error, parse_design, settings, threads,
+};
 
 pub(super) const SAMPLE: &str = "sampleMonteCarlo";
 pub(super) const VIEW: &str = "monteCarloView";
@@ -27,6 +29,7 @@ const SAMPLE_OPTIONS: &[&str] = &[
     "perMaterialErrors",
     "keepOpticalThickness",
     "corridorSigma",
+    "threads",
 ];
 
 pub(super) fn sample(
@@ -63,7 +66,7 @@ pub(super) fn sample(
         options.evaluate_spec = !rows.is_empty();
         options.qualifiers.clone_from(rows);
     }
-    let snapshot = json!({
+    let mut snapshot = json!({
         "design": design_snapshot,
         "options": {
             "samplesOnly": true,
@@ -72,6 +75,9 @@ pub(super) fn sample(
             "rmsImN": options.rms_im_n,
         },
     });
+    if let Some(threads) = options.threads {
+        snapshot["options"]["threads"] = json!(threads);
+    }
     let mut request = Request {
         design,
         params,
@@ -166,13 +172,16 @@ pub(super) fn evaluate_view(
     let (snapshot, records) = recorded_run(args, VIEW)?;
     let view = args.get(1).unwrap_or(&Value::Null);
     let options = args.get(2).unwrap_or(&Value::Null);
-    check_options(VIEW, options, &["env", "trial"])?;
+    check_options(VIEW, options, &["env", "trial", "threads"])?;
     let mut payload = json!({
         "design": snapshot["design"],
         "options": snapshot["options"],
         "environment": replay_environment(&snapshot["design"], options.get("env"))?,
         "view": view,
     });
+    if let Some(limit) = options.get("threads") {
+        payload["options"]["threads"] = json!(threads(VIEW, limit)?);
+    }
     if stop.load(Ordering::Relaxed) {
         return Ok(Value::Null);
     }
@@ -356,6 +365,40 @@ mod tests {
             |_, _| {},
         ).unwrap_err();
         assert_eq!(refused["fields"]["option"], "runs");
+    }
+
+    #[test]
+    fn recorded_worker_limits_carry_into_views_without_changing_results() {
+        let input = design();
+        let make_run = |limit: Value| {
+            run_job(
+                SAMPLE,
+                &[
+                    input.clone(),
+                    json!({"runs": 20, "seed": 17, "threads": limit}),
+                ],
+                &catalog(2.2),
+                &AtomicBool::new(false),
+                |_, _| {},
+            )
+        };
+        let automatic = make_run(Value::Null).unwrap();
+        let serial = make_run(json!(1)).unwrap();
+        assert_eq!(serial["settings"]["threads"], 1);
+        assert_eq!(serial["snapshot"]["options"]["threads"], 1);
+        assert_eq!(serial["trials"], automatic["trials"]);
+        assert_eq!(serial["spec"], automatic["spec"]);
+        let view = json!({
+            "kind": "delay", "side": "front", "theta": 15, "polarization": "p",
+            "response": "T", "quantity": "gd", "lambdaStart": 550, "lambdaEnd": 552,
+        });
+        let expected = replay(&automatic, view.clone(), json!({}));
+        assert_eq!(replay(&serial, view.clone(), json!({})), expected);
+        assert_eq!(replay(&serial, view, json!({"threads": 2})), expected);
+        assert_eq!(
+            make_run(json!(0)).unwrap_err()["fields"]["option"],
+            "threads"
+        );
     }
 
     #[test]

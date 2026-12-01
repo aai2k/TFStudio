@@ -590,6 +590,7 @@ class Specification:
 
         Args:
             runs: How many trials, a whole number of 1 or more.
+            threads: Maximum parallel trial workers. Default: up to 16 available CPU threads.
             thickness_rel_pct: The thickness error, % of each layer. Default 1.
             thickness_abs_nm: A thickness error in nm added to every layer's.
                 Default 0.

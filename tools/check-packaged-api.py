@@ -57,11 +57,18 @@ with tfstudio.TFStudio(exe=sys.argv[1], data_dir=sys.argv[2]) as tf:
 
     design.stack("(HL)^2", H="TiO2", L="SiO2")
     progress = []
-    run = design.sample_monte_carlo(runs=4, index_re=0.01, seed=7, progress=lambda p: progress.append(p.trial))
+    run = design.sample_monte_carlo(runs=4, index_re=0.01, seed=7, threads=1,
+                                   progress=lambda p: progress.append(p.trial))
     assert run.n_trials == len(run.trials) == 4 and run.seed == 7
-    assert progress[-1] == 4
-    field = run.evaluate(dict(kind="field", side="front", theta=0, polarization="s",
-                              wavelength_nm=550, quantity="amplitude", component="total", x_unit="nm"))
+    assert progress == [1, 2, 3, 4] and run.settings["threads"] == 1
+    field_view = dict(kind="field", side="front", theta=0, polarization="s",
+                      wavelength_nm=550, quantity="amplitude", component="total", x_unit="nm")
+    progress.clear()
+    field = run.evaluate(field_view, progress=lambda p: progress.append(p.trial))
+    assert progress == [0, 1, 2, 3, 4]
+    progress.clear()
+    assert run.evaluate(field_view, threads=None, progress=lambda p: progress.append(p.trial)) == field
+    assert progress == [0, 4]
     assert len(field["layerBounds"]) == 5 and all(count == 4 for count in field["validCounts"])
     spectrum = dict(kind="spectrum", side="front", theta=0, polarization="avg",
                     char="R", lambda_start=500, lambda_end=540, lambda_step=20)

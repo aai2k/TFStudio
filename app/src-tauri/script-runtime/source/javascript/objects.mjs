@@ -12921,6 +12921,7 @@ var Specification = class {
    *
    * @param runs How many trials, a whole number of 1 or more.
    * @param [options]
+   * @param [options.threads] Maximum parallel trial workers. Default: up to 16 available CPU threads.
    * @param [options.thicknessRelPct=1] The thickness error, % of each layer.
    * @param [options.thicknessAbsNm=0] A thickness error in nm added to every layer's.
    * @param [options.indexRe=0] The error on n, an absolute amount: one standard deviation with `'gaussian'`, a bound with `'uniform'` and `'truncated'`.
@@ -14963,6 +14964,7 @@ var Design = class _Design {
    * @param end The last wavelength, nm, above `start`.
    * @param [options]
    * @param [options.runs=100] How many trials.
+   * @param [options.threads] Maximum parallel trial workers. Default: up to 16 available CPU threads.
    * @param [options.step=1] The wavelength step, nm.
    * @param [options.quantity='R'] `'R'`, `'T'` or `'A'`.
    * @param [options.angle=0] The angle of incidence, degrees in the incident medium.

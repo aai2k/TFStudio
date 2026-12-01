@@ -70,6 +70,7 @@ export interface MonteCarloResult extends MonteCarloSpread {
         distribution: string;
         theta: number;
         polarization: string;
+        threads?: number;
     };
     spec: MonteCarloSpec | null;
     trials: MonteCarloTrial[] | null;
@@ -181,6 +182,7 @@ export interface ErrorAnalysisSession {
     delayYMin: number | null;
     delayYMax: number | null;
     nTrials: number;
+    threads: string;
     corridorSigma: number;
     rmsAbsNm: number;
     rmsRelPct: number;

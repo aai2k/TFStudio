@@ -38,6 +38,22 @@ fn number(value: Option<&Value>) -> Option<f64> {
     value.and_then(Value::as_f64)
 }
 
+/// A requested maximum number of workers, or automatic selection for null.
+pub fn thread_limit(value: &Value) -> Result<Option<usize>, MonteCarloError> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    value
+        .as_f64()
+        .filter(|&n| n.fract() == 0.0 && (1.0..=f64::from(u32::MAX)).contains(&n))
+        .map(|n| Some(n as usize))
+        .ok_or_else(|| {
+            MonteCarloError::Request(
+                "Threads must be a positive whole number up to 2^32 - 1.".into(),
+            )
+        })
+}
+
 /// The wavelengths, angle and polarization of the curve a run follows.
 #[derive(Clone, Debug)]
 pub struct Params {
@@ -86,6 +102,8 @@ pub struct Options {
     pub eval_mode: EvalMode,
     pub eval_mode_name: String,
     pub trials: usize,
+    /// Maximum trial workers. None chooses the desktop default or one browser worker.
+    pub threads: Option<usize>,
     /// The corridor is the mean plus and minus this many standard deviations.
     pub corridor_sigma: f64,
     /// Thickness error: an absolute part in nm and a part in percent of the layer's thickness.
@@ -109,7 +127,7 @@ pub struct Options {
 }
 
 impl Options {
-    fn from_json(value: &Value, design: &Design) -> Options {
+    fn from_json(value: &Value, design: &Design) -> Result<Options, MonteCarloError> {
         let text = |key: &str| value.get(key).and_then(Value::as_str);
         let flag = |key: &str| value.get(key).and_then(Value::as_bool).unwrap_or(false);
         let eval_mode_name = text("evalMode").unwrap_or("front").to_string();
@@ -120,11 +138,12 @@ impl Options {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        Options {
+        Ok(Options {
             quantity: text("char").and_then(|c| c.chars().next()).unwrap_or('R'),
             eval_mode: eval_mode(&eval_mode_name),
             eval_mode_name,
             trials: number(value.get("nTrials")).map_or(20, |n| n.floor().max(1.0) as usize),
+            threads: thread_limit(&value["threads"])?,
             corridor_sigma: number(value.get("corridorSigma")).unwrap_or(1.0),
             rms_abs_nm: number(value.get("rmsAbsNm")).unwrap_or(0.0),
             rms_rel_pct: number(value.get("rmsRelPct")).unwrap_or(1.0),
@@ -143,7 +162,7 @@ impl Options {
             record_trials: flag("recordTrials"),
             retain_all_sides: flag("retainAllSides"),
             samples_only: flag("samplesOnly"),
-        }
+        })
     }
 }
 
@@ -317,7 +336,7 @@ impl Request {
             .get("design")
             .ok_or_else(|| MonteCarloError::Request("The payload has no design.".into()))?;
         let design = parse_design(raw, &catalogs)?;
-        let options = Options::from_json(payload.get("options").unwrap_or(&Value::Null), &design);
+        let options = Options::from_json(payload.get("options").unwrap_or(&Value::Null), &design)?;
         let environments = match payload.get("environments").filter(|e| !e.is_null()) {
             Some(value) => Some(parse_environments(value, &catalogs)?),
             None => None,

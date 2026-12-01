@@ -7,6 +7,7 @@ import { executeRun, useErrorAnalysis } from "./useErrorAnalysis.js";
 import { errorAnalysisSession } from "./sessionState.js";
 import { trialThicknessPatch } from "./trialReplay.js";
 import { makeDefaultDesign } from "../../../../utils/io/newDesign.js";
+import { ANALYSIS_DEFAULTS } from "../../../../constants/analysisDefaults.js";
 
 const design = {
   name: "AR",
@@ -19,6 +20,20 @@ const design = {
 const params = { lambdaStart: 400, lambdaEnd: 500, lambdaStep: 50, theta: 0, polarization: "avg" };
 
 type Call = { operation: string; payload: Record<string, unknown> };
+
+it("offers all available desktop threads and only Auto on the browser", () => {
+  const { threads } = ANALYSIS_DEFAULTS.errorAnalysis.enums;
+  try {
+    vi.stubGlobal("electronAPI", { nativeWindows: true, optimizerThreads: 24 });
+    expect(threads.def).toBe("auto");
+    expect(threads.options).toHaveLength(25);
+    expect(threads.options.at(-1)).toBe("24");
+    vi.stubGlobal("electronAPI", { nativeWindows: false, optimizerThreads: 1 });
+    expect(threads.options).toEqual(["auto"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe("startMonteCarloRun", () => {
   const calls: Call[] = [];
@@ -284,14 +299,14 @@ it("switches side and view with the same trials and ignores an obsolete evaluati
   const spread = { x: [500], mean: [40], theory: [40], stdev: [0], envLower: [40], envUpper: [40], validCounts: [1] };
   const views = () => calls.filter(({ operation }) => operation === "monteCarloView");
   try {
-    act(() => result.current.setParams({ spectrumSide: "total" }));
+    act(() => result.current.setParams({ spectrumSide: "total", threads: "2" }));
     await act(async () => {
       void result.current.handleRun();
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(calls[0]?.payload.options).toMatchObject({ samplesOnly: true, retainAllSides: true, evalMode: "back" });
+    expect(calls[0]?.payload.options).toMatchObject({ samplesOnly: true, retainAllSides: true, evalMode: "back", threads: 2 });
     await act(async () => { finishSampling({ nTrials: 1, seed: 1, trials: records }); });
-    expect(views()[0]?.payload).toMatchObject({ records, view: { kind: "spectrum", side: "total" } });
+    expect(views()[0]?.payload).toMatchObject({ records, options: { threads: 2 }, view: { kind: "spectrum", side: "total" } });
 
     act(() => result.current.setParams({ viewKind: "field", fieldSide: "back", fieldWavelength: 633 }));
     expect(views()[1]?.payload).toMatchObject({ records, view: { kind: "field", side: "back", wavelengthNm: 633 } });

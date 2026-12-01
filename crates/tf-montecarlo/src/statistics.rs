@@ -241,7 +241,7 @@ impl Statistics {
     }
 
     /// The result of the trials so far.
-    pub fn result(self, request: &Request, seed: u32) -> Value {
+    pub fn result(self, request: &Request, seed: u32, worker_limit: Option<usize>) -> Value {
         let options = &request.options;
         let curves: Vec<Value> = self
             .spreads
@@ -267,6 +267,9 @@ impl Statistics {
             "theta": request.params.theta_deg,
             "polarization": request.params.polarization,
         });
+        if let Some(worker_limit) = worker_limit {
+            result["settings"]["threads"] = json!(worker_limit);
+        }
         result["spec"] = self.spec_summary(request);
         result["trials"] = if options.record_trials {
             Value::Array(self.records)

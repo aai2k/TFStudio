@@ -22,6 +22,7 @@ type Settings = {
     qualifiers?: Qualifier[] | null;
     environments?: string[];
     samplesOnly?: boolean;
+    threads?: number;
     perMaterialErrors?: boolean;
     keepOpticalThickness?: boolean;
     [key: string]: unknown;
@@ -103,7 +104,7 @@ const gridOf = (params: Grid) => ({
  * The request for one run of `design` on the grid `params`, with the settings `options`: `char`,
  * `evalMode`, `nTrials`, `corridorSigma`, `seed`, `rmsAbsNm`, `rmsRelPct`, `rmsReN`, `rmsImN`,
  * `distribution`, `perMaterialErrors`, `keepOpticalThickness`, `evaluateSpec`, `qualifiers`,
- * `recordTrials` and, on a design with environments, `environments`, the ids whose spread is
+ * `recordTrials`, `threads` and, on a design with environments, `environments`, the ids whose spread is
  * computed.
  */
 export function monteCarloRequest<T>(design: T, params: unknown, options: unknown) {

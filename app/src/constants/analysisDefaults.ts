@@ -21,6 +21,7 @@
  */
 import { SPECTRAL_UNIT_IDS, switchSpectralUnit } from '../utils/physics/spectralAxis.js';
 import { COLORSCALES } from '../utils/physics/colorscales.js';
+import { detectCores } from '../utils/synthesis/synthesisConfig/threads.js';
 
 export { SPECTRAL_UNIT_IDS };
 
@@ -529,6 +530,16 @@ export const ANALYSIS_DEFAULTS = {
       rmsImN: { def: 0, min: 0, max: 2, step: 0.001 },
     },
     enums: {
+      threads: {
+        def: 'auto',
+        labelsAt: 'errorAnalysis.threadChoices',
+        get options() {
+          const host = (globalThis as { electronAPI?: { nativeWindows?: boolean } }).electronAPI;
+          return host?.nativeWindows === false
+            ? ['auto']
+            : ['auto', ...Array.from({ length: detectCores() }, (_, i) => String(i + 1))];
+        },
+      },
       char: { def: 'R', options: ['T', 'R', 'A'] },
       polarization: POL,
       viewKind: { def: 'spectrum', options: ['spectrum', 'field', 'delay'], labelsAt: 'errorAnalysis.views' },

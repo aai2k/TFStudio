@@ -2761,7 +2761,7 @@ print(run.stop_reason, len(design.layers), "layers, merit", run.merit)
 
 | JavaScript | Python |
 | ---------- | ------ |
-| `await design.monteCarlo(start, end, { runs, step, quantity, angle, polarization, thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop, env })` | `design.monte_carlo(start, end, runs=100, step=1, quantity="R", angle=0, polarization="avg", thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=..., env=...)` |
+| `await design.monteCarlo(start, end, { runs, threads, step, quantity, angle, polarization, thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop, env })` | `design.monte_carlo(start, end, runs=100, threads=..., step=1, quantity="R", angle=0, polarization="avg", thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=..., env=...)` |
 
 对带有随机膜层误差的设计做蒙特卡洛试验，与蒙特卡洛窗口的做法相同：得到一个量在一段波长范围内的分散，计算对象由设计的 `sides` 和 `scoreOn` / `score_on` 决定。设计有规格时，还会统计满足规格的试验所占的比例。有多个环境的设计在环境 1（即设计自身的介质和基底）中计算，除非 `env` 指定了其他环境；每个环境用其自身的介质、基底、厚度系数和材料替换看待每次试验的膜系，一项启用的检查在其判定的每个环境中都通过，试验才满足规格。设计不会改变。
 
@@ -2770,6 +2770,7 @@ print(run.stop_reason, len(design.layers), "layers, merit", run.merit)
 | `start` | `start` |  | 起始波长，单位 nm。 |
 | `end` | `end` |  | 结束波长，单位 nm，大于 `start`。 |
 | `runs` | `runs` | `100` | 试验次数。 |
+| `threads` | `threads` | 自动 | 并行试验的最大工作线程数。参见[线程数限制](#samplemontecarlo--sample_monte_carlo)。 |
 | `step` | `step` | `1` | 波长步长，单位 nm。 |
 | `quantity` | `quantity` | `'R'` | `'R'`、`'T'` 或 `'A'`。 |
 | `angle` | `angle` | `0` | 入射角，为入射介质中的度数。 |
@@ -2815,12 +2816,14 @@ for one in design.monte_carlo(400, 700, runs=50, step=5, seed=1, env="all"):
 | JavaScript | Python |
 | ---------- | ------ |
 | `await design.sampleMonteCarlo(options)` | `design.sample_monte_carlo(**options)` |
-| `await run.evaluate(view, { env, trial, progress, stop })` | `run.evaluate(view, env=..., trial=..., progress=..., stop=...)` |
+| `await run.evaluate(view, { env, trial, threads, progress, stop })` | `run.evaluate(view, env=..., trial=..., threads=..., progress=..., stop=...)` |
 | `run.trialDesign(number, name)` | `run.trial_design(number, name)` |
 
 抽取一组膜层误差后，可以在多个视图中使用同一组试验，也可以保存其中一次试验。计算结果保留原始设计和两侧的抽样误差。已完成的试验次数在 JavaScript 中为 `run.nTrials`，在 Python 中为 `run.n_trials`。两种客户端都提供 `seed`、`settings`、`spec` 和 `trials`。
 
 抽样选项包括 `runs`（1 至 100,000）、`thicknessRelPct`、`thicknessAbsNm`、`indexRe`、`indexIm`、`distribution`、`seed`、`perMaterialErrors`、`keepOpticalThickness` 和 `corridorSigma`。Python 使用下划线命名。抽样和视图计算的 `progress` 与 `stop` 参数和 `monteCarlo` 一致。停止抽样会保留已完成的试验，停止视图计算会返回 `null` 或 `None`。
+
+用 `threads` 限制试验的并行工作线程数，可指定 1 至 2³²−1 的整数，实际值受系统可用 CPU 线程数限制。抽样默认采用自动模式，桌面版最多使用 16 个可用线程。明确指定线程数时，抽样结果的 `run.settings.threads` 为生效的上限。视图计算沿用抽样设置，可传入其他线程数或用 `null`（`None`）选择自动模式。浏览器使用一个工作线程。
 
 每种视图都需指定 `side`、以度为单位的 `theta` 和 `polarization`（`avg`、`s` 或 `p`）。
 
@@ -2858,7 +2861,7 @@ trial = run.trial_design(1, "AR trial 1")
 trial.save(f"{trial.name}.tfs")
 ```
 
-原始调用为 `sampleMonteCarlo(design, options)`、`monteCarloView(run, view, { env, trial })` 和 `monteCarloTrialDesign(run, number, name)`。后两个调用都接收抽样调用的完整结果。试验设计调用返回可交给 `saveDesign` 的设计数据。
+原始调用为 `sampleMonteCarlo(design, options)`、`monteCarloView(run, view, { env, trial, threads })` 和 `monteCarloTrialDesign(run, number, name)`。后两个调用都接收抽样调用的完整结果。试验设计调用返回可交给 `saveDesign` 的设计数据。
 
 ### layerSensitivity / layer_sensitivity
 
@@ -4977,13 +4980,14 @@ print("Passes:", report.passed)
 
 | JavaScript | Python |
 | ---------- | ------ |
-| `await design.specification.estimateYield(runs, { thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop })` | `design.specification.estimate_yield(runs, thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=...)` |
+| `await design.specification.estimateYield(runs, { threads, thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop })` | `design.specification.estimate_yield(runs, threads=..., thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=...)` |
 
 带有随机膜层误差的蒙特卡洛试验中满足规格的比例，与蒙特卡洛窗口统计良率的方式相同：每次试验由每一项启用的检查按其自身的步长判定，计算对象由设计的 `sides` 和 `scoreOn` / `score_on` 决定。在种子和设置相同时，这些试验抽取的误差与 `design.monteCarlo()` / `design.monte_carlo()` 相同，因此良率就是其 `spec`；不计算分散。在有多个环境的设计上，一项启用的检查在其判定的每个环境中都通过，试验才满足规格，`environments` 给出每个环境自己的良率。设计不会改变。
 
 | JavaScript | Python | 默认值 | 含义 |
 | ---------- | ------ | --- | --- |
 | `runs` | `runs` |  | 试验次数，不小于 1 的整数。 |
+| `threads` | `threads` | 自动 | 并行试验的最大工作线程数。参见[线程数限制](#samplemontecarlo--sample_monte_carlo)。 |
 | `thicknessRelPct` | `thickness_rel_pct` | `1` | 厚度误差，为每层厚度的百分比。 |
 | `thicknessAbsNm` | `thickness_abs_nm` | `0` | 以 nm 计、加到每一层上的厚度误差。 |
 | `indexRe` | `index_re` | `0` | n 的误差，为绝对量：使用 `'gaussian'` 时为一个标准差，使用 `'uniform'` 和 `'truncated'` 时为界限。 |

@@ -4,6 +4,7 @@ import {
 import { ControlRow, EditorBody, FieldGrid } from '../chrome/layout.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
+import { ANALYSIS_DEFAULTS } from '../../../../constants/analysisDefaults.js';
 import { MAX_SEED } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
@@ -62,6 +63,7 @@ function ErrorSetup({ c, t, ea, state, axisRange }: Common & { t: typeof en; axi
                 onChange: value => state.setNTrials(Math.max(1, Math.floor(value as number))),
             }),
         ),
+        h(TrialThreads, { c, t, ea, state }),
         h(SettingRow, { c, label: ea.corridor },
             h(NumInput, {
                 value: state.corridorSigma, min: 0.1, max: 10, step: 0.5, c, width: 60,
@@ -71,6 +73,20 @@ function ErrorSetup({ c, t, ea, state, axisRange }: Common & { t: typeof en; axi
             h(FieldLabel, { c }, 'σ'),
         ),
     );
+}
+
+function TrialThreads({ c, t, ea, state }: Common & { t: typeof en }) {
+    const choices = ANALYSIS_DEFAULTS.errorAnalysis.enums.threads.options;
+    const label = t.settings.threads;
+    if (choices.length === 1) {
+        return h(SettingRow, { c, label }, h(FieldLabel, { c }, ea.browserThread));
+    }
+    return h(SettingRow, { c, label, title: ea.threadsTip },
+        h(SelectField, {
+            c, title: ea.threadsTip, value: state.session.threads, disabled: state.running,
+            options: choices.map(id => ({ id, label: id === 'auto' ? ea.threadChoices.auto : id })),
+            onChange: threads => state.setParams({ threads }),
+        }));
 }
 
 /** One line naming what a run would be drawn with, for the strip's header. */

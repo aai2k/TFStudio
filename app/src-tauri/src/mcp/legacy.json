@@ -4110,6 +4110,12 @@
             "type": "integer",
             "description": "Number of trials, 1 or more. Default 100"
           },
+          "threads": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 4294967295,
+            "description": "Maximum parallel trial workers, capped by available CPUs. Omit or pass null to use up to 16 available CPU threads."
+          },
           "thicknessRelPct": {
             "type": "number",
             "description": "Thickness error, % of each layer (rms for gaussian). Default 1"

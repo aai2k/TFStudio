@@ -54,10 +54,10 @@ export const NumberRow = ({ c, label, value, spec, onChange }: Base & { value: n
 
 // Most enums store the word they show, so the option is its own label.
 // `optionLabels` covers the ones whose stored values are internal ids.
-export const EnumRow = ({ c, label, value, spec, optionLabels, onChange }: Base & { value: string; spec: { options: string[] }; optionLabels?: Record<string, string> | null; onChange: (value: string) => void }) =>
+export const EnumRow = ({ c, label, value, spec, optionLabels, onChange, disabled }: Base & { value: string; spec: { options: string[] }; optionLabels?: Record<string, string> | null; onChange: (value: string) => void; disabled?: boolean }) =>
   h(Row, { c, label },
     h('select', {
-      value,
+      value, disabled,
       onChange: (e: import('react').ChangeEvent<HTMLSelectElement>) => onChange(e.target.value),
       style: { ...selectStyle(c), width: '120px', padding: '6px 8px' },
     }, spec.options.map(option =>

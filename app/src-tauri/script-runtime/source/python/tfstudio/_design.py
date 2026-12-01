@@ -68,7 +68,7 @@ _SWEEP_WORDS = Words("ellipsometryVsAngle", "ellipsometry_vs_angle", {"angleStep
 _ELLIPSOMETRY_OPTIONS = ("step", "angles", "side", "delta_convention", "env")
 _SWEEP_OPTIONS = ("step", "side", "delta_convention", "env")
 _MONTE_CARLO_OPTIONS = ("quantity", "step", "angle", "polarization", "runs", "thickness_rel_pct", "thickness_abs_nm",
-                        "index_re", "index_im", "distribution", "seed", "env", "progress", "stop")
+                        "index_re", "index_im", "distribution", "seed", "threads", "env", "progress", "stop")
 # design.spectrum() takes the range as its arguments.
 _SPECTRUM_WORDS = Words("spectrum", "spectrum", hidden=("from", "to"))
 _SPECTRUM_OPTIONS = ("step", "angles", "env")
@@ -3080,6 +3080,7 @@ class Design:
             start: The first wavelength, nm.
             end: The last wavelength, nm, above `start`.
             runs: How many trials. Default 100.
+            threads: Maximum parallel trial workers. Default: up to 16 available CPU threads.
             step: The wavelength step, nm. Default 1.
             quantity: "R", "T" or "A". Default "R".
             angle: The angle of incidence, degrees in the incident medium.
@@ -3146,8 +3147,9 @@ class Design:
 
         Accepts runs, thickness_rel_pct, thickness_abs_nm, index_re, index_im,
         distribution, seed, per_material_errors, keep_optical_thickness,
-        corridor_sigma, progress and stop. A stopped sampling run returns the
-        trials it completed. The result retains the design used for the run.
+        corridor_sigma, threads, progress and stop. A stopped sampling run
+        returns the trials it completed. The result retains the design and
+        the optional worker limit used for the run.
         """
         hooks = run_hooks(settings, lambda: ["onProgress"])
         words = Words("sampleMonteCarlo", "sample_monte_carlo", extra=("progress", "stop"))

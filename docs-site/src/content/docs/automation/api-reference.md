@@ -2776,7 +2776,7 @@ In JavaScript, the optional `method` settings object groups overrides under `com
 
 | JavaScript | Python |
 | ---------- | ------ |
-| `await design.monteCarlo(start, end, { runs, step, quantity, angle, polarization, thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop, env })` | `design.monte_carlo(start, end, runs=100, step=1, quantity="R", angle=0, polarization="avg", thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=..., env=...)` |
+| `await design.monteCarlo(start, end, { runs, threads, step, quantity, angle, polarization, thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop, env })` | `design.monte_carlo(start, end, runs=100, threads=..., step=1, quantity="R", angle=0, polarization="avg", thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=..., env=...)` |
 
 Monte Carlo trials of the design with random layer errors, as the Monte Carlo window runs them: the spread of one quantity over a range of wavelengths, computed on what the design's `sides` and `scoreOn` / `score_on` say. With the design's specification, the share of trials that meet it is counted too. A design with more than one environment is computed in environment 1, its own media and substrate, unless `env` names another; each environment sees every trial's coating with its own media, substrate, thickness factors and material swaps, and a trial meets the specification when every enabled check passes in every environment it is judged in. The design is not changed.
 
@@ -2785,6 +2785,7 @@ Monte Carlo trials of the design with random layer errors, as the Monte Carlo wi
 | `start` | `start` |  | The first wavelength, nm. |
 | `end` | `end` |  | The last wavelength, nm, above `start`. |
 | `runs` | `runs` | `100` | How many trials. |
+| `threads` | `threads` | Auto | Maximum parallel trial workers. [Worker limits](#samplemontecarlo--sample_monte_carlo) apply. |
 | `step` | `step` | `1` | The wavelength step, nm. |
 | `quantity` | `quantity` | `'R'` | `'R'`, `'T'` or `'A'`. |
 | `angle` | `angle` | `0` | The angle of incidence, degrees in the incident medium. |
@@ -2830,12 +2831,14 @@ for one in design.monte_carlo(400, 700, runs=50, step=5, seed=1, env="all"):
 | JavaScript | Python |
 | ---------- | ------ |
 | `await design.sampleMonteCarlo(options)` | `design.sample_monte_carlo(**options)` |
-| `await run.evaluate(view, { env, trial, progress, stop })` | `run.evaluate(view, env=..., trial=..., progress=..., stop=...)` |
+| `await run.evaluate(view, { env, trial, threads, progress, stop })` | `run.evaluate(view, env=..., trial=..., threads=..., progress=..., stop=...)` |
 | `run.trialDesign(number, name)` | `run.trial_design(number, name)` |
 
 Draw one set of layer errors, then evaluate it from several views or save any recorded trial. The run carries the original design and the sampled errors on both sides. Read the number of completed trials as `run.nTrials` in JavaScript or `run.n_trials` in Python. Both clients expose `seed`, `settings`, `spec` and `trials`.
 
 Sampling takes `runs` (1 to 100,000), `thicknessRelPct`, `thicknessAbsNm`, `indexRe`, `indexIm`, `distribution`, `seed`, `perMaterialErrors`, `keepOpticalThickness` and `corridorSigma`. Use snake_case names in Python. Pass `progress` and `stop` to sampling or evaluation as for `monteCarlo`. Stopped sampling retains the completed trials, and stopped evaluation returns `null` or `None`.
+
+Pass `threads` to limit the number of trial workers. It accepts a whole number from 1 to 2³²−1 and is capped by the system's available CPU threads. Sampling defaults to Auto, which uses up to 16 available threads on desktop. A sampling run with an explicit limit reports the effective ceiling in `run.settings.threads`. View evaluation inherits the sampling limit unless you pass a number or `null` (`None`) for Auto. The browser uses one worker.
 
 Each view specifies `side`, `theta` in degrees and `polarization` (`avg`, `s` or `p`).
 
@@ -2873,7 +2876,7 @@ trial = run.trial_design(1, "AR trial 1")
 trial.save(f"{trial.name}.tfs")
 ```
 
-The raw calls are `sampleMonteCarlo(design, options)`, `monteCarloView(run, view, { env, trial })` and `monteCarloTrialDesign(run, number, name)`. Pass the sampling call's entire result to the next two calls. The trial-design call returns the design data for `saveDesign`.
+The raw calls are `sampleMonteCarlo(design, options)`, `monteCarloView(run, view, { env, trial, threads })` and `monteCarloTrialDesign(run, number, name)`. Pass the sampling call's entire result to the next two calls. The trial-design call returns the design data for `saveDesign`.
 
 ### layerSensitivity / layer_sensitivity
 
@@ -4992,13 +4995,14 @@ print("Passes:", report.passed)
 
 | JavaScript | Python |
 | ---------- | ------ |
-| `await design.specification.estimateYield(runs, { thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop })` | `design.specification.estimate_yield(runs, thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=...)` |
+| `await design.specification.estimateYield(runs, { threads, thicknessRelPct, thicknessAbsNm, indexRe, indexIm, distribution, seed, progress, stop })` | `design.specification.estimate_yield(runs, threads=..., thickness_rel_pct=1, thickness_abs_nm=0, index_re=0, index_im=0, distribution="gaussian", seed=..., progress=..., stop=...)` |
 
 The share of Monte Carlo trials with random layer errors that meet the specification, as the Monte Carlo window counts its yield: each trial is judged by every enabled check, at the check's own Step, on what the design's `sides` and `scoreOn` / `score_on` say. The trials draw the errors `design.monteCarlo()` / `design.monte_carlo()` draws with the same seed and settings, so the yield is its `spec`; no spread is computed. On a design with more than one environment a trial meets the specification when every enabled check passes in every environment it is judged in, and `environments` gives each environment's own yield. The design is not changed.
 
 | JavaScript | Python | Default | Meaning |
 | ---------- | ------ | ------- | ------- |
 | `runs` | `runs` |  | How many trials, a whole number of 1 or more. |
+| `threads` | `threads` | Auto | Maximum parallel trial workers. [Worker limits](#samplemontecarlo--sample_monte_carlo) apply. |
 | `thicknessRelPct` | `thickness_rel_pct` | `1` | The thickness error, % of each layer. |
 | `thicknessAbsNm` | `thickness_abs_nm` | `0` | A thickness error in nm added to every layer's. |
 | `indexRe` | `index_re` | `0` | The error on n, an absolute amount: one standard deviation with `'gaussian'`, a bound with `'uniform'` and `'truncated'`. |

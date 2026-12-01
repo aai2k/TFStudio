@@ -7,7 +7,7 @@ mod spectrum;
 
 use crate::error::MonteCarloError;
 use crate::request::{Environment, Request};
-use crate::run::{CHUNK, Control, ViewStage, ordered_chunk};
+use crate::run::{Control, TrialWorkers, ViewStage, ordered_chunk};
 use crate::trial::Context;
 use delay::{DelayParameters, DelaySample};
 use field::{FieldAxis, FieldParameters};
@@ -172,6 +172,7 @@ struct Replay {
     environment: Option<Environment>,
     view: View,
     nominal: Nominal,
+    workers: TrialWorkers,
 }
 
 impl Replay {
@@ -180,6 +181,7 @@ impl Replay {
             MonteCarloError::Request(format!("Invalid Monte Carlo view: {error}"))
         })?;
         let request = Request::from_json(payload, catalogs.clone())?;
+        let workers = TrialWorkers::new(request.options.threads);
         let environment = payload
             .get("environment")
             .filter(|value| !value.is_null())
@@ -196,6 +198,7 @@ impl Replay {
             environment,
             view,
             nominal,
+            workers,
         })
     }
 
@@ -259,9 +262,9 @@ impl Replay {
         let mut saved = Vec::new();
         let mut remaining = MAX_DELAY_SAMPLES;
         let mut done = 0;
-        for batch in records.chunks(CHUNK) {
+        for batch in records.chunks(self.workers.batch) {
             let retain_samples = remaining > 0;
-            for trial in ordered_chunk(batch, |_, record| {
+            for trial in ordered_chunk(batch, self.workers, |_, record| {
                 parameters.refine(&self.trial_design(record)?, *geometry, retain_samples)
             })? {
                 grid.extend(trial.wavelengths.into_iter().map(f64::to_bits));
@@ -396,8 +399,8 @@ pub fn monte_carlo_view(
     }
     let mut points: Vec<Point> = replay.nominal.x.iter().map(|_| Point::default()).collect();
     let mut done = 0;
-    for batch in records.chunks(CHUNK) {
-        for values in ordered_chunk(batch, |index, record| {
+    for batch in records.chunks(replay.workers.batch) {
+        for values in ordered_chunk(batch, replay.workers, |index, record| {
             let saved = samples.get(done + index).map_or(&[][..], Vec::as_slice);
             replay.values(record, saved)
         })? {

@@ -48,14 +48,18 @@ class MonteCarloRun:
         snake_case. The optional env selects a recorded environment by number
         or ID. Pass a one-based trial number for that trial's curve. Otherwise
         the result contains statistics over the run in the view's display units.
+        Pass threads to override the run's maximum worker count, or None for Auto.
         Progress and stop use the same hooks as Design.sample_monte_carlo().
         """
         if not isinstance(view, Mapping):
             raise TFStudioError("evaluate: view is a dictionary of Monte Carlo view settings")
         hooks = run_hooks(settings, lambda: ["onProgress"])
+        options = api_names(settings)
+        if "threads" in settings:
+            options["threads"] = settings["threads"]
         with worded(Words("monteCarloView", "evaluate", extra=("progress", "stop"))):
             return self._calls.monteCarloView(
-                self._sampled, api_names(view), api_names(settings), hooks)
+                self._sampled, api_names(view), options, hooks)
 
     def trial_design(self, number, name=None):
         """An independent Design for the one-based trial number, ready to save."""

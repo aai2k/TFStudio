@@ -22,7 +22,9 @@ mod trial;
 mod view;
 
 pub use error::MonteCarloError;
-pub use request::{BASE_ENVIRONMENT, Environment, Environments, Options, Params, Request, Seen};
+pub use request::{
+    BASE_ENVIRONMENT, Environment, Environments, Options, Params, Request, Seen, thread_limit,
+};
 pub use run::{Control, ViewStage, run, run_with_control, run_with_progress, trial_curve};
 pub use sampling::{Distribution, sample_deviation};
 pub use statistics::wilson_interval;

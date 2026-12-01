@@ -18,6 +18,7 @@ type Params = Pick<ErrorAnalysisSession, 'lambdaStart' | 'lambdaEnd' | 'lambdaSt
 type RunHandle = { stop: () => void };
 type RunOptions = Pick<ErrorAnalysisSession, 'char' | 'nTrials' | 'corridorSigma' | 'rmsAbsNm' | 'rmsRelPct' | 'rmsReN' | 'rmsImN' | 'distribution' | 'perMaterial' | 'keepOPT' | 'seed'> & {
     design: SavedDesign | null | undefined;
+    threads?: string;
     params: Params;
     evalMode: string;
     runRef: { current: RunHandle | null };
@@ -41,7 +42,7 @@ function runEnvironments(design: SavedDesign | null | undefined) {
 function runSettings(options: RunOptions, design: SavedDesign, seed: number) {
     const {
         char, evalMode, nTrials, corridorSigma, rmsAbsNm, rmsRelPct, rmsReN, rmsImN,
-        distribution, perMaterial, keepOPT, environments,
+        distribution, perMaterial, keepOPT, environments, threads,
     } = options;
     const qualifiers = design.qualifiers || [];
     return {
@@ -50,6 +51,7 @@ function runSettings(options: RunOptions, design: SavedDesign, seed: number) {
         keepOpticalThickness: keepOPT && (rmsReN > 0 || rmsImN > 0),
         evaluateSpec: qualifiers.length > 0, qualifiers, recordTrials: true, environments,
         retainAllSides: true, samplesOnly: true,
+        ...(threads && threads !== 'auto' ? { threads: Number(threads) } : {}),
     };
 }
 
@@ -115,7 +117,7 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     const [session, setField, patchSession] = useWindowSession(errorAnalysisSession, design);
     const {
         char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct, rmsReN, rmsImN,
-        distribution, perMaterial, keepOPT, showEnvelope, seed,
+        distribution, perMaterial, keepOPT, showEnvelope, seed, threads,
     } = session;
     const result = session.result?.snapshot.design.id === design?.id ? session.result : null;
     // The evaluation grid is held as flat keys so Settings can edit each of them,
@@ -167,13 +169,13 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     }, [result, copyId, selectedView, corridorSigma, showEnvelope, manualRange?.[0], manualRange?.[1]]);
 
     const run = useCallback(() => executeRun({
-        design, params, evalMode, char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct,
+        design, params, evalMode, char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct, threads,
         rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, runRef: jobs.runRef,
         setError: error => jobs.patch({ error }),
         setRunning: sampling => jobs.patch({ sampling }),
         setProgress: progress => jobs.patch({ progress }),
         setResult, setSeed, environments, noLayersMessage,
-    }), [design, params, evalMode, char, nTrials, corridorSigma,
+    }), [design, params, evalMode, char, nTrials, corridorSigma, threads,
         rmsAbsNm, rmsRelPct, rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, environments,
         noLayersMessage, setResult, jobs]);
 

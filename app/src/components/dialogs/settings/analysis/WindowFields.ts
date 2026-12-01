@@ -25,6 +25,7 @@ function paletteSlot(key: string) {
 // `fields` the colours and the spectral rows. Curve keys (T, R, A, Ts, gd, psi…)
 // are symbols and deliberately untranslated, so they fall through as-is.
 function fieldLabel(t: typeof en, key: string) {
+  if (key === 'threads') return t.settings.threads;
   const slot = paletteSlot(key);
   if (slot !== null) return t.settings.analysis.paletteSlot(slot);
   return (t.settings.analysis.savedFields as Record<string, string>)[key] || (t.settings.analysis.fields as Record<string, string>)[key] || key;
@@ -116,15 +117,19 @@ export const WindowFields = ({ windowId, resolved, onChange, c, t }: Props) => {
         spec,
         onChange: (value) => onChange('numbers', key, value),
       })),
-      enums.map(([key, spec]) => h(EnumRow, {
-        key,
-        c,
-        label: fieldLabel(t, key),
-        value: resolved.enums[key]!,
-        spec,
-        optionLabels: optionLabels(t, spec),
-        onChange: (value) => onChange('enums', key, value),
-      })),
+      enums.map(([key, spec]) => {
+        const browserThreads = key === 'threads' && spec.options.length === 1;
+        return h(EnumRow, {
+          key,
+          c,
+          label: fieldLabel(t, key),
+          value: resolved.enums[key]!,
+          spec,
+          disabled: browserThreads,
+          optionLabels: browserThreads ? { auto: t.errorAnalysis.browserThread } : optionLabels(t, spec),
+          onChange: (value) => onChange('enums', key, value),
+        });
+      }),
       lists.map(([key, spec]) => h(ListRow, {
         key,
         c,

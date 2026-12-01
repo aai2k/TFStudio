@@ -9,11 +9,12 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use tf_design::Design;
 use tf_materials::Catalogs;
-use tf_montecarlo::{Distribution, Options, Params, Request, run_with_progress};
+use tf_montecarlo::{Distribution, Options, Params, Request, run_with_progress, thread_limit};
 use tf_optics::resolve_eval_mode;
 
 const ERROR_OPTIONS: &[&str] = &[
     "runs",
+    "threads",
     "thicknessRelPct",
     "thicknessAbsNm",
     "indexRe",
@@ -29,6 +30,7 @@ const SPREAD_OPTIONS: &[&str] = &[
     "angle",
     "polarization",
     "runs",
+    "threads",
     "thicknessRelPct",
     "thicknessAbsNm",
     "indexRe",
@@ -124,6 +126,17 @@ fn bad_value(call: &str, name: &str, takes: &str, given: &Value) -> Value {
     })
 }
 
+fn threads(call: &str, value: &Value) -> Result<Option<usize>, Value> {
+    thread_limit(value).map_err(|_| {
+        bad_value(
+            call,
+            "threads",
+            "a whole number from 1 to 2^32 - 1, or null for automatic",
+            value,
+        )
+    })
+}
+
 fn settings(call: &str, given: &Value, design: &Design) -> Result<(Params, Options), Value> {
     let number = |name, default, takes, valid: fn(f64) -> bool| match given.get(name) {
         None => Ok(default),
@@ -211,6 +224,7 @@ fn settings(call: &str, given: &Value, design: &Design) -> Result<(Params, Optio
         eval_mode: mode,
         eval_mode_name: mode.name().to_string(),
         trials,
+        threads: threads(call, &given["threads"])?,
         corridor_sigma: number("corridorSigma", 1.0, "a number above 0", |n| n > 0.0)?,
         rms_abs_nm,
         rms_rel_pct,
@@ -301,7 +315,7 @@ mod tests {
             &[
                 design.clone(),
                 json!({
-                    "from": 450, "to": 650, "step": 50, "runs": 4, "seed": 7, "env": "all",
+                    "from": 450, "to": 650, "step": 50, "runs": 4, "seed": 7, "env": "all", "threads": 1,
                 }),
             ],
             &catalogs,
@@ -314,10 +328,11 @@ mod tests {
         assert_eq!(spreads[1]["id"], "edge");
         assert_ne!(spreads[0]["theory"], spreads[1]["theory"]);
         assert_eq!(spreads[0]["spec"], spreads[1]["spec"]);
+        assert_eq!(spreads[0]["settings"]["threads"], 1);
 
         let answer = run(
             "estimateYield",
-            &[design, json!({"runs": 4, "seed": 7})],
+            &[design, json!({"runs": 4, "seed": 7, "threads": 1})],
             &catalogs,
             &stop,
             |_, _| {},
@@ -335,6 +350,7 @@ mod tests {
         }
         assert_eq!(answer["seed"], 7);
         assert_eq!(answer["evaluated"], 4);
+        assert_eq!(answer["settings"]["threads"], 1);
         assert!(answer["settings"].get("angle").is_none());
         assert!(answer["settings"].get("theta").is_none());
     }
