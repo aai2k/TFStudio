@@ -111,8 +111,7 @@ pub(super) fn sample(
     }))
 }
 
-fn recorded_run<'a>(args: &'a [Value], call: &str) -> Result<(&'a Value, &'a [Value]), Value> {
-    let run = args.first().unwrap_or(&Value::Null);
+fn recorded_run<'a>(run: &'a Value, call: &str) -> Result<(&'a Value, &'a [Value]), Value> {
     let snapshot = &run["snapshot"];
     let bad_run = || error(format!("{call}: give a recorded run from {SAMPLE}"));
     let records = run["trials"].as_array()
@@ -164,14 +163,14 @@ fn replay_environment(raw: &Value, selector: Option<&Value>) -> CallResult {
     }))
 }
 
-pub(super) fn evaluate_view(
-    args: &[Value],
+pub(crate) fn recorded_view(
+    run: &Value,
+    view: &Value,
+    options: &Value,
     stop: &AtomicBool,
     mut emit: impl FnMut(&str, Value),
 ) -> CallResult {
-    let (snapshot, records) = recorded_run(args, VIEW)?;
-    let view = args.get(1).unwrap_or(&Value::Null);
-    let options = args.get(2).unwrap_or(&Value::Null);
+    let (snapshot, records) = recorded_run(run, VIEW)?;
     check_options(VIEW, options, &["env", "trial", "threads"])?;
     let mut payload = json!({
         "design": snapshot["design"],
@@ -207,18 +206,17 @@ pub(super) fn evaluate_view(
     .map_err(|failure| error(failure.to_string()))
 }
 
-pub(in crate::automation) fn trial_design(args: &[Value]) -> CallResult {
-    let (snapshot, records) = recorded_run(args, TRIAL_DESIGN)?;
-    let number = args.get(1).unwrap_or(&Value::Null);
+pub(crate) fn recorded_trial_design(run: &Value, number: &Value, name: &Value) -> CallResult {
+    let (snapshot, records) = recorded_run(run, TRIAL_DESIGN)?;
     let record = recorded_trial(records, number, TRIAL_DESIGN)?;
     let design = parse_design(&snapshot["design"], &Arc::new(Catalogs::new()))?;
-    let name = match args.get(2).filter(|name| !name.is_null()) {
-        None => format!(
+    let name = match name {
+        Value::Null => format!(
             "{} (Trial {})",
             design.name.as_deref().unwrap_or("Design"),
             record["i"]
         ),
-        Some(name) => name
+        name => name
             .as_str()
             .map(str::trim)
             .filter(|name| !name.is_empty())

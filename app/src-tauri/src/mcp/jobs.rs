@@ -1,3 +1,5 @@
+mod recorded;
+
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc::Sender};
@@ -9,7 +11,6 @@ use serde_json::{Map, Value, json};
 use super::live::{Binding, Live};
 use super::tools::{Designs, Tools, automation_error, same_layers};
 use super::{same_request_id, tool_reply};
-use crate::automation;
 
 const MAX_WAIT_SECONDS: f64 = 50.0;
 const STOP_GRACE: Duration = Duration::from_secs(10);
@@ -34,6 +35,7 @@ struct Waiter {
     name: String,
     job: usize,
     started_job: bool,
+    include_trials: bool,
     deadline: Instant,
 }
 
@@ -52,7 +54,7 @@ struct Job {
     stop_deadline: Option<Instant>,
     progress: Arc<Mutex<Progress>>,
     ended: Option<Instant>,
-    result: Option<Value>,
+    result: Option<Arc<Value>>,
     error: Option<String>,
     design_id: Option<String>,
 }
@@ -120,7 +122,7 @@ impl Job {
         }
     }
 
-    fn view(&self, summary: bool) -> Value {
+    fn summary(&self) -> Value {
         let state = match (self.ended, self.stop_deadline, &self.error) {
             (None, None, _) if self.applying => "applying",
             (None, None, _) => "running",
@@ -134,24 +136,6 @@ impl Job {
             "jobId": format!("j{}", self.id + 1), "kind": self.kind, "state": state,
             "sourceDesignId": self.source_id, "elapsedSec": (elapsed.as_secs_f64() * 10.0).round() / 10.0,
         });
-        if !summary {
-            let mut progress = self.progress.lock().unwrap_or_else(|err| err.into_inner());
-            view["progress"] = json!(progress.read(self.ended.is_some() || self.applying));
-            if progress.rows != 0 {
-                view["rows"] = json!(progress.rows);
-            }
-            if !self.applying
-                && let Some(result) = &self.result
-            {
-                view["result"] = result.clone();
-            }
-            if self.apply_to_app && self.ended.is_some() {
-                view["applied"] = json!(self.applied);
-            }
-            if let Some(refusal) = &self.app_refusal {
-                view["appRefusal"] = json!(refusal);
-            }
-        }
         if let Some(error) = &self.error {
             view["error"] = json!(error);
         }
@@ -159,6 +143,32 @@ impl Job {
             && let Some(id) = &self.design_id
         {
             view["designId"] = json!(id);
+        }
+        view
+    }
+
+    fn view(&self, include_trials: bool) -> Value {
+        let mut view = self.summary();
+        let mut progress = self.progress.lock().unwrap_or_else(|err| err.into_inner());
+        view["progress"] = json!(progress.read(self.ended.is_some() || self.applying));
+        if progress.rows != 0 {
+            view["rows"] = json!(progress.rows);
+        }
+        drop(progress);
+        if !self.applying
+            && let Some(result) = self.result.as_deref()
+        {
+            view["result"] = if self.kind == "sampleMonteCarlo" {
+                recorded::sample_summary(result, include_trials)
+            } else {
+                result.clone()
+            };
+        }
+        if self.apply_to_app && self.ended.is_some() {
+            view["applied"] = json!(self.applied);
+        }
+        if let Some(refusal) = &self.app_refusal {
+            view["appRefusal"] = json!(refusal);
         }
         view
     }
@@ -190,9 +200,9 @@ impl Jobs {
         tools: &Tools,
     ) -> Option<Value> {
         let result = match name {
-            "listJobs" => Ok(
-                json!({"jobs": self.entries.iter().map(|job| job.view(true)).collect::<Vec<_>>()}),
-            ),
+            "listJobs" => {
+                Ok(json!({"jobs": self.entries.iter().map(Job::summary).collect::<Vec<_>>()}))
+            }
             "stopJob" => self.find(text(&args["jobId"])).map(|id| {
                 let job = &mut self.entries[id];
                 job.stop();
@@ -211,6 +221,7 @@ impl Jobs {
         tools: &Tools,
     ) -> Option<Value> {
         let starting = name != "jobStatus";
+        let include_trials = args.shift_remove("values") == Some(Value::Bool(true));
         let wait = args
             .remove("waitSeconds")
             .and_then(|raw| raw.as_f64())
@@ -229,15 +240,18 @@ impl Jobs {
         };
         match index {
             Err(error) => Some(tool_reply(id, name, Err(error))),
-            Ok(job) if wait == 0.0 || self.entries[job].ended.is_some() => {
-                Some(tool_reply(id, name, Ok(self.entries[job].view(false))))
-            }
+            Ok(job) if wait == 0.0 || self.entries[job].ended.is_some() => Some(tool_reply(
+                id,
+                name,
+                Ok(self.entries[job].view(include_trials)),
+            )),
             Ok(job) => {
                 self.waiters.push(Waiter {
                     request: id.clone(),
                     name: name.into(),
                     job,
                     started_job: starting,
+                    include_trials,
                     deadline: Instant::now() + Duration::from_secs_f64(wait),
                 });
                 None
@@ -251,18 +265,18 @@ impl Jobs {
         mut args: Map<String, Value>,
         tools: &Tools,
     ) -> Result<usize, String> {
-        let source_id = args
-            .remove("designId")
-            .and_then(|value| value.as_str().map(str::to_owned))
-            .unwrap_or_default();
         let apply_to_app = args.shift_remove("applyToApp") == Some(Value::Bool(true));
-        let binding = tools.designs.binding(&source_id).ok().flatten().cloned();
+        let source_id = args.get("designId").and_then(Value::as_str);
+        let binding = source_id
+            .and_then(|id| tools.designs.binding(id).ok().flatten())
+            .cloned();
         if apply_to_app && binding.is_none() {
+            let source_id = source_id.unwrap_or_default();
             return Err(format!(
                 "applyToApp needs a design read from TFStudio, and {source_id} was not; readAppDesign reads one"
             ));
         }
-        let design = Arc::clone(tools.designs.get(&source_id)?);
+        let input = self.input(name, &mut args, tools)?;
         let id = self.entries.len();
         let stop = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(Progress {
@@ -272,8 +286,8 @@ impl Jobs {
         let worker = Job {
             id,
             kind: name.into(),
-            source_id,
-            source_design: Arc::clone(&design),
+            source_id: input.source_id.clone(),
+            source_design: Arc::clone(&input.design),
             binding,
             apply_to_app,
             applying: false,
@@ -294,15 +308,19 @@ impl Jobs {
         thread::Builder::new()
             .name(format!("mcp-j{}", id + 1))
             .spawn(move || {
-                let request = [(*design).clone(), Value::Object(args)];
                 let result = std::panic::catch_unwind(|| {
-                    automation::run_job(&kind, &request, &catalogs, &stop, |hook, readouts| {
-                        progress
-                            .lock()
-                            .unwrap_or_else(|err| err.into_inner())
-                            .update(hook, readouts);
-                    })
-                    .map_err(|error| job_error(&request[1], error))
+                    input.run(
+                        &kind,
+                        Value::Object(args),
+                        &catalogs,
+                        &stop,
+                        |hook, readouts| {
+                            progress
+                                .lock()
+                                .unwrap_or_else(|err| err.into_inner())
+                                .update(hook, readouts);
+                        },
+                    )
                 })
                 .unwrap_or_else(|_| Err("the job ended without an answer".into()));
                 let _ = sender.send(Event::Finished(id, result));
@@ -338,15 +356,7 @@ impl Jobs {
             return;
         }
         match result {
-            Ok(value)
-                if matches!(
-                    job.kind.as_str(),
-                    "monteCarlo" | "characterizeFilm" | "fitBatchMeasurements"
-                ) =>
-            {
-                job.result = Some(value);
-            }
-            Ok(mut value) => {
+            Ok(mut value) if matches!(job.kind.as_str(), "refine" | "synthesize") => {
                 let answer = value["design"].take();
                 if !answer.is_null() {
                     let layers_changed = !same_layers(&answer, &job.source_design);
@@ -376,9 +386,10 @@ impl Jobs {
                     for key in ["frontLayers", "backLayers", "layers"] {
                         result.remove(key);
                     }
-                    job.result = Some(Value::Object(result));
+                    job.result = Some(Arc::new(Value::Object(result)));
                 }
             }
+            Ok(value) => job.result = Some(Arc::new(value)),
             Err(error) => {
                 // Legacy worker errors settle a job as failed even after Stop.
                 job.stop_deadline = None;
@@ -432,7 +443,7 @@ impl Jobs {
             replies.push(tool_reply(
                 &waiter.request,
                 &waiter.name,
-                Ok(job.view(false)),
+                Ok(job.view(waiter.include_trials)),
             ));
             false
         });

@@ -229,9 +229,12 @@ fn call_tool(
     }
     let result = match name {
         "designMethod" => Ok(json!({"method": catalog.method})),
+        "monteCarloTrialDesign" => jobs.trial_design(args, tools),
         "refine"
         | "synthesize"
         | "monteCarlo"
+        | "sampleMonteCarlo"
+        | "monteCarloView"
         | "characterizeFilm"
         | "fitBatchMeasurements"
         | "jobStatus"

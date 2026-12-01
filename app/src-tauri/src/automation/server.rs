@@ -227,7 +227,11 @@ fn dispatch(call: &Call, catalogs: &Arc<Catalogs>) -> CallResult {
         Route::BatchMeasurements => batch_measurements::call,
         Route::MeasuredDifference => measured_difference::call,
         Route::MeasurementReaders => return measurement_readers::call(&call.name, &call.args),
-        Route::ToleranceDesign => return tolerancing::trial_design(&call.args),
+        Route::ToleranceDesign => return tolerancing::recorded_trial_design(
+            call.args.first().unwrap_or(&Value::Null),
+            call.args.get(1).unwrap_or(&Value::Null),
+            call.args.get(2).unwrap_or(&Value::Null),
+        ),
         Route::Live => return live::disabled(&call.name),
         Route::RunHooks => {
             let method = call

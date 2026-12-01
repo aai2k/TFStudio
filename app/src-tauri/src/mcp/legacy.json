@@ -1,5 +1,5 @@
 {
-  "instructions": "TFStudio designs and analyzes optical thin-film coatings. The tools work on designs held in this session by id (\"d1\").\nBefore a design job, designMethod gives the order to use the tools in, from the requirement to a saved file.\nStart from a .tfs file (openDesign) or a new design (newDesign); change its media, substrate and sides (setDesignSetup); build or edit the stack (stackFromFormula, insertLayer, setLayer, deleteLayer, cleanDesign, scaleThicknesses, quantize, perturb, flipLayers, copySide), search and put in a non-polarizing edge filter (edgeFilter, applyEdgeFilter), find where a needle lowers the merit and put one in (needleProfile, insertNeedle) and compare two designs (designDifferences); list, add, change and remove the other conditions a design is used in, such as another substrate or the coating under water (environments, addEnvironment, setEnvironment, removeEnvironment); set the merit function (setMerit) and the specification (setSpecification); compute (spectrum, color, integrals, merit, checkSpecification, layerSensitivity) and find a band's peak, edge and width and how an edge moves with angle (bandFeature, edgeShift); read a measured spectrum file and compare a design with a curve in one (readSpectrumFile, measuredDifference), read an ellipsometer file (readEllipsometryFile), add a file's measured curves to a design, add the merit rows that fit it to one and write them to a file (addMeasuredCurves, fitMeasured, exportMeasuredCurves); read the stack (indexProfile, layerThicknesses, designFacts) and a side's admittance locus, electric field and Psi and Delta (admittance, electricField, ellipsometry, ellipsometryVsAngle), and a side's phase, group delay and GDD (groupDelay); compute a pulse's passage through a design as the Pulse Analysis window does and set the spectrum it uses (pulseAnalysis, setPulseSpectrum); compute the spectrum with graded interlayers at its interfaces (inhomogeneities); compute the specular R and T with rough interfaces and the light they scatter out of the beams (roughness); compute the stress each film carries and the bow it leaves in the substrate (stress); compute the spectrum a monitor reads after each layer of a deposition run and write the Process Exporter's files (processSteps, exportProcess), and work out whether each layer can be stopped on a monitor on witness chips (monitorWorksheet); write a side to a Zemax COATING.DAT or a CODE V .seq, read one of those files and put its layers on a design (saveZemaxCoating, readZemaxCoating, importZemaxCoating, saveCodevCoating, readCodevCoating, importCodevCoating); find materials and read their n, k and dispersion (findMaterials, materialNK, materialDispersion).\nrefine, synthesize and monteCarlo run as jobs: they answer with the job's state, and jobStatus follows a job that is still running. A run that changed the design adds its answer as a new design. saveDesign writes a design to a .tfs file the app opens.\nUnits: wavelengths and layer thicknesses in nm, angles in degrees in the incident medium, substrate thickness in mm, R, T and A as fractions of 1. A value a tool cannot use is refused with a message that says what it takes.",
+  "instructions": "TFStudio designs and analyzes optical thin-film coatings. The tools work on designs held in this session by id (\"d1\").\nBefore a design job, designMethod gives the order to use the tools in, from the requirement to a saved file.\nStart from a .tfs file (openDesign) or a new design (newDesign); change its media, substrate and sides (setDesignSetup); build or edit the stack (stackFromFormula, insertLayer, setLayer, deleteLayer, cleanDesign, scaleThicknesses, quantize, perturb, flipLayers, copySide), search and put in a non-polarizing edge filter (edgeFilter, applyEdgeFilter), find where a needle lowers the merit and put one in (needleProfile, insertNeedle) and compare two designs (designDifferences); list, add, change and remove the other conditions a design is used in, such as another substrate or the coating under water (environments, addEnvironment, setEnvironment, removeEnvironment); set the merit function (setMerit) and the specification (setSpecification); compute (spectrum, color, integrals, merit, checkSpecification, layerSensitivity) and find a band's peak, edge and width and how an edge moves with angle (bandFeature, edgeShift); read a measured spectrum file and compare a design with a curve in one (readSpectrumFile, measuredDifference), read an ellipsometer file (readEllipsometryFile), add a file's measured curves to a design, add the merit rows that fit it to one and write them to a file (addMeasuredCurves, fitMeasured, exportMeasuredCurves); read the stack (indexProfile, layerThicknesses, designFacts) and a side's admittance locus, electric field and Psi and Delta (admittance, electricField, ellipsometry, ellipsometryVsAngle), and a side's phase, group delay and GDD (groupDelay); compute a pulse's passage through a design as the Pulse Analysis window does and set the spectrum it uses (pulseAnalysis, setPulseSpectrum); compute the spectrum with graded interlayers at its interfaces (inhomogeneities); compute the specular R and T with rough interfaces and the light they scatter out of the beams (roughness); compute the stress each film carries and the bow it leaves in the substrate (stress); compute the spectrum a monitor reads after each layer of a deposition run and write the Process Exporter's files (processSteps, exportProcess), and work out whether each layer can be stopped on a monitor on witness chips (monitorWorksheet); write a side to a Zemax COATING.DAT or a CODE V .seq, read one of those files and put its layers on a design (saveZemaxCoating, readZemaxCoating, importZemaxCoating, saveCodevCoating, readCodevCoating, importCodevCoating); find materials and read their n, k and dispersion (findMaterials, materialNK, materialDispersion).\nrefine, synthesize and monteCarlo run as jobs: they answer with the job's state, and jobStatus follows a job that is still running. sampleMonteCarlo records layer errors. Pass its jobId to monteCarloView to evaluate a view or monteCarloTrialDesign to make an independent session design. A run that changed the design adds its answer as a new design. saveDesign writes a design to a .tfs file the app opens.\nUnits: wavelengths and layer thicknesses in nm, angles in degrees in the incident medium, substrate thickness in mm, R, T and A as fractions of 1. A value a tool cannot use is refused with a message that says what it takes.",
   "method": "# Designing a coating with TFStudio\n\nEach tool's description says what it takes and what it answers. This is the order to use them in. Tool names are in backticks.\n\n## 1. Get the requirement\n\nBefore calling a tool, know each band in nm and the R, T or A it needs; the angle of incidence and the polarization; the substrate, the incident medium and which side is coated; the materials the user can deposit; and the thinnest layer their coater makes. Ask for what is missing. Do not choose materials the user has not said they can deposit.\n\n## 2. Check the materials\n\n`findMaterials` gives the id of each film, the substrate and the media. `materialNK` across the band gives n and k and where the data end. A film with k above 0 in the band holds R of a mirror and T of a pass band below 1, and no weight in the merit function gets past that.\n\n## 3. Start a design\n\n`newDesign` with the substrate, the media, the surface mode and the reference wavelength at the centre of the band that matters most. `stackFromFormula` builds the start from quarter waves at the reference wavelength, the first letter on the substrate, with symbols naming the user's high and low index materials:\n\n- a mirror or a stop band: '(HL)^5 H'; more periods reflect more\n- a single-cavity bandpass: '(HL)^4 2H (LH)^4'\n- an antireflection coating: 'L', one quarter wave, which synthesis grows\n- a non-polarizing edge at an angle: `edgeFilter` with the user's materials as a and b searches the periods, and `applyEdgeFilter` puts one in\n\n## 4. Write the merit function\n\n`setMerit` with one row per requirement, at each angle and polarization the part sees. T, R and A targets are fractions of 1. Use a band average (TAV, RAV) where the mean over the band matters, and a worst-case row (TMN, RMX and the others) where every wavelength has to meet it. Give a narrow feature, such as a cavity's pass band, a flag, so the band's grid does not step over it. Leave the thickness floor out for now. `merit` gives each row's value, and `spectrum` with values true gives the curve.\n\n## 5. Refine, then add layers\n\n`refine` with method 'dls' moves the thicknesses and keeps the layers. If the merit stops falling while still far from the targets, the stack often has too few layers: `synthesize` with method 'needle' and the user's materials as the pool, then 'ge' if needle stops gaining. 'structural' reaches a merit with fewer layers. 'deep' searches globally from the side's layers, or from nothing on a side with no layers. If the stack should be able to meet the targets as it is, the run may have stopped in a local minimum: `refine` with method 'dls-multi' starts again from several places.\n\n`refine`, `synthesize` and `monteCarlo` run as jobs: they answer with the job's state, and `jobStatus` follows one still running. A run that changed the design answers with a new design id; go on from that id.\n\n## 6. Make it buildable\n\nSynthesis leaves thin layers and touching layers of one material. `cleanDesign` with minThickness at the thinnest layer the coater makes merges the touching layers and takes out the thinner ones. Then `setMerit` with the rows again, since it replaces every row, plus an MNT row with that thickness as its target, and `refine` with method 'sqp', which keeps every layer at or above it.\n\n## 7. Check the specification\n\n`setSpecification` with the user's requirements as pass or fail checks; `checkSpecification` gives each check's value and its margin to the bound. The design is done when every check passes, not when the merit is low. A failing check needs a heavier row, a row of its own, or more layers.\n\n## 8. Estimate the yield\n\n`monteCarlo` with the coater's thickness error (ask for it; the tool's default is 1 %) gives the spread of the spectrum and, with a specification set, the share of parts that pass. `layerSensitivity` ranks the layers whose errors cost most, the ones the coater has to hold tightest.\n\n## 9. Hand it over\n\n`saveDesign` to an absolute path the user names. Report the layer count and total thickness (`designFacts`), each check with its margin and the yield. Give R and T in percent, as the app shows them.",
   "tools": [
     {
@@ -4172,6 +4172,95 @@
       }
     },
     {
+      "name": "sampleMonteCarlo",
+      "title": "Record Monte Carlo trials",
+      "description": "Draw layer thickness and index errors for both coatings and score the design's specification. The job keeps the original design, materials and trials in this session. Its result gives nTrials, seed, settings and spec. Use its jobId with monteCarloView or monteCarloTrialDesign. A stopped sampling job keeps its completed trials.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "designId": { "type": "string", "description": "ID of the design to sample in this session." },
+          "runs": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Number of trials. Default 100." },
+          "seed": { "type": ["integer", "null"], "minimum": 1, "maximum": 4294967295, "description": "Seed for repeatable draws. Omit or pass null for a fresh seed." },
+          "threads": { "type": ["integer", "null"], "minimum": 1, "maximum": 4294967295, "description": "Maximum trial workers, capped by available CPUs. Omit or pass null for Auto (up to 16)." },
+          "thicknessRelPct": { "type": "number", "minimum": 0, "description": "Thickness error as a percentage of each layer's thickness. Default 1." },
+          "thicknessAbsNm": { "type": "number", "minimum": 0, "description": "Additional thickness error in nm. Default 0." },
+          "indexRe": { "type": "number", "minimum": 0, "description": "Error in refractive index n. Default 0." },
+          "indexIm": { "type": "number", "minimum": 0, "description": "Error in extinction coefficient k. Default 0." },
+          "distribution": { "type": "string", "enum": ["gaussian", "uniform", "truncated"], "description": "Error distribution. Default gaussian." },
+          "perMaterialErrors": { "type": "boolean", "description": "Draw one index error per material and share it across that material's layers. Default false." },
+          "keepOpticalThickness": { "type": "boolean", "description": "Adjust physical thickness for each index change to preserve optical thickness. Default false." },
+          "corridorSigma": { "type": "number", "exclusiveMinimum": 0, "description": "Spread corridor width in standard deviations. Default 1." },
+          "values": { "type": "boolean", "description": "Include the recorded layer errors and specification verdict for every completed trial in this reply. Default false." },
+          "waitSeconds": { "type": "number", "minimum": 0, "maximum": 50, "description": "Seconds to wait for the job. Default 30." }
+        },
+        "required": ["designId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "monteCarloView",
+      "title": "Evaluate a recorded Monte Carlo view",
+      "description": "Evaluate a spectrum, electric field or delay view using the frozen materials and trials of a sampling job. The result gives x, theory and pointwise statistics, or values for one trial. A stopped view returns null. Use jobStatus with the view job's own jobId to follow progress.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": { "type": "string", "description": "ID of a finished or stopped sampleMonteCarlo job with completed trials." },
+          "env": { "type": ["integer", "string", "null"], "description": "Recorded environment number from 1 or environment ID. Defaults to the original environment." },
+          "trial": { "type": ["integer", "null"], "minimum": 1, "description": "One-based trial number. Omit or pass null to evaluate all recorded trials." },
+          "threads": { "type": ["integer", "null"], "minimum": 1, "maximum": 4294967295, "description": "Maximum trial workers. Omit to keep the sampling limit, or pass null for Auto." },
+          "view": {
+            "type": "object",
+            "properties": {
+              "kind": { "type": "string", "enum": ["spectrum", "field", "delay"] },
+              "side": { "type": "string", "enum": ["front", "back", "total"], "description": "Total is available for spectra." },
+              "theta": { "type": "number", "minimum": 0, "exclusiveMaximum": 90, "description": "Angle of incidence in degrees." },
+              "polarization": { "type": "string", "enum": ["avg", "s", "p"] },
+              "char": { "type": "string", "enum": ["R", "T", "A"], "description": "Required for a spectrum." },
+              "lambdaStart": { "type": "number", "description": "First wavelength in nm for spectrum and delay views." },
+              "lambdaEnd": { "type": "number", "description": "Last wavelength in nm for spectrum and delay views." },
+              "lambdaStep": { "type": "number", "description": "Wavelength step in nm for a spectrum." },
+              "yScale": { "type": "string", "enum": ["percent", "fraction", "dB", "OD"], "description": "Spectrum scale. Default percent. OD requires T." },
+              "evenIn": { "type": "string", "enum": ["wavelength", "wavenumber"], "description": "Spectrum grid spacing. Default wavelength." },
+              "wavenumberStep": { "type": "number", "description": "Spectrum step in inverse centimetres when evenIn is wavenumber." },
+              "spectralUnit": { "type": "string", "enum": ["nm", "um", "cm1", "THz", "eV"], "description": "Display unit when copying a window's view. The returned wavelength axis is in nm." },
+              "wavelengthNm": { "type": "number", "description": "Wavelength in nm for the electric field." },
+              "quantity": { "type": "string", "enum": ["amplitude", "fractionSquared", "absoluteSquared", "gd", "gdd", "tod", "cdc", "phase"], "description": "Field quantity (amplitude, fractionSquared or absoluteSquared) or delay quantity (gd, gdd, tod, cdc or phase)." },
+              "component": { "type": "string", "enum": ["total", "tangential", "normal"], "description": "Field component." },
+              "xUnit": { "type": "string", "enum": ["nm", "OT", "QWOT", "FWOT"], "description": "Field depth unit." },
+              "axisRefNm": { "type": ["number", "null"], "description": "Reference wavelength in nm for optical depth units." },
+              "response": { "type": "string", "enum": ["R", "T"], "description": "Response for delay and phase." },
+              "referenceNm": { "type": ["number", "null"], "description": "Reference wavelength in nm for relative phase." }
+            },
+            "required": ["kind", "side", "theta", "polarization"],
+            "allOf": [
+              { "if": { "properties": { "kind": { "const": "spectrum" } } }, "then": { "required": ["char", "lambdaStart", "lambdaEnd", "lambdaStep"] } },
+              { "if": { "properties": { "kind": { "const": "field" } } }, "then": { "required": ["wavelengthNm", "quantity", "component", "xUnit"] } },
+              { "if": { "properties": { "kind": { "const": "delay" } } }, "then": { "required": ["lambdaStart", "lambdaEnd", "response", "quantity"] } }
+            ],
+            "additionalProperties": false
+          },
+          "waitSeconds": { "type": "number", "minimum": 0, "maximum": 50, "description": "Seconds to wait for the view job. Default 30." }
+        },
+        "required": ["jobId", "view"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "monteCarloTrialDesign",
+      "title": "Create a design from a recorded trial",
+      "description": "Create an independent session design with one trial's thicknesses and material offsets. Returns a new designId. Use saveDesign to write a file or addAppDesign to add it to a live project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "jobId": { "type": "string", "description": "ID of a finished or stopped sampleMonteCarlo job with completed trials." },
+          "trial": { "type": "integer", "minimum": 1, "description": "One-based trial number." },
+          "name": { "type": ["string", "null"], "description": "New design name. The default uses the original name and trial number." }
+        },
+        "required": ["jobId", "trial"],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "jobStatus",
       "title": "Job status",
       "description": "A job's state, after waiting up to waitSeconds for it to end. Answers with the job: its state (running, stopping, applying, done, stopped or failed, where applying is a run started with applyToApp handing its answer to TFStudio, which stopJob leaves to finish), elapsed seconds, the latest progress readouts (at most four a second while it runs, the last report of the run once it has ended), for needle, ge and structural the generations or history rows reported so far (rows), and once it has ended its result and the designId of the design it answers with. A run that changed the design adds its answer as a new design and leaves the one it started from as it was.",
@@ -4181,6 +4270,10 @@
           "jobId": {
             "type": "string",
             "description": "The job id, such as \"j1\""
+          },
+          "values": {
+            "type": "boolean",
+            "description": "For sampleMonteCarlo, include every trial's recorded layer errors and specification verdict. Default false."
           },
           "waitSeconds": {
             "type": "number",

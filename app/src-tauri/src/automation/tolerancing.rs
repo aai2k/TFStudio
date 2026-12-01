@@ -1,7 +1,7 @@
 mod environments;
 mod recorded;
 
-pub(super) use recorded::trial_design;
+pub(crate) use recorded::{recorded_trial_design, recorded_view};
 
 use super::{CallResult, error, parse_design};
 use serde_json::{Value, json};
@@ -49,7 +49,13 @@ pub(super) fn run(
 ) -> CallResult {
     match name {
         recorded::SAMPLE => return recorded::sample(args, catalogs, stop, emit),
-        recorded::VIEW => return recorded::evaluate_view(args, stop, emit),
+        recorded::VIEW => return recorded_view(
+            args.first().unwrap_or(&Value::Null),
+            args.get(1).unwrap_or(&Value::Null),
+            args.get(2).unwrap_or(&Value::Null),
+            stop,
+            emit,
+        ),
         _ => {}
     }
     let yield_only = name == "estimateYield";

@@ -20,6 +20,14 @@ If your client uses an `mcpServers` JSON configuration, add an entry like this a
 
 To work with a running TFStudio window, add `--live` to the MCP arguments. Open **Interactive** on the **Optimization** tab or enable listening under **Settings → Automation** and approve the connection. This adds six tools for listing, reading, applying, selecting, adding and deleting designs. Applying to an open design is one Undo step and requires that the design still has the revision the client read. Click **Terminate** to end access.
 
+## Recorded Monte Carlo trials
+
+Call `sampleMonteCarlo` with a session `designId` to record layer errors once. The result gives the trial count, seed, settings and specification yield. To read every trial's errors, pass `values: true` to the sampling call or to `jobStatus`.
+
+Pass the sampling `jobId` to `monteCarloView` with a spectrum, field or delay `view`. Omit `trial` or pass `null` for the whole run, or give a trial number starting at 1 for its curve. Sampling and evaluation each have their own job ID for progress and stopping. A stopped sampling job keeps the trials it completed. Each view uses the design and materials as they were when the sample was drawn.
+
+Call `monteCarloTrialDesign` with the sampling `jobId`, a `trial` number and an optional `name` to create an independent design in the session. Use its new `designId` with `saveDesign` to write a file, or with `addAppDesign` to add it to a connected project.
+
 ## Coating Design skill
 
 Download the [Coating Design skill](/skills/coating-design/SKILL.md) and put `SKILL.md` in a `coating-design` folder in the skills directory your assistant reads. The download also works from the bundled manual. The skill guides the assistant from the coating requirement through material selection, refinement, specification checks, yield and saving the design. An assistant can get the same workflow from the MCP tool `designMethod`.

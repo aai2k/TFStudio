@@ -131,3 +131,103 @@ fn refine_accepts_null_or_omitted_automatic_settings_and_checks_limits() {
         assert!(refused["error"].as_str().unwrap().contains(key));
     }
 }
+
+#[test]
+fn replay_and_trial_design_use_the_sample_snapshot_after_the_source_changes() {
+    let mut mcp = Session::new("recorded");
+    let id = mcp.coated_design();
+    let sample = mcp.call(
+        "sampleMonteCarlo",
+        json!({
+            "designId": id, "runs": 3, "seed": 37, "thicknessRelPct": 2, "indexRe": 0.02,
+            "threads": 1, "waitSeconds": 0
+        }),
+    );
+    let job = &sample["jobId"];
+    let sample = mcp.call("jobStatus", json!({"jobId": job, "waitSeconds": 30}));
+    assert_eq!(sample["state"], "done", "{sample}");
+    assert_eq!(sample["result"]["nTrials"], 3);
+    assert_eq!(sample["result"]["seed"], 37);
+    assert!(sample["result"].get("trials").is_none());
+    let details = mcp.call("jobStatus", json!({"jobId": job, "values": true}));
+    let records = details["result"]["trials"].as_array().unwrap();
+    assert_eq!(records.len(), 3);
+    let delta = records[1]["dThkF"][0].as_f64().unwrap();
+    assert_ne!(delta, 0.0);
+    assert!(details["result"].get("snapshot").is_none());
+    mcp.call(
+        "setLayer",
+        json!({"designId": id, "index": 0, "thickness": 120}),
+    );
+
+    let view = json!({
+        "kind": "spectrum", "side": "front", "theta": 0, "polarization": "avg", "char": "R",
+        "lambdaStart": 550, "lambdaEnd": 552, "lambdaStep": 1, "yScale": "fraction"
+    });
+    let spread = mcp.call(
+        "monteCarloView",
+        json!({"jobId": job, "view": view, "trial": null, "threads": null}),
+    );
+    assert_eq!(spread["sourceDesignId"], id);
+    assert_ne!(&spread["jobId"], job);
+    assert_eq!(spread["result"]["validCounts"], json!([3, 3, 3]));
+    let selected = mcp.call(
+        "monteCarloView",
+        json!({"jobId": job, "view": view, "trial": 2}),
+    );
+    assert_eq!(selected["result"]["theory"], spread["result"]["theory"]);
+    assert_ne!(selected["result"]["values"], spread["result"]["theory"]);
+    let copy = mcp.call(
+        "monteCarloTrialDesign",
+        json!({"jobId": job, "trial": 2, "name": "Trial copy"}),
+    );
+    assert_ne!(copy["designId"], id);
+    assert_eq!(copy["name"], "Trial copy");
+    assert!((copy["front"][0]["thickness"].as_f64().unwrap() - (90.0 + delta)).abs() < 1e-12);
+    let unchanged = mcp.call("showDesign", json!({"designId": id}));
+    assert_eq!(unchanged["front"][0]["thickness"].as_f64(), Some(120.0));
+
+    let file = mcp.data.join("trial.tfs");
+    mcp.call(
+        "saveDesign",
+        json!({"designId": copy["designId"], "path": file}),
+    );
+    let opened = mcp.call("openDesign", json!({"path": file}));
+    let spectrum = mcp.call(
+        "spectrum",
+        json!({"designId": opened["designId"], "from": 550, "to": 552, "values": true}),
+    );
+    let reflected = spectrum["angles"]["0"]["R"].as_array().unwrap();
+    assert_eq!(reflected.len(), 3);
+    for (index, point) in reflected.iter().enumerate() {
+        let expected = selected["result"]["values"][index].as_f64().unwrap();
+        assert!((point.as_f64().unwrap() - expected).abs() < 1e-12);
+    }
+
+    let refused = mcp.request(
+        "tools/call",
+        json!({
+            "name": "monteCarloTrialDesign", "arguments": {"jobId": selected["jobId"], "trial": 1}
+        }),
+    );
+    assert_eq!(refused["isError"], true, "{refused}");
+    assert!(
+        refused["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("sampleMonteCarlo")
+    );
+    let invalid_trial = mcp.request(
+        "tools/call",
+        json!({
+            "name": "monteCarloTrialDesign", "arguments": {"jobId": job, "trial": 4}
+        }),
+    );
+    assert_eq!(invalid_trial["isError"], true);
+    assert!(
+        invalid_trial["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("1 to 3")
+    );
+}

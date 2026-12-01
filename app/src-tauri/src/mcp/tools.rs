@@ -248,7 +248,7 @@ impl Tools {
         }
     }
 
-    fn add_design(&mut self, design: Value) -> Value {
+    pub(super) fn add_design(&mut self, design: Value) -> Value {
         let id = self.designs.add(design);
         design_view(
             &id,
