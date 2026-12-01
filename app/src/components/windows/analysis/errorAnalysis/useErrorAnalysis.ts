@@ -1,6 +1,7 @@
 import { normalizeSeed, randomSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { environmentsOf, hasEnvironments } from '../../../../utils/environments/environments.js';
 import { startMonteCarloRun } from './monteCarloRun.js';
+import { monteCarloJobs } from './monteCarloJobs.js';
 import { hasPerturbableLayers } from './trialModel.js';
 import { errorAnalysisSession } from './sessionState.js';
 import { useWindowCopy, useWindowSession } from '../../windowSession.js';
@@ -9,7 +10,7 @@ import { monteCarloManualRange } from './viewModel.js';
 import { fieldSides, monteCarloView } from './viewSelection.js';
 import { storeView, useTrialView } from './useTrialView.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
-import type { Dispatch, SetStateAction } from 'react';
+import type { SetStateAction } from 'react';
 import type { ErrorAnalysisSession, MonteCarloProgress, MonteCarloResult, RunResult } from './monteCarloTypes.js';
 
 declare const React: typeof import('react');
@@ -20,16 +21,16 @@ type RunOptions = Pick<ErrorAnalysisSession, 'char' | 'nTrials' | 'corridorSigma
     params: Params;
     evalMode: string;
     runRef: { current: RunHandle | null };
-    setError: Dispatch<SetStateAction<string | null>>;
-    setRunning: Dispatch<SetStateAction<boolean>>;
-    setProgress: Dispatch<SetStateAction<MonteCarloProgress>>;
+    setError: (value: string | null) => void;
+    setRunning: (value: boolean) => void;
+    setProgress: (value: MonteCarloProgress) => void;
     setResult: (value: RunResult | null) => void;
     setSeed: (value: number | null) => void;
     environments?: string[];
     noLayersMessage: string;
 };
 
-const { useCallback, useEffect, useMemo, useRef, useState } = React;
+const { useCallback, useEffect, useMemo, useState, useSyncExternalStore } = React;
 
 /** Materialize all environments for subsequent views of these draws, even those excluded from yield. */
 function runEnvironments(design: SavedDesign | null | undefined) {
@@ -143,13 +144,10 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
         errorAnalysisSession.write(design, { result: value }, copyId);
     }, [design, copyId]);
 
-    // Run status is deliberately not stored: a window that reopens mid-run shows
-    // no result rather than a progress bar for a run it is no longer driving.
-    const [sampling, setRunning] = useState(false);
-    const [progress, setProgress] = useState({ i: 0, total: 0 });
-    const [error, setError] = useState<string | null>(null);
+    const jobs = monteCarloJobs(copyId);
+    const jobState = useSyncExternalStore(jobs.subscribe, jobs.getSnapshot);
+    const { sampling, progress, error } = jobState;
     const [showTrials, setShowTrials] = useState(false);
-    const runRef = useRef<RunHandle | null>(null);
 
     const environment = useEnvironmentChoice(design as SavedDesign);
     const environmentId = environment.views[0]!.id;
@@ -159,7 +157,7 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     const sides = fieldSides(shownDesign);
     const view = monteCarloView(session, shownDesign);
     const viewAvailable = view.kind !== 'field' || sides[view.side];
-    const evaluated = useTrialView(result, view, environmentId, sampling, viewAvailable);
+    const evaluated = useTrialView({ result, view, environmentId, enabled: viewAvailable, copyId, jobs, jobState });
     const selectedView = evaluated.selectedView;
     const environments = useMemo(() => runEnvironments(design), [design]);
     const manualRange = monteCarloManualRange(view, session);
@@ -170,15 +168,18 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
 
     const run = useCallback(() => executeRun({
         design, params, evalMode, char, nTrials, corridorSigma, rmsAbsNm, rmsRelPct,
-        rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, runRef,
-        setError, setRunning, setProgress, setResult, setSeed, environments, noLayersMessage,
+        rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, runRef: jobs.runRef,
+        setError: error => jobs.patch({ error }),
+        setRunning: sampling => jobs.patch({ sampling }),
+        setProgress: progress => jobs.patch({ progress }),
+        setResult, setSeed, environments, noLayersMessage,
     }), [design, params, evalMode, char, nTrials, corridorSigma,
         rmsAbsNm, rmsRelPct, rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, environments,
-        noLayersMessage, setResult]);
+        noLayersMessage, setResult, jobs]);
 
     const stop = () => {
-        if (sampling) runRef.current?.stop();
-        else evaluated.stop();
+        if (sampling) jobs.runRef.current?.stop();
+        else jobs.viewRef.current?.stop();
     };
     const evaluationProgress = evaluated.status?.progress;
     const running = sampling || !!evaluationProgress;

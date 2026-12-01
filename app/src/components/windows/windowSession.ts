@@ -80,7 +80,7 @@
 
 import type * as ReactTypes from 'react';
 
-type CopyId = string | number | null | undefined;
+export type CopyId = string | number | null | undefined;
 type Design = { id?: string | number | null } | null | undefined;
 type Listener = () => void;
 type CopyKey = string | number | symbol;
@@ -198,7 +198,27 @@ function adoptSavable<S extends object>(savable: (keyof S)[], shipped: S, values
 const registered = new Map<string, RegisteredStore[]>();
 // Every store, id or not, so the slots of a closed copy can be dropped.
 const allStores = new Set<RegisteredStore>();
+const releaseCopyResources = new Set<(copyId: string | number) => void>();
 const listeners = new Set<Listener>();
+
+/** Hold live work for a logical window through component remounts, and dispose it on close. */
+export function createWindowCopyResource<T extends object>(create: (copyId: CopyId) => T, dispose?: (resource: T) => void) {
+    const copies = new Map<CopyKey, T>();
+    releaseCopyResources.add(copyId => {
+        const resource = copies.get(copyId);
+        copies.delete(copyId);
+        if (resource) dispose?.(resource);
+    });
+    return (copyId: CopyId): T => {
+        const key = copyId ?? NO_COPY;
+        let resource = copies.get(key);
+        if (!resource) {
+            resource = create(copyId);
+            copies.set(key, resource);
+        }
+        return resource;
+    };
+}
 
 /** Run `fn` whenever the saved defaults are applied, so open windows re-read. */
 export function onSavedWindowDefaults(fn: Listener): () => void {
@@ -221,6 +241,7 @@ export function windowSessionStores(windowId: string) {
  */
 export function releaseWindowCopy(copyId: CopyId) {
     if (copyId == null) return;
+    for (const release of releaseCopyResources) release(copyId);
     for (const store of allStores) store.dropCopy(copyId);
 }
 

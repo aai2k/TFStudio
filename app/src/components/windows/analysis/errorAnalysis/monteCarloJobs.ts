@@ -1,0 +1,49 @@
+import { createWindowCopyResource } from '../../windowSession.js';
+import type { MonteCarloProgress, RunResult } from './monteCarloTypes.js';
+
+type JobHandle = { stop: () => void };
+export type ViewTarget = { snapshot: RunResult['snapshot']; key: string };
+type ViewStatus = ViewTarget & { progress: MonteCarloProgress | null; error: string | null };
+type JobState = {
+    sampling: boolean;
+    progress: MonteCarloProgress;
+    error: string | null;
+    viewStatus: ViewStatus | null;
+};
+
+function createJobs() {
+    let state: JobState = { sampling: false, progress: { i: 0, total: 0 }, error: null, viewStatus: null };
+    const listeners = new Set<() => void>();
+    const runRef: { current: JobHandle | null } = { current: null };
+    const viewRef: { current: (ViewTarget & JobHandle) | null } = { current: null };
+    const patch = (update: Partial<JobState>) => {
+        state = { ...state, ...update };
+        for (const listen of listeners) listen();
+    };
+    const cancelView = () => {
+        const view = viewRef.current;
+        if (!view) return;
+        viewRef.current = null;
+        view.stop();
+        patch({ viewStatus: null });
+    };
+    return {
+        runRef, viewRef, patch, cancelView,
+        getSnapshot: () => state,
+        subscribe(listener: () => void) {
+            listeners.add(listener);
+            return () => { listeners.delete(listener); };
+        },
+        dispose() {
+            const run = runRef.current;
+            const view = viewRef.current;
+            runRef.current = null;
+            viewRef.current = null;
+            run?.stop();
+            view?.stop();
+        },
+    };
+}
+
+export type MonteCarloJobs = ReturnType<typeof createJobs>;
+export const monteCarloJobs = createWindowCopyResource(createJobs, jobs => jobs.dispose());

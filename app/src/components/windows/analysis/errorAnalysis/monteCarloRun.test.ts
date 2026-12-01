@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
+import { releaseWindowCopy, WindowCopyProvider } from "../../windowSession.js";
 import { startMonteCarloRun } from "./monteCarloRun.js";
 import { executeRun, useErrorAnalysis } from "./useErrorAnalysis.js";
 import { errorAnalysisSession } from "./sessionState.js";
@@ -125,6 +127,96 @@ describe("startMonteCarloRun", () => {
       errorAnalysisSession.reset(second);
     }
   });
+
+  it("stops a closed copy's sampling and discards late results", async () => {
+    const active = { ...makeDefaultDesign("AR", "closed-copy"), frontLayers: design.frontLayers };
+    const copyId = "closed-monte-carlo";
+    const { result, unmount } = renderHook(() => useErrorAnalysis({
+      design: active, evalMode: "front", noLayersMessage: "no layers",
+    }), { wrapper: ({ children }) => createElement(WindowCopyProvider, { copyId }, children) });
+    let completed: Promise<void>;
+    try {
+      await act(async () => {
+        completed = result.current.handleRun();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const request = calls.find(call => call.operation === "monteCarloRun")!;
+      act(() => releaseWindowCopy(copyId));
+      expect(calls).toContainEqual({ operation: "monteCarloStop", payload: { runId: request.payload.runId } });
+      await act(async () => {
+        finish({ nTrials: 3 });
+        await completed;
+      });
+      expect(errorAnalysisSession.peek(active, copyId).result).toBeNull();
+    } finally {
+      unmount();
+      releaseWindowCopy(copyId);
+    }
+  });
+});
+
+it("keeps sampling, view evaluation and Stop attached to the same window copy across remounts", async () => {
+  vi.useFakeTimers();
+  const active = { ...makeDefaultDesign("AR", "relayout-design"), frontLayers: design.frontLayers };
+  const copyId = "moving-monte-carlo";
+  const calls: Call[] = [];
+  let finishSampling: (value: object) => void = () => {};
+  let finishView: (value: object) => void = () => {};
+  let progress = { i: 4, total: 10 };
+  const host = window as unknown as { electronAPI?: unknown };
+  host.electronAPI = {
+    analysisEvaluate(operation: string, payload: Record<string, unknown>) {
+      calls.push({ operation, payload });
+      if (operation === "monteCarloRun") return new Promise<object>(resolve => { finishSampling = resolve; });
+      if (operation === "monteCarloView") return new Promise<object>(resolve => { finishView = resolve; });
+      return Promise.resolve(operation === "monteCarloProgress" ? progress : true);
+    },
+  };
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(WindowCopyProvider, { copyId }, children);
+  const mount = () => renderHook(() => useErrorAnalysis({ design: active, evalMode: "front", noLayersMessage: "no layers" }), { wrapper });
+  const requests = (operation: string) => calls.filter(call => call.operation === operation);
+  const records = Array.from({ length: 5 }, (_, i) => ({ i: i + 1, dThkF: [i] }));
+  const spread = { x: [500], mean: [40], theory: [40], stdev: [0], envLower: [40], envUpper: [40], validCounts: [5] };
+  let hook = mount();
+  try {
+    await act(async () => {
+      void hook.result.current.handleRun();
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(hook.result.current.progress).toEqual({ i: 4, total: 10 });
+    hook.unmount();
+    progress = { i: 5, total: 10 };
+    await vi.advanceTimersByTimeAsync(200);
+    hook = mount();
+    expect(hook.result.current.sampling).toBe(true);
+    expect(hook.result.current.progress).toEqual(progress);
+    expect(requests("monteCarloRun")).toHaveLength(1);
+    expect(requests("monteCarloStop")).toHaveLength(0);
+    act(() => hook.result.current.stop());
+    expect(requests("monteCarloStop")[0]?.payload.runId).toBe(requests("monteCarloRun")[0]?.payload.runId);
+    await act(async () => { finishSampling({ nTrials: records.length, seed: 1, trials: records }); });
+    expect(hook.result.current.sampling).toBe(false);
+    expect(hook.result.current.running).toBe(true);
+
+    hook.unmount();
+    progress = { i: 2, total: records.length };
+    await vi.advanceTimersByTimeAsync(200);
+    hook = mount();
+    expect(hook.result.current.progress).toEqual(progress);
+    expect(requests("monteCarloView")).toHaveLength(1);
+    expect(requests("monteCarloStop")).toHaveLength(1);
+    hook.unmount();
+    await act(async () => { finishView(spread); });
+    hook = mount();
+    expect(hook.result.current.selectedView?.spread).toEqual(spread);
+    expect(hook.result.current.running).toBe(false);
+    expect(requests("monteCarloView")).toHaveLength(1);
+  } finally {
+    hook.unmount();
+    releaseWindowCopy(copyId);
+    delete host.electronAPI;
+    vi.useRealTimers();
+  }
 });
 
 it("keeps progress and completion from a stopped run out of its replacement", async () => {
