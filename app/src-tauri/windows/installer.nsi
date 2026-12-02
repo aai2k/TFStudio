@@ -209,6 +209,7 @@ Function TFStudioUpgradePage
   Call TFStudioLegacyLocation
   GetFullPathName $0 "$INSTDIR"
   ${If} $0 != $TFStudioFoundDir
+  ${OrIf} $TFStudioFoundDir == ""
   ${OrIf} $PassiveMode = 1
     Abort
   ${EndIf}
