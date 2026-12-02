@@ -3,7 +3,7 @@
 //! main process gave, so the UI code that reads them is the JavaScript app's own.
 
 use super::design::AppState;
-use crate::host::catalogs::Catalogs;
+use crate::host::catalogs::{Catalogs, SaveMode};
 use crate::host::paths::UserPaths;
 use crate::host::portable::Places;
 use crate::host::projects::{ProjectAliases, Projects};
@@ -412,24 +412,86 @@ fn a_catalog_reload_replaces_the_material_used_in_native_spectra() {
         std::fs::write(&file, catalog.to_string()).unwrap();
         let refreshed = reload_catalogs(Catalogs { dir: dir.clone() }, &state, None);
         assert_eq!(refreshed["catalogs"]["lab"], catalog);
-        let payload = json!({
-            "designs": [{"name": "Uncoated glass", "incidentMedium": "builtin:Air",
-                "substrate": {"material": "lab:Glass", "thickness": 1}}],
-            "params": {"lambdas": [550]}, "evalModes": ["front"],
-        });
-        let catalogs = state.session().catalogs().cloned();
-        let spectrum = crate::analysis::evaluate("opticalSpectra", payload, catalogs).unwrap();
-        let reflected = spectrum[0]["series"][0]["R"][0].as_f64().unwrap();
-        assert!((reflected - expected).abs() < 1e-12, "n={index}: R={reflected}");
+        assert_catalog_reflectance(&state, expected);
     }
     std::fs::remove_file(file).unwrap();
     std::fs::remove_dir(user).unwrap();
     std::fs::remove_dir(dir).unwrap();
 }
 
+#[cfg(test)]
+fn assert_catalog_reflectance(state: &AppState, expected: f64) {
+    let payload = json!({
+        "designs": [{"name": "Uncoated glass", "incidentMedium": "builtin:Air",
+            "substrate": {"material": "lab:Glass", "thickness": 1},
+            "materials": {"lab:Glass": {"id": "Glass", "name": "Glass", "catalogUid": "same-uid",
+                "formulaNum": 102, "coefficients": [1.5]}}}],
+        "params": {"lambdas": [550]}, "evalModes": ["front"],
+    });
+    let catalogs = state.session().catalogs().cloned();
+    let spectrum = crate::analysis::evaluate("opticalSpectra", payload, catalogs).unwrap();
+    let reflected = spectrum[0]["series"][0]["R"][0].as_f64().unwrap();
+    assert!((reflected - expected).abs() < 1e-12, "expected R={expected}, got R={reflected}");
+}
+
+#[cfg(test)]
+#[test]
+fn saving_and_deleting_a_catalog_update_native_spectra_without_refreshing() {
+    let dir = std::env::temp_dir().join(format!("tf-save-catalog-{}", std::process::id()));
+    let source = Catalogs { dir: dir.clone() };
+    let state = AppState::default();
+    let mut catalog = json!({"id": "lab", "name": "Lab", "source": "user", "uid": "same-uid",
+        "materials": {"Glass": {"id": "Glass", "name": "Glass", "formulaNum": 102, "coefficients": [1.5]}}});
+    assert_eq!(source.save(&catalog, None, SaveMode::Edit)["success"], true);
+    reload_catalogs(Catalogs { dir: dir.clone() }, &state, None);
+    assert_catalog_reflectance(&state, 0.04);
+
+    catalog["materials"]["Glass"]["coefficients"][0] = json!(2.0);
+    let refused = save_catalog(&source, &catalog, Some(-1.0), SaveMode::Edit, Some(&state));
+    assert_eq!(refused["error"], "changed-on-disk");
+    assert_catalog_reflectance(&state, 0.04);
+    let saved = save_catalog(&source, &catalog, refused["mtime"].as_f64(), SaveMode::Edit, Some(&state));
+    assert_eq!(saved["success"], true);
+    assert_catalog_reflectance(&state, 1.0 / 9.0);
+
+    assert_eq!(delete_catalog(&source, "lab", true, Some(&state))["success"], true);
+    assert_catalog_reflectance(&state, 0.04);
+    std::fs::remove_dir(dir.join("user")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
+fn edit_analysis_catalogs(app_state: &AppState, edit: impl FnOnce(&mut tf_materials::Catalogs)) {
+    let mut session = app_state.session();
+    let mut catalogs = session.catalogs().map(|catalogs| (**catalogs).clone()).unwrap_or_default();
+    edit(&mut catalogs);
+    session.set_catalogs(Arc::new(catalogs));
+}
+
+fn save_catalog(source: &Catalogs, catalog: &Value, expected_mtime: Option<f64>, mode: SaveMode, app_state: Option<&AppState>) -> Value {
+    let answer = source.save(catalog, expected_mtime, mode);
+    if let Some(app_state) = app_state {
+        let saved = if answer["success"] == true {
+            source.read_saved(catalog)
+        } else {
+            // The renderer may adopt this disk version after declining to overwrite it.
+            answer.get("catalog").cloned()
+        };
+        if let Some(saved) = saved.and_then(|value| tf_materials::Catalog::from_value(value).ok()) {
+            edit_analysis_catalogs(app_state, |catalogs| catalogs.insert(saved));
+        }
+    }
+    answer
+}
+
 #[tauri::command]
-pub fn host_save_catalog(catalog: Value, expected_mtime: Option<f64>, mode: Option<crate::host::catalogs::SaveMode>, state: State<'_, HostState>) -> Value {
-    catalogs_of(&state).save(&catalog, expected_mtime, mode.unwrap_or_default())
+pub fn host_save_catalog(
+    catalog: Value, expected_mtime: Option<f64>, mode: Option<SaveMode>,
+    state: State<'_, HostState>, app_state: State<'_, AppState>,
+) -> Value {
+    let paths = state.paths();
+    let source = Catalogs { dir: paths.root.join("Materials") };
+    let analysis = crate::desktop::analysis_materials_override().is_none().then_some(&*app_state);
+    save_catalog(&source, &catalog, expected_mtime, mode.unwrap_or_default(), analysis)
 }
 
 #[tauri::command]
@@ -440,10 +502,25 @@ pub(crate) fn host_record_agf_source(
         .map_err(|e| e.to_string())
 }
 
+fn delete_catalog(source: &Catalogs, id: &str, permanent: bool, app_state: Option<&AppState>) -> Value {
+    let answer = source.delete(id, permanent);
+    if let Some(app_state) = app_state
+        && answer["success"] == true
+    {
+        edit_analysis_catalogs(app_state, |catalogs| catalogs.remove(id));
+    }
+    answer
+}
+
 #[tauri::command]
-pub fn host_delete_catalog(catalog_id: String, options: Option<Value>, state: State<'_, HostState>) -> Value {
+pub fn host_delete_catalog(
+    catalog_id: String, options: Option<Value>, state: State<'_, HostState>, app_state: State<'_, AppState>,
+) -> Value {
     let permanent = options.as_ref().and_then(|o| o.get("permanent")).and_then(Value::as_bool).unwrap_or(false);
-    catalogs_of(&state).delete(&catalog_id, permanent)
+    let paths = state.paths();
+    let source = Catalogs { dir: paths.root.join("Materials") };
+    let analysis = crate::desktop::analysis_materials_override().is_none().then_some(&*app_state);
+    delete_catalog(&source, &catalog_id, permanent, analysis)
 }
 
 #[tauri::command]

@@ -24,6 +24,15 @@ pub(super) fn document(bytes: &[u8]) -> Option<Value> {
 }
 
 impl Catalogs {
+    /// Reads the record of a saved catalog, including the stamp supplied to older files.
+    pub fn read_saved(&self, catalog: &Value) -> Option<Value> {
+        let id = catalog.get("id")?.as_str()?;
+        let path = self.file_of(id, catalog.get("source").and_then(Value::as_str));
+        let mut saved = document(&fs::read(&path).ok()?)?;
+        super::agf_sources::apply(path.parent()?, &mut saved);
+        (saved["id"].as_str() == Some(id)).then_some(saved)
+    }
+
     /// Saves a catalog and returns the new file time. A conflicting edit returns the current
     /// contents and time so the renderer can ask about the affected materials.
     pub fn save(&self, catalog: &Value, expected_mtime: Option<f64>, mode: SaveMode) -> Value {

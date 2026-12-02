@@ -131,6 +131,12 @@ export function persistCatalog(cat: Catalog | null | undefined, removed: Removed
     const pending = api?.saveCatalog
         ? watchWrite(saveCatalogFile(api, cat, edit, mode), cat.id, cat.name, 'save')
         : Promise.resolve(null);
+    // The desktop write also updates the catalog used by native calculations.
+    // Notify analysis windows only once that snapshot has caught up.
+    if (api?.nativeWindows) return pending.then(result => {
+        notifyCatalogsChanged(removed);
+        return result;
+    });
     notifyCatalogsChanged(removed);
     return pending;
 }

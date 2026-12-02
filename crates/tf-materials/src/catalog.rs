@@ -19,6 +19,7 @@
 use crate::{Material, MaterialError, MaterialRecord};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// The sources whose catalogs can differ between two computers that give them one id: the
 /// user's own, and those made from files the user put in.
@@ -130,7 +131,7 @@ fn material_of(record: &Value) -> Option<Material> {
 /// The catalogs a computer holds, by id.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Catalogs {
-    by_id: BTreeMap<String, Catalog>,
+    by_id: BTreeMap<String, Arc<Catalog>>,
 }
 
 impl Catalogs {
@@ -141,11 +142,15 @@ impl Catalogs {
 
     /// Adds `catalog`, replacing one of the same id: the last one loaded wins.
     pub fn insert(&mut self, catalog: Catalog) {
-        self.by_id.insert(catalog.id.clone(), catalog);
+        self.by_id.insert(catalog.id.clone(), Arc::new(catalog));
+    }
+
+    pub fn remove(&mut self, id: &str) {
+        self.by_id.remove(id);
     }
 
     pub fn get(&self, id: &str) -> Option<&Catalog> {
-        self.by_id.get(id)
+        self.by_id.get(id).map(Arc::as_ref)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -154,7 +159,7 @@ impl Catalogs {
 
     /// The catalogs by name, as a list is shown.
     pub fn list(&self) -> Vec<&Catalog> {
-        let mut catalogs: Vec<&Catalog> = self.by_id.values().collect();
+        let mut catalogs: Vec<&Catalog> = self.by_id.values().map(Arc::as_ref).collect();
         catalogs.sort_by_cached_key(|c| (c.name.to_lowercase(), c.name.clone()));
         catalogs
     }
