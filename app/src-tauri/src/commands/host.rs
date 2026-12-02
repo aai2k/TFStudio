@@ -2,6 +2,8 @@
 //! system file manager. The answers are the `{ success, ... }` objects the JavaScript app's
 //! main process gave, so the UI code that reads them is the JavaScript app's own.
 
+use super::design::AppState;
+use crate::host::catalogs::Catalogs;
 use crate::host::paths::UserPaths;
 use crate::host::portable::Places;
 use crate::host::projects::{ProjectAliases, Projects};
@@ -10,7 +12,7 @@ use crate::host::settings;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -366,13 +368,63 @@ pub fn host_reveal_user_path(key: Option<String>, state: State<'_, HostState>) -
     }
 }
 
-fn catalogs_of(state: &HostState) -> crate::host::catalogs::Catalogs {
-    crate::host::catalogs::Catalogs { dir: state.materials_dir() }
+fn catalogs_of(state: &HostState) -> Catalogs {
+    Catalogs { dir: state.materials_dir() }
+}
+
+fn reload_catalogs(source: Catalogs, app_state: &AppState, analysis_override: Option<PathBuf>) -> Value {
+    let response = source.load_all();
+    if let Some(path) = analysis_override {
+        app_state.load_catalogs(&path);
+    } else {
+        // Use the same records for native analysis and the renderer so a
+        // refresh cannot mix current catalog data with the startup snapshot.
+        let mut analysis_catalogs = tf_materials::Catalogs::default();
+        for value in response["catalogs"].as_object().into_iter().flat_map(Map::values) {
+            if let Ok(catalog) = tf_materials::Catalog::from_value(value.clone()) {
+                analysis_catalogs.insert(catalog);
+            }
+        }
+        app_state.session().set_catalogs(Arc::new(analysis_catalogs));
+    }
+    response
 }
 
 #[tauri::command]
-pub fn host_load_catalogs(state: State<'_, HostState>) -> Value {
-    catalogs_of(&state).load_all()
+pub fn host_load_catalogs(state: State<'_, HostState>, app_state: State<'_, AppState>) -> Value {
+    let paths = state.paths();
+    let source = Catalogs { dir: paths.root.join("Materials") };
+    reload_catalogs(source, &app_state, crate::desktop::analysis_materials_override())
+}
+
+#[cfg(test)]
+#[test]
+fn a_catalog_reload_replaces_the_material_used_in_native_spectra() {
+    let dir = std::env::temp_dir().join(format!("tf-refresh-catalogs-{}", std::process::id()));
+    let user = dir.join("user");
+    std::fs::create_dir_all(&user).unwrap();
+    let file = user.join("lab.catalog.json");
+    let state = AppState::default();
+    for (index, expected) in [(1.5, 0.04), (2.0, 1.0 / 9.0)] {
+        let glass = json!({"id": "Glass", "name": "Glass", "formulaNum": 102, "coefficients": [index]});
+        let catalog = json!({"id": "lab", "name": "Lab", "source": "user", "uid": "same-uid",
+            "materials": {"Glass": glass}});
+        std::fs::write(&file, catalog.to_string()).unwrap();
+        let refreshed = reload_catalogs(Catalogs { dir: dir.clone() }, &state, None);
+        assert_eq!(refreshed["catalogs"]["lab"], catalog);
+        let payload = json!({
+            "designs": [{"name": "Uncoated glass", "incidentMedium": "builtin:Air",
+                "substrate": {"material": "lab:Glass", "thickness": 1}}],
+            "params": {"lambdas": [550]}, "evalModes": ["front"],
+        });
+        let catalogs = state.session().catalogs().cloned();
+        let spectrum = crate::analysis::evaluate("opticalSpectra", payload, catalogs).unwrap();
+        let reflected = spectrum[0]["series"][0]["R"][0].as_f64().unwrap();
+        assert!((reflected - expected).abs() < 1e-12, "n={index}: R={reflected}");
+    }
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(user).unwrap();
+    std::fs::remove_dir(dir).unwrap();
 }
 
 #[tauri::command]

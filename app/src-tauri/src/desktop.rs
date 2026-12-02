@@ -9,10 +9,8 @@ use tauri::Manager;
 /// checking the app against a folder of catalogs made for the check.
 const MATERIALS_DIR_VARIABLE: &str = "TFSTUDIO_MATERIALS_DIR";
 
-/// The folder the catalogs are read from: the Materials folder of the data folder this run uses,
-/// unless the environment names another.
-fn materials_dir(host: &commands::host::HostState) -> PathBuf {
-    std::env::var_os(MATERIALS_DIR_VARIABLE).map_or_else(|| host.materials_dir(), PathBuf::from)
+pub(crate) fn analysis_materials_override() -> Option<PathBuf> {
+    std::env::var_os(MATERIALS_DIR_VARIABLE).map(PathBuf::from)
 }
 
 /// What a later start of this copy of the app asked of the running one: the design file it was
@@ -80,7 +78,7 @@ pub fn run() {
         })
         .setup(move |app| {
             let host = commands::host::HostState::new(&places, open)?;
-            let materials = materials_dir(&host);
+            let materials = analysis_materials_override().unwrap_or_else(|| host.materials_dir());
             app.manage(host);
             let state = app.state::<AppState>();
             state.load_catalogs(&materials);

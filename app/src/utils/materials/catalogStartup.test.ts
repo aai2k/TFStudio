@@ -14,19 +14,26 @@ it('preserves glass edits for an unchanged AGF and refreshes a changed source', 
     const source = { sourceFile: 'Lab.agf', sourceMtime: opalTime, sourceSize: agf.length };
     const input = { ...lab, ...source };
     const scanAgfDir = vi.fn().mockResolvedValue({ success: true, files: [glassFile('Lab.agf')] });
-    const saveCatalog = vi.fn().mockResolvedValue({ success: true });
+    const loadCatalogs = vi.fn().mockResolvedValue({ success: true, catalogs: { lab: input }, agfNames: ['lab'] });
+    let finishSave!: (answer: { success: boolean }) => void;
+    const saveCatalog = vi.fn((_catalog: unknown, _mtime: unknown, _mode: string) =>
+        new Promise<{ success: boolean }>(resolve => { finishSave = resolve; }));
     vi.stubGlobal('electronAPI', {
-        loadCatalogs: async () => ({ success: true, catalogs: { lab: input }, agfNames: ['lab'] }),
-        scanAgfDir, saveCatalog,
+        loadCatalogs, scanAgfDir, saveCatalog,
     });
     await loadCatalogsFromDisk();
     expect(getCatalog('lab')?.materials['N-BK7']?.nd).toBe(1.77777);
     expect(saveCatalog).not.toHaveBeenCalled();
     scanAgfDir.mockResolvedValue({ success: true, files: [{ ...glassFile('Lab.agf'), mtimeMs: opalTime + 1 }] });
-    await loadCatalogsFromDisk();
+    const refresh = loadCatalogsFromDisk();
+    await vi.waitFor(() => expect(saveCatalog).toHaveBeenCalledOnce());
+    expect(loadCatalogs).toHaveBeenCalledTimes(2);
+    finishSave({ success: true });
+    await refresh;
     expect(getCatalog('lab')?.materials['N-BK7']?.nd).toBe(1.5168);
     expect(saveCatalog).toHaveBeenCalledOnce();
     expect(saveCatalog.mock.calls[0]![2]).toBe('refresh');
+    expect(loadCatalogs).toHaveBeenCalledTimes(3);
 });
 
 it('records older AGF source metadata separately and avoids occupied filenames', async () => {

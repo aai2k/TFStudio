@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { announceRefreshAll } from '../../../../state/refreshAll.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { useWindowProgress } from '../../windowProgress.js';
 import { releaseWindowCopy, WindowCopyProvider } from '../../windowSession.js';
@@ -19,7 +20,7 @@ const second = design('second');
 const samples = { nTrials: 1, seed: 1, trials: [{ i: 1, dThkF: [1] }] };
 const spread = { x: [500], mean: [40], theory: [40], stdev: [0], envLower: [40], envUpper: [40], validCounts: [1] };
 
-type Request = { runId: string; design?: { id: string } };
+type Request = { runId: string; design?: Pick<typeof first, 'id' | 'frontLayers'>; options?: { seed?: number; nTrials?: number } };
 type Job = Request & { finish: (value: object) => void };
 const runs: Job[] = [];
 const views: Job[] = [];
@@ -106,6 +107,44 @@ it('evaluates the newly selected design when the user returns to the tab', async
     expect(views.map(view => view.design?.id)).toEqual([second.id, second.id]);
     await act(async () => { views[1]!.finish(spread); });
     expect(tool.result.current.selectedView?.spread).toEqual(spread);
+});
+
+it('refreshes completed trials against the current design without restarting a pending job', async () => {
+    const tool = openWindow();
+    const refresh = async () => {
+        act(() => { announceRefreshAll([first.id]); });
+        await act(() => vi.advanceTimersByTimeAsync(0));
+    };
+    act(() => {
+        tool.result.current.setSeed(18);
+        tool.result.current.setNTrials(1);
+    });
+    await refresh();
+    expect(runs).toHaveLength(0);
+
+    await tool.start();
+    await refresh();
+    expect(runs).toHaveLength(1);
+    await act(async () => { runs[0]!.finish(samples); });
+    await refresh();
+    expect(runs).toHaveLength(1);
+    expect(stopped).toEqual([]);
+    await act(async () => { views[0]!.finish(spread); });
+    const original = tool.result.current.result!.snapshot;
+
+    const changed = { ...first, frontLayers: [{ ...first.frontLayers[0]!, thickness: 120 }] };
+    tool.show(changed, true);
+    await refresh();
+    expect(runs).toHaveLength(2);
+    expect(runs[1]).toMatchObject({ design: changed, options: { seed: 18, nTrials: 1 } });
+    expect(original.design.frontLayers?.[0]?.thickness).toBe(100);
+    await refresh();
+    expect(runs).toHaveLength(2);
+
+    await act(async () => { runs[1]!.finish(samples); });
+    await act(async () => { views[1]!.finish(spread); });
+    expect(tool.result.current.result?.snapshot.design.frontLayers?.[0]?.thickness).toBe(120);
+    expect(stopped).toEqual([]);
 });
 
 it.each(['hidden on another design', 'between docking mounts'])('finishes the accepted sampling and view %s', async situation => {

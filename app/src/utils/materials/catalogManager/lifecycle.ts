@@ -80,7 +80,7 @@ function refreshedMaterials(existing: Catalog, cat: Catalog) {
  * saved as the edit of the materials it adds or replaces, so one made over a
  * file another copy of TFStudio wrote since keeps that copy's materials.
  */
-export function addCatalog(catalogData: CatalogInput, mode?: CatalogSaveMode) {
+export function addCatalog(catalogData: CatalogInput, mode?: CatalogSaveMode, onSave?: (write: ReturnType<typeof persistCatalog>) => void) {
     const catalogs = getRegistry();
     if (catalogData.id === 'builtin') throw new Error('Cannot override builtin catalog');
     const cat = normalizeCatalogMaterials({ ...catalogData, source: catalogData.source || 'agf' });
@@ -92,7 +92,8 @@ export function addCatalog(catalogData: CatalogInput, mode?: CatalogSaveMode) {
     const uid = cat.uid || existing?.uid || (STAMPED_SOURCES.has(cat.source) ? newCatalogUid() : null);
     if (uid) cat.uid = uid;
     catalogs[cat.id] = cat;
-    persistCatalog(cat, null, existing ? { materials: refreshedMaterials(existing, cat) } : null, mode);
+    const write = persistCatalog(cat, null, existing ? { materials: refreshedMaterials(existing, cat) } : null, mode);
+    onSave?.(write);
     return cat;
 }
 

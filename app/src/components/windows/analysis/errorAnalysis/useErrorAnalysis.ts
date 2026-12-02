@@ -1,5 +1,6 @@
 import { normalizeSeed, randomSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { environmentsOf, hasEnvironments } from '../../../../utils/environments/environments.js';
+import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
 import { startMonteCarloRun } from './monteCarloRun.js';
 import { monteCarloJobs, type SamplingHandle } from './monteCarloJobs.js';
 import { hasPerturbableLayers } from './trialModel.js';
@@ -183,6 +184,10 @@ export function useErrorAnalysis({ design, evalMode, noLayersMessage }: { design
     }), [design, params, evalMode, char, nTrials, corridorSigma, threads,
         rmsAbsNm, rmsRelPct, rmsReN, rmsImN, distribution, perMaterial, keepOPT, seed, environments,
         noLayersMessage, setResult, jobs]);
+
+    useAfterRefreshAll(() => {
+        if (result && !jobs.runRef.current && !jobs.getSnapshot().viewStatus?.progress) void run();
+    });
 
     const stop = () => {
         if (sampling) jobs.runRef.current?.stop();

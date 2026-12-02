@@ -13,7 +13,8 @@ import type { Catalog } from './catalogManager/state.js';
 type CatalogRecord = NonNullable<Parameters<typeof initCatalogs>[0]>;
 type AgfFile = { fileName: string; text: string; size?: number; mtimeMs?: number };
 type AgfSource = { sourceFile: string; sourceSize: number; sourceMtime: number };
-type ScanOptions = { force?: boolean; occupied?: Set<string>; remember?: (id: string, uid: string, source: AgfSource) => void };
+type ScanOptions = { force?: boolean; occupied?: Set<string>; remember?: (id: string, uid: string, source: AgfSource) => void;
+    onSave?: Parameters<typeof addCatalog>[2] };
 type CatalogHost = Window & { electronAPI?: {
     saveCatalog?: (catalog: Catalog, expectedMtime?: number, mode?: 'create' | 'scan' | 'refresh') => Promise<{ success?: boolean }>;
     recordAgfSource?: (id: string, uid: string, source: AgfSource) => Promise<void>;
@@ -108,7 +109,7 @@ const sourceFields = (file: AgfFile) => ({ sourceFile: file.fileName, sourceSize
  * @param {{ fileName: string, text: string, size?: number, mtimeMs?: number }} file
  * @returns {{ catalog: Object, rejected: Array }|null} null when nothing was rebuilt
  */
-export function registerAgfFile(file: AgfFile, { force = false, occupied, remember }: ScanOptions = {}) {
+export function registerAgfFile(file: AgfFile, { force = false, occupied, remember, onSave }: ScanOptions = {}) {
     const catalogs = getCatalogs();
     let parsed: ReturnType<typeof parseAGF> | null = null;
     const parse = () => parsed || (parsed = parseAGF(file.text, 'agf'));
@@ -125,11 +126,11 @@ export function registerAgfFile(file: AgfFile, { force = false, occupied, rememb
 
     const { materials, rejected } = parse();
     const catalog = existing
-        ? addCatalog({ ...existing, ...sourceFields(file), materials: { ...existing.materials, ...materials } }, force ? undefined : 'refresh')
+        ? addCatalog({ ...existing, ...sourceFields(file), materials: { ...existing.materials, ...materials } }, force ? undefined : 'refresh', onSave)
         : addCatalog({
             id: newAgfId(file.fileName, catalogs, occupied), name: baseName(file.fileName) || 'AGF',
             source: 'agf', ...sourceFields(file), materials,
-        }, force ? 'create' : 'scan');
+        }, force ? 'create' : 'scan', onSave);
     return { catalog, rejected };
 }
 
@@ -143,13 +144,17 @@ async function scanAndRegisterAgfCatalogs(occupied: Set<string>) {
     try { agfResult = await (window as CatalogHost).electronAPI!.scanAgfDir!(); } catch (_) { return; }
     if (!agfResult?.success) return;
     const writes: Promise<void>[] = [];
+    let updated = false;
+    const onSave: NonNullable<ScanOptions['onSave']> = write => {
+        writes.push(write.then(answer => { updated ||= answer?.success === true; }));
+    };
     const remember = (id: string, uid: string, source: AgfSource) => {
         const saved = (window as CatalogHost).electronAPI?.recordAgfSource?.(id, uid, source);
         if (saved) writes.push(saved.catch(error => { console.warn('AGF source record:', error); }));
     };
     for (const file of agfResult.files) {
         try {
-            const result = registerAgfFile(file, { occupied, remember });
+            const result = registerAgfFile(file, { occupied, remember, onSave });
             for (const glass of result?.rejected || []) {
                 console.warn(`AGF ${file.fileName}: glass "${glass.name}" not imported, formula number "${glass.formula}" is not a Zemax formula.`);
             }
@@ -158,6 +163,7 @@ async function scanAndRegisterAgfCatalogs(occupied: Set<string>) {
         }
     }
     await Promise.all(writes);
+    return updated;
 }
 
 /**
@@ -170,6 +176,7 @@ export async function loadCatalogsFromDisk() {
     let fileTimes: Record<string, number> = {};
     let unreadable: unknown[] = [];
     let agfNames: string[] = [];
+    let migrated = false;
 
     const api = (window as CatalogHost).electronAPI;
     if (api?.loadCatalogs) {
@@ -179,14 +186,21 @@ export async function loadCatalogsFromDisk() {
             fileTimes = result.mtimes || {};
             agfNames = result.agfNames || [];
             const save = api.saveCatalog;
-            if (save) await migrateStoredCatalogs(persistedCatalogs, cat => save(cat, undefined, 'create'));
+            if (save) await migrateStoredCatalogs(persistedCatalogs, async cat => {
+                const answer = await save(cat, undefined, 'create');
+                migrated ||= answer?.success === true;
+                return answer;
+            });
         }
         unreadable = result.unreadable || [];
     }
 
     initCatalogs(persistedCatalogs, fileTimes);
 
-    await scanAndRegisterAgfCatalogs(new Set(agfNames.map(id => id.toLowerCase())));
+    const updated = await scanAndRegisterAgfCatalogs(new Set(agfNames.map(id => id.toLowerCase())));
+    // The disk read also supplies the native analysis catalog snapshot. Bring
+    // it up to date if the migration or AGF scan wrote a catalog after that read.
+    if (migrated || updated) await api?.loadCatalogs?.();
 
     // Notify any already-mounted catalog consumers to refresh.
     window.dispatchEvent(new CustomEvent('catalogs-loaded', { detail: { unreadable } }));
