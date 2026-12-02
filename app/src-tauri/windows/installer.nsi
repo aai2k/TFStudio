@@ -869,9 +869,14 @@ Function TFStudioSelectRegistration
   StrCpy $TFStudioRegistration "${PRODUCTNAME}"
   StrCpy $TFStudioFindDir ""
   Call TFStudioFindSelected
-  ${If} $TFStudioFoundKey == ""
+  ; A registered copy keeps its uninstall entry even if its folder is unavailable.
+  ClearErrors
+  EnumRegValue $0 SHCTX "${UNINSTKEY}" 0
+  ${If} ${Errors}
+  ${AndIf} $TFStudioFoundKey == ""
     Call TFStudioLegacyLocation
-    ${If} $TFStudioFoundDir == ""
+    ReadRegStr $0 SHCTX "${TFSTUDIO_ELECTRON_ARP}" "UninstallString"
+    ${If} $0 == ""
     ${OrIf} $TFStudioFoundDir == $INSTDIR
       Return
     ${EndIf}

@@ -34,6 +34,25 @@ def check_side_by_side(setup, prior, separate, output, version):
     return {"wizard": wizard, "registrations": entries, "protected": verify_install_tree(prior, before)}
 
 
+def check_unavailable_predecessor(setup, prior, separate, version):
+    original = registrations()
+    unavailable = prior.with_name("Unavailable Rust installation")
+    prior.rename(unavailable)
+    try:
+        run_setup(setup, "/currentuser", "/D=" + str(separate))
+        exe, uninstaller = installed(version, separate, "user", alongside=True)
+        entries = verify_separate_registration(original)
+        run_setup(setup, "/currentuser")
+        if prior.exists() or verify_separate_registration(original) != entries:
+            raise AssertionError("Setup did not select the available installation by default")
+        run_setup(uninstaller)
+        wait_removed(exe, remaining=original)
+    finally:
+        if not prior.exists():
+            unavailable.rename(prior)
+    return entries
+
+
 def native_upgrade(options, report):
     new = options.installer.resolve(strict=True)
     version = candidate_version(new)
@@ -69,6 +88,7 @@ def native_upgrade(options, report):
         before_install = snapshot([settings])
         output = options.report.with_suffix(".wizard") if options.report else work / "wizard"
         report["sideBySide"] = check_side_by_side(new, install, work / "Second Rust installation", output, version)
+        report["unavailablePredecessor"] = check_unavailable_predecessor(new, install, work / "Available Rust installation", version)
         wizard = drive_wizard(new, install, output, "native-upgrade")
         report["wizard"] = wizard
         exe, uninstaller = installed(version, install, "user")
