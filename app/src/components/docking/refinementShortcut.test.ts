@@ -10,8 +10,9 @@ import { saveLayout } from './layoutStorage.js';
 import { makeGroup, makeSplit, newTabId, type DockNode } from './treeUtils.js';
 
 const copy = () => ({ id: newTabId(), toolId: 'refinement', title: en.windowTitles.refinement });
+const editor = () => ({ id: newTabId(), toolId: 'design-editor', title: en.windowTitles['design-editor'] });
 const f5 = (target: HTMLElement | Window) => fireEvent.keyDown(target, { key: 'F5' });
-const cycles = (root: HTMLElement) => within(root).getByRole('combobox', { name: /^Cycles/ });
+const limitIn = (root: HTMLElement) => within(root).getByRole('combobox', { name: en.refinement.maxIterations });
 
 function openRefinements(tree: DockNode, floats: ReturnType<typeof copy>[] = []) {
     vi.stubGlobal('electronAPI', { nativeWindows: true, analysisEvaluate: async () => null });
@@ -30,6 +31,14 @@ function openRefinements(tree: DockNode, floats: ReturnType<typeof copy>[] = [])
     return { view, run };
 }
 
+function floatFrame() {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const win = frame.contentWindow!;
+    vi.spyOn(window, 'open').mockReturnValue(win);
+    vi.spyOn(win, 'close').mockImplementation(() => {});
+    return { frame, win };
+}
+
 afterEach(async () => {
     await act(async () => cleanup());
     vi.restoreAllMocks();
@@ -38,12 +47,10 @@ afterEach(async () => {
 });
 
 it('runs and stops only the focused Refinement when two dock groups show it', async () => {
-    const editor = { id: newTabId(), toolId: 'design-editor', title: en.windowTitles['design-editor'] };
-    const { view, run } = openRefinements(makeSplit('h', [makeGroup([copy(), editor]), makeGroup([copy()])]));
+    const designTab = editor();
+    const { view, run } = openRefinements(makeSplit('h', [makeGroup([copy(), designTab]), makeGroup([copy()])]));
     const [left, right] = view.container.querySelectorAll<HTMLElement>('[data-dockgroup-root]');
-    expect(f5(window)).toBe(false);
-    expect(run).not.toHaveBeenCalled();
-    const limit = cycles(right!);
+    const limit = limitIn(right!);
     fireEvent.change(limit, { target: { value: '5' } });
     limit.focus();
     f5(limit);
@@ -60,21 +67,53 @@ it('runs and stops only the focused Refinement when two dock groups show it', as
     expect(signal.aborted).toBe(true);
     expect(run).toHaveBeenCalledOnce();
 
-    fireEvent.click(within(left!).getByText(editor.title));
+    fireEvent.click(within(left!).getByText(designTab.title));
     f5(window);
     expect(run.mock.calls.map(call => call[2].maxIter)).toEqual([5, 5]);
 });
 
-it('uses the floating window for F5 and commits the cycle field in its document', async () => {
-    const frame = document.body.appendChild(document.createElement('iframe'));
-    const win = frame.contentWindow!;
-    vi.spyOn(window, 'open').mockReturnValue(win);
-    vi.spyOn(win, 'close').mockImplementation(() => {});
+it('opens and runs Refinement with no existing copy and ignores key repeats', async () => {
+    const { view, run } = openRefinements(makeGroup([editor()]));
+    expect(fireEvent.keyDown(window, { key: 'F5', shiftKey: true })).toBe(true);
+    expect(run).not.toHaveBeenCalled();
+    await act(async () => {
+        expect(f5(window)).toBe(false);
+        expect(f5(window)).toBe(false);
+        expect(fireEvent.keyDown(window, { key: 'F5', repeat: true })).toBe(false);
+    });
+    expect(within(view.container).getByRole('button', { name: en.refinement.stop })).toBeTruthy();
+    expect(run).toHaveBeenCalledOnce();
+    expect(fireEvent.keyDown(window, { key: 'F5', repeat: true })).toBe(false);
+    expect(run.mock.calls[0]![3]!.signal!.aborted).toBe(false);
+});
+
+it('reactivates a hidden copy and uses its settings', async () => {
+    const designTab = editor();
+    const { view, run } = openRefinements(makeGroup([copy(), designTab]));
+    fireEvent.change(limitIn(view.container), { target: { value: '5' } });
+    fireEvent.click(within(view.container).getByText(designTab.title));
+    expect(within(view.container).queryByRole('combobox', { name: en.refinement.maxIterations })).toBeNull();
+    await act(async () => { expect(f5(window)).toBe(false); });
+    expect(within(view.container).getByRole('button', { name: en.refinement.stop })).toBeTruthy();
+    expect(within(view.container).getAllByText(en.windowTitles.refinement)).toHaveLength(1);
+    expect(run.mock.calls.map(call => call[2].maxIter)).toEqual([5]);
+});
+
+it('uses the first visible copy until a dock group is focused', () => {
+    const { view, run } = openRefinements(makeSplit('h', [makeGroup([copy()]), makeGroup([copy()])]));
+    const left = view.container.querySelector<HTMLElement>('[data-dockgroup-root]')!;
+    fireEvent.change(limitIn(left), { target: { value: '5' } });
+    expect(f5(window)).toBe(false);
+    expect(run.mock.calls.map(call => call[2].maxIter)).toEqual([5]);
+});
+
+it('uses the floating window for F5 and commits the limit field in its document', async () => {
+    const { frame, win } = floatFrame();
     try {
         const { run } = openRefinements(makeGroup([copy()]), [copy()]);
         const child = win.document.body;
-        fireEvent.change(cycles(child), { target: { value: 'custom' } });
-        const input = within(child).getByLabelText(en.refinement.cycles, { selector: 'input' });
+        fireEvent.change(limitIn(child), { target: { value: 'custom' } });
+        const input = within(child).getByLabelText(en.refinement.maxIterations, { selector: 'input' });
         input.focus();
         fireEvent.change(input, { target: { value: '17' } });
         expect(f5(input)).toBe(false);
@@ -87,6 +126,37 @@ it('uses the floating window for F5 and commits the cycle field in its document'
         expect(signal.aborted).toBe(true);
         f5(window);
         expect(run.mock.calls.map(call => call[2].maxIter)).toEqual([17, null]);
+    } finally {
+        await act(async () => cleanup());
+        frame.remove();
+    }
+});
+
+it('focuses and runs an existing floating Refinement from the main window', async () => {
+    const { frame, win } = floatFrame();
+    const focus = vi.spyOn(win, 'focus').mockImplementation(() => {});
+    try {
+        const { run, view } = openRefinements(makeGroup([editor()]), [copy()]);
+        fireEvent.change(limitIn(win.document.body), { target: { value: '5' } });
+        expect(f5(window)).toBe(false);
+        expect(focus).toHaveBeenCalledOnce();
+        expect(within(view.container).queryByText(en.windowTitles.refinement)).toBeNull();
+        expect(run.mock.calls.map(call => call[2].maxIter)).toEqual([5]);
+    } finally {
+        await act(async () => cleanup());
+        frame.remove();
+    }
+});
+
+it('opens and runs a docked Refinement from a different floating tool', async () => {
+    const { frame, win } = floatFrame();
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
+    try {
+        const { run, view } = openRefinements(makeGroup([editor()]), [editor()]);
+        await act(async () => { expect(f5(win.document.body)).toBe(false); });
+        expect(focus).toHaveBeenCalledOnce();
+        expect(within(view.container).getByRole('button', { name: en.refinement.stop })).toBeTruthy();
+        expect(run).toHaveBeenCalledOnce();
     } finally {
         await act(async () => cleanup());
         frame.remove();

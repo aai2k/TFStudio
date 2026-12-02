@@ -3,7 +3,7 @@ import { createElement, type ContextType, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import * as solver from '../../../../utils/refinement/runRefinement.js';
-import { defaultMaxIter } from '../../../../utils/refinement/methods.js';
+import { automaticMaxIter, defaultMaxIter } from '../../../../utils/refinement/methods.js';
 import { ControlBar } from './ControlBar.js';
 import en from '../../../../constants/locales/en.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
@@ -30,7 +30,7 @@ it('only handles F5 while the mounted Refinement tab is visible', () => {
 });
 
 
-it('sends default and explicit cycle limits for single methods and Try all from the toolbar and F5', async () => {
+it('sends default, automatic and explicit iteration limits from the toolbar and F5', async () => {
     const designContext = { design: { id: 'refinement-cycles', frontLayers: [], backLayers: [],
         meritOperands: [{ id: 'test-min', type: 'MNT', enabled: true, target: 5, weight: 1 }] } } as unknown as ContextType<typeof DesignContext>;
     const run = vi.spyOn(solver, 'runRefinement').mockResolvedValue({
@@ -43,23 +43,23 @@ it('sends default and explicit cycle limits for single methods and Try all from 
     }
     const view = render(createElement(DesignContext.Provider, { value: designContext }, createElement(Toolbar)));
     try {
-        const select = screen.getByRole('combobox', { name: /^Cycles/ }) as HTMLSelectElement;
+        const select = screen.getByRole('combobox', { name: en.refinement.maxIterations }) as HTMLSelectElement;
         const change = (value: string) => fireEvent.change(select, { target: { value } });
         const start = async () => {
             await act(async () => { fireEvent.keyDown(window, { key: 'F5' }); });
             return run.mock.lastCall?.[2];
         };
-        expect(select.value).toBe('automatic');
-        expect((await start())?.maxIter).toBeNull();
+        expect(select.selectedOptions[0]!.textContent).toBe(en.refinement.automaticCycles);
+        expect(await start()).toMatchObject({ maxIter: null, automaticLimits: false });
         change('5');
         expect((await start())?.maxIter).toBe(5);
         change('custom');
-        const custom = screen.getByLabelText(en.refinement.cycles, { selector: 'input' });
+        const custom = screen.getByLabelText(en.refinement.maxIterations, { selector: 'input' });
         fireEvent.change(custom, { target: { value: '10' } });
         fireEvent.blur(custom);
         expect(select.value).toBe('custom');
         expect((await start())?.maxIter).toBe(10);
-        change('automatic');
+        change('default');
         expect((await start())?.maxIter).toBeNull();
         change('custom');
         expect((await start())?.maxIter).toBe(10);
@@ -68,19 +68,23 @@ it('sends default and explicit cycle limits for single methods and Try all from 
         const method = screen.getByRole('combobox', { name: /^Method/ }) as HTMLSelectElement;
         const originalMethod = method.value;
         fireEvent.change(method, { target: { value: 'all' } });
-        expect(screen.getByRole('combobox', { name: en.refinement.cyclesPerMethod })).toBe(select);
         expect(screen.getByLabelText(en.refinement.nRestarts)).toBeInstanceOf(HTMLInputElement);
-        expect(screen.getByText(en.refinement.explicitCyclesHint)).toBeTruthy();
-        expect(await start()).toMatchObject({ method: 'all', maxIter: 10, nRestarts: 20 });
-        change('automatic');
+        expect(await start()).toMatchObject({ method: 'all', maxIter: 10, automaticLimits: false, nRestarts: 20 });
+        change('default');
         expect(select.selectedOptions[0]!.textContent).toBe(en.refinement.methodCycles);
-        const summary = screen.getByText(en.refinement.showDefaultLimits);
-        fireEvent.click(summary);
-        const details = summary.closest('details')!;
-        expect(details.open).toBe(true);
-        expect(within(details).getByText(en.refinement.cyclesPerRestart(defaultMaxIter('dls-multi')))).toBeTruthy();
-        expect(await start()).toMatchObject({ method: 'all', maxIter: null });
+        const help = screen.getByRole('button', { name: en.refinement.iterationHelp });
+        fireEvent.mouseEnter(help);
+        const limits = screen.getByRole('region', { name: en.refinement.iterationHelp });
+        expect(within(limits).getByText(en.refinement.cyclesPerRestart(defaultMaxIter('dls-multi')))).toBeTruthy();
+        expect(within(limits).getByText(en.refinement.cyclesPerRestart(automaticMaxIter('dls-multi')))).toBeTruthy();
+        fireEvent.keyDown(help, { key: 'Escape' });
+        expect(screen.queryByRole('region', { name: en.refinement.iterationHelp })).toBeNull();
+        expect(await start()).toMatchObject({ method: 'all', maxIter: null, automaticLimits: false });
+        change('automatic');
+        expect(select.selectedOptions[0]!.textContent).toBe(en.refinement.automaticCycles);
+        expect(await start()).toMatchObject({ method: 'all', maxIter: null, automaticLimits: true });
         fireEvent.change(method, { target: { value: originalMethod } });
+        expect(select.selectedOptions[0]!.textContent).toBe(en.refinement.automaticCycles);
     } finally {
         run.mockRestore();
         view.unmount();

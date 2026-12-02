@@ -19,6 +19,7 @@ type Design<L extends SavedLayer> = Omit<SavedDesign, 'frontLayers' | 'backLayer
 type Settings = {
     method: string | string[];
     maxIter?: number | null;
+    automaticLimits?: boolean;
     threads?: number | null;
     nRestarts?: number | null;
     perturbPct?: number | null;
@@ -81,6 +82,7 @@ function requestFor(design: Design<SavedLayer>, operands: SavedMeritOperand[], s
         operands,
         methods: methodsOf(settings.method),
         maxIterations: settings.maxIter ?? null,
+        automaticLimits: settings.automaticLimits,
         threads: settings.threads ?? null,
         restarts: settings.nRestarts ?? null,
         perturbPercent: settings.perturbPct ?? null,
@@ -93,11 +95,12 @@ function requestFor(design: Design<SavedLayer>, operands: SavedMeritOperand[], s
  * Refines `design` against `operands` (merit operand rows; disabled rows are
  * left out, and a row that cannot be evaluated refuses the run).
  *
- * settings: { method, maxIter, nRestarts, perturbPct, seed }
+ * settings: { method, maxIter, automaticLimits, nRestarts, perturbPct, seed }
  *   method      a method id, or a list of ids tried one by one from the same
  *               start, keeping the best; 'all' is every method
- *   maxIter     cycle limit per method and per restart; omit for automatic convergence
+ *   maxIter     iteration limit per method and per restart; omit for automatic convergence
  *               for one method or the comparison budgets for a list
+ *   automaticLimits  use automatic ceilings for a list too if maxIter is omitted
  *   nRestarts, perturbPct   multi-start restarts and their ± thickness percent
  *   seed        seed of the stochastic methods; empty draws one (result.seed)
  *   minThickness  the thinnest any layer may get, nm; default the engine's floor

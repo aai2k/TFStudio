@@ -104,6 +104,7 @@ pub fn on_new_window(
         .build();
         match built {
             Ok(window) => {
+                crate::window_shortcuts::reserve_refinement_f5(&window);
                 if let Some(position) = wanted {
                     let _ = place_page_at(&window, position.x, position.y);
                 }

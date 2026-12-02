@@ -5,12 +5,13 @@ import { warnBadgeStyle } from '../synthesisShared/synthesisHelpers.js';
 import { LiveUpdateSwitch } from '../../../ui/LiveUpdateSwitch.js';
 import { NumberField } from '../../../ui/numberField.js';
 import { getThreadCount, setThreadCount, threadSelectOptions, watchThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
-import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS, cyclePresets, defaultMaxIter, type CycleChoice } from '../../../../utils/refinement/methods.js';
+import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS, cyclePresets, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { normalizeSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { provisionalMark } from '../provisionalMark.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
-import { SelectField, SolidButton, valueOptions, WashButton } from '../../analysis/chrome/controls.js';
+import { SelectField, SolidButton, WashButton } from '../../analysis/chrome/controls.js';
 import { RESET_COLOR, BEST_COLOR } from '../resetBestColors.js';
+import { IterationHelp } from './IterationHelp.js';
 import type { ChangeEvent, ComponentType, CSSProperties } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -126,7 +127,7 @@ function runActions({ running, otherWriter, canReset, onRun, onStop, onReset, on
 // being moved onto a seed nobody chose.
 function seedControl({ running, seed, onSeed, t, c }: Props) {
     const tr = t.refinement;
-    return h('label', { className: 'refinement-field', title: tr.seedTip },
+    return h('label', { className: 'refinement-field refinement-seed', title: tr.seedTip },
         withoutColon(tr.seed),
         h(NumberField, { spin: true, c, nullable: true, emptyStep: 1, value: seed, disabled: running,
             placeholder: tr.seedRandom, onChange: v => onSeed(normalizeSeed(v)) }),
@@ -148,56 +149,49 @@ function ThreadControl({ c, t, running }: Pick<Props, 'c' | 't' | 'running'>) {
 function CycleControl({ method, cycles, onCycles, running, t, c }: Pick<Props, 'method' | 'cycles' | 'onCycles' | 'running' | 't' | 'c'>) {
     const tr = t.refinement;
     const comparison = method === 'all';
-    const options = [
-        { id: 'automatic', label: comparison ? tr.methodCycles : tr.automaticCycles },
-        ...valueOptions(cyclePresets),
-        { id: 'custom', label: tr.customCycles },
-    ];
-    const label = comparison ? tr.cyclesPerMethod : tr.cycles;
-    return h('div', { className: 'refinement-cycles', title: comparison ? tr.comparisonCyclesTip : tr.cyclesTip },
-        h('label', { className: 'refinement-field' }, label, h(SelectField, {
-            c, value: cycles.mode, options, width: '100%', disabled: running,
-            onChange: value => {
-                const mode = value === 'automatic' || value === 'custom' ? value : Number(value);
-                onCycles({ ...cycles, mode });
+    const id = React.useId();
+    const selected = !comparison && cycles.mode === 'automatic' ? 'default' : cycles.mode;
+    return h('div', { className: 'refinement-field refinement-iterations' },
+        h('div', { className: 'refinement-iteration-caption' },
+            h('label', { htmlFor: id }, tr.maxIterations), h(IterationHelp, { method, methodLabel: withoutColon(tr.method), tr })),
+        h('div', { className: 'refinement-iteration-fields', 'data-custom': cycles.mode === 'custom' },
+            h('select', {
+                id, value: selected, disabled: running,
+                onChange: (event: ChangeEvent<HTMLSelectElement>) => {
+                    const value = event.target.value;
+                    const mode = value === 'default' || value === 'automatic' || value === 'custom' ? value : Number(value);
+                    onCycles({ ...cycles, mode });
+                },
             },
-        })),
-        cycles.mode === 'custom' && h(NumberField, {
-            'aria-label': label, spin: true, c, min: 1, max: 0xffffffff, step: 1, integer: true,
-            value: cycles.custom, disabled: running,
-            onChange: value => { if (value !== null) onCycles({ ...cycles, custom: value }); },
-        }),
+                h('option', { value: 'default' }, comparison ? tr.methodCycles : tr.automaticCycles),
+                comparison && h('option', { value: 'automatic' }, tr.automaticCycles),
+                cyclePresets.map(value => h('option', { key: value, value }, value)),
+                h('option', { value: 'custom' }, tr.customCycles),
+            ),
+            cycles.mode === 'custom' && h(NumberField, {
+                'aria-label': tr.maxIterations, spin: true, c, min: 1, max: 0xffffffff, step: 1, integer: true,
+                value: cycles.custom, disabled: running,
+                onChange: value => { if (value !== null) onCycles({ ...cycles, custom: value }); },
+            }),
+        ),
     );
 }
 
 function multiStartControls({ running, nRestarts, perturbPct, onNRestarts, onPerturbPct, t, c }: Props) {
     const tr = t.refinement;
-    return h('fieldset', { className: 'refinement-restarts', title: tr.multiStartTip },
-        h('legend', null, tr.methods['dls-multi']),
-        h('div', null,
-            h('label', { className: 'refinement-field' }, tr.nRestarts,
-                h(NumberField, { spin: true, c, min: 1, step: 1, integer: true, value: nRestarts, disabled: running,
-                    onChange: value => onNRestarts(value!) })),
-            h('label', { className: 'refinement-field' }, tr.perturbPct,
-                h(NumberField, { spin: true, c, min: 0, step: 5, value: perturbPct, disabled: running,
-                    onChange: value => onPerturbPct(value!) })),
-        ),
-    );
-}
-
-function comparisonLimits(cycles: CycleChoice, tr: typeof en.refinement) {
-    if (cycles.mode !== 'automatic') return h('p', { className: 'refinement-cycle-note' }, tr.explicitCyclesHint);
-    return h('details', { className: 'refinement-cycle-note' },
-        h('summary', null, tr.showDefaultLimits),
-        h('dl', null, ALL_ORDER.map(method => h('div', { key: method },
-            h('dt', null, (tr.methods as Record<string, string>)[method]),
-            h('dd', null, method === 'dls-multi' ? tr.cyclesPerRestart(defaultMaxIter(method)) : defaultMaxIter(method)),
-        ))),
+    return h('div', { role: 'group', 'aria-label': tr.methods['dls-multi'], className: 'refinement-restarts', title: tr.multiStartTip },
+        h('span', { className: 'refinement-restarts-name', 'aria-hidden': true }, tr.methods['dls-multi']),
+        h('label', { className: 'refinement-field' }, tr.nRestarts,
+            h(NumberField, { spin: true, c, min: 1, step: 1, integer: true, value: nRestarts, disabled: running,
+                onChange: value => onNRestarts(value!) })),
+        h('label', { className: 'refinement-field' }, tr.perturbPct,
+            h(NumberField, { spin: true, c, min: 0, step: 5, value: perturbPct, disabled: running,
+                onChange: value => onPerturbPct(value!) })),
     );
 }
 
 function runControls(props: Props) {
-    const { running, method, cycles, onMethod, t, c } = props;
+    const { running, method, onMethod, t, c } = props;
     const tr = t.refinement;
     const comparison = method === 'all';
     const showMulti = comparison || method === 'dls-multi';
@@ -217,7 +211,6 @@ function runControls(props: Props) {
             showMulti && multiStartControls(props),
             seedControl(props),
         ),
-        comparison && comparisonLimits(cycles, tr),
     );
 }
 

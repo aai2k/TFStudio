@@ -12,7 +12,7 @@
 //   all        try every method, keep the best result (dls-multi last; slowest)
 // CG is the most robust large-design local polisher; DE/SA are global explorers
 // for poor/multimodal starts.
-import { REFINEMENT_CYCLE_LIMITS } from '../../backend/types/refinementCycleLimits.js';
+import { REFINEMENT_AUTOMATIC_LIMITS, REFINEMENT_CYCLE_LIMITS } from '../../backend/types/refinementCycleLimits.js';
 
 export const REFINE_METHODS = ['sqp', 'dls', 'cg', 'newton', 'newton-cg', 'trust-region', 'dls-multi', 'de', 'sa', 'all'];
 
@@ -35,12 +35,15 @@ export const DEFAULT_SETTINGS = Object.freeze({ nRestarts: 20, perturbPct: 30 })
 // Fixed budget for comparing one of the methods, including each DLS restart.
 export const defaultMaxIter = (method: string) => MAXITER_FOR[method] ?? REFINEMENT_CYCLE_LIMITS.dls;
 
-export const cyclePresets = [1, 5, 10, 50] as const;
-export type CycleChoice = { mode: 'automatic' | 'custom' | number; custom: number };
+const automaticLimits: Partial<Record<string, number>> = REFINEMENT_AUTOMATIC_LIMITS;
+export const automaticMaxIter = (method: string) => automaticLimits[method] ?? REFINEMENT_AUTOMATIC_LIMITS.dls;
 
-/** A null limit asks the engine to use the selected method's automatic stopping policy. */
+export const cyclePresets = [1, 5, 10, 50] as const;
+export type CycleChoice = { mode: 'default' | 'automatic' | 'custom' | number; custom: number };
+
+/** A null limit leaves the method budget to the engine. */
 export function cycleLimit({ mode, custom }: CycleChoice): number | null {
-    if (mode === 'automatic') return null;
+    if (mode === 'default' || mode === 'automatic') return null;
     return mode === 'custom' ? custom : mode;
 }
 

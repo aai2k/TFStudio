@@ -92,12 +92,13 @@ pub fn run() {
             // the theme, and shown when its page has drawn (`main_window`).
             let main = app.config().app.windows[0].clone();
             let native_window_drag = float_windows::native_window_drag();
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .background_color(main_window::background(app.handle()))
                 .visible(false)
                 .initialization_script(format!("window.__TFSTUDIO_NATIVE_WINDOW_DRAG__ = {native_window_drag};"))
                 .on_new_window(float_windows::on_new_window(app.handle().clone()))
                 .build()?;
+            crate::window_shortcuts::reserve_refinement_f5(&window);
             main_window::reveal_after_fallback(app.handle().clone());
             if !native_window_drag {
                 drag_ghost::prepare(app.handle());

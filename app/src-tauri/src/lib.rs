@@ -42,6 +42,8 @@ mod structural_run;
 mod synthesis_run;
 mod synthesis_view;
 mod view;
+#[cfg(not(target_arch = "wasm32"))]
+mod window_shortcuts;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;

@@ -106,9 +106,10 @@ impl RunMethod {
 pub struct RunSettings {
     /// The methods, tried in this order from the same start. One method is a run of its own.
     pub methods: Vec<RunMethod>,
-    /// Optional cycle limit for each method and each multi-start restart. None uses automatic
-    /// convergence with a safety ceiling for one method, or comparison budgets for a list.
+    /// Optional iteration limit for each method and each multi-start restart.
     pub max_iterations: Option<usize>,
+    /// Without an explicit limit, use automatic safety ceilings for method lists too.
+    pub automatic_limits: bool,
     /// Maximum native workers for this run. None selects the available CPUs.
     pub threads: Option<usize>,
     /// The restarts of a multi-start.
@@ -127,12 +128,23 @@ impl RunSettings {
         RunSettings {
             methods,
             max_iterations: None,
+            automatic_limits: false,
             threads: None,
             restarts: DEFAULT_RESTARTS,
             perturb_percent: DEFAULT_PERTURB_PERCENT,
             seed: None,
             min_thickness_nm: None,
         }
+    }
+
+    fn iteration_limit(&self, method: RunMethod) -> usize {
+        self.max_iterations.unwrap_or_else(|| {
+            if self.automatic_limits || self.methods.len() == 1 {
+                method.automatic_iterations()
+            } else {
+                method.default_iterations()
+            }
+        })
     }
 
     /// Whether the settings are ones a run can take, and if not, which is not.
@@ -784,13 +796,7 @@ fn run_prepared(
         if flow.hooks.cancelled() {
             break;
         }
-        let limit = settings.max_iterations.unwrap_or_else(|| {
-            if flow.single() {
-                method.automatic_iterations()
-            } else {
-                method.default_iterations()
-            }
-        });
+        let limit = settings.iteration_limit(method);
         let run = RunProgress {
             method,
             method_index: index,
@@ -900,6 +906,26 @@ fn restarts_for(design: &Design, asked: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn method_lists_can_use_automatic_ceilings() {
+        let mut settings = RunSettings::new(RunMethod::ALL.to_vec());
+        for method in RunMethod::ALL {
+            assert_eq!(
+                settings.iteration_limit(method),
+                method.default_iterations()
+            );
+        }
+        settings.automatic_limits = true;
+        for method in RunMethod::ALL {
+            assert_eq!(
+                settings.iteration_limit(method),
+                method.automatic_iterations()
+            );
+        }
+        settings.max_iterations = Some(50);
+        assert_eq!(settings.iteration_limit(RunMethod::DlsMulti), 50);
+    }
 
     #[cfg(not(target_arch = "wasm32"))]
     #[test]

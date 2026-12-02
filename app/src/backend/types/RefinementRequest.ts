@@ -19,10 +19,13 @@ operands: unknown,
  */
 methods: Array<string>, 
 /**
- * Optional cycle limit for each method and each multi-start restart. None uses automatic
- * convergence for one method, or comparison budgets for a list.
+ * Optional iteration limit for each method and each multi-start restart.
  */
 maxIterations: number | null, 
+/**
+ * Without an explicit limit, use automatic ceilings for method lists too.
+ */
+automaticLimits?: boolean, 
 /**
  * Maximum native workers for optical evaluations, DE candidates and DLS restarts.
  */

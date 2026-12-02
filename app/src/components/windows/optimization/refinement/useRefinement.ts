@@ -30,7 +30,7 @@ import { clearRefinement, readRefinement, writeRefinement } from './sessionState
 import { busyInAnotherWindow, useOtherRefinementWriter } from './designWriter.js';
 import { startWindowRun } from './windowRun.js';
 import { useMeritValues } from '../useMeritValues.js';
-import { useWindowShortcut } from '../../../docking/windowShortcuts.js';
+import { useRefinementWindowShortcut } from '../../../docking/windowShortcuts.js';
 
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 
@@ -388,7 +388,7 @@ function useRunActions({ env, running, buildCtx, savedDesign, updateDesign, stop
     const bestOpt = useCallback(() => applyBest(env, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
     const handleRestore = useCallback((entry: HistoryEntry) => restoreHistoryEntry(env, entry, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    useWindowShortcut('refinement', 'F5', doc => {
+    useRefinementWindowShortcut(doc => {
         if (running) { stopOpt(); return; }
         // Number fields commit on blur. The run reads their updated refs immediately.
         (doc.activeElement as HTMLElement | null)?.blur?.();
@@ -449,7 +449,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     const [nRestarts,   setNRestarts]   = useState<number>(DEFAULT_SETTINGS.nRestarts);
     const [perturbPct,  setPerturbPct]  = useState<number>(DEFAULT_SETTINGS.perturbPct);
     const [restartIdx,  setRestartIdx]  = useState(0);
-    const [cycles, setCycles] = useState<CycleChoice>({ mode: 'automatic', custom: 100 });
+    const [cycles, setCycles] = useState<CycleChoice>({ mode: 'default', custom: 100 });
     // Seed of the stochastic methods, null to draw a fresh one; a run shows the
     // seed it drew here.
     const [seed,        setSeed]        = useState<number | null>(null);

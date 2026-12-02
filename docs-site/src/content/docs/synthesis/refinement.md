@@ -13,24 +13,26 @@ ribbonIcon: refinement
 
 - **MF** is the merit function of the design on screen. **OMF** beside it shows the optical merit with thickness constraints excluded.
 - **Best MF** is the lowest MF the run has reached. **Initial MF** is where the run started. The **MF trend** strip plots the best merit against iteration on a log axis.
-- **Iter** counts the run’s iterations. Try all adds up iterations across its methods.
+- **Iter** counts the iterations in the run, including all methods in Try all and all DLS restarts.
 - The pill at the end of a run: **target reached**, **max iter**, **no further improvement**, or after Try all **best:** and the method that did best. DLS multi-start ends without one.
 
 ## Controls and settings
 
-Run actions, solver settings, and the live readout have separate rows above the merit table. In a narrow pane, Method takes a row of its own with the cycle and thread controls below it.
+Run actions, solver settings, and the live readout have separate rows above the merit table. In a narrow pane, **Max iterations** and **Threads** go below **Method**.
 
-**Run (F5)** and **Stop**. **Best** puts the run's lowest-merit design on, also after Stop. **Reset** returns to the thicknesses from before the run, and a single undo covers the whole run.
+Press **F5** anywhere in TFStudio to start Refinement. If the tab is closed or hidden, F5 opens or activates it and starts the run. With Refinement already visible, F5 works like **Run** or **Stop**. To start, there must be an active design with at least one enabled merit operand, and every enabled operand must be valid.
+
+**Best** applies the run's lowest-merit design, including after Stop. **Reset** returns to the thicknesses from before the run, and a single undo covers the whole run.
 
 **Method**: SQP (the default), Damped Least Squares, Conjugate Gradient, Newton, Newton-CG, Trust-region Newton, DLS multi-start, Differential Evolution, Simulated Annealing, or Try all, keep best. Your choice is remembered across designs.
 
-**Cycles** defaults to **Automatic** for a single method. One cycle is one optimizer iteration. Automatic stops when the method converges, with a ceiling of 2,000 cycles for DLS (per start for multi-start), 800 for Newton, Newton-CG, trust region and SQP, 2,400 for CG, 1,000 for DE, and 1,600 for SA.
+**Max iterations** caps the number of steps each solver takes. For a local method like DLS, one iteration is one solver step. For Differential Evolution it is one generation of the population. For Simulated Annealing it is a batch of trial moves.
 
-In **Try all**, **Cycles per method** starts at **Default limits**. Open **Show default limits** for each solver’s built-in cap. Choose **1**, **5**, **10**, **50**, or **Custom** to use the same maximum for every solver and each DLS restart. A solver can still stop early when it converges.
+**Automatic** lets each method run until convergence or its safety ceiling. **Try all** starts with **Default limits**, which uses lower caps to compare the methods. Its **Automatic** option gives each method the same ceiling it would have on its own, four times its comparison cap. Pick a number to give all methods the same cap. Hover over the **About iteration limits** button beside the field to see the caps.
 
 **Threads** sets the native CPU limit for a run. Local methods can calculate analytical thickness derivatives at independent wavelengths or merit rows in parallel. Differential Evolution scores candidates in parallel and DLS multi-start shares the workers across restarts. Simulated annealing visits its proposals in order. The browser uses one worker per job.
 
-In the **DLS multi-start** group, **Restarts** and **Perturb ±%** set how many perturbed starts DLS tries and how far each thickness can move. They default to 20 and 30 %. When you choose Try all, these settings apply to its DLS multi-start run.
+In the **DLS multi-start** group, **Restarts** and **Perturb ±%** set how many perturbed starts DLS tries and how far each thickness can move. They default to 20 and 30 %. When you choose Try all, these settings apply to its DLS multi-start run. The iteration cap applies to each restart. With three restarts and a cap of 50, DLS multi-start can add up to 150 iterations to the run.
 
 **Seed**: for Differential Evolution, Simulated Annealing, DLS multi-start and Try all. Left empty, **Run** draws a seed and leaves it in the field, so the same seed, design and settings give the same run again; clear the field to draw afresh.
 

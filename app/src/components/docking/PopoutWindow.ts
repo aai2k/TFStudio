@@ -15,7 +15,7 @@
 // this window too (HeldCover).
 
 import { holdKeys, useAppHeld } from '../live/appHold.js';
-import { WindowShortcutHost } from './windowShortcuts.js';
+import { useRefinementF5, WindowShortcutHost } from './windowShortcuts.js';
 
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
@@ -110,6 +110,9 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
     const [container, setContainer] = useState<HTMLDivElement | null>(null);
     const winRef = useRef<ChildWindow | null>(null);
     const held = useAppHeld();
+    const shortcuts = React.useContext(WindowShortcutHost);
+    const view = container?.ownerDocument.defaultView ?? null;
+    useRefinementF5(view, shortcuts?.dispatch);
 
     useEffect(() => {
         const b = bounds || {};
@@ -175,12 +178,12 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
 
     useEffect(() => revealAfterPaint(container), [container]);
 
-    if (!container) return null;
+    if (!container || !view) return null;
     // `children` may be a function so the frame can reach the window it is
     // drawing the title bar for: only that window's bridge controls it.
     const content = typeof children === 'function' ? children(winRef.current) : children;
     // The tool keeps its place in the tree whether the cover is on or not, so
     // the hold does not mount it again.
-    return ReactDOM.createPortal(h(WindowShortcutHost.Provider, { value: { view: container.ownerDocument.defaultView! } },
+    return ReactDOM.createPortal(h(WindowShortcutHost.Provider, { value: shortcuts && { ...shortcuts, view } },
         content, held && h(HeldCover, { win: winRef.current })), container);
 }

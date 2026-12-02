@@ -11,3 +11,15 @@ export const REFINEMENT_CYCLE_LIMITS = {
     'sa': 400,
     'dls-multi': 500,
 } as const;
+
+export const REFINEMENT_AUTOMATIC_LIMITS = {
+    'cg': 2400,
+    'dls': 2000,
+    'newton': 800,
+    'newton-cg': 800,
+    'sqp': 800,
+    'trust-region': 800,
+    'de': 1000,
+    'sa': 1600,
+    'dls-multi': 2000,
+} as const;

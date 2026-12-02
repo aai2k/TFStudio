@@ -32,7 +32,7 @@ export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: ty
         style: {
             display: 'flex', flexDirection: 'column', height: '100%',
             background: c.bg, color: c.text,
-            fontFamily: 'system-ui, -apple-system, sans-serif', overflow: 'hidden'
+            fontFamily: 'system-ui, -apple-system, sans-serif', overflowX: 'hidden', overflowY: 'auto'
         }
     },
         h(ControlBar, {
@@ -52,7 +52,7 @@ export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: ty
         // Operand table — full width, takes all available space
         h('div', {
             style: {
-                flex: 1, minHeight: 0,
+                flex: 1, minHeight: 70,
                 display: 'flex', flexDirection: 'column',
                 background: c.panel, overflow: 'hidden'
             }
