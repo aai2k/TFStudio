@@ -6,11 +6,32 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from upgrade_files import NATIVE_PREDECESSOR, newer_than, sha256, snapshot, verify
-from windows_upgrade_fixture import json_file, user_data, write
-from windows_upgrade_host import candidate_version, desktop, hosted_account, installed, run_setup, wait_removed
+from windows_upgrade_fixture import json_file, user_data, verify_install_tree, write
+from windows_upgrade_host import (
+    candidate_version, desktop, hosted_account, installed, registrations, run_setup, verify_separate_registration, wait_removed,
+)
 
 
 NATIVE_SHA256 = "1d60f1bfa43cd2e6b567a28e91558bdfa4e3f56c5342fb41ec4ea70e1bb82652"
+
+
+def check_side_by_side(setup, prior, separate, output, version):
+    from windows_upgrade_wizard import drive_wizard
+
+    original = registrations()
+    before = snapshot([prior])
+    wizard = drive_wizard(setup, prior, output, "new-location", separate)
+    exe, uninstaller = installed(version, separate, "user", alongside=True)
+    installed(NATIVE_PREDECESSOR, prior, "user", alongside=True)
+    entries = verify_separate_registration(original)
+    verify_install_tree(prior, before)
+    run_setup(setup, "/currentuser", "/D=" + str(separate))
+    installed(version, separate, "user", alongside=True)
+    if verify_separate_registration(original) != entries:
+        raise AssertionError("Repair in the second directory changed the install registrations")
+    run_setup(uninstaller)
+    wait_removed(exe, remaining=original)
+    return {"wizard": wizard, "registrations": entries, "protected": verify_install_tree(prior, before)}
 
 
 def native_upgrade(options, report):
@@ -47,11 +68,12 @@ def native_upgrade(options, report):
         protected = snapshot([data, note])
         before_install = snapshot([settings])
         output = options.report.with_suffix(".wizard") if options.report else work / "wizard"
+        report["sideBySide"] = check_side_by_side(new, install, work / "Second Rust installation", output, version)
         wizard = drive_wizard(new, install, output, "native-upgrade")
-        if not wizard["uninstalledPrevious"]:
-            raise AssertionError(f"Wizard did not uninstall the published predecessor: {wizard}")
         report["wizard"] = wizard
         exe, uninstaller = installed(version, install, "user")
+        if exe.with_name("tf-app.exe").exists():
+            raise AssertionError("The in-place upgrade left the previous Rust executable installed")
         verify(before_install)
         verify(protected)
         report["after"] = desktop("relocated", exe, fixture, version)

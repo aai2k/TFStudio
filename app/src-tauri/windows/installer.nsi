@@ -32,7 +32,7 @@ ManifestDPIAwareness PerMonitorV2
 !include "Win\RestartManager.nsh"
 !include "StrFunc.nsh"
 ${StrCase}
-${StrLoc}
+${StrRep}
 
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
@@ -66,7 +66,9 @@ ${StrLoc}
 !define WEBVIEW2BOOTSTRAPPERPATH "{{webview2_bootstrapper_path}}"
 !define WEBVIEW2INSTALLERPATH "{{webview2_installer_path}}"
 !define MINIMUMWEBVIEW2VERSION "{{minimum_webview2_version}}"
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}"
+!define TFSTUDIO_ARP_ROOT "Software\Microsoft\Windows\CurrentVersion\Uninstall"
+!define UNINSTKEY "${TFSTUDIO_ARP_ROOT}\${PRODUCTNAME}"
+!define TFSTUDIO_INSTANCE_KEY "${TFSTUDIO_ARP_ROOT}\$TFStudioRegistration"
 !define MANUKEY "Software\${MANUFACTURER}"
 !define MANUPRODUCTKEY "${MANUKEY}\${PRODUCTNAME}"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
@@ -76,7 +78,10 @@ ${StrLoc}
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
-Var WixMode
+Var TFStudioRegistration
+Var TFStudioFindDir
+Var TFStudioFoundKey
+Var TFStudioFoundDir
 Var OldMainBinaryName
 
 Name "${PRODUCTNAME}"
@@ -195,246 +200,15 @@ FunctionEnd
   !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !endif
 
-; 4. Custom page to ask user if he wants to reinstall/uninstall
-;    only if a previous installation was detected
-Var ReinstallPageCheck
-Page custom PageReinstall PageLeaveReinstall
-
-; Find a previous WiX installation and set $R6 to its uninstall registry key, or to "" if none.
-;
-; A WiX installer stores the installation info in registry
-; using a UUID and so we have to loop through all keys under
-; `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`
-; and check if `DisplayName` and `Publisher` keys match ${PRODUCTNAME} and ${MANUFACTURER}
-;
-; This has a potential issue that there maybe another installation that matches
-; our ${PRODUCTNAME} and ${MANUFACTURER} but wasn't installed by our WiX installer,
-; however, this should be fine since the user will have to confirm the uninstallation
-; and they can chose to abort it if doesn't make sense.
-Function FindWixInstall
-  StrCpy $R6 ""
-  StrCpy $0 0
-  wix_loop:
-    EnumRegKey $1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" $0
-    StrCmp $1 "" wix_loop_done ; Exit loop if there is no more keys to loop on
-    IntOp $0 $0 + 1
-    ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "DisplayName"
-    ReadRegStr $R1 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "Publisher"
-    StrCmp "$R0$R1" "${PRODUCTNAME}${MANUFACTURER}" 0 wix_loop
-    ReadRegStr $R0 HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1" "UninstallString"
-    ${StrCase} $R1 $R0 "L"
-    ${StrLoc} $R0 $R1 "msiexec" ">"
-    StrCmp $R0 0 0 wix_loop_done
-    StrCpy $R6 "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$1"
-  wix_loop_done:
-FunctionEnd
-
-Function PageReinstall
-  ; Uninstall previous WiX installation if exists.
-  Call FindWixInstall
-  ${If} $R6 != ""
-    StrCpy $WixMode 1
-    Goto compare_version
-  ${EndIf}
-
-  ; Check if there is an existing installation, if not, abort the reinstall page
-  ReadRegStr $R0 SHCTX "${UNINSTKEY}" ""
-  ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-  ${IfThen} "$R0$R1" == "" ${|} Abort ${|}
-
-  ; Compare this installar version with the existing installation
-  ; and modify the messages presented to the user accordingly
-  compare_version:
-  StrCpy $R4 "$(older)"
-  ${If} $WixMode = 1
-    ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
-  ${Else}
-    ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
-  ${EndIf}
-  ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
-
-  nsis_tauri_utils::SemverCompare "${VERSION}" $R0
-  Pop $R0
-
-  ; Read the install choice header through $R5 so a custom language file that only
-  ; defines the misspelled `choowHowToInstall` still shows its own text
-  ; TODO: remove the `choowHowToInstall` fallback in a future major version
-  StrCpy $R5 "$(chooseHowToInstall)"
-  ${IfThen} $R5 == "" ${|} StrCpy $R5 "$(choowHowToInstall)" ${|}
-
-  ; Reinstalling the same version
-  ${If} $R0 = 0
-    StrCpy $R1 "$(alreadyInstalledLong)"
-    StrCpy $R2 "$(addOrReinstall)"
-    StrCpy $R3 "$(uninstallApp)"
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$(chooseMaintenanceOption)"
-  ; Upgrading
-  ${ElseIf} $R0 = 1
-    StrCpy $R1 "$(olderOrUnknownVersionInstalled)"
-    StrCpy $R2 "$(uninstallBeforeInstalling)"
-    StrCpy $R3 "$(dontUninstall)"
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$R5"
-  ; Downgrading
-  ${ElseIf} $R0 = -1
-    StrCpy $R1 "$(newerVersionInstalled)"
-    StrCpy $R2 "$(uninstallBeforeInstalling)"
-    !if "${ALLOWDOWNGRADES}" == "true"
-      StrCpy $R3 "$(dontUninstall)"
-    !else
-      StrCpy $R3 "$(dontUninstallDowngrade)"
-    !endif
-    !insertmacro MUI_HEADER_TEXT "$(alreadyInstalled)" "$R5"
-  ${Else}
-    Abort
-  ${EndIf}
-
-  ; Skip showing the page if passive
-  ;
-  ; Note that we don't call this earlier at the beginning
-  ; of this function because we need to populate some variables
-  ; related to current installed version if detected and whether
-  ; we are downgrading or not.
-  ${If} $PassiveMode = 1
-    Call PageLeaveReinstall
-  ${Else}
-    nsDialogs::Create 1018
-    Pop $R4
-    ${IfThen} $(^RTL) = 1 ${|} nsDialogs::SetRTL $(^RTL) ${|}
-
-    ${NSD_CreateLabel} 0 0 100% 24u $R1
-    Pop $R1
-
-    ${NSD_CreateRadioButton} 30u 50u -30u 8u $R2
-    Pop $R2
-    ${NSD_OnClick} $R2 PageReinstallUpdateSelection
-
-    ${NSD_CreateRadioButton} 30u 70u -30u 8u $R3
-    Pop $R3
-    ; Disable this radio button if downgrading and downgrades are disabled
-    !if "${ALLOWDOWNGRADES}" == "false"
-      ${IfThen} $R0 = -1 ${|} EnableWindow $R3 0 ${|}
-    !endif
-    ${NSD_OnClick} $R3 PageReinstallUpdateSelection
-
-    ; Check the first radio button if this the first time
-    ; we enter this page or if the second button wasn't
-    ; selected the last time we were on this page
-    ${If} $ReinstallPageCheck <> 2
-      SendMessage $R2 ${BM_SETCHECK} ${BST_CHECKED} 0
-    ${Else}
-      SendMessage $R3 ${BM_SETCHECK} ${BST_CHECKED} 0
-    ${EndIf}
-
-    ${NSD_SetFocus} $R2
-    nsDialogs::Show
-  ${EndIf}
-FunctionEnd
-Function PageReinstallUpdateSelection
-  ${NSD_GetState} $R2 $R1
-  ${If} $R1 == ${BST_CHECKED}
-    StrCpy $ReinstallPageCheck 1
-  ${Else}
-    StrCpy $ReinstallPageCheck 2
-  ${EndIf}
-FunctionEnd
-Function PageLeaveReinstall
-  ${NSD_GetState} $R2 $R1
-
-  ; If migrating from Wix, always uninstall
-  ${If} $WixMode = 1
-    Goto reinst_uninstall
-  ${EndIf}
-
-  ; In update mode, always proceeds without uninstalling
-  ${If} $UpdateMode = 1
-    Goto reinst_done
-  ${EndIf}
-
-  ; $R0 holds whether same(0)/upgrading(1)/downgrading(-1) version
-  ; $R1 holds the radio buttons state:
-  ;   1 => first choice was selected
-  ;   0 => second choice was selected
-  ${If} $R0 = 0 ; Same version, proceed
-    ${If} $R1 = 1              ; User chose to add/reinstall
-      Goto reinst_done
-    ${Else}                    ; User chose to uninstall
-      Goto reinst_uninstall
-    ${EndIf}
-  ${ElseIf} $R0 = 1 ; Upgrading
-    ${If} $R1 = 1              ; User chose to uninstall
-      Goto reinst_uninstall
-    ${Else}
-      Goto reinst_done         ; User chose NOT to uninstall
-    ${EndIf}
-  ${ElseIf} $R0 = -1 ; Downgrading
-    ${If} $R1 = 1              ; User chose to uninstall
-      Goto reinst_uninstall
-    ${Else}
-      Goto reinst_done         ; User chose NOT to uninstall
-    ${EndIf}
-  ${EndIf}
-
-  reinst_uninstall:
-    ${If} $WixMode != 1
-      Push $INSTDIR
-      ReadRegStr $INSTDIR SHCTX "${MANUPRODUCTKEY}" ""
-      !insertmacro TFStudioCheckFiles Check
-      Pop $INSTDIR
-    ${EndIf}
-    HideWindow
-    ClearErrors
-
-    ${If} $WixMode = 1
-      StrCpy $R4 "$INSTDIR\${MAINBINARYNAME}.exe"
-      ReadRegStr $R1 HKLM "$R6" "UninstallString"
-      ExecWait '$R1' $0
-    ${Else}
-      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
-      InitPluginsDir
-      ClearErrors
-      ReadRegStr $R4 SHCTX "${UNINSTKEY}" "MainBinaryName"
-      StrCpy $R4 "$4\$R4"
-      CopyFiles /SILENT "$4\uninstall.exe" "$PLUGINSDIR\previous-uninstall.exe"
-      ${If} ${Errors}
-        SetErrorLevel 2
-        Abort "$(TFStudioSetupStopped)"
-      ${EndIf}
-      StrCpy $R1 '$\"$PLUGINSDIR\previous-uninstall.exe$\"'
-      ${IfThen} $UpdateMode = 1 ${|} StrCpy $R1 "$R1 /UPDATE" ${|} ; append /UPDATE
-      ${IfThen} $PassiveMode = 1 ${|} StrCpy $R1 "$R1 /P" ${|} ; append /P
-      StrCpy $R1 "$R1 _?=$4" ; append uninstall directory
-      ExecWait '$R1' $0
-    ${EndIf}
-
-    BringToFront
-
-    ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
-
-    ${If} $0 <> 0
-    ${OrIf} ${FileExists} "$R4"
-      ; User cancelled wix uninstaller? return to select un/reinstall page
-      ${If} $WixMode = 1
-      ${AndIf} $0 = 1602
-        Abort
-      ${EndIf}
-
-      ; User cancelled NSIS uninstaller? return to select un/reinstall page
-      ${If} $0 = 1
-        Abort
-      ${EndIf}
-
-      ; Other errors? show generic error message and return to select un/reinstall page
-      MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
-      Abort
-    ${EndIf}
-
-  reinst_done:
-FunctionEnd
+; 4. Choose the folder before deciding whether this is an in-place upgrade.
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!insertmacro MUI_PAGE_DIRECTORY
 
 Page custom TFStudioUpgradePage
 Function TFStudioUpgradePage
-  ReadRegStr $0 SHCTX "${TFSTUDIO_ELECTRON_ARP}" "UninstallString"
-  ${If} $0 == ""
+  Call TFStudioLegacyLocation
+  GetFullPathName $0 "$INSTDIR"
+  ${If} $0 != $TFStudioFoundDir
   ${OrIf} $PassiveMode = 1
     Abort
   ${EndIf}
@@ -445,10 +219,6 @@ Function TFStudioUpgradePage
   Pop $0
   nsDialogs::Show
 FunctionEnd
-
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
 Var AppStartMenuFolder
@@ -486,6 +256,9 @@ Function TFStudioFinishOptions
   ${If} $TFStudioDesktopShortcut == "0"
     ${NSD_Uncheck} $mui.Finishpage.ShowReadme
   ${EndIf}
+  ${If} $TFStudioRegistration != "${PRODUCTNAME}"
+    ShowWindow $mui.Finishpage.ShowReadme ${SW_HIDE}
+  ${EndIf}
 FunctionEnd
 
 Function RunMainBinary
@@ -500,16 +273,9 @@ FunctionEnd
 ; 2. Uninstalling Page
 !insertmacro MUI_UNPAGE_INSTFILES
 
-;Languages
-; PageReinstall reads the misspelled `choowHowToInstall` as a fallback, and makensis warns
-; about a language string that is read but never set, so default it to an empty string for
-; every language. This runs before the language files are included, so a custom language
-; file that only defines the old spelling overrides the default and the fallback shows its
-; text. `0` as the language id means the language inserted right above.
-; TODO: remove the `choowHowToInstall` fallback in a future major version
+; Languages
 {{#each languages}}
 !insertmacro MUI_LANGUAGE "{{this}}"
-LangString choowHowToInstall 0 ""
 {{/each}}
 !insertmacro MUI_RESERVEFILE_LANGDLL
 {{#each language_files}}
@@ -575,12 +341,13 @@ Function .onInit
     ${If} ${Errors}
       ${GetOptions} $CMDLINE "/AllUsers" $0
       ${If} ${Errors}
-        ReadRegStr $0 HKCU "${UNINSTKEY}" "UninstallString"
+        StrCpy $TFStudioFindDir ""
+        Call TFStudioFindUser
         ReadRegStr $1 HKCU "${TFSTUDIO_ELECTRON_ARP}" "UninstallString"
-        ${If} "$0$1" == ""
-          ReadRegStr $0 HKLM "${UNINSTKEY}" "UninstallString"
+        ${If} "$TFStudioFoundKey$1" == ""
+          Call TFStudioFindMachine
           ReadRegStr $1 HKLM "${TFSTUDIO_ELECTRON_ARP}" "UninstallString"
-          ${If} "$0$1" != ""
+          ${If} "$TFStudioFoundKey$1" != ""
             Call MultiUser.InstallMode.AllUsers
             ${If} $MultiUser.InstallMode != "AllUsers"
               MessageBox MB_OK|MB_ICONSTOP "$(MULTIUSER_TEXT_INSTALLMODE_ALLUSERS)" /SD IDOK
@@ -593,37 +360,6 @@ Function .onInit
     ${EndIf}
   !endif
 
-  ; Abort downgrades if they are disabled, in the modes that skip the reinstall page choice:
-  ; silent, passive and update
-  !if "${ALLOWDOWNGRADES}" == "false"
-  ${If} ${Silent}
-  ${OrIf} $PassiveMode = 1
-  ${OrIf} $UpdateMode = 1
-    ; Compare with the same installation the reinstall page would: a WiX one first
-    Call FindWixInstall
-    ${If} $R6 != ""
-      ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
-    ${Else}
-      ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
-    ${EndIf}
-    nsis_tauri_utils::SemverCompare "${VERSION}" $R0
-    Pop $R0
-    ; If downgrading
-    ${If} $R0 = -1
-      ${If} ${Silent}
-        System::Call 'kernel32::AttachConsole(i -1)i.r0'
-        ${If} $0 <> 0
-          System::Call 'kernel32::GetStdHandle(i -11)i.r0'
-          System::call 'kernel32::SetConsoleTextAttribute(i r0, i 0x0004)' ; set red color
-          FileWrite $0 "$(silentDowngrades)"
-        ${EndIf}
-      ${Else}
-        MessageBox MB_ICONSTOP "$(silentDowngrades)"
-      ${EndIf}
-      Abort
-    ${EndIf}
-  ${EndIf}
-  !endif
 FunctionEnd
 
 Section WebView2
@@ -718,6 +454,7 @@ Section WebView2
 SectionEnd
 
 Section Install
+  Call TFStudioSelectRegistration
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
   !endif
@@ -737,52 +474,60 @@ Section Install
     File /a "/oname={{this}}" "{{no-escape @key}}"
   {{/each}}
 
-  ; Register deep links
-  {{#each deep_link_protocols as |protocol| ~}}
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "URL Protocol" ""
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "" "URL:${BUNDLEID} protocol"
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
-    WriteRegStr SHCTX "Software\Classes\\{{protocol}}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
-  {{/each}}
+  ${If} $TFStudioRegistration == "${PRODUCTNAME}"
+    ; Register deep links
+    {{#each deep_link_protocols as |protocol| ~}}
+      WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "URL Protocol" ""
+      WriteRegStr SHCTX "Software\Classes\\{{protocol}}" "" "URL:${BUNDLEID} protocol"
+      WriteRegStr SHCTX "Software\Classes\\{{protocol}}\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
+      WriteRegStr SHCTX "Software\Classes\\{{protocol}}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+    {{/each}}
+  ${EndIf}
 
   ; Create uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   ; Save $INSTDIR in registry for future installations
-  WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
+  ${If} $TFStudioRegistration == "${PRODUCTNAME}"
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
+  ${EndIf}
 
   !if "${INSTALLMODE}" == "both"
     ; Save install mode to be selected by default for the next installation such as updating
     ; or when uninstalling
-    WriteRegStr SHCTX "${UNINSTKEY}" $MultiUser.InstallMode 1
+    WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" $MultiUser.InstallMode 1
   !endif
 
   ; The registered binary name is also used to update existing shortcuts.
-  ReadRegStr $OldMainBinaryName SHCTX "${UNINSTKEY}" "MainBinaryName"
+  ReadRegStr $OldMainBinaryName SHCTX "${TFSTUDIO_INSTANCE_KEY}" "MainBinaryName"
 
   ; Save current MAINBINARYNAME for future updates
-  WriteRegStr SHCTX "${UNINSTKEY}" "MainBinaryName" "${MAINBINARYNAME}.exe"
+  WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "MainBinaryName" "${MAINBINARYNAME}.exe"
 
   ; Registry information for add/remove programs
   StrCpy $TFStudioSetupPhase "register-application"
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${PRODUCTNAME}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "${MANUFACTURER}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoModify" "1"
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" "1"
+  ${If} $TFStudioRegistration == "${PRODUCTNAME}"
+    WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "DisplayName" "${PRODUCTNAME}"
+  ${Else}
+    WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "DisplayName" "${PRODUCTNAME} ($INSTDIR)"
+  ${EndIf}
+  WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "DisplayIcon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
+  WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "Publisher" "${MANUFACTURER}"
+  WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "InstallLocation" "$\"$INSTDIR$\""
+  WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
+  WriteRegDWORD SHCTX "${TFSTUDIO_INSTANCE_KEY}" "NoModify" "1"
+  WriteRegDWORD SHCTX "${TFSTUDIO_INSTANCE_KEY}" "NoRepair" "1"
 
   ${GetSize} "$INSTDIR" "/M=uninstall.exe /S=0K /G=0" $0 $1 $2
   IntOp $0 $0 + ${ESTIMATEDSIZE}
   IntFmt $0 "0x%08X" $0
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "$0"
+  WriteRegDWORD SHCTX "${TFSTUDIO_INSTANCE_KEY}" "EstimatedSize" "$0"
 
   !if "${HOMEPAGE}" != ""
-    WriteRegStr SHCTX "${UNINSTKEY}" "URLInfoAbout" "${HOMEPAGE}"
-    WriteRegStr SHCTX "${UNINSTKEY}" "URLUpdateInfo" "${HOMEPAGE}"
-    WriteRegStr SHCTX "${UNINSTKEY}" "HelpLink" "${HOMEPAGE}"
+    WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "URLInfoAbout" "${HOMEPAGE}"
+    WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "URLUpdateInfo" "${HOMEPAGE}"
+    WriteRegStr SHCTX "${TFSTUDIO_INSTANCE_KEY}" "HelpLink" "${HOMEPAGE}"
   !endif
 
   !ifmacrodef NSIS_HOOK_POSTINSTALL
@@ -790,33 +535,35 @@ Section Install
   !endif
   SetOutPath $INSTDIR
 
-  ; Create file associations
-  StrCpy $TFStudioSetupPhase "file-associations"
-  {{#each file_associations as |association| ~}}
-    {{#each association.ext as |ext| ~}}
-       ReadRegStr $TFStudioOwnAssociation SHCTX "Software\Classes\.{{ext}}" ""
-       ReadRegStr $TFStudioAssociationBackup SHCTX "Software\Classes\.{{ext}}" "{{or association.name ext}}_backup"
-       !insertmacro APP_ASSOCIATE "{{ext}}" "{{or association.name ext}}" "{{association-description association.description ext}}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0" "Open with ${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
-       ${If} $TFStudioOwnAssociation == "{{or association.name ext}}"
-         WriteRegStr SHCTX "Software\Classes\.{{ext}}" "{{or association.name ext}}_backup" "$TFStudioAssociationBackup"
-       ${ElseIf} $TFStudioOwnAssociation != ""
-         WriteRegStr SHCTX "Software\Classes\.{{ext}}" "" "$TFStudioOwnAssociation"
-       ${EndIf}
+  ${If} $TFStudioRegistration == "${PRODUCTNAME}"
+    ; Create file associations
+    StrCpy $TFStudioSetupPhase "file-associations"
+    {{#each file_associations as |association| ~}}
+      {{#each association.ext as |ext| ~}}
+         ReadRegStr $TFStudioOwnAssociation SHCTX "Software\Classes\.{{ext}}" ""
+         ReadRegStr $TFStudioAssociationBackup SHCTX "Software\Classes\.{{ext}}" "{{or association.name ext}}_backup"
+         !insertmacro APP_ASSOCIATE "{{ext}}" "{{or association.name ext}}" "{{association-description association.description ext}}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0" "Open with ${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+         ${If} $TFStudioOwnAssociation == "{{or association.name ext}}"
+           WriteRegStr SHCTX "Software\Classes\.{{ext}}" "{{or association.name ext}}_backup" "$TFStudioAssociationBackup"
+         ${ElseIf} $TFStudioOwnAssociation != ""
+           WriteRegStr SHCTX "Software\Classes\.{{ext}}" "" "$TFStudioOwnAssociation"
+         ${EndIf}
+      {{/each}}
     {{/each}}
-  {{/each}}
 
-  ; Create start menu shortcut
-  StrCpy $TFStudioSetupPhase "shortcuts"
-  !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
-    Call CreateOrUpdateStartMenuShortcut
-  !insertmacro MUI_STARTMENU_WRITE_END
+    ; Create start menu shortcut
+    StrCpy $TFStudioSetupPhase "shortcuts"
+    !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
+      Call CreateOrUpdateStartMenuShortcut
+    !insertmacro MUI_STARTMENU_WRITE_END
 
-  ; Create desktop shortcut for silent and passive installers
-  ; because finish page will be skipped
-  ${If} $PassiveMode = 1
-  ${OrIf} ${Silent}
-    ${If} $TFStudioDesktopShortcut != "0"
-      Call CreateOrUpdateDesktopShortcut
+    ; Create desktop shortcut for silent and passive installers
+    ; because finish page will be skipped
+    ${If} $PassiveMode = 1
+    ${OrIf} ${Silent}
+      ${If} $TFStudioDesktopShortcut != "0"
+        Call CreateOrUpdateDesktopShortcut
+      ${EndIf}
     ${EndIf}
   ${EndIf}
   StrCpy $TFStudioSetupPhase "finish-upgrade"
@@ -851,17 +598,31 @@ Function un.onInit
   StrCpy $TFStudioRequestedDir $INSTDIR
   !insertmacro SetContext
 
+  GetFullPathName $TFStudioFindDir "$TFStudioRequestedDir"
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_UNINIT
-    ReadRegStr $0 HKCU "${UNINSTKEY}" "InstallLocation"
-    ReadRegStr $1 HKLM "${UNINSTKEY}" "InstallLocation"
-    ${If} $0 == '$\"$TFStudioRequestedDir$\"'
+    Call un.TFStudioFindUser
+    ${If} $TFStudioFoundKey != ""
       Call un.MultiUser.InstallMode.CurrentUser
-    ${ElseIf} $1 == '$\"$TFStudioRequestedDir$\"'
-      Call un.MultiUser.InstallMode.AllUsers
+    ${Else}
+      Call un.TFStudioFindMachine
+      ${If} $TFStudioFoundKey != ""
+        Call un.MultiUser.InstallMode.AllUsers
+        ${If} $MultiUser.InstallMode != "AllUsers"
+          SetErrorLevel 2
+          Abort "$(TFStudioSetupStopped)"
+        ${EndIf}
+      ${EndIf}
     ${EndIf}
-    StrCpy $INSTDIR $TFStudioRequestedDir
+  !else
+    Call un.TFStudioFindSelected
   !endif
+  StrCpy $INSTDIR $TFStudioRequestedDir
+  StrCpy $TFStudioRegistration $TFStudioFoundKey
+  ${If} $TFStudioRegistration == ""
+    SetErrorLevel 2
+    Abort "$(TFStudioSetupStopped)"
+  ${EndIf}
 
   !insertmacro MUI_UNGETLANGUAGE
 
@@ -929,6 +690,7 @@ Section Uninstall
 
   ; Remove shortcuts if not updating
   ${If} $UpdateMode <> 1
+  ${AndIf} $TFStudioRegistration == "${PRODUCTNAME}"
     !insertmacro DeleteAppUserModelId
 
     ; Remove start menu shortcut
@@ -957,24 +719,21 @@ Section Uninstall
   ${EndIf}
 
   ; Remove registry information for add/remove programs
-  !if "${INSTALLMODE}" == "both"
-    DeleteRegKey SHCTX "${UNINSTKEY}"
-  !else if "${INSTALLMODE}" == "perMachine"
-    DeleteRegKey HKLM "${UNINSTKEY}"
-  !else
-    DeleteRegKey HKCU "${UNINSTKEY}"
-  !endif
+  DeleteRegKey SHCTX "${TFSTUDIO_INSTANCE_KEY}"
 
   ; Removes the Autostart entry for ${PRODUCTNAME} from the HKCU Run key if it exists.
   ; This ensures the program does not launch automatically after uninstallation if it exists.
   ; If it doesn't exist, it does nothing.
   ; We do this when not updating (to preserve the registry value on updates)
   ${If} $UpdateMode <> 1
+  ${AndIf} $TFStudioRegistration == "${PRODUCTNAME}"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
   ${EndIf}
 
-  DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
-  DeleteRegKey /ifempty SHCTX "${MANUKEY}"
+  ${If} $TFStudioRegistration == "${PRODUCTNAME}"
+    DeleteRegKey SHCTX "${MANUPRODUCTKEY}"
+    DeleteRegKey /ifempty SHCTX "${MANUKEY}"
+  ${EndIf}
 
   !ifmacrodef NSIS_HOOK_POSTUNINSTALL
     !insertmacro NSIS_HOOK_POSTUNINSTALL
@@ -991,26 +750,159 @@ Function un.onUninstFailed
   !insertmacro TFStudioFailureLog
 FunctionEnd
 
+; The old uninstaller expects the fixed primary record. New copies use sibling
+; records, which are found again by the installed path in the chosen scope.
+!macro TFStudioFindNative FUNCTION ROOT
+Function ${FUNCTION}
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  Push $4
+  Push $5
+  StrCpy $TFStudioFoundKey ""
+  StrCpy $TFStudioFoundDir ""
+  StrCpy $0 "${PRODUCTNAME}"
+  StrCpy $2 0
+  StrLen $4 "${PRODUCTNAME}-"
+  ${Do}
+    ReadRegStr $1 ${ROOT} "${TFSTUDIO_ARP_ROOT}\$0" "InstallLocation"
+    ${If} $1 != ""
+      StrCpy $3 $1 1
+      ${If} $3 == '$\"'
+        StrCpy $1 $1 -1 1
+      ${EndIf}
+      GetFullPathName $5 "$1"
+      ${If} $TFStudioFindDir != ""
+      ${AndIf} $5 == ""
+        ; A repair may explicitly select a registered directory that is gone.
+        StrCpy $5 $1
+      ${EndIf}
+      ${If} $5 != ""
+        ${If} $TFStudioFindDir == ""
+        ${OrIf} $5 == $TFStudioFindDir
+          StrCpy $TFStudioFoundKey $0
+          StrCpy $TFStudioFoundDir $5
+          ${ExitDo}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ${Do}
+      EnumRegKey $0 ${ROOT} "${TFSTUDIO_ARP_ROOT}" $2
+      IntOp $2 $2 + 1
+      StrCpy $3 $0 $4
+      ${If} $0 == ""
+        ${ExitDo}
+      ${EndIf}
+      ${If} $3 == "${PRODUCTNAME}-"
+        StrCpy $3 $0 "" $4
+        StrLen $5 $3
+        ${If} $5 = 32
+          System::Call 'shlwapi::StrSpnW(w r3, w "0123456789abcdefABCDEF")i.r5'
+          ${If} $5 = 32
+            ${ExitDo}
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    ${Loop}
+  ${LoopUntil} $0 == ""
+  Pop $5
+  Pop $4
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
+FunctionEnd
+!macroend
+
+!insertmacro TFStudioFindNative TFStudioFindSelected SHCTX
+!insertmacro TFStudioFindNative TFStudioFindUser HKCU
+!insertmacro TFStudioFindNative TFStudioFindMachine HKLM
+!if "${INSTALLMODE}" == "both"
+  !insertmacro TFStudioFindNative un.TFStudioFindUser HKCU
+  !insertmacro TFStudioFindNative un.TFStudioFindMachine HKLM
+!else
+  !insertmacro TFStudioFindNative un.TFStudioFindSelected SHCTX
+!endif
+
+Function TFStudioLegacyLocation
+  StrCpy $TFStudioFoundDir ""
+  ReadRegStr $0 SHCTX "${TFSTUDIO_ELECTRON_ARP}" "UninstallString"
+  ${If} $0 == ""
+    Return
+  ${EndIf}
+  ReadRegStr $4 SHCTX "${TFSTUDIO_ELECTRON}" "InstallLocation"
+  ${If} $4 == ""
+    ${GetParent} "$0" $4
+    StrCpy $4 $4 "" 1
+  ${EndIf}
+  StrCpy $0 $4 1
+  ${If} $0 == '$\"'
+    StrCpy $4 $4 -1 1
+  ${EndIf}
+  GetFullPathName $TFStudioFoundDir "$4"
+FunctionEnd
+
+Function TFStudioSelectRegistration
+  GetFullPathName $0 "$INSTDIR"
+  ${If} $0 != ""
+    StrCpy $INSTDIR $0
+  ${EndIf}
+  StrCpy $TFStudioFindDir $INSTDIR
+  Call TFStudioFindSelected
+  ${If} $TFStudioFoundKey != ""
+    StrCpy $TFStudioRegistration $TFStudioFoundKey
+    !if "${ALLOWDOWNGRADES}" == "false"
+      ReadRegStr $0 SHCTX "${TFSTUDIO_INSTANCE_KEY}" "DisplayVersion"
+      nsis_tauri_utils::SemverCompare "${VERSION}" $0
+      Pop $0
+      ${If} $0 == -1
+        MessageBox MB_ICONSTOP "$(silentDowngrades)" /SD IDOK
+        SetErrorLevel 2
+        Abort
+      ${EndIf}
+    !endif
+    Return
+  ${EndIf}
+
+  StrCpy $TFStudioRegistration "${PRODUCTNAME}"
+  StrCpy $TFStudioFindDir ""
+  Call TFStudioFindSelected
+  ${If} $TFStudioFoundKey == ""
+    Call TFStudioLegacyLocation
+    ${If} $TFStudioFoundDir == ""
+    ${OrIf} $TFStudioFoundDir == $INSTDIR
+      Return
+    ${EndIf}
+  ${EndIf}
+
+  ; Keep the primary registration and shell defaults when adding another copy.
+  System::Call 'ole32::CoCreateGuid(g .r0)i.r1'
+  ${If} $1 != 0
+    SetErrorLevel 2
+    Abort "$(TFStudioSetupStopped)"
+  ${EndIf}
+  ${StrRep} $0 $0 "{" ""
+  ${StrRep} $0 $0 "}" ""
+  ${StrRep} $0 $0 "-" ""
+  ${StrCase} $0 $0 "L"
+  StrCpy $TFStudioRegistration "${PRODUCTNAME}-$0"
+FunctionEnd
+
 Function RestorePreviousInstallLocation
   ${If} $TFStudioRequestedDir != ""
     StrCpy $INSTDIR $TFStudioRequestedDir
     Return
   ${EndIf}
-  ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
-  ReadRegStr $0 SHCTX "${UNINSTKEY}" "UninstallString"
-  ${If} $0 != ""
-  ${AndIf} $4 != ""
-    StrCpy $INSTDIR $4
+  StrCpy $TFStudioFindDir ""
+  Call TFStudioFindSelected
+  ${If} $TFStudioFoundDir != ""
+    StrCpy $INSTDIR $TFStudioFoundDir
     Return
   ${EndIf}
-  ReadRegStr $0 SHCTX "${TFSTUDIO_ELECTRON_ARP}" "UninstallString"
-  ${If} $0 != ""
-    ReadRegStr $4 SHCTX "${TFSTUDIO_ELECTRON}" "InstallLocation"
-    ${If} $4 == ""
-      ${GetParent} "$0" $4
-      StrCpy $4 $4 "" 1
-    ${EndIf}
-    StrCpy $INSTDIR $4
+  Call TFStudioLegacyLocation
+  ${If} $TFStudioFoundDir != ""
+    StrCpy $INSTDIR $TFStudioFoundDir
   ${EndIf}
 FunctionEnd
 
@@ -1026,6 +918,9 @@ Function un.SkipIfPassive
 FunctionEnd
 
 Function CreateOrUpdateStartMenuShortcut
+  ${If} $TFStudioRegistration != "${PRODUCTNAME}"
+    Return
+  ${EndIf}
   ; We used to use product name as MAINBINARYNAME
   ; migrate old shortcuts to target the new MAINBINARYNAME
   StrCpy $R0 0
@@ -1048,13 +943,10 @@ Function CreateOrUpdateStartMenuShortcut
     Return
   ${EndIf}
 
-  ; Skip creating shortcut if in update mode or no shortcut mode
-  ; but always create if migrating from wix
-  ${If} $WixMode = 0
-    ${If} $UpdateMode = 1
-    ${OrIf} $NoShortcutMode = 1
-      Return
-    ${EndIf}
+  ; Keep the existing shortcuts in update or no-shortcut mode.
+  ${If} $UpdateMode = 1
+  ${OrIf} $NoShortcutMode = 1
+    Return
   ${EndIf}
 
   !if "${STARTMENUFOLDER}" != ""
@@ -1074,6 +966,9 @@ Function CreateOrUpdateStartMenuShortcut
 FunctionEnd
 
 Function CreateOrUpdateDesktopShortcut
+  ${If} $TFStudioRegistration != "${PRODUCTNAME}"
+    Return
+  ${EndIf}
   ; We used to use product name as MAINBINARYNAME
   ; migrate old shortcuts to target the new MAINBINARYNAME
   !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\$OldMainBinaryName"
@@ -1083,13 +978,10 @@ Function CreateOrUpdateDesktopShortcut
     Return
   ${EndIf}
 
-  ; Skip creating shortcut if in update mode or no shortcut mode
-  ; but always create if migrating from wix
-  ${If} $WixMode = 0
-    ${If} $UpdateMode = 1
-    ${OrIf} $NoShortcutMode = 1
-      Return
-    ${EndIf}
+  ; Keep the existing shortcuts in update or no-shortcut mode.
+  ${If} $UpdateMode = 1
+  ${OrIf} $NoShortcutMode = 1
+    Return
   ${EndIf}
 
   ${If} ${FileExists} "$DESKTOP\${PRODUCTNAME}.lnk"

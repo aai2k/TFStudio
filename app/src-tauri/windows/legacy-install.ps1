@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][ValidateSet('Check', 'Install', 'Finish', 'Uninstall')][string]$Action,
     [Parameter(Mandatory)][ValidateSet('CurrentUser', 'AllUsers')][string]$Scope,
-    [Parameter(Mandatory)][string]$InstallDir
+    [Parameter(Mandatory)][string]$InstallDir,
+    [ValidatePattern('^TFStudio(?:-[0-9a-f]{32})?$')][string]$Registration = 'TFStudio'
 )
 $ErrorActionPreference = 'Stop'
 # This helper runs in Windows PowerShell even when setup was launched from PowerShell 7.
@@ -77,6 +78,31 @@ function Get-LegacyFolder($hive) {
     return $folder
 }
 
+function Get-NativeFolders($hive) {
+    $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($hive, 'Registry64')
+    try {
+        $keys = $base.OpenSubKey($uninstallKey)
+        if ($null -eq $keys) { return }
+        try {
+            foreach ($name in $keys.GetSubKeyNames()) {
+                if ($name -notmatch '^TFStudio(?:-[0-9a-f]{32})?$') { continue }
+                $path = Full-Path (Read-Value $hive "$uninstallKey\$name" 'InstallLocation')
+                if ($path) { $path }
+            }
+        } finally { $keys.Dispose() }
+    } finally { $base.Dispose() }
+}
+
+function Test-SeparateInstallPaths($target, $other) {
+    if (!$other -or $target -eq $other) { return }
+    $comparison = [StringComparison]::OrdinalIgnoreCase
+    $targetPrefix = $target.TrimEnd('\') + '\'
+    $otherPrefix = $other.TrimEnd('\') + '\'
+    if ($targetPrefix.StartsWith($otherPrefix, $comparison) -or $otherPrefix.StartsWith($targetPrefix, $comparison)) {
+        throw 'Choose an installation folder outside the other TFStudio installation.'
+    }
+}
+
 function Get-OwnedFile($path, $hashes) {
     Use-LegacyFiles
     if (![LegacyFiles]::HasOneLink($path)) { throw "The installed file has another hard link: $path" }
@@ -98,7 +124,7 @@ function Get-NativeFiles($target, $registered, $mainName, $packageHash) {
         if ($null -eq $attr) { continue }
         if ($target -ne $registered -or $attr.HasFlag([IO.FileAttributes]::Directory) -or
             $attr.HasFlag([IO.FileAttributes]::ReparsePoint)) { throw "File already exists: $path" }
-        $expected = Read-Value $selectedHive "$uninstallKey\TFStudio" $files[$name]
+        $expected = Read-Value $selectedHive "$uninstallKey\$Registration" $files[$name]
         if (!$expected) {
             if ([Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductName -ne 'TFStudio') {
                 throw "Unrecognized installed file: $path"
@@ -182,7 +208,7 @@ function Install-Main($target, $destination, $obsolete) {
 function Save-PackageHashes($target) {
     $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey($selectedHive, 'Registry64')
     try {
-        $key = $base.OpenSubKey("$uninstallKey\TFStudio", $true)
+        $key = $base.OpenSubKey("$uninstallKey\$Registration", $true)
         if ($null -eq $key) { throw 'The installed app has no registration.' }
         try {
             if ((Full-Path $key.GetValue('InstallLocation')) -ne $target -or
@@ -231,10 +257,10 @@ function Write-FailureDiagnostic($failure, $stage) {
 try {
     $stage = 'validate-directory'
     $target = Full-Path $InstallDir
-    $registered = Full-Path (Read-Value $selectedHive "$uninstallKey\TFStudio" 'InstallLocation')
+    $registered = Full-Path (Read-Value $selectedHive "$uninstallKey\$Registration" 'InstallLocation')
     $mainName = $null
     if ($target -eq $registered) {
-        $mainName = Read-Value $selectedHive "$uninstallKey\TFStudio" 'MainBinaryName'
+        $mainName = Read-Value $selectedHive "$uninstallKey\$Registration" 'MainBinaryName'
         if ($mainName -notin @('TFStudio.exe', 'tf-app.exe')) { throw 'Unrecognized registered TFStudio executable.' }
     }
     if ($Action -eq 'Uninstall') {
@@ -245,25 +271,35 @@ try {
         exit 0
     }
     $stage = 'read-other-installation'
-    $otherNative = Full-Path (Read-Value $otherHive "$uninstallKey\TFStudio" 'InstallLocation')
+    $otherNative = @(Get-NativeFolders $otherHive)
     $otherLegacy = Get-LegacyFolder $otherHive
-    if ($target -eq $otherNative -or $target -eq $otherLegacy) {
+    if ($otherNative -contains $target -or $target -eq $otherLegacy) {
         throw 'This folder belongs to the other Windows installation scope.'
     }
     $stage = 'validate-upgrade-location'
     $folder = Get-LegacyFolder $selectedHive
+    foreach ($existing in (@(Get-NativeFolders $selectedHive) + $otherNative + @($folder, $otherLegacy))) {
+        Test-SeparateInstallPaths $target $existing
+    }
     $stored = Read-Value $selectedHive $maintenanceKey 'PendingElectronUpgrade'
     $pending = @($stored)
     $resuming = $null -ne $stored
     if ($resuming) {
         if ($pending.Count -ne 2 -or ![IO.Path]::IsPathRooted($pending[0]) -or
-            ![IO.Path]::IsPathRooted($pending[1]) -or $target -ne (Full-Path $pending[1]) -or
+            ![IO.Path]::IsPathRooted($pending[1])) {
+            throw 'The saved state of an unfinished upgrade is invalid.'
+        }
+        if ((Full-Path $pending[0]) -ne (Full-Path $pending[1])) {
+            throw 'A previous setup started moving TFStudio to another folder. Use that version of setup to finish the move.'
+        }
+        if ($target -ne (Full-Path $pending[1]) -or
             ($folder -and $folder -ne (Full-Path $pending[0])) -or (!$folder -and $target -ne $registered)) {
             throw 'An unfinished upgrade belongs to another installation. Rerun setup in the original location.'
         }
         if (!$folder) { $folder = Full-Path $pending[0] }
     }
-    if ($folder -and ($folder -eq $otherNative -or $folder -eq $otherLegacy)) {
+    if ($folder -and $folder -ne $target -and !$resuming) { $folder = '' }
+    if ($folder -and ($otherNative -contains $folder -or $folder -eq $otherLegacy)) {
         throw 'The registered 2.1.0 folder is shared by both Windows installation scopes.'
     }
     $known = $null
@@ -276,10 +312,6 @@ try {
         Use-LegacyFiles
         $known = Get-KnownFiles
         $required = @('Uninstall TFStudio.exe')
-        if ($target -ne $folder) {
-            Test-Closed "$folder\TFStudio.exe"
-            $required += 'TFStudio.exe'
-        }
         if (!$resuming) {
             foreach ($name in $required) {
                 if (!(Match-LegacyFile $folder $name $known $false)) { throw "Unrecognized or busy file: $folder\$name" }

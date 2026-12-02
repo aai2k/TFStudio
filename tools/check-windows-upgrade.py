@@ -7,9 +7,9 @@ from pathlib import Path
 import tempfile
 
 from windows_upgrade_host import (
-    LEGACY_VERSION, association_executable, candidate_version, desktop, external_association, first_legacy_launch,
+    LEGACY_VERSION, candidate_version, desktop, external_association, first_legacy_launch,
     hosted_account, installed,
-    registrations, run_setup, session_database, verify_external_association, wait_removed,
+    registrations, run_setup, session_database, verify_external_association, verify_separate_registration, wait_removed,
 )
 from windows_upgrade_fixture import (
     changes_since_last_launch, check_install_collisions, install_canaries, json_file, locations, sha256, snapshot,
@@ -57,14 +57,12 @@ def upgrade(options, setup, old_uninstaller, record, check_files):
 
 def relocated_install(exe, fixture, settings, version):
     data, *_ = fixture
-    registered = association_executable("TFStudio.Design")
-    if registered != exe:
-        raise AssertionError(f"TFStudio.Design points to {registered}, expected {exe}")
     gui = desktop("relocated", exe, fixture, version)
     cfg = json.loads(settings.read_bytes())
-    if Path(cfg["folders"]["root"]) != data or Path(cfg["lastDataFolder"]) != data or (exe.parent / data.name).exists():
-        raise AssertionError(f"Installed move failed to keep the old absolute data location: {cfg['folders']}")
-    return {"desktop": gui, "registeredOpenCommand": str(registered)}
+    recorded_folders = (Path(cfg["folders"]["root"]), Path(cfg["lastDataFolder"]))
+    if recorded_folders != (data, data) or (exe.parent / data.name).exists():
+        raise AssertionError(f"Separate installation failed to keep the old absolute data location: {cfg['folders']}")
+    return {"desktop": gui}
 
 
 def repair(setup, options, exe, before, record):
@@ -76,8 +74,12 @@ def repair(setup, options, exe, before, record):
         held, expected = hold_registered_exe(exe, exe.parent)
         before.update(snapshot([held]))
         record("repair-with-missing-program", missing=str(exe), heldSha256=expected)
-    run_setup(setup, *(["/allusers"] if options.scope == "machine" else []))
-    exe, uninstaller = installed(version, exe.parent, options.scope)
+    flags = ["/allusers"] if options.scope == "machine" else []
+    alongside = options.layout == "relocated-install"
+    if alongside:
+        flags.append("/D=" + str(exe.parent))
+    run_setup(setup, *flags)
+    exe, uninstaller = installed(version, exe.parent, options.scope, alongside=alongside)
     if expected is not None:
         if sha256(exe) != expected:
             raise AssertionError("Repair did not restore the missing program byte for byte")
@@ -139,16 +141,25 @@ def main(options, report):
     changed_offline, extension = changes_since_last_launch(data, settings)
     owned.update(changed_offline)
     electron = session_database(profile)
-    if options.layout == "relocated-install":
+    alongside = options.layout == "relocated-install"
+    remaining, old_tree, old_program = [], {}, {}
+    if alongside:
         external_association(create=True)
         check_association = True
+        remaining = registrations()
+        old_tree = snapshot([install])
+        old_program = snapshot([exe, old_uninstaller])
     install_only = snapshot([settings])
     def check_files():
         return {"protected": verify(owned), "electron": verify(electron), "settings": verify(install_only)}
 
     upgrade(options, new, old_uninstaller, record, check_files)
-    target = install.with_name("Rust custom install") if options.layout == "relocated-install" else install
-    exe, _ = installed(version, target, options.scope)
+    target = install.with_name("Rust custom install") if alongside else install
+    exe, _ = installed(version, target, options.scope, alongside=alongside)
+    if alongside:
+        verify_separate_registration(remaining)
+        installed(LEGACY_VERSION, install, options.scope, alongside=True)
+        record("2.1.0-kept-in-its-original-directory", installation=verify_install_tree(install, old_tree))
     record(f"{version}-first-launch", desktop=desktop("rust", exe, fixture, version),
            protected=verify(owned), electron=verify(electron))
     if json.loads(settings.read_bytes()).get("laboratoryExtension") != extension:
@@ -165,12 +176,15 @@ def main(options, report):
         record(f"locked-{version}-uninstall", installer=check_locked(exe, lambda: run_setup(uninstaller, "_?=" + str(target))),
                protected=verify(owned), electron=verify(electron), settingsAndSave=verify(before_repair))
     run_setup(uninstaller)
-    wait_removed(exe)
+    wait_removed(exe, remaining=remaining)
     record(f"{version}-uninstall", protected=verify(owned), electron=verify(electron), settingsAndSave=verify(before_repair))
-    check_association = False  # The published Electron installer has its own association policy on rollback.
-    run_setup(old, scope_switch, *destination)
+    if alongside:
+        record("2.1.0-remains-after-uninstalling-the-new-version", protected=verify(old_program))
+    else:
+        check_association = False  # The published Electron installer has its own association policy on rollback.
+        run_setup(old, scope_switch, *destination)
+        record("2.1.0-rollback-install", protected=verify(owned), electron=verify(electron), settingsAndSave=verify(before_repair))
     exe, _ = installed(LEGACY_VERSION, install, options.scope)
-    record("2.1.0-rollback-install", protected=verify(owned), electron=verify(electron), settingsAndSave=verify(before_repair))
     # Electron may assign the foreign ID and consume its probe files again when it runs.
     # They were all verified through rollback installation. Everything else is checked on exit.
     record("2.1.0-rollback-launch", desktop=desktop("rollback", exe, fixture), protected=verify(legacy_owned))

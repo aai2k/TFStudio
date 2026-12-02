@@ -1,4 +1,3 @@
-import ctypes
 import subprocess
 from pathlib import Path
 import runpy
@@ -26,7 +25,7 @@ class WindowsUpgradeVersionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             candidate_version(folder / "TFStudio_2.2.1_x64-setup.exe", portable=True)
 
-    def test_candidate_version_is_checked_at_the_relocated_program_folder(self):
+    def test_candidate_registration_is_checked_at_the_selected_program_folder(self):
         with TemporaryDirectory() as temporary:
             target = Path(temporary).resolve() / "Rust custom install"
             target.mkdir()
@@ -42,6 +41,12 @@ class WindowsUpgradeVersionTests(unittest.TestCase):
                 self.assertEqual(installed("2.2.1", target, "user"), (exe, uninstaller))
                 with self.assertRaises(AssertionError):
                     installed("2.2.0", target, "user")
+            prior = target.with_name("Prior TFStudio install")
+            other = {**row, "dir": str(prior), "uninstall": f'"{prior / "uninstall.exe"}"'}
+            with patch("windows_upgrade_host.registrations", return_value=[other, row]):
+                self.assertEqual(installed("2.2.1", target, "user", alongside=True), (exe, uninstaller))
+                with self.assertRaises(AssertionError):
+                    installed("2.2.1", target, "user")
 
     def test_desktop_passes_candidate_version_and_preserves_legacy_rollback_version(self):
         fixture = ("data", "sample.tfs", "state.json", "28")
@@ -51,37 +56,30 @@ class WindowsUpgradeVersionTests(unittest.TestCase):
             desktop("rollback", "TFStudio.exe", fixture)
             self.assertEqual(run.call_args.args[0][2:], ["rollback", "TFStudio.exe", LEGACY_VERSION, *fixture])
 
-    def test_wizard_selects_uninstall_first_and_confirms_the_predecessor_uninstaller(self):
-        win32 = Mock()
-        with patch.object(ctypes, "windll", win32, create=True), patch.object(
-            ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE, create=True
-        ):
-            native = runpy.run_path(str(Path(__file__).with_name("windows_wizard_controls.py")))
+    def test_wizard_selects_the_directory_and_rejects_the_separate_uninstaller(self):
         controls = ModuleType("windows_wizard_controls")
-        for name in ("active_page", "advance_uninstaller", "click", "click_finish", "control",
-                     "owner", "screenshot", "windows"):
+        for name in ("active_page", "click", "click_finish", "control", "owner", "screenshot", "set_text", "windows"):
             setattr(controls, name, Mock())
-        controls.required_radio = native["required_radio"]
         with patch.dict(sys.modules, {"windows_wizard_controls": controls}):
             wizard = runpy.run_path(str(Path(__file__).with_name("windows_upgrade_wizard.py")))
-        self.assertEqual(native["required_radio"]("current user", "install"), "currentUser")
-        self.assertIsNone(native["required_radio"]("uninstall before installing", "install"))
-        choice = {"text": "Uninstall before installing", "checked": 0}
-        state = {"mode": "native-upgrade", "maintenance": False, "uninstallConfirmed": False}
-        self.assertTrue(wizard["select_options"]([choice], state))
-        controls.click.assert_called_once_with(choice)
-        choice["checked"] = 1
-        self.assertFalse(wizard["select_options"]([choice], state))
-        self.assertTrue(state["maintenance"])
-        confirm = {"class": "Button", "id": 1, "enabled": True, "text": "Uninstall", "handle": 101}
-        close = {**confirm, "text": "Close", "handle": 102}
-        ok = {**confirm, "text": "OK", "handle": 103}
-        language = {"class": "ComboBox", "id": 1002, "enabled": True, "text": "English"}
-        with self.assertRaises(AssertionError):
-            native["advance_uninstaller"]([ok])
-        self.assertFalse(native["advance_uninstaller"]([language, ok]))
-        win32.user32.PostMessageW.assert_called_once_with(103, 0x00F5, 0, 0)
-        self.assertTrue(native["advance_uninstaller"]([confirm]))
-        self.assertFalse(native["advance_uninstaller"]([close]))
-        win32.user32.PostMessageW.assert_any_call(101, 0x00F5, 0, 0)
-        win32.user32.PostMessageW.assert_called_with(102, 0x00F5, 0, 0)
+        previous, destination = (Path.cwd() / name for name in ("Old install", "New install"))
+        state = {"mode": "new-location", "currentUser": False, "expected": previous, "destination": destination,
+                 "directory": False, "cancelled": False}
+        with self.assertRaisesRegex(AssertionError, "uninstall before choosing"):
+            wizard["select_options"]([{"text": "Uninstall before installing"}], state)
+        user = {"class": "Button", "text": "Current user", "checked": 1, "enabled": True}
+        self.assertFalse(wizard["select_options"]([user], state))
+        self.assertTrue(state["currentUser"])
+        folder = {"class": "Edit", "text": str(previous), "id": 101}
+        forward = {"class": "Button", "text": "Install", "id": 1, "enabled": True}
+        wizard["advance"](None, [folder, forward], state)
+        controls.set_text.assert_called_once_with(folder, destination)
+        controls.click.assert_not_called()
+        wizard["advance"](None, [{**folder, "text": str(destination)}, forward], state)
+        controls.click.assert_called_once_with(forward)
+        self.assertTrue(state["directory"])
+        controls.active_page.return_value = (1, [forward], True)
+        process = Mock(pid=42)
+        process.poll.return_value = None
+        with self.assertRaisesRegex(AssertionError, "separate predecessor uninstaller"):
+            wizard["run_pages"](process, state, Path.cwd(), [])

@@ -7,19 +7,20 @@ import subprocess
 from time import monotonic, sleep
 
 from windows_wizard_controls import (
-    active_page, advance_uninstaller, click, click_finish, control, owner, required_radio, screenshot, windows,
+    active_page, click, click_finish, control, owner, screenshot, set_text, windows,
 )
 
 
 def select_options(buttons, state):
     for button in buttons:
         label = button["text"].lower()
-        required = required_radio(label, state["mode"])
-        if required:
+        if label == "uninstall before installing":
+            raise AssertionError("Setup still asks to uninstall before choosing a directory")
+        if any(text in label for text in ("for me only", "only for me", "just for me", "just me", "current user")):
             if button["checked"] != 1:
                 click(button)
                 return True
-            state[required] = True
+            state["currentUser"] = True
         if label in ("run tfstudio", "create desktop shortcut") and button["checked"] == 1:
             click(button)
             return True
@@ -31,20 +32,34 @@ def finish(dialog, state):
     state["finishClicked"] = monotonic()
 
 
+def advance_directory(controls, state, cancel):
+    edits = [c for c in controls if c["class"] == "Edit" and os.path.isabs(c["text"])]
+    if not edits:
+        return False
+    expected = state["expected"]
+    folder = next((entry for entry in edits if Path(entry["text"]) == expected), None)
+    if folder is None:
+        raise AssertionError(f"Wizard offered {[entry['text'] for entry in edits]} instead of {expected}")
+    destination = state.pop("destination", None)
+    if destination:
+        set_text(folder, destination)
+        state["expected"] = destination
+        return True
+    state["directory"] = True
+    if state["mode"] == "cancel":
+        click(cancel)
+        state["cancelled"] = True
+        return True
+    return False
+
+
 def advance(dialog, controls, state):
     available = [c for c in controls if c["class"] == "Button" and c["enabled"]]
     if select_options(available, state):
         return
     buttons = {c["id"]: c for c in available if c["text"]}
-    edits = [c["text"] for c in controls if c["class"] == "Edit" and os.path.isabs(c["text"])]
-    if edits:
-        if not any(Path(value) == state["expected"] for value in edits):
-            raise AssertionError(f"Wizard offered {edits} instead of the existing installation {state['expected']}")
-        state["directory"] = True
-        if state["mode"] == "cancel":
-            click(buttons[2])
-            state["cancelled"] = True
-            return
+    if advance_directory(controls, state, buttons.get(2)):
+        return
     if state["cancelled"]:
         if 6 in buttons:
             click(buttons[6])
@@ -63,7 +78,7 @@ def run_pages(process, state, output, pages):
     deadline = monotonic() + 130
     while process.poll() is None and monotonic() < deadline:
         sleep(0.25)
-        active = active_page(process.pid, state["maintenance"])
+        active = active_page(process.pid)
         if not active:
             continue
         hwnd, controls, previous = active
@@ -76,20 +91,19 @@ def run_pages(process, state, output, pages):
         screenshot(hwnd, output / image)
         pages.append({"image": image, "controls": view, "previousUninstaller": previous})
         if previous:
-            state["uninstallConfirmed"] |= advance_uninstaller(controls)
-        else:
-            advance(hwnd, controls, state)
+            raise AssertionError("Setup opened a separate predecessor uninstaller")
+        advance(hwnd, controls, state)
     if process.poll() is None:
         visible = [control(h)["text"] for h in windows() if owner(h) == process.pid]
         raise TimeoutError(f"Installer wizard did not exit. Visible windows: {visible}, clicked Finish: {'finishClicked' in state}")
 
 
-def drive_wizard(exe, expected, output, mode):
+def drive_wizard(exe, expected, output, mode, destination=None):
     if os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Native installer UI testing requires a disposable GitHub-hosted runner")
     output.mkdir(parents=True, exist_ok=True)
-    state = {"expected": expected, "mode": mode, "currentUser": False, "directory": False, "cancelled": False,
-             "maintenance": False, "uninstallConfirmed": False}
+    state = {"expected": expected, "destination": destination, "mode": mode,
+             "currentUser": False, "directory": False, "cancelled": False}
     pages = []
     process = subprocess.Popen([exe])
     try:
@@ -102,5 +116,5 @@ def drive_wizard(exe, expected, output, mode):
             process.kill()
             process.wait(timeout=10)
         (output / f"{mode}.json").write_text(json.dumps(pages, ensure_ascii=False, indent=2), encoding="utf-8")
-    return {"screens": len(pages), "exitCode": process.returncode, "directory": str(expected), "scope": "current user",
-            "uninstalledPrevious": state["uninstallConfirmed"]}
+    return {"screens": len(pages), "exitCode": process.returncode, "directory": str(destination or expected),
+            "scope": "current user"}

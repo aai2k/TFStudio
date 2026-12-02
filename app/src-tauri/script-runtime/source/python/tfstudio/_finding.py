@@ -7,6 +7,7 @@ install.py there makes Python import it from that folder, so the package
 first looks for the TFStudio it came with."""
 
 import os
+import re
 import shutil
 import sys
 
@@ -28,7 +29,8 @@ PACKAGE_HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE_NAME = "TFStudio.exe" if sys.platform == "win32" else "tfstudio"
 
 # The Windows installers record InstallLocation under HKCU or HKLM.
-INSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TFStudio"
+UNINSTALL_ROOT = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+INSTALL_KEY = UNINSTALL_ROOT + r"\TFStudio"
 ELECTRON_INSTALL_KEY = r"Software\f8b21802-5f9b-588f-acb9-fd29df71c7a1"
 
 # The file an open TFStudio writes in its settings folder while it listens
@@ -110,10 +112,25 @@ def _installed():
     for, its executable or None)."""
     if sys.platform != "win32":
         return []
+    hives = (("HKEY_CURRENT_USER", winreg.HKEY_CURRENT_USER),
+             ("HKEY_LOCAL_MACHINE", winreg.HKEY_LOCAL_MACHINE))
+    defaults = [(name, root, subkey) for name, root in hives
+                for subkey in (INSTALL_KEY, ELECTRON_INSTALL_KEY)]
+    additional = [(name, root, subkey) for name, root in hives
+                  for subkey in _additional_installs(root)]
     return [("the install folder in " + name + "\\" + subkey, _registered(root, subkey))
-            for name, root in (("HKEY_CURRENT_USER", winreg.HKEY_CURRENT_USER),
-                               ("HKEY_LOCAL_MACHINE", winreg.HKEY_LOCAL_MACHINE))
-            for subkey in (INSTALL_KEY, ELECTRON_INSTALL_KEY)]
+            for name, root, subkey in defaults + additional]
+
+
+def _additional_installs(root):
+    """The per-folder registrations made alongside an existing install."""
+    try:
+        with winreg.OpenKey(root, UNINSTALL_ROOT, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            names = [winreg.EnumKey(key, index) for index in range(winreg.QueryInfoKey(key)[0])]
+    except OSError:
+        return []
+    return [UNINSTALL_ROOT + "\\" + name for name in sorted(names)
+            if re.fullmatch(r"TFStudio-[0-9a-f]{32}", name, re.IGNORECASE | re.ASCII)]
 
 
 def _registered(root, subkey):
@@ -121,7 +138,7 @@ def _registered(root, subkey):
     try:
         with winreg.OpenKey(root, subkey, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
             folder = winreg.QueryValueEx(key, "InstallLocation")[0].strip('"')
-            name = winreg.QueryValueEx(key, "MainBinaryName")[0] if subkey == INSTALL_KEY else EXE_NAME
+            name = EXE_NAME if subkey == ELECTRON_INSTALL_KEY else winreg.QueryValueEx(key, "MainBinaryName")[0]
     except OSError:
         return None
     if not os.path.isabs(folder) or name not in (EXE_NAME, "tf-app.exe"):

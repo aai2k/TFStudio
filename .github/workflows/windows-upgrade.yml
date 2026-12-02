@@ -79,7 +79,7 @@ jobs:
           $wizard = @()
           if ($env:UPGRADE_LAYOUT -eq 'external') { $wizard = @('--wizard') }
           python tools/check-windows-upgrade.py --legacy-installer "$env:RUNNER_TEMP/TFStudio.Setup.2.1.0.exe" --installer $setup[0].FullName --legacy legacy --layout $env:UPGRADE_LAYOUT --scope $env:UPGRADE_SCOPE --report upgrade.json @wizard
-      - name: Upgrade the published Rust installer through maintenance
+      - name: Upgrade the published Rust installer and check side-by-side installation
         if: matrix.layout == 'native-predecessor'
         env:
           GH_TOKEN: ${{ github.token }}

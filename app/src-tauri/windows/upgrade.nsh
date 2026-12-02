@@ -61,7 +61,7 @@ Var TFStudioHelperExit
   ${If} ${FileExists} "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
     StrCpy $0 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
   ${EndIf}
-  nsExec::ExecToStack '"$0" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-install.ps1" -Action ${ACTION} -Scope $MultiUser.InstallMode -InstallDir "$INSTDIR\."'
+  nsExec::ExecToStack '"$0" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\legacy-install.ps1" -Action ${ACTION} -Scope $MultiUser.InstallMode -InstallDir "$INSTDIR\." -Registration "$TFStudioRegistration"'
   Pop $0
   Pop $1
   StrCpy $TFStudioHelperExit $0
@@ -81,7 +81,7 @@ Var TFStudioHelperExit
     !insertmacro IsShortcutTarget "$DESKTOP\TFStudio.lnk" "$TFStudioLegacyDir\TFStudio.exe"
     Pop $TFStudioDesktopShortcut
   ${Else}
-    ReadRegStr $0 SHCTX "${UNINSTKEY}" "MainBinaryName"
+    ReadRegStr $0 SHCTX "${TFSTUDIO_INSTANCE_KEY}" "MainBinaryName"
     ${If} $0 != ""
       !insertmacro IsShortcutTarget "$DESKTOP\TFStudio.lnk" "$INSTDIR\$0"
       Pop $TFStudioDesktopShortcut

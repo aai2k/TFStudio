@@ -5,20 +5,39 @@ pub(super) fn is_installed(exe: &Path) -> bool {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY};
 
-    const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\TFStudio";
+    const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
     [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
         .into_iter()
         .any(|hive| {
             let key =
                 RegKey::predef(hive).open_subkey_with_flags(UNINSTALL, KEY_READ | KEY_WOW64_64KEY);
             let Ok(key) = key else { return false };
-            let (Ok(dir), Ok(name)) = (
-                key.get_value::<String, _>("InstallLocation"),
-                key.get_value::<String, _>("MainBinaryName"),
-            ) else {
-                return false;
-            };
-            registered_exe(exe, &dir, &name)
+            key.enum_keys()
+                .filter_map(Result::ok)
+                .filter(|name| is_tfstudio_registration(name))
+                .filter_map(|name| {
+                    key.open_subkey_with_flags(name, KEY_READ | KEY_WOW64_64KEY)
+                        .ok()
+                })
+                .any(|registration| {
+                    let (Ok(dir), Ok(name)) = (
+                        registration.get_value::<String, _>("InstallLocation"),
+                        registration.get_value::<String, _>("MainBinaryName"),
+                    ) else {
+                        return false;
+                    };
+                    registered_exe(exe, &dir, &name)
+                })
+        })
+}
+
+#[cfg(windows)]
+fn is_tfstudio_registration(name: &str) -> bool {
+    name.eq_ignore_ascii_case("TFStudio")
+        || name.split_once('-').is_some_and(|(product, id)| {
+            product.eq_ignore_ascii_case("TFStudio")
+                && id.len() == 32
+                && id.bytes().all(|byte| byte.is_ascii_hexdigit())
         })
 }
 
@@ -56,5 +75,14 @@ mod tests {
         assert!(!registered_exe(exe, r"C:\Other", "tf-app.exe"));
         assert!(!registered_exe(exe, dir, "Portable.exe"));
         assert!(!registered_exe(exe, ".", "tf-app.exe"));
+    }
+
+    #[test]
+    fn accepts_primary_and_alternate_installer_keys() {
+        assert!(is_tfstudio_registration("TFStudio"));
+        assert!(is_tfstudio_registration(
+            "TFStudio-a123b456c789d012e345f6789012abcd"
+        ));
+        assert!(!is_tfstudio_registration("TFStudio-other"));
     }
 }

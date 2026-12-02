@@ -63,10 +63,10 @@ def process_image(pid):
         kernel.CloseHandle(handle)
 
 
-def active_page(pid, allow_uninstaller):
+def active_page(pid):
     for hwnd in windows():
         window_pid = owner(hwnd)
-        previous = allow_uninstaller and window_pid != pid and (
+        previous = window_pid != pid and (
             Path(process_image(window_pid)).name.casefold() == "previous-uninstall.exe")
         if (window_pid == pid or previous) and control(hwnd)["class"] == "#32770":
             controls = [control(h) for h in windows(hwnd)]
@@ -99,29 +99,10 @@ def click(item):
         raise RuntimeError("Could not click wizard button " + item["text"])
 
 
-def required_radio(label, mode):
-    if any(text in label for text in ("for me only", "only for me", "just for me", "just me", "current user")):
-        return "currentUser"
-    if mode == "native-upgrade" and label == "uninstall before installing":
-        return "maintenance"
-    return None
-
-
-def advance_uninstaller(controls):
-    for button in controls:
-        if button["class"] != "Button" or button["id"] != 1 or not button["enabled"]:
-            continue
-        label = button["text"].lower()
-        if label in ("uninstall", "close"):
-            click(button)
-            return label == "uninstall"
-        if label == "ok" and any(
-            item["class"] == "ComboBox" and item["id"] == 1002 and item["text"] == "English"
-            for item in controls
-        ):
-            click(button)
-            return False
-    raise AssertionError("Previous uninstaller offered no supported action")
+def set_text(item, value):
+    text = ctypes.create_unicode_buffer(str(value))
+    if not message(item["handle"], 0x000C, pointer=ctypes.addressof(text)):  # WM_SETTEXT
+        raise RuntimeError("Could not change the installer directory")
 
 
 def screenshot(hwnd, path):

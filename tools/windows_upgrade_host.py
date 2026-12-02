@@ -56,15 +56,20 @@ def registrations():
     return list(result.values())
 
 
-def installed(version, install, scope):
-    entries = registrations()
-    if len(entries) != 1 or entries[0]["version"] != version or entries[0]["scope"] != scope:
-        raise AssertionError(f"Expected one {scope} TFStudio {version} entry, found {entries}")
-    record = entries[0]
+def registered_uninstaller(record):
     match = re.match(r'^"([^"]+)"|^(.+?\.exe)(?:\s|$)', record["uninstall"], re.IGNORECASE)
-    if not match:
-        raise AssertionError(f"Invalid uninstall registration: {record}")
-    uninstaller = Path(match.group(1) or match.group(2)).resolve(strict=True)
+    return Path(match.group(1) or match.group(2)) if match else None
+
+
+def installed(version, install, scope, *, alongside=False):
+    entries = registrations()
+    candidates = [(record, registered_uninstaller(record)) for record in entries if record["scope"] == scope]
+    matches = [(record, uninstall) for record, uninstall in candidates
+               if uninstall and uninstall.parent.resolve() == install]
+    if len(matches) != 1 or matches[0][0]["version"] != version or (not alongside and len(entries) != 1):
+        raise AssertionError(f"Expected a {scope} TFStudio {version} entry for {install}, found {entries}")
+    record, uninstall = matches[0]
+    uninstaller = uninstall.resolve(strict=True)
     directory = record["dir"].strip('"')
     if uninstaller.parent != install or (directory and Path(directory).resolve() != install):
         raise AssertionError(f"Installer did not keep the previous install location {install}: {record}")
@@ -76,10 +81,19 @@ def installed(version, install, scope):
     return exe, uninstaller
 
 
-def wait_removed(exe):
+def verify_separate_registration(previous):
+    entries = registrations()
+    if len(entries) != len(previous) + 1 or any(record not in entries for record in previous):
+        raise AssertionError(f"Expected a new registration while preserving {previous}, found {entries}")
+    return entries
+
+
+def wait_removed(exe, *, remaining=()):
     limit = monotonic() + 45
+    key = lambda row: (row["scope"], row["key"])
+    expected = sorted(remaining, key=key)
     while monotonic() < limit:
-        if not exe.exists() and not registrations():
+        if not exe.exists() and sorted(registrations(), key=key) == expected:
             return
         sleep(0.25)
     raise AssertionError(f"Uninstall left {exe} (exists={exe.exists()}) or registry entries {registrations()}")
