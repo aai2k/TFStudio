@@ -12,15 +12,15 @@
 //   all        try every method, keep the best result (dls-multi last; slowest)
 // CG is the most robust large-design local polisher; DE/SA are global explorers
 // for poor/multimodal starts.
+import { REFINEMENT_CYCLE_LIMITS } from '../../backend/types/refinementCycleLimits.js';
+
 export const REFINE_METHODS = ['sqp', 'dls', 'cg', 'newton', 'newton-cg', 'trust-region', 'dls-multi', 'de', 'sa', 'all'];
 
 // Order used by 'all'. dls-multi last (slowest).
-export const ALL_ORDER = ['cg', 'dls', 'newton', 'newton-cg', 'sqp', 'trust-region', 'de', 'sa', 'dls-multi'];
+export const ALL_ORDER = Object.keys(REFINEMENT_CYCLE_LIMITS);
 
-// Fixed comparison budgets for Try all and the optimizer benchmark. The second-order
-// methods (newton / newton-cg / sqp / trust-region) converge quadratically near
-// the minimum, so they need far fewer steps than LM.
-export const MAXITER_FOR: Partial<Record<string, number>> = { cg: 600, dls: 500, newton: 200, 'newton-cg': 200, sqp: 200, 'trust-region': 200, sa: 400, de: 250 };
+// Fixed comparison budgets for Try all and the optimizer benchmark.
+export const MAXITER_FOR: Partial<Record<string, number>> = REFINEMENT_CYCLE_LIMITS;
 
 // Methods whose runs draw random numbers. Their runs take a seed, which the
 // Design History row keeps.
@@ -33,7 +33,7 @@ export const STOCHASTIC_METHODS = new Set(['de', 'sa', 'dls-multi']);
 export const DEFAULT_SETTINGS = Object.freeze({ nRestarts: 20, perturbPct: 30 });
 
 // Fixed budget for comparing one of the methods, including each DLS restart.
-export const defaultMaxIter = (method: string) => MAXITER_FOR[method] || 500;
+export const defaultMaxIter = (method: string) => MAXITER_FOR[method] ?? REFINEMENT_CYCLE_LIMITS.dls;
 
 export const cyclePresets = [1, 5, 10, 50] as const;
 export type CycleChoice = { mode: 'automatic' | 'custom' | number; custom: number };

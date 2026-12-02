@@ -11,21 +11,26 @@ ribbonIcon: refinement
 
 ## Computed quantities
 
-- **MF**: the merit function of the design on screen; **best**, the lowest of the run so far; **init**, the merit the run started from. The **MF trend** strip plots the best merit against iteration on a log axis.
-- **Iter**: the iterations of the run; with Try all, added up over its methods.
+- **MF** is the merit function of the design on screen. **OMF** beside it shows the optical merit with thickness constraints excluded.
+- **Best MF** is the lowest MF the run has reached. **Initial MF** is where the run started. The **MF trend** strip plots the best merit against iteration on a log axis.
+- **Iter** counts the run’s iterations. Try all adds up iterations across its methods.
 - The pill at the end of a run: **target reached**, **max iter**, **no further improvement**, or after Try all **best:** and the method that did best. DLS multi-start ends without one.
 
 ## Controls and settings
+
+Run actions, solver settings, and the live readout have separate rows above the merit table. In a narrow pane, Method takes a row of its own with the cycle and thread controls below it.
 
 **Run (F5)** and **Stop**. **Best** puts the run's lowest-merit design on, also after Stop. **Reset** returns to the thicknesses from before the run, and a single undo covers the whole run.
 
 **Method**: SQP (the default), Damped Least Squares, Conjugate Gradient, Newton, Newton-CG, Trust-region Newton, DLS multi-start, Differential Evolution, Simulated Annealing, or Try all, keep best. Your choice is remembered across designs.
 
-**Cycles** defaults to **Automatic** for a single method. One cycle is one optimizer iteration. Automatic stops when the method converges, with a ceiling of 2,000 cycles for DLS (per start for multi-start), 800 for Newton, Newton-CG, trust region and SQP, 2,400 for CG, 1,000 for DE, and 1,600 for SA. **Try all** defaults to **Per method**, which uses each solver's built-in comparison budget. Choose **1**, **5**, **10**, **50**, or **Custom** to set a maximum for each method and each DLS restart. A fixed limit still permits early convergence.
+**Cycles** defaults to **Automatic** for a single method. One cycle is one optimizer iteration. Automatic stops when the method converges, with a ceiling of 2,000 cycles for DLS (per start for multi-start), 800 for Newton, Newton-CG, trust region and SQP, 2,400 for CG, 1,000 for DE, and 1,600 for SA.
+
+In **Try all**, **Cycles per method** starts at **Default limits**. Open **Show default limits** for each solver’s built-in cap. Choose **1**, **5**, **10**, **50**, or **Custom** to use the same maximum for every solver and each DLS restart. A solver can still stop early when it converges.
 
 **Threads** sets the native CPU limit for a run. Local methods can calculate analytical thickness derivatives at independent wavelengths or merit rows in parallel. Differential Evolution scores candidates in parallel and DLS multi-start shares the workers across restarts. Simulated annealing visits its proposals in order. The browser uses one worker per job.
 
-**DLS restarts** and **Perturb ±%** set how many perturbed starts DLS multi-start tries and how far each thickness can move. They default to 20 and 30 %. When you choose Try all, these settings apply to its DLS multi-start run.
+In the **DLS multi-start** group, **Restarts** and **Perturb ±%** set how many perturbed starts DLS tries and how far each thickness can move. They default to 20 and 30 %. When you choose Try all, these settings apply to its DLS multi-start run.
 
 **Seed**: for Differential Evolution, Simulated Annealing, DLS multi-start and Try all. Left empty, **Run** draws a seed and leaves it in the field, so the same seed, design and settings give the same run again; clear the field to draw afresh.
 

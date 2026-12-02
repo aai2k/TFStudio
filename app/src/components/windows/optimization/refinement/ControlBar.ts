@@ -1,10 +1,3 @@
-// Top control bar of the Refinement window: Run/Stop/Reset/Best buttons, method
-// selector, iteration budget, multi-start params, the seed of the stochastic
-// methods, and the live MF/iter readout.
-//
-// The bar is composed from module-scope button/control/readout builders so the
-// ControlBar component itself stays a flat assembly with no branching logic.
-
 import { OptimizeBadge, EvalModeBadge, evalModeWord } from '../../../SurfaceModeBar.js';
 import { environmentMedia, environmentsInAll, hasEnvironments } from '../../../../utils/environments/environments.js';
 import { environmentLabel } from '../../design/environments/currentEnvironment.js';
@@ -12,32 +5,58 @@ import { warnBadgeStyle } from '../synthesisShared/synthesisHelpers.js';
 import { LiveUpdateSwitch } from '../../../ui/LiveUpdateSwitch.js';
 import { NumberField } from '../../../ui/numberField.js';
 import { getThreadCount, setThreadCount, threadSelectOptions, watchThreadCount } from '../../../../utils/synthesis/synthesisConfig/threads.js';
-import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS, cyclePresets, type CycleChoice } from '../../../../utils/refinement/methods.js';
+import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS, cyclePresets, defaultMaxIter, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { normalizeSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { provisionalMark } from '../provisionalMark.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
-import { FieldLabel, SelectField, SolidButton, valueOptions, WashButton } from '../../analysis/chrome/controls.js';
+import { SelectField, SolidButton, valueOptions, WashButton } from '../../analysis/chrome/controls.js';
 import { RESET_COLOR, BEST_COLOR } from '../resetBestColors.js';
 import type { ChangeEvent, ComponentType, CSSProperties } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
+import './refinementHeader.css';
 declare const React: typeof import('react');
-type Props = { c: Palette; t: typeof en; running: boolean; otherWriter: boolean; canReset: boolean; onRun: () => void; onStop: () => void; onReset: () => void; onBest: () => void; surfaceMode: string; mfEvalMode: string; evalDetail: string[] | null; method: string; nRestarts: number; perturbPct: number; cycles: CycleChoice; seed: number | null; onMethod: (value: string) => void; onNRestarts: (value: number) => void; onPerturbPct: (value: number) => void; onCycles: (value: CycleChoice) => void; onSeed: (value: number | null) => void; iter: number; mf: number | null; mfBest: number | null; mfInitial: number | null; mfProvisional: boolean; evaluating: boolean; restartIdx: number; stopReason: string | null };
+type Props = {
+    c: Palette;
+    t: typeof en;
+    running: boolean;
+    otherWriter: boolean;
+    canReset: boolean;
+    onRun: () => void;
+    onStop: () => void;
+    onReset: () => void;
+    onBest: () => void;
+    surfaceMode: string;
+    mfEvalMode: string;
+    evalDetail: string[] | null;
+    method: string;
+    nRestarts: number;
+    perturbPct: number;
+    cycles: CycleChoice;
+    seed: number | null;
+    onMethod: (value: string) => void;
+    onNRestarts: (value: number) => void;
+    onPerturbPct: (value: number) => void;
+    onCycles: (value: CycleChoice) => void;
+    onSeed: (value: number | null) => void;
+    iter: number;
+    mf: number | null;
+    omf: number | null;
+    mfBest: number | null;
+    mfInitial: number | null;
+    mfProvisional: boolean;
+    evaluating: boolean;
+    restartIdx: number;
+    stopReason: string | null;
+};
 type BadgeProps = { design: { surfaceMode: string; mfEvalMode: string }; c: Palette; t: typeof en; style?: CSSProperties; detail?: string[] | null };
 const Optimize = OptimizeBadge as ComponentType<BadgeProps>;
 const EvalMode = EvalModeBadge as ComponentType<BadgeProps>;
 
 const { createElement: h } = React;   // React is a window global
 
-const fieldRow: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', whiteSpace: 'nowrap' };
-
-const numInputStyle = (c: Palette, running: boolean): CSSProperties => ({
-    width: 52, padding: '1px 4px', fontSize: 11, textAlign: 'right',
-    background: c.bg, color: c.text,
-    border: `1px solid ${c.border}`, borderRadius: 2,
-    opacity: running ? 0.5 : 1,
-});
+const withoutColon = (label: string) => label.replace(/[:：]$/u, '');
 
 // stopReason → the locale key of its label. Anything else reads as stalled.
 const REASON_KEYS: Record<string, string> = {
@@ -79,45 +98,48 @@ export function refinementEvalBadge(design: SavedDesign | null | undefined, t: t
     };
 }
 
-// Run / Stop / Reset / Best + the surface-mode badges.
-function runButtons({ running, otherWriter, canReset, onRun, onStop, onReset, onBest, surfaceMode, mfEvalMode, evalDetail, t, c }: Props) {
+function runActions({ running, otherWriter, canReset, onRun, onStop, onReset, onBest, surfaceMode, mfEvalMode, evalDetail, t, c }: Props) {
     const tr = t.refinement;
-    return [
-        running
-            ? h(SolidButton, { c, color: c.error, label: tr.stop, onClick: onStop, tour: 'run' }, tablerIcon('player-stop', 13))
-            : h(SolidButton, { c, color: c.success, label: tr.run, onClick: onRun, disabled: otherWriter, title: otherWriter ? tr.otherWriter : undefined, tour: 'run' }, tablerIcon('player-play', 13)),
-        h(WashButton, { c, color: RESET_COLOR, label: tr.reset, onClick: onReset, disabled: !canReset }),
-        h(WashButton, { c, color: BEST_COLOR, label: tr.best, onClick: onBest, disabled: !canReset }),
-        h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 4 } },
+    const label = h('span', { className: 'refinement-run-label' },
+        h('span', { 'aria-hidden': running }, tr.run),
+        h('span', { 'aria-hidden': !running }, tr.stop),
+    );
+    return h('div', { className: 'refinement-actions' },
+        h('div', { className: 'refinement-run-buttons' },
+            h(SolidButton, {
+                c, color: running ? c.error : c.success, label, onClick: running ? onStop : onRun,
+                disabled: !running && otherWriter, title: !running && otherWriter ? tr.otherWriter : undefined, tour: 'run',
+            }, tablerIcon(running ? 'player-stop' : 'player-play', 13)),
+            h(WashButton, { c, color: RESET_COLOR, label: tr.reset, onClick: onReset, disabled: !canReset }),
+            h(WashButton, { c, color: BEST_COLOR, label: tr.best, onClick: onBest, disabled: !canReset }),
+        ),
+        h('div', { className: 'refinement-scope' },
             h(Optimize, { design: { surfaceMode, mfEvalMode }, c, t }),
             h(EvalMode, { design: { surfaceMode, mfEvalMode }, detail: evalDetail, c, t }),
         ),
-    ];
+    );
 }
 
 // Seed of the stochastic methods: empty draws a fresh one, and a run leaves the
 // seed it drew in the field, so pressing Run again replays it. An entry that is
 // not a seed, such as 0, empties the field like an emptied one, rather than
 // being moved onto a seed nobody chose.
-function seedControl({ running, method, seed, onSeed, t, c }: Props) {
+function seedControl({ running, seed, onSeed, t, c }: Props) {
     const tr = t.refinement;
-    if (!(STOCHASTIC_METHODS.has(method) || method === 'all')) return null;
-    return h('label', { style: fieldRow, title: tr.seedTip },
-        h(FieldLabel, { c }, tr.seed),
+    return h('label', { className: 'refinement-field', title: tr.seedTip },
+        withoutColon(tr.seed),
         h(NumberField, { spin: true, c, nullable: true, emptyStep: 1, value: seed, disabled: running,
-            placeholder: tr.seedRandom,
-            onChange: v => onSeed(normalizeSeed(v)),
-            style: { ...numInputStyle(c, running), width: 96 } }),
+            placeholder: tr.seedRandom, onChange: v => onSeed(normalizeSeed(v)) }),
     );
 }
 
 function ThreadControl({ c, t, running }: Pick<Props, 'c' | 't' | 'running'>) {
     const value = React.useSyncExternalStore(watchThreadCount, getThreadCount, getThreadCount);
     const options = threadSelectOptions(t).map(([id, label]) => ({ id, label }));
-    return h('label', { style: fieldRow },
-        h(FieldLabel, { c }, t.settings.threads),
+    return h('label', { className: 'refinement-field refinement-threads' },
+        t.settings.threads,
         h(SelectField, {
-            c, value, options, disabled: running || options.length < 2, title: t.refinement.threadsTip,
+            c, value, options, width: '100%', disabled: running || options.length < 2, title: t.refinement.threadsTip,
             onChange: id => setThreadCount(Number(id)),
         }),
     );
@@ -131,121 +153,125 @@ function CycleControl({ method, cycles, onCycles, running, t, c }: Pick<Props, '
         ...valueOptions(cyclePresets),
         { id: 'custom', label: tr.customCycles },
     ];
-    return h('span', { style: fieldRow, title: comparison ? tr.comparisonCyclesTip : tr.cyclesTip },
-        h('label', { style: fieldRow }, h(FieldLabel, { c }, tr.cycles), h(SelectField, {
-            c, value: cycles.mode, options, disabled: running,
+    const label = comparison ? tr.cyclesPerMethod : tr.cycles;
+    return h('div', { className: 'refinement-cycles', title: comparison ? tr.comparisonCyclesTip : tr.cyclesTip },
+        h('label', { className: 'refinement-field' }, label, h(SelectField, {
+            c, value: cycles.mode, options, width: '100%', disabled: running,
             onChange: value => {
                 const mode = value === 'automatic' || value === 'custom' ? value : Number(value);
                 onCycles({ ...cycles, mode });
             },
         })),
         cycles.mode === 'custom' && h(NumberField, {
-            'aria-label': tr.cycles, spin: true, c, min: 1, max: 0xffffffff, step: 1, integer: true,
-            value: cycles.custom, disabled: running, style: numInputStyle(c, running),
+            'aria-label': label, spin: true, c, min: 1, max: 0xffffffff, step: 1, integer: true,
+            value: cycles.custom, disabled: running,
             onChange: value => { if (value !== null) onCycles({ ...cycles, custom: value }); },
         }),
     );
 }
 
-// Method, cycles and multi-start controls.
-function runControls({ running, method, nRestarts, perturbPct, cycles, onMethod, onNRestarts, onPerturbPct, onCycles, t, c }: Props) {
+function multiStartControls({ running, nRestarts, perturbPct, onNRestarts, onPerturbPct, t, c }: Props) {
     const tr = t.refinement;
-    const numStyle = numInputStyle(c, running);
-    const showMulti = method === 'dls-multi' || method === 'all';
-    return [
-        // Method selector (persisted globally)
-        h('label', { style: fieldRow },
-            h(FieldLabel, { c }, tr.method),
-            h('select', {
-                value: method, disabled: running, title: (tr.methodNotes as Record<string, string>)[method] || '',
-                onChange: (e: ChangeEvent<HTMLSelectElement>) => onMethod(e.target.value),
-                style: { background: c.bg, color: c.text, border: `1px solid ${c.border}`, borderRadius: 2, fontSize: 11, padding: '2px 4px', cursor: running ? 'default' : 'pointer' },
-            }, REFINE_METHODS.map(m => h('option', { key: m, value: m, title: (tr.methodNotes as Record<string, string>)[m] || '' }, (tr.methods as Record<string, string>)[m])))
+    return h('fieldset', { className: 'refinement-restarts', title: tr.multiStartTip },
+        h('legend', null, tr.methods['dls-multi']),
+        h('div', null,
+            h('label', { className: 'refinement-field' }, tr.nRestarts,
+                h(NumberField, { spin: true, c, min: 1, step: 1, integer: true, value: nRestarts, disabled: running,
+                    onChange: value => onNRestarts(value!) })),
+            h('label', { className: 'refinement-field' }, tr.perturbPct,
+                h(NumberField, { spin: true, c, min: 0, step: 5, value: perturbPct, disabled: running,
+                    onChange: value => onPerturbPct(value!) })),
         ),
+    );
+}
 
-        h('span', { key: 'limits', style: { ...fieldRow, flexWrap: 'wrap', gap: 6 } },
-            h(CycleControl, { method, cycles, onCycles, running, t, c }),
+function comparisonLimits(cycles: CycleChoice, tr: typeof en.refinement) {
+    if (cycles.mode !== 'automatic') return h('p', { className: 'refinement-cycle-note' }, tr.explicitCyclesHint);
+    return h('details', { className: 'refinement-cycle-note' },
+        h('summary', null, tr.showDefaultLimits),
+        h('dl', null, ALL_ORDER.map(method => h('div', { key: method },
+            h('dt', null, (tr.methods as Record<string, string>)[method]),
+            h('dd', null, method === 'dls-multi' ? tr.cyclesPerRestart(defaultMaxIter(method)) : defaultMaxIter(method)),
+        ))),
+    );
+}
+
+function runControls(props: Props) {
+    const { running, method, cycles, onMethod, t, c } = props;
+    const tr = t.refinement;
+    const comparison = method === 'all';
+    const showMulti = comparison || method === 'dls-multi';
+    const stochastic = comparison || STOCHASTIC_METHODS.has(method);
+    return h('div', { className: 'refinement-settings' },
+        h('div', { className: 'refinement-settings-main' },
+            h('label', { className: 'refinement-field refinement-method' }, withoutColon(tr.method),
+                h('select', {
+                    value: method, disabled: running, title: (tr.methodNotes as Record<string, string>)[method],
+                    onChange: (e: ChangeEvent<HTMLSelectElement>) => onMethod(e.target.value),
+                }, REFINE_METHODS.map(m => h('option', { key: m, value: m, title: (tr.methodNotes as Record<string, string>)[m] }, (tr.methods as Record<string, string>)[m]))),
+            ),
+            h(CycleControl, props),
             h(ThreadControl, { c, t, running }),
         ),
-
-        showMulti && h('span', { style: fieldRow, title: tr.multiStartTip },
-            h(FieldLabel, { c }, tr.nRestarts),
-            h(NumberField, { 'aria-label': tr.nRestarts, spin: true, c, min: 1, step: 1, integer: true, value: nRestarts, disabled: running,
-                onChange: value => onNRestarts(value!), style: numStyle }),
+        stochastic && h('div', { className: 'refinement-method-options' },
+            showMulti && multiStartControls(props),
+            seedControl(props),
         ),
-        showMulti && h('span', { style: fieldRow, title: tr.multiStartTip },
-            h(FieldLabel, { c }, tr.perturbPct),
-            h(NumberField, { 'aria-label': tr.perturbPct, spin: true, c, min: 0, step: 5, value: perturbPct, disabled: running,
-                onChange: value => onPerturbPct(value!), style: numStyle }),
-        ),
-    ];
+        comparison && comparisonLimits(cycles, tr),
+    );
 }
 
 // Live readout: restart/method progress, MF/best/init, iter count, and the
 // end-of-run reason pill. Rendered inside one unit with the Live update switch.
 // An MF read with some rows at their default steps is marked until the value
 // at the rows' own Steps comes (provisionalMark.js).
-function runReadout({ running, iter, mf, mfBest, mfInitial, mfProvisional, evaluating, restartIdx, method, nRestarts, stopReason, t, c }: Props) {
+function runStatus({ running, evaluating, restartIdx, method, nRestarts, stopReason, t, c }: Props) {
     const tr = t.refinement;
-    const te = t.meritFunctionEditor;
-    const mark = provisionalMark(mfProvisional, te.provisionalTip);
-    const reason = stopReasonView(stopReason, tr);
-    const reasonPillStyle: CSSProperties = isWarnReason(stopReason)
-        ? { ...warnBadgeStyle(c), marginLeft: 8, cursor: 'help' }
-        : { fontSize: 10, marginLeft: 8, padding: '1px 7px', borderRadius: 9, cursor: 'help',
+    const reason = stopReasonView(running || evaluating ? null : stopReason, tr);
+    const reasonStyle: CSSProperties = isWarnReason(stopReason)
+        ? warnBadgeStyle(c)
+        : { padding: '1px 7px', borderRadius: 9,
             background: reason.good ? (c.success + '33') : (c.textDim + '26'), color: reason.good ? c.success : c.text,
             border: `1px solid ${reason.good ? (c.success + '66') : (c.textDim + '66')}` };
-    return [
-        restartIdx > 0 && h('span', { style: { fontSize: 11, color: c.accent || '#ffa726', fontStyle: 'italic', marginRight: 8 } },
-            method === 'all'
-                ? `${tr.tryingMethod || 'method'} ${restartIdx}/${ALL_ORDER.length}`
-                : `${tr.restartLabel(restartIdx)} / ${nRestarts}`),
-        evaluating && h('span', { style: { fontSize: 11, color: c.textDim, fontStyle: 'italic', marginRight: 8 } }, te.evaluating),
-        mf != null && h('span', { style: { fontSize: 11, color: c.textDim } },
-            `${tr.mfLabel} `,
-            h('span', { title: mark.title, style: { color: c.text, fontWeight: 600, opacity: mark.opacity } },
-                mark.prefix + mf.toFixed(6)),
-            mfBest != null && mfBest < mf - 1e-9
-                ? h('span', { style: { color: c.success, marginLeft: 8 } }, ` ${tr.bestLabel} ${mfBest.toFixed(6)}`)
-                : null,
-            mfInitial != null
-                ? h('span', { style: { color: c.textDim, marginLeft: 8 } }, `${tr.initLabel} ${mfInitial.toFixed(6)}`)
-                : null
+    const progress = method === 'all'
+        ? `${tr.tryingMethod} ${restartIdx}/${ALL_ORDER.length}`
+        : `${tr.restartLabel(restartIdx)} / ${nRestarts}`;
+    const label = reason.label ?? (restartIdx > 0 ? progress : evaluating ? t.meritFunctionEditor.evaluating : null);
+    return h('div', { className: 'refinement-status', role: 'status' }, label && h('span', {
+        title: reason.label && stopReason === 'stalled' ? tr.stalledTip : label,
+        style: reason.label ? reasonStyle : undefined,
+    }, label));
+}
+
+function meritMetric(key: string, label: string, value: number | null, mark?: ReturnType<typeof provisionalMark>) {
+    const text = value === null ? '–' : (mark?.prefix ?? '') + value.toFixed(6);
+    return h('div', { className: `refinement-metric-${key}`, title: mark?.title },
+        h('dt', null, withoutColon(label)), h('dd', { title: value === null ? undefined : [text, mark?.title].filter(Boolean).join('\n'), style: { opacity: mark?.opacity } }, text),
+    );
+}
+
+function runReadout(props: Props) {
+    const { iter, mf, omf, mfBest, mfInitial, mfProvisional, t, c } = props;
+    const tr = t.refinement;
+    const tip = t.meritFunctionEditor.provisionalTip;
+    return h('div', { className: 'refinement-readout', 'data-refinement-readout': true },
+        h('dl', { className: 'refinement-metrics' },
+            meritMetric('mf', tr.mfLabel, mf, provisionalMark(mfProvisional, tip)),
+            meritMetric('omf', tr.omfLabel, omf, provisionalMark(mfProvisional, tip, tr.omfTip)),
+            meritMetric('best', tr.bestMf, mfBest),
+            meritMetric('initial', tr.initialMf, mfInitial),
+            h('div', { className: 'refinement-metric-iter' }, h('dt', null, withoutColon(tr.iterLabel)), h('dd', null, iter)),
         ),
-        h('span', { style: { fontSize: 11, color: c.textDim, marginLeft: 12 } },
-            `${tr.iterLabel} `, h('span', { style: { color: c.text } }, iter)),
-        (!running && reason.label) && h('span', {
-            title: stopReason === 'stalled' ? tr.stalledTip : '',
-            // A run that ended before it changed the design → the shared amber warning
-            // badge (identical in every optimizer window). Other end-states keep the pill, in the
-            // theme's own text colour so it reads on a light theme and a dark one.
-            style: reasonPillStyle }, reason.label),
-    ];
+        runStatus(props),
+        h('div', { className: 'refinement-auto-update' }, h(LiveUpdateSwitch, { c, label: t.liveUpdate.label, title: t.liveUpdate.hint })),
+    );
 }
 
 export function ControlBar(props: Props) {
-    const { c, t } = props;
-    return h('div', {
-        style: {
-            display: 'flex', alignItems: 'center', gap: 6,
-            padding: '5px 8px', borderBottom: `1px solid ${c.border}`,
-            background: c.panel, flexShrink: 0, flexWrap: 'wrap',
-        }
-    },
-        ...runButtons(props),
-        ...runControls(props),
-        seedControl(props),
-        // The readout and the Live update switch are one unit anchored to the
-        // right, so the numbers stay beside the switch and the group moves to
-        // the next toolbar line together when the bar is narrow, instead of
-        // its pieces wrapping one at a time as the window is resized.
-        h('div', {
-            'data-refinement-readout': true,
-            style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', flexWrap: 'nowrap' },
-        },
-            ...runReadout(props),
-            h('span', { style: { marginLeft: 12 } },
-                h(LiveUpdateSwitch, { c, label: t.liveUpdate.label, title: t.liveUpdate.hint })),
-        ),
-    );
+    const { c } = props;
+    const style = {
+        '--refinement-border': c.border, '--refinement-panel': c.panel, '--refinement-field': c.field,
+        '--refinement-bg': c.bg, '--refinement-text': c.text, '--refinement-dim': c.textDim, '--refinement-accent': c.accent,
+    } as CSSProperties;
+    return h('div', { className: 'refinement-header', style }, runActions(props), runControls(props), runReadout(props));
 }

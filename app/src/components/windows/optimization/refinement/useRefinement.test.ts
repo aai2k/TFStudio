@@ -1,8 +1,9 @@
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createElement, type ContextType, type ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import * as solver from '../../../../utils/refinement/runRefinement.js';
+import { defaultMaxIter } from '../../../../utils/refinement/methods.js';
 import { ControlBar } from './ControlBar.js';
 import en from '../../../../constants/locales/en.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
@@ -67,14 +68,56 @@ it('sends default and explicit cycle limits for single methods and Try all from 
         const method = screen.getByRole('combobox', { name: /^Method/ }) as HTMLSelectElement;
         const originalMethod = method.value;
         fireEvent.change(method, { target: { value: 'all' } });
-        expect(screen.getByRole('combobox', { name: /^Cycles/ })).toBe(select);
+        expect(screen.getByRole('combobox', { name: en.refinement.cyclesPerMethod })).toBe(select);
         expect(screen.getByLabelText(en.refinement.nRestarts)).toBeInstanceOf(HTMLInputElement);
+        expect(screen.getByText(en.refinement.explicitCyclesHint)).toBeTruthy();
         expect(await start()).toMatchObject({ method: 'all', maxIter: 10, nRestarts: 20 });
         change('automatic');
-        expect(select.selectedOptions[0]!.textContent).toBe('Per method');
+        expect(select.selectedOptions[0]!.textContent).toBe(en.refinement.methodCycles);
+        const summary = screen.getByText(en.refinement.showDefaultLimits);
+        fireEvent.click(summary);
+        const details = summary.closest('details')!;
+        expect(details.open).toBe(true);
+        expect(within(details).getByText(en.refinement.cyclesPerRestart(defaultMaxIter('dls-multi')))).toBeTruthy();
         expect(await start()).toMatchObject({ method: 'all', maxIter: null });
         fireEvent.change(method, { target: { value: originalMethod } });
     } finally {
+        run.mockRestore();
+        view.unmount();
+    }
+});
+
+it('keeps the Run button mounted and shows the optical merit reported by the active run', async () => {
+    const designContext = {
+        design: { id: 'refinement-optical-merit', frontLayers: [], backLayers: [],
+            meritOperands: [{ id: 'limit', type: 'MNT', enabled: true, target: 5, weight: 1 }] },
+        beginOptimization: vi.fn(), endOptimization: vi.fn(),
+    } as unknown as ContextType<typeof DesignContext>;
+    let finish!: (value: Awaited<ReturnType<typeof solver.runRefinement>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof solver.runRefinement>>>(resolve => { finish = resolve; });
+    const run = vi.spyOn(solver, 'runRefinement').mockImplementation((_design, _rows, _settings, hooks) => {
+        hooks?.onStart?.({ seed: null });
+        hooks?.onProgress?.({ iter: 2, mf: 0.26, omf: 0.08 });
+        return pending;
+    });
+    function Toolbar() {
+        const state = useRefinement({ t: en });
+        return createElement(ControlBar, { ...state, c: getPalette('Light'), t: en, surfaceMode: 'front_only', mfEvalMode: 'side', evalDetail: null });
+    }
+    const view = render(createElement(DesignContext.Provider, { value: designContext }, createElement(Toolbar)));
+    try {
+        expect(screen.getByRole('status').textContent).toBe('');
+        const button = screen.getByRole('button', { name: en.refinement.run });
+        fireEvent.click(button);
+        expect(screen.getByRole('button', { name: en.refinement.stop })).toBe(button);
+        const opticalMerit = screen.getByText('OMF', { exact: true }).parentElement!;
+        expect(within(opticalMerit).getByText('0.080000')).toBeTruthy();
+        expect(opticalMerit.title).toBe(en.refinement.omfTip);
+    } finally {
+        await act(async () => finish({
+            completed: false, stopReason: 'stopped', iter: 2, mf: null, omf: null, mfInitial: null,
+            omfInitial: null, frontLayers: null, backLayers: null, seed: null,
+        }));
         run.mockRestore();
         view.unmount();
     }

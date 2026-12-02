@@ -13,7 +13,6 @@ import type { ComponentProps, ComponentType } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
-const Bar = ControlBar as ComponentType<ComponentProps<typeof ControlBar> & { omf?: number | null; omfBest?: number | null }>;
 const Trend = MFTrendPlot as ComponentType<ComponentProps<typeof MFTrendPlot> & { theme?: unknown }>;
 
 const { createElement: h } = React;
@@ -36,10 +35,10 @@ export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: ty
             fontFamily: 'system-ui, -apple-system, sans-serif', overflow: 'hidden'
         }
     },
-        h(Bar, {
+        h(ControlBar, {
             running: r.running, otherWriter: r.otherWriter, iter: r.iter, mf: r.mf, mfBest: r.mfBest, mfInitial: r.mfInitial,
             mfProvisional: r.mfProvisional, evaluating: r.evaluating,
-            omf: r.omf, omfBest: r.omfBest, canReset: r.canReset,
+            omf: r.omf, canReset: r.canReset,
             method: r.method, nRestarts: r.nRestarts, perturbPct: r.perturbPct, restartIdx: r.restartIdx,
             cycles: r.cycles, stopReason: r.stopReason, seed: r.seed,
             surfaceMode: r.design?.surfaceMode || 'front_only',
