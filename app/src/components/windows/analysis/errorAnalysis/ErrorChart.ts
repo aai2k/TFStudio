@@ -3,16 +3,18 @@ import { axisTooltip, cartesianOption, lineSeries, valueAxis } from '../../../ui
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
 import { legendAbove, plotMargin } from '../chrome/plot.js';
 import { monteCarloCorridor, monteCarloPlotX, monteCarloViewAxis, monteCarloViewLabel } from './viewModel.js';
+import { monteCarloPlotGuides } from './plotGuides.js';
 import type { EChartsType, LineSeriesOption } from 'echarts';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
-import type { CompletedMonteCarloView } from './monteCarloTypes.js';
+import type { CompletedMonteCarloView, RunResult } from './monteCarloTypes.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useEffect, useRef } = React;
 
 type Props = {
     result: CompletedMonteCarloView;
+    snapshot?: RunResult['snapshot'];
     c: Palette;
     t: typeof en;
     corridorSigma: number;
@@ -35,7 +37,7 @@ function corridorSeries(result: CompletedMonteCarloView, x: number[], k: number,
     return [{ ...base, stackStrategy: 'all' }, { ...band, stackStrategy: 'all' }] satisfies LineSeriesOption[];
 }
 
-export function buildErrorOption({ result, c, t, corridorSigma, showEnvelope, yRange, color }: Props & { color: string }) {
+export function buildErrorOption({ result, snapshot, c, t, corridorSigma, showEnvelope, yRange, color }: Props & { color: string }) {
     const { view, spread } = result;
     const { theory, mean, envLower, envUpper } = spread;
     const colors = { background: c.bg, paper: c.panel, grid: c.border, text: c.text };
@@ -45,13 +47,7 @@ export function buildErrorOption({ result, c, t, corridorSigma, showEnvelope, yR
     const ea = t.errorAnalysis;
     const bandLabel = ea.chartCorridor(corridorSigma);
     const nominal = lineSeries({ x, y: theory, name: ea.chartTheoretical(label), color, width: 2 });
-    const reference = view.kind === 'delay' ? (view.quantity === 'phase' ? spread.referenceNm : view.referenceNm) : undefined;
-    const lines = spread.layerBounds || (reference != null && reference >= x[0]! && reference <= x.at(-1)! ? [reference] : []);
-    if (lines.length) nominal.markLine = {
-        silent: true, symbol: 'none', label: { show: false },
-        lineStyle: { color: c.textDim, width: 1, opacity: 0.45, type: 'dotted' },
-        data: lines.map(xAxis => ({ xAxis })),
-    };
+    const depth = monteCarloPlotGuides(nominal, result, spread, c.textDim, snapshot);
     const series: LineSeriesOption[] = [
         ...corridorSeries(result, x, corridorSigma, color, bandLabel),
         lineSeries({ x, y: mean, name: ea.chartMean, color, width: 1.5, dash: 'dot' }),
@@ -71,7 +67,7 @@ export function buildErrorOption({ result, c, t, corridorSigma, showEnvelope, yR
         legend: { ...legendAbove({ color: c.text }), data: legend },
         fileName: `montecarlo_${view.kind}`,
         tooltip: axisTooltip({ colors: c, valueSuffix: ` ${axis.yUnit}` }),
-        xAxis: valueAxis({ name: axis.xLabel, color: c.text, gridColor: c.border, wavelength: view.kind !== 'field' }),
+        xAxis: valueAxis({ name: axis.xLabel, color: c.text, gridColor: c.border, wavelength: view.kind !== 'field', ...depth }),
         yAxis: valueAxis({
             name: axis.yLabel, color: c.text, gridColor: c.border, min: yRange?.[0] ?? axis.min,
             max: yRange?.[1] ?? undefined, scale: view.kind === 'delay' || view.kind === 'spectrum' && view.yScale === 'dB', splitNumber: 10,

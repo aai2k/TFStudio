@@ -9,6 +9,7 @@ import {
     incidentAmplitudeVpm, incidentLevel, yAxisTitle, yScaleTooltip,
 } from './yScale.js';
 import { plottedCurves } from './profileViewModel.js';
+import { fieldLayerBands } from './profileModel.js';
 import type { FieldProfile, Display } from './profileViewModel.js';
 import type en from '../../../../constants/locales/en.js';
 type Colors = { bgColor: string; paperColor: string; gridColor: string; textColor: string; accentColor: string };
@@ -94,16 +95,7 @@ export function efieldOption(profileData: FieldProfile | null, pol: string, matC
                 levelLine(reference, levelColor(0)),
             ],
         };
-        series[0]!.markArea = {
-            silent: true,
-            data: validLayers.slice(0, Math.max(0, bounds.length - 1)).map((layer, index) => [
-                {
-                    xAxis: bounds[index]!,
-                    itemStyle: { color: matColorMap[layer?.materialId] || '#555555', opacity: 0.13 },
-                },
-                { xAxis: bounds[index + 1]! },
-            ] as [{ xAxis: number; itemStyle: { color: string; opacity: number } }, { xAxis: number }]),
-        };
+        series[0]!.markArea = fieldLayerBands(bounds, validLayers.map(layer => matColorMap[layer.materialId]));
     }
 
     const key = sets ? environmentLegend(sets.map(set => set.env!), curve, textColor) : null;

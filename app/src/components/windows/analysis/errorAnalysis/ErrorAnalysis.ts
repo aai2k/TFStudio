@@ -124,7 +124,7 @@ export function ErrorAnalysis({ c, t, onCreateDesign }: { c: Palette; t: typeof 
         shownProgress && h(ProgressHairline, { progress: shownProgress, c }),
         h(PlotArea, null,
             selectedView
-                ? h(ErrorChart, { result: selectedView, c, t, corridorSigma, showEnvelope, yRange: state.manualRange ?? axisRange?.range })
+                ? h(ErrorChart, { result: selectedView, snapshot: result?.snapshot, c, t, corridorSigma, showEnvelope, yRange: state.manualRange ?? axisRange?.range })
                 : h(CenteredMessage, { c, message }),
         ),
         h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),

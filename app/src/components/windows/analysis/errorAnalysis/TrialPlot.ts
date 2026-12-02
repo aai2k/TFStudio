@@ -5,6 +5,7 @@ import { axisTooltip, cartesianOption, lineSeries, valueAxis } from '../../../ui
 import { legendAbove, plotMargin } from '../chrome/plot.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import { monteCarloPlotX, monteCarloViewAxis, monteCarloViewLabel, monteCarloViewPayload } from './viewModel.js';
+import { monteCarloPlotGuides } from './plotGuides.js';
 import type { EChartsType } from 'echarts';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -44,28 +45,22 @@ export function buildTrialOption({ curve, name, designName, color, c, lambdaAxis
     });
 }
 
-function buildViewTrialOption({ completed, curve, name, color, c, t }: {
-    completed: CompletedMonteCarloView; curve: ViewTrial; name: string; color: string; c: Palette; t: typeof en;
+export function buildViewTrialOption({ completed, curve, name, color, c, t, snapshot }: {
+    completed: CompletedMonteCarloView; curve: ViewTrial; name: string; color: string; c: Palette; t: typeof en; snapshot?: RunResult['snapshot'];
 }) {
     const { view } = completed;
     const x = monteCarloPlotX(view, curve.x);
     const axis = monteCarloViewAxis(view, t, curve);
     const nominalName = t.errorAnalysis.chartTheoretical(monteCarloViewLabel(view, t));
     const nominal = lineSeries({ x, y: curve.theory, name: nominalName, color: c.textDim, width: 1.5, dash: 'dash' });
-    const reference = view.kind === 'delay' ? (view.quantity === 'phase' ? curve.referenceNm : view.referenceNm) : undefined;
-    const lines = curve.layerBounds || (reference != null && reference >= x[0]! && reference <= x.at(-1)! ? [reference] : []);
-    if (lines.length) nominal.markLine = {
-        silent: true, symbol: 'none', label: { show: false },
-        lineStyle: { color: c.textDim, width: 1, opacity: 0.45, type: 'dotted' },
-        data: lines.map(xAxis => ({ xAxis })),
-    };
+    const depth = monteCarloPlotGuides(nominal, completed, curve, c.textDim, snapshot);
     return cartesianOption({
         colors: { background: c.bg, paper: c.panel, grid: c.border, text: c.text },
         grid: plotMargin(),
         legend: legendAbove({ color: c.text }),
         fileName: 'montecarlo_trial',
         tooltip: axisTooltip({ colors: c, valueSuffix: ` ${axis.yUnit}` }),
-        xAxis: valueAxis({ name: axis.xLabel, color: c.text, gridColor: c.border, wavelength: view.kind !== 'field' }),
+        xAxis: valueAxis({ name: axis.xLabel, color: c.text, gridColor: c.border, wavelength: view.kind !== 'field', ...depth }),
         yAxis: valueAxis({
             name: axis.yLabel, color: c.text, gridColor: c.border,
             min: completed.yRange?.[0] ?? axis.min, max: completed.yRange?.[1] ?? undefined,
@@ -97,7 +92,7 @@ export function TrialPlot({ inputs, c, t, name, designName, lambdaAxis, selected
             const { view } = selectedView;
             const color = (view.kind === 'spectrum' ? colors[view.char]
                 : view.kind === 'field' ? fieldColors[view.polarization] : delayColors.curve) ?? c.accent;
-            drawChart(divRef.current, chartRef, buildViewTrialOption({ completed: selectedView, curve: evaluated.data, name, color, c, t }));
+            drawChart(divRef.current, chartRef, buildViewTrialOption({ completed: selectedView, curve: evaluated.data, name, color, c, t, snapshot }));
             return;
         }
         if (legacyPlot && legacy.data && legacy.payload === inputs) {
