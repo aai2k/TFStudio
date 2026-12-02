@@ -109,11 +109,19 @@ def required_radio(label, mode):
 
 def advance_uninstaller(controls):
     for button in controls:
+        if button["class"] != "Button" or button["id"] != 1 or not button["enabled"]:
+            continue
         label = button["text"].lower()
-        if button["class"] == "Button" and button["id"] == 1 and button["enabled"] and label in ("uninstall", "close"):
+        if label in ("uninstall", "close"):
             click(button)
             return label == "uninstall"
-    raise AssertionError("Previous uninstaller offered neither Uninstall nor Close")
+        if label == "ok" and any(
+            item["class"] == "ComboBox" and item["id"] == 1002 and item["text"] == "English"
+            for item in controls
+        ):
+            click(button)
+            return False
+    raise AssertionError("Previous uninstaller offered no supported action")
 
 
 def screenshot(hwnd, path):

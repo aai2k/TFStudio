@@ -75,6 +75,12 @@ class WindowsUpgradeVersionTests(unittest.TestCase):
         self.assertTrue(state["maintenance"])
         confirm = {"class": "Button", "id": 1, "enabled": True, "text": "Uninstall", "handle": 101}
         close = {**confirm, "text": "Close", "handle": 102}
+        ok = {**confirm, "text": "OK", "handle": 103}
+        language = {"class": "ComboBox", "id": 1002, "enabled": True, "text": "English"}
+        with self.assertRaises(AssertionError):
+            native["advance_uninstaller"]([ok])
+        self.assertFalse(native["advance_uninstaller"]([language, ok]))
+        win32.user32.PostMessageW.assert_called_once_with(103, 0x00F5, 0, 0)
         self.assertTrue(native["advance_uninstaller"]([confirm]))
         self.assertFalse(native["advance_uninstaller"]([close]))
         win32.user32.PostMessageW.assert_any_call(101, 0x00F5, 0, 0)
