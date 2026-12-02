@@ -143,7 +143,7 @@
 
 .refinement-readout {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) auto;
     grid-template-areas: 'metrics status auto';
     align-items: center;
     gap: 3px 8px;
@@ -185,6 +185,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     vertical-align: middle;
+}
+
+.refinement-status > .refinement-outcome {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .refinement-auto-update { grid-area: auto; justify-self: end; }

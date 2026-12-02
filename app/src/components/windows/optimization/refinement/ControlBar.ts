@@ -221,7 +221,8 @@ function runControls(props: Props) {
 function runStatus({ running, evaluating, restartIdx, method, nRestarts, stopReason, t, c }: Props) {
     const tr = t.refinement;
     const reason = stopReasonView(running || evaluating ? null : stopReason, tr);
-    const reasonStyle: CSSProperties = isWarnReason(stopReason)
+    const warning = isWarnReason(stopReason);
+    const reasonStyle: CSSProperties = warning
         ? warnBadgeStyle(c)
         : { padding: '1px 7px', borderRadius: 9,
             background: reason.good ? (c.success + '33') : (c.textDim + '26'), color: reason.good ? c.success : c.text,
@@ -231,6 +232,7 @@ function runStatus({ running, evaluating, restartIdx, method, nRestarts, stopRea
         : `${tr.restartLabel(restartIdx)} / ${nRestarts}`;
     const label = reason.label ?? (restartIdx > 0 ? progress : evaluating ? t.meritFunctionEditor.evaluating : null);
     return h('div', { className: 'refinement-status', role: 'status' }, label && h('span', {
+        className: reason.label && !warning ? 'refinement-outcome' : undefined,
         title: reason.label && stopReason === 'stalled' ? tr.stalledTip : label,
         style: reason.label ? reasonStyle : undefined,
     }, label));
