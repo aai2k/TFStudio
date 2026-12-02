@@ -35,12 +35,10 @@ const PATCH_SETTERS = [
 const NO_BADGE = new Set(['stopped', 'workerError', 'restartsDone']);
 
 function settingsOf(ctx: Context) {
-    const method = ctx.methodRef.current;
-    const single = method !== 'all' && (!Array.isArray(method) || method.length === 1);
     return {
-        method,
+        method: ctx.methodRef.current,
         threads: getThreadCount(),
-        ...(single ? { maxIter: cycleLimit(ctx.cyclesRef.current) } : {}),
+        maxIter: cycleLimit(ctx.cyclesRef.current),
         nRestarts: ctx.nRestartsRef.current,
         perturbPct: ctx.perturbPctRef.current,
         seed: ctx.seedRef.current,

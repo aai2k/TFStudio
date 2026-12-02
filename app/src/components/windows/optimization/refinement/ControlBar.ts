@@ -16,7 +16,7 @@ import { REFINE_METHODS, ALL_ORDER, STOCHASTIC_METHODS, cyclePresets, type Cycle
 import { normalizeSeed } from '../../../../utils/physics/errorAnalysis/mcConfig.js';
 import { provisionalMark } from '../provisionalMark.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
-import { SolidButton, WashButton } from '../../analysis/chrome/controls.js';
+import { FieldLabel, SelectField, SolidButton, valueOptions, WashButton } from '../../analysis/chrome/controls.js';
 import { RESET_COLOR, BEST_COLOR } from '../resetBestColors.js';
 import type { ChangeEvent, ComponentType, CSSProperties } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
@@ -29,6 +29,8 @@ const Optimize = OptimizeBadge as ComponentType<BadgeProps>;
 const EvalMode = EvalModeBadge as ComponentType<BadgeProps>;
 
 const { createElement: h } = React;   // React is a window global
+
+const fieldRow: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', whiteSpace: 'nowrap' };
 
 const numInputStyle = (c: Palette, running: boolean): CSSProperties => ({
     width: 52, padding: '1px 4px', fontSize: 11, textAlign: 'right',
@@ -100,9 +102,8 @@ function runButtons({ running, otherWriter, canReset, onRun, onStop, onReset, on
 function seedControl({ running, method, seed, onSeed, t, c }: Props) {
     const tr = t.refinement;
     if (!(STOCHASTIC_METHODS.has(method) || method === 'all')) return null;
-    return h('label', { style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: c.textDim },
-        title: tr.seedTip },
-        tr.seed,
+    return h('label', { style: fieldRow, title: tr.seedTip },
+        h(FieldLabel, { c }, tr.seed),
         h(NumberField, { spin: true, c, nullable: true, emptyStep: 1, value: seed, disabled: running,
             placeholder: tr.seedRandom,
             onChange: v => onSeed(normalizeSeed(v)),
@@ -112,34 +113,32 @@ function seedControl({ running, method, seed, onSeed, t, c }: Props) {
 
 function ThreadControl({ c, t, running }: Pick<Props, 'c' | 't' | 'running'>) {
     const value = React.useSyncExternalStore(watchThreadCount, getThreadCount, getThreadCount);
-    const choices = threadSelectOptions(t);
-    return h('label', { style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: c.textDim } },
-        t.settings.threads,
-        h('select', {
-            disabled: running || choices.length < 2, value: String(value), title: t.refinement.threadsTip,
-            style: { background: c.bg, color: c.text, border: '1px solid ' + c.border, fontSize: 11 },
-            onChange: (event: ChangeEvent<HTMLSelectElement>) => {
-                const count = Number(event.target.value);
-                setThreadCount(count);
-            },
-        }, choices.map(([id, label]) => h('option', { key: id, value: id }, label))),
+    const options = threadSelectOptions(t).map(([id, label]) => ({ id, label }));
+    return h('label', { style: fieldRow },
+        h(FieldLabel, { c }, t.settings.threads),
+        h(SelectField, {
+            c, value, options, disabled: running || options.length < 2, title: t.refinement.threadsTip,
+            onChange: id => setThreadCount(Number(id)),
+        }),
     );
 }
 
-function CycleControl({ cycles, onCycles, running, t, c }: Pick<Props, 'cycles' | 'onCycles' | 'running' | 't' | 'c'>) {
+function CycleControl({ method, cycles, onCycles, running, t, c }: Pick<Props, 'method' | 'cycles' | 'onCycles' | 'running' | 't' | 'c'>) {
     const tr = t.refinement;
-    return h('span', { title: tr.cyclesTip, style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: c.textDim } },
-        h('label', null, tr.cycles, ' ', h('select', {
-            value: String(cycles.mode), disabled: running,
-            style: { background: c.bg, color: c.text, border: '1px solid ' + c.border, fontSize: 11 },
-            onChange: (event: ChangeEvent<HTMLSelectElement>) => {
-                const value = event.target.value;
+    const comparison = method === 'all';
+    const options = [
+        { id: 'automatic', label: comparison ? tr.methodCycles : tr.automaticCycles },
+        ...valueOptions(cyclePresets),
+        { id: 'custom', label: tr.customCycles },
+    ];
+    return h('span', { style: fieldRow, title: comparison ? tr.comparisonCyclesTip : tr.cyclesTip },
+        h('label', { style: fieldRow }, h(FieldLabel, { c }, tr.cycles), h(SelectField, {
+            c, value: cycles.mode, options, disabled: running,
+            onChange: value => {
                 const mode = value === 'automatic' || value === 'custom' ? value : Number(value);
                 onCycles({ ...cycles, mode });
             },
-        }, h('option', { value: 'automatic' }, tr.automaticCycles),
-        cyclePresets.map(n => h('option', { key: n, value: n }, n)),
-        h('option', { value: 'custom' }, tr.customCycles))),
+        })),
         cycles.mode === 'custom' && h(NumberField, {
             'aria-label': tr.cycles, spin: true, c, min: 1, max: 0xffffffff, step: 1, integer: true,
             value: cycles.custom, disabled: running, style: numInputStyle(c, running),
@@ -155,8 +154,8 @@ function runControls({ running, method, nRestarts, perturbPct, cycles, onMethod,
     const showMulti = method === 'dls-multi' || method === 'all';
     return [
         // Method selector (persisted globally)
-        h('label', { style: { display: 'flex', alignItems: 'center', gap: 4, marginLeft: 10, fontSize: 11, color: c.textDim } },
-            tr.method || 'Method:',
+        h('label', { style: fieldRow },
+            h(FieldLabel, { c }, tr.method),
             h('select', {
                 value: method, disabled: running, title: (tr.methodNotes as Record<string, string>)[method] || '',
                 onChange: (e: ChangeEvent<HTMLSelectElement>) => onMethod(e.target.value),
@@ -164,19 +163,19 @@ function runControls({ running, method, nRestarts, perturbPct, cycles, onMethod,
             }, REFINE_METHODS.map(m => h('option', { key: m, value: m, title: (tr.methodNotes as Record<string, string>)[m] || '' }, (tr.methods as Record<string, string>)[m])))
         ),
 
-        method !== 'all' && h(CycleControl, { key: 'cycles', cycles, onCycles, running, t, c }),
+        h('span', { key: 'limits', style: { ...fieldRow, flexWrap: 'wrap', gap: 6 } },
+            h(CycleControl, { method, cycles, onCycles, running, t, c }),
+            h(ThreadControl, { c, t, running }),
+        ),
 
-        h(ThreadControl, { key: 'threads', c, t, running }),
-
-        // Multi-start params (shown for dls-multi and all)
-        showMulti && h('span', { style: { fontSize: 11, color: c.textDim, display: 'flex', alignItems: 'center', gap: 3 } },
-            tr.nRestarts,
-            h(NumberField, { spin: true, c, min: 1, step: 1, integer: true, value: nRestarts, disabled: running,
+        showMulti && h('span', { style: fieldRow, title: tr.multiStartTip },
+            h(FieldLabel, { c }, tr.nRestarts),
+            h(NumberField, { 'aria-label': tr.nRestarts, spin: true, c, min: 1, step: 1, integer: true, value: nRestarts, disabled: running,
                 onChange: value => onNRestarts(value!), style: numStyle }),
         ),
-        showMulti && h('span', { style: { fontSize: 11, color: c.textDim, display: 'flex', alignItems: 'center', gap: 3 } },
-            tr.perturbPct,
-            h(NumberField, { spin: true, c, min: 0, step: 5, value: perturbPct, disabled: running,
+        showMulti && h('span', { style: fieldRow, title: tr.multiStartTip },
+            h(FieldLabel, { c }, tr.perturbPct),
+            h(NumberField, { 'aria-label': tr.perturbPct, spin: true, c, min: 0, step: 5, value: perturbPct, disabled: running,
                 onChange: value => onPerturbPct(value!), style: numStyle }),
         ),
     ];

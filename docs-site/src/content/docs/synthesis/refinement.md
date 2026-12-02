@@ -21,11 +21,11 @@ ribbonIcon: refinement
 
 **Method**: SQP (the default), Damped Least Squares, Conjugate Gradient, Newton, Newton-CG, Trust-region Newton, DLS multi-start, Differential Evolution, Simulated Annealing, or Try all, keep best. Your choice is remembered across designs.
 
-**Cycles** defaults to **Automatic**. One cycle is one optimizer iteration. Automatic stops when the method converges, with a ceiling of 2,000 cycles for DLS (per start for multi-start), 800 for Newton, Newton-CG, trust region and SQP, 2,400 for CG, 1,000 for DE, and 1,600 for SA. Choose **1**, **5**, **10**, **50**, or **Custom** for a shorter or longer run. A fixed limit still permits early convergence. **Try all** uses a fixed comparison budget for each method.
+**Cycles** defaults to **Automatic** for a single method. One cycle is one optimizer iteration. Automatic stops when the method converges, with a ceiling of 2,000 cycles for DLS (per start for multi-start), 800 for Newton, Newton-CG, trust region and SQP, 2,400 for CG, 1,000 for DE, and 1,600 for SA. **Try all** defaults to **Per method**, which uses each solver's built-in comparison budget. Choose **1**, **5**, **10**, **50**, or **Custom** to set a maximum for each method and each DLS restart. A fixed limit still permits early convergence.
 
 **Threads** sets the native CPU limit for a run. Local methods can calculate analytical thickness derivatives at independent wavelengths or merit rows in parallel. Differential Evolution scores candidates in parallel and DLS multi-start shares the workers across restarts. Simulated annealing visits its proposals in order. The browser uses one worker per job.
 
-**Restarts** and **Perturb ±%**: for DLS multi-start and Try all, the number of perturbed starts and how far each thickness is scattered, 20 and 30 % by default.
+**DLS restarts** and **Perturb ±%** set how many perturbed starts DLS multi-start tries and how far each thickness can move. They default to 20 and 30 %. When you choose Try all, these settings apply to its DLS multi-start run.
 
 **Seed**: for Differential Evolution, Simulated Annealing, DLS multi-start and Try all. Left empty, **Run** draws a seed and leaves it in the field, so the same seed, design and settings give the same run again; clear the field to draw afresh.
 

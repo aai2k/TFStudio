@@ -387,7 +387,10 @@ mod tests {
             settings(Some(&json!({"method": "all"}))).unwrap().methods,
             RunMethod::ALL
         );
-        assert!(settings(Some(&json!({"method": ["cg", "dls"], "maxIter": 2}))).is_err());
+        for method in [json!("all"), json!(["cg", "dls"])] {
+            let capped = settings(Some(&json!({"method": method, "maxIter": 2}))).unwrap();
+            assert_eq!(capped.max_iterations, Some(2));
+        }
     }
 
     #[test]

@@ -38,7 +38,8 @@ pub struct RefinementRequest {
     /// `newton`, `trust-region`, `newton-cg`, `sqp`, `cg`, `de`, `sa`, `dls-multi`, or `all` for
     /// every one of them.
     pub methods: Vec<String>,
-    /// Optional cycle limit for one method, per start. None uses automatic convergence.
+    /// Optional cycle limit for each method and each multi-start restart. None uses automatic
+    /// convergence for one method, or comparison budgets for a list.
     pub max_iterations: Option<u32>,
     /// Maximum native workers for optical evaluations, DE candidates and DLS restarts.
     pub threads: Option<u32>,

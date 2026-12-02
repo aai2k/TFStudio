@@ -106,8 +106,8 @@ impl RunMethod {
 pub struct RunSettings {
     /// The methods, tried in this order from the same start. One method is a run of its own.
     pub methods: Vec<RunMethod>,
-    /// Optional cycle limit for one method. None uses automatic convergence with a safety
-    /// ceiling. A list of methods uses fixed comparison budgets.
+    /// Optional cycle limit for each method and each multi-start restart. None uses automatic
+    /// convergence with a safety ceiling for one method, or comparison budgets for a list.
     pub max_iterations: Option<usize>,
     /// Maximum native workers for this run. None selects the available CPUs.
     pub threads: Option<usize>,
@@ -149,12 +149,6 @@ impl RunSettings {
                     method.name()
                 )));
             }
-        }
-        if self.max_iterations.is_some() && self.methods.len() > 1 {
-            return Err(RefineError::Settings(
-                "the iterations apply to a one-method run; a list runs each method to its own budget"
-                    .into(),
-            ));
         }
         if self.max_iterations == Some(0) {
             return Err(RefineError::Settings(
@@ -790,13 +784,13 @@ fn run_prepared(
         if flow.hooks.cancelled() {
             break;
         }
-        let limit = if flow.single() {
-            settings
-                .max_iterations
-                .unwrap_or_else(|| method.automatic_iterations())
-        } else {
-            method.default_iterations()
-        };
+        let limit = settings.max_iterations.unwrap_or_else(|| {
+            if flow.single() {
+                method.automatic_iterations()
+            } else {
+                method.default_iterations()
+            }
+        });
         let run = RunProgress {
             method,
             method_index: index,

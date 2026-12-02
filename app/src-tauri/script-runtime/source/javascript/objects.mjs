@@ -14893,7 +14893,7 @@ var Design = class _Design {
    *
    * @param [options]
    * @param [options.method='dls'] The method: an id from the API Reference's table of refine methods, such as `'dls'`, `'cg'` or `'de'`; `'all'` for each of them in turn; or a list of ids tried one by one from the same start, keeping the best. The Refinement window opens with `'sqp'` until you pick another method in it.
-   * @param [options.maxIter] Maximum cycles for one method, per start. Omit for automatic convergence with a method-specific safety ceiling.
+   * @param [options.maxIter] Maximum cycles per method and per DLS restart. Omit for automatic convergence with one method or the comparison budgets with several methods.
    * @param [options.nRestarts] The restarts of a multi-start method.
    * @param [options.perturbPct] How far a multi-start method moves each thickness at a restart, %.
    * @param [options.seed] The number the random draws of a method that makes them start from, a whole number from 1 to 2^32 - 1; the same seed, design and settings repeat the run. Without it, a fresh one, which the result reports.

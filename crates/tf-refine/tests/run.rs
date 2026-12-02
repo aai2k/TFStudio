@@ -456,6 +456,25 @@ fn automatic_cycles_stop_at_convergence_and_an_explicit_cap_is_honored() {
 }
 
 #[test]
+fn try_all_applies_the_cycle_limit_to_each_method_and_each_restart() {
+    let (design, rows) = ar_design(&data());
+    let mut settings = RunSettings::new(RunMethod::ALL.to_vec());
+    settings.max_iterations = Some(1);
+    settings.threads = Some(1);
+    settings.restarts = 3;
+    settings.seed = Some(17);
+    let outcome = run_refinement(&design, &rows, &settings, &mut Quiet).unwrap();
+
+    assert!(outcome.completed);
+    assert_eq!(outcome.records.len(), RunMethod::ALL.len());
+    for (record, method) in outcome.records.iter().zip(RunMethod::ALL) {
+        assert_eq!(record.method, method);
+        let expected = if method == RunMethod::DlsMulti { 3 } else { 1 };
+        assert_eq!(record.iterations, expected, "{}", method.name());
+    }
+}
+
+#[test]
 fn stopping_parallel_restarts_retains_the_best_and_skips_later_starts() {
     let (design, rows) = ar_design(&data());
     let mut settings = RunSettings::new(named(&["dls-multi"]));
@@ -558,9 +577,6 @@ fn settings_a_run_cannot_take_are_refused_by_name() {
     };
     assert!(refused(RunSettings::new(Vec::new())).contains("non-empty list"));
     assert!(refused(RunSettings::new(named(&["dls", "dls"]))).contains("appears twice"));
-    let mut list = RunSettings::new(named(&["dls", "cg"]));
-    list.max_iterations = Some(10);
-    assert!(refused(list).contains("one-method run"));
     let mut zero = RunSettings::new(named(&["dls"]));
     zero.max_iterations = Some(0);
     assert!(refused(zero).contains("1 or more"));

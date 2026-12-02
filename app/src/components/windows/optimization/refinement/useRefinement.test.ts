@@ -29,7 +29,7 @@ it('only handles F5 while the mounted Refinement tab is visible', () => {
 });
 
 
-it('sends automatic, preset and custom cycle limits from the toolbar and F5', async () => {
+it('sends default and explicit cycle limits for single methods and Try all from the toolbar and F5', async () => {
     const designContext = { design: { id: 'refinement-cycles', frontLayers: [], backLayers: [],
         meritOperands: [{ id: 'test-min', type: 'MNT', enabled: true, target: 5, weight: 1 }] } } as unknown as ContextType<typeof DesignContext>;
     const run = vi.spyOn(solver, 'runRefinement').mockResolvedValue({
@@ -63,6 +63,17 @@ it('sends automatic, preset and custom cycle limits from the toolbar and F5', as
         change('custom');
         expect((await start())?.maxIter).toBe(10);
         expect(run.mock.lastCall?.[2].threads).toBeGreaterThan(0);
+
+        const method = screen.getByRole('combobox', { name: /^Method/ }) as HTMLSelectElement;
+        const originalMethod = method.value;
+        fireEvent.change(method, { target: { value: 'all' } });
+        expect(screen.getByRole('combobox', { name: /^Cycles/ })).toBe(select);
+        expect(screen.getByLabelText(en.refinement.nRestarts)).toBeInstanceOf(HTMLInputElement);
+        expect(await start()).toMatchObject({ method: 'all', maxIter: 10, nRestarts: 20 });
+        change('automatic');
+        expect(select.selectedOptions[0]!.textContent).toBe('Per method');
+        expect(await start()).toMatchObject({ method: 'all', maxIter: null });
+        fireEvent.change(method, { target: { value: originalMethod } });
     } finally {
         run.mockRestore();
         view.unmount();

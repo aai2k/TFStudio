@@ -19,7 +19,8 @@ operands: unknown,
  */
 methods: Array<string>, 
 /**
- * Optional cycle limit for one method, per start. None uses automatic convergence.
+ * Optional cycle limit for each method and each multi-start restart. None uses automatic
+ * convergence for one method, or comparison budgets for a list.
  */
 maxIterations: number | null, 
 /**
