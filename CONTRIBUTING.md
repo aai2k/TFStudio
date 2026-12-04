@@ -99,3 +99,5 @@ From the repository root, run the script for your platform.
 Each script shows its progress and writes SHA256SUMS.txt beside the packages. If a build tool is missing, choose to install it or enter its path. For unattended runs use `-NonInteractive` in PowerShell or `--non-interactive` in Bash.
 
 The first build checks out the pinned refractiveindex.info data and packages it with the Schott glass, coating and substrate catalogs, the offline manual and the Script Console runtime. Later builds reuse the material seed. Set `TFSTUDIO_SEED_DIR` to use an existing seed. The WSL build copies the working tree to the Linux filesystem and keeps its build cache there.
+
+The **Release packages** workflow builds and checks separate macOS disk images for Apple silicon and Intel. A release draft includes both images alongside the Windows and Linux packages with a single `SHA256SUMS.txt`.

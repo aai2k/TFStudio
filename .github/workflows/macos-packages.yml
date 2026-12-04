@@ -1,14 +1,14 @@
-name: macOS preview
+name: macOS packages
 
 on:
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: macOS preview (${{ matrix.arch }})
+    name: macOS (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -27,6 +27,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: material-seed-${{ github.sha }}
+          path: ${{ runner.temp }}/tfstudio-seed
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24.18.0'
@@ -41,13 +45,10 @@ jobs:
           rustup default 1.100.0
       - run: npm --prefix app ci
       - run: npm --prefix docs-site ci
-      - name: Prepare material seed
-        run: |
-          seed_dir="$RUNNER_TEMP/tfstudio-seed"
-          node tools/prepare-material-seed.mjs "$seed_dir"
-          echo "TFSTUDIO_SEED_DIR=$seed_dir" >> "$GITHUB_ENV"
       - name: Build disk image with an ad hoc signature
         working-directory: app
+        env:
+          TFSTUDIO_SEED_DIR: ${{ runner.temp }}/tfstudio-seed
         run: >-
           npm run tauri build -- --ci --target "$BUILD_TARGET" --bundles dmg
           --config src-tauri/tauri.rehearsal.conf.json -- --locked
@@ -77,16 +78,17 @@ jobs:
           exe="$app/Contents/MacOS/TFStudio"
           test "$(lipo -archs "$exe")" = "$BUILD_ARCH"
           codesign --verify --deep --strict "$app"
-          python3 tools/check-rehearsal-package.py "$exe" "$TFSTUDIO_SEED_DIR"
+          python3 tools/check-rehearsal-package.py "$exe" "$RUNNER_TEMP/tfstudio-seed"
 
-          mkdir macos-preview
-          name="TFStudio-$version-macOS-$BUILD_ARCH-preview.dmg"
-          cp "$image" "macos-preview/$name"
-          cd macos-preview
+          mkdir rehearsal
+          name="TFStudio-$version-macOS-$BUILD_ARCH.dmg"
+          cp "$image" "rehearsal/$name"
+          cd rehearsal
           shasum -a 256 "$name" > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: TFStudio-macOS-${{ matrix.arch }}-preview
-          path: macos-preview/
+          name: TFStudio-${{ matrix.target }}-${{ github.sha }}
+          path: rehearsal/
           if-no-files-found: error
+          retention-days: 7
           compression-level: 0

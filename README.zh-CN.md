@@ -12,7 +12,7 @@
 [![MIT 许可证](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 ![Version](https://img.shields.io/badge/version-2.2.1-informational)
 [![Downloads](https://img.shields.io/github/downloads/aai2k/TFStudio/total?label=downloads&color=informational)](https://github.com/aai2k/TFStudio/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20macOS%20preview-2ea44f)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20macOS-2ea44f)
 [![测试覆盖率](https://codecov.io/gh/aai2k/TFStudio/branch/main/graph/badge.svg)](https://codecov.io/gh/aai2k/TFStudio)
 [![Maintainability](https://qlty.sh/gh/aai2k/projects/TFStudio/maintainability.svg)](https://qlty.sh/gh/aai2k/projects/TFStudio)
 [![TFStudio DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21196149.svg)](https://doi.org/10.5281/zenodo.21196149)
@@ -171,13 +171,7 @@ flatpak run xyz.tfstudio.TFStudio
 
 </details>
 
-### macOS 预览版
-
-[macOS 预览版](https://github.com/aai2k/TFStudio/releases/tag/macos-preview-2.2.1)需要 macOS 13.5 或更高版本。搭载 Apple 芯片的 Mac 请选择 `arm64` 磁盘映像，搭载 Intel 处理器的 Mac 请选择 `x86_64`。不确定时可查看**关于本机**。
-
-打开磁盘映像，将 **TFStudio** 拖到**应用程序**文件夹，然后从该文件夹启动。应用采用临时签名，未经 Apple 公证。如果 macOS 阻止首次启动，请参照 [Apple 的「仍要打开」说明](https://support.apple.com/zh-cn/102445)。
-
-请在 TFStudio 的**设计 → 打开**中打开 `.tfs` 文件。此预览版支持将报告导出为 HTML。
+macOS 构建已在搭载 Apple 芯片和 Intel 处理器的 CI 环境中成功运行。我还没有在实体 Mac 上测试过。如遇问题，可以[提交 Issue](https://github.com/aai2k/TFStudio/issues)。
 
 [在线演示](https://tfstudio.xyz/demo/)提供可编辑的示例设计和光谱计算。
 

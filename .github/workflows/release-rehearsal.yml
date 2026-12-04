@@ -202,6 +202,11 @@ jobs:
     with:
       package_run: ${{ format('{0}', github.run_id) }}
 
+  macos:
+    name: macOS packages
+    needs: seed
+    uses: ./.github/workflows/macos-packages.yml
+
   flatpak:
     name: Flatpak x64
     needs: [seed, package]
@@ -261,7 +266,7 @@ jobs:
   draft:
     name: Verify and prepare draft release
     if: github.event_name == 'workflow_dispatch' && inputs.version != '' && github.ref == 'refs/heads/main'
-    needs: [candidate, demo, seed, package, windows-upgrade, flatpak]
+    needs: [candidate, demo, seed, package, windows-upgrade, macos, flatpak]
     runs-on: ubuntu-24.04
     concurrency:
       group: release-draft-${{ inputs.version }}
@@ -294,7 +299,7 @@ jobs:
         with:
           pattern: TFStudio-*-${{ github.sha }}
           path: artifacts
-      - name: Verify five packages and assemble SHA256SUMS.txt
+      - name: Verify packages and assemble SHA256SUMS.txt
         run: python3 tools/release_draft.py collect "$VERSION" "$GITHUB_SHA" artifacts release
       - name: Attest the release files
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4

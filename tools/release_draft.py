@@ -11,7 +11,13 @@ from time import sleep
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "SHA256SUMS.txt"
-GROUPS = {"windows": "x86_64-pc-windows-msvc", "linux": "x86_64-unknown-linux-gnu", "flatpak": "Flatpak-x86_64"}
+GROUPS = {
+    "windows": "x86_64-pc-windows-msvc",
+    "linux": "x86_64-unknown-linux-gnu",
+    "flatpak": "Flatpak-x86_64",
+    "macos_arm64": "aarch64-apple-darwin",
+    "macos_intel": "x86_64-apple-darwin",
+}
 
 
 def digest(file):
@@ -95,7 +101,7 @@ def upload(version, sha, folder):
     wanted = {file.name: "sha256:" + digest(file) for file in folder.iterdir()}
     uploaded = {asset["name"]: asset.get("digest") for asset in release["assets"]}
     changed = [name for name in sorted(wanted) if uploaded.get(name) != wanted[name]]
-    # The checksum list is the completion marker. Restore it after all five downloads are verified.
+    # The checksum list is the completion marker. Upload it after the packages.
     if changed:
         if MANIFEST in uploaded:
             gh("release", "delete-asset", version, MANIFEST, "-R", repo, "--yes")
