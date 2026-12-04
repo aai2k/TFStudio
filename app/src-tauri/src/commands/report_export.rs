@@ -2,6 +2,10 @@
 
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod margins;
 #[cfg(windows)]
 mod windows;
 
@@ -142,10 +146,33 @@ pub async fn host_export_report_pdf(
 }
 
 #[cfg(target_os = "linux")]
-use linux::print_report;
+use linux::print_html;
+#[cfg(target_os = "macos")]
+use macos::print_html;
 #[cfg(windows)]
 use windows::print_report;
-#[cfg(not(any(windows, target_os = "linux")))]
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+async fn print_report(
+    app: &AppHandle,
+    html: String,
+    options: &PrintOptions,
+) -> Result<Vec<u8>, String> {
+    let body = print_html(app, html, options, false).await?;
+    if !options.has_running_text() {
+        return Ok(body);
+    }
+    let mut document = lopdf::Document::load_mem(&body).map_err(|error| error.to_string())?;
+    let pages = document.get_pages().len();
+    if pages == 0 {
+        return Err("The report has no printable pages".into());
+    }
+    let html = margins::numbered_html(options, pages);
+    let printed = print_html(app, html, options, true).await?;
+    margins::add(&mut document, &printed).map_err(|error| error.to_string())
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 async fn print_report(_: &AppHandle, _: String, _: &PrintOptions) -> Result<Vec<u8>, String> {
     Err("PDF export is unavailable on this platform".to_owned())
 }

@@ -141,7 +141,7 @@ See [Building packages](./CONTRIBUTING.md#building-packages) for installers, bun
 
 ### Files, reports and automation
 
-- **File exchange and reports.** Import designs from TFCalc, Essential Macleod and OptiLayer. Exchange coating stacks with Zemax OpticStudio and CODE V. Build reports from one or several designs and export them as HTML or, on Windows and Linux, PDF.
+- **File exchange and reports.** Import designs from TFCalc, Essential Macleod and OptiLayer. Exchange coating stacks with Zemax OpticStudio and CODE V. Build reports from one or several designs and export them as PDF or a self-contained HTML file.
 - **Automation.** Run JavaScript or Python in the Script Console or use the Python API from your own programs. Connect an assistant through MCP and approve a live connection in Interactive to let it edit the open design. [API reference](https://docs.tfstudio.xyz/automation/api-reference/)
 - **Workspace.** Dock tools together or move them to another monitor. Find a tool by name with ribbon search. The interface is available in English, Russian, Chinese and Italian.
 

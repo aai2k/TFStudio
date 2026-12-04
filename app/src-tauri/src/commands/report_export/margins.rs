@@ -1,9 +1,8 @@
-use super::super::{BOTTOM, PrintOptions, TOP, offline_html};
+use super::{BOTTOM, PrintOptions, TOP, offline_html};
 use lopdf::{Document, Object, Stream, dictionary};
 use std::fmt::Write;
 
-/// WebKit's GTK printer does not render CSS page margin boxes. These separate sheets
-/// use the same header and footer HTML as the Report window, including translated page counts.
+/// Print running text on separate sheets using the report's header and footer HTML.
 pub(super) fn numbered_html(options: &PrintOptions, pages: usize) -> String {
     let (width, height) = options.inches();
     let mut html = format!(
