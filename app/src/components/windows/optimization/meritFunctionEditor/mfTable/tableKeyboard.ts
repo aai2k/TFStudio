@@ -1,4 +1,5 @@
 import { isBlank } from '../../../../../utils/physics/optimizer.js';
+import { ctrlChordChar } from '../../../../../utils/misc/keyChords.js';
 import {
     beginEdit, collapseRange, isPrintableEditKey, isTextControl, moveHorizontal, moveTab, moveVertical,
 } from '../../../../ui/grid/gridKeys.js';
@@ -11,15 +12,14 @@ import type { Cell, Range, Selection } from '../../../../ui/grid/gridModel.js';
 import type { TableEnvironments } from './tableEnvironments.js';
 type PasteContext = Parameters<typeof pasteIntoCell>[0];
 type Row = PasteContext['operands'][number];
-type Event = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'target' | 'preventDefault'>;
+type Event = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'target' | 'preventDefault'>;
 type Table = { operands: Row[]; selectedIds: Set<string>; focusCell: Cell | null; range: Range | null; extraCells: Selection['extraCells']; environments: TableEnvironments | null; onDelete: (ids: string[]) => void; onDuplicate?: (ids: string[]) => void; setSelIds: (ids: Set<string>) => void; clearCells: () => void; focusAfterRemoval: (rowIdx: number, colKey: string) => void };
 type Context = Table & PasteContext & { editCell: Cell | null; setEditCell: (cell: Cell | null) => void; onInsertAt?: (index: number) => void; isMathPct: (op: Row) => boolean; startEdit: (rowIdx: number, colKey: string, value: string | null) => void; focusAt: (rowIdx: number, colKey: string) => void; extendTo?: (rowIdx: number, colKey: string) => void; collapseRange?: () => void; navigate: (rowIdx: number, colKey: string, direction: string) => void; event: Event };
 
 export function keyComboOf(event: Event) {
-    const key = event.key;
-    if (event.ctrlKey && !event.shiftKey && (key === 'd' || key === 'D')) return 'Ctrl+d';
-    const ctrlKey = event.ctrlKey ? ({ c: 'Ctrl+c', v: 'Ctrl+v', x: 'Ctrl+x' } as Record<string, string>)[key] : null;
-    return ctrlKey || (key === 'F2' ? 'Enter' : key);
+    const chord = event.shiftKey ? null : ctrlChordChar(event);
+    if (chord && 'cdvx'.includes(chord)) return `Ctrl+${chord}`;
+    return event.key === 'F2' ? 'Enter' : event.key;
 }
 
 /*

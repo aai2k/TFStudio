@@ -49,11 +49,22 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$image"
           trap 'hdiutil detach "$mount_dir"' EXIT
 
-          app="$mount_dir/TFStudio.app"
+          test "$(readlink "$mount_dir/Applications")" = /Applications
+          install_dir=$(mktemp -d "$RUNNER_TEMP/tfstudio-install.XXXXXX")
+          app="$install_dir/TFStudio.app"
+          ditto "$mount_dir/TFStudio.app" "$app"
+          hdiutil detach "$mount_dir"
+          trap - EXIT
+
+          plist="$app/Contents/Info.plist"
+          minimum=$(node -p 'require("./app/src-tauri/tauri.macos.conf.json").bundle.macOS.minimumSystemVersion')
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = "$minimum"
+          cmp LICENSE "$app/Contents/Resources/TFStudio-LICENSE.txt"
           exe="$app/Contents/MacOS/TFStudio"
           test "$(lipo -archs "$exe")" = arm64
-          codesign --verify --strict "$app"
-          python3 tools/check-rehearsal-package.py --headless-only "$exe" "$TFSTUDIO_SEED_DIR"
+          codesign --verify --deep --strict "$app"
+          python3 tools/check-rehearsal-package.py "$exe" "$TFSTUDIO_SEED_DIR"
 
           mkdir macos-preview
           name="TFStudio-$version-macOS-arm64-preview.dmg"

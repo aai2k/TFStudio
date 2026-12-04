@@ -89,6 +89,8 @@ pub fn run() {
             // `window.open` of a tool torn out of the layout. It is made hidden, in the colour of
             // the theme, and shown when its page has drawn (`main_window`).
             let main = app.config().app.windows[0].clone();
+            #[cfg(target_os = "macos")]
+            let main = main_window::fit_to_work_area(app.handle(), main);
             let native_window_drag = float_windows::native_window_drag();
             let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
                 .background_color(main_window::background(app.handle()))

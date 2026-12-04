@@ -2,6 +2,9 @@
   "mainBinaryName": "TFStudio",
   "bundle": {
     "macOS": {
+      "files": {
+        "Resources/TFStudio-LICENSE.txt": "../../LICENSE"
+      },
       "minimumSystemVersion": "13.5",
       "signingIdentity": "-"
     }

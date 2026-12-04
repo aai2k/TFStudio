@@ -4,12 +4,17 @@ import argparse
 import ctypes
 from ctypes import wintypes
 import json
+from math import isclose
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from zipfile import ZipFile
+
+
+REPO = Path(__file__).resolve().parents[1]
 
 
 def headless(exe, mode, data, env, messages):
@@ -34,6 +39,41 @@ def check_api(exe, data, env):
         raise RuntimeError(f"Unexpected API reply: {reply}")
 
 
+def api_result(exe, data, env, call, args):
+    _, reply = headless(exe, "--api", data, env, [{"id": call, "call": call, "args": args}])
+    if reply.get("id") != call or "result" not in reply:
+        raise RuntimeError(f"Unexpected {call} reply: {reply}")
+    return reply["result"]
+
+
+def check_design_roundtrip(exe, data, env):
+    source = REPO / "crates/tf-optics/tests/data/spectra.json"
+    records = json.loads(source.read_text(encoding="utf-8"))["designs"]
+    reference = next(record for record in records if record["fixture"] == "builtin-bare-ids-qw-mirror")
+    fixture = REPO / "crates/tf-design/tests/data/designs" / reference["file"]
+    design = api_result(exe, data, env, "openDesign", [str(fixture)])
+    saved = data / "Saved mirror.tfs"
+    api_result(exe, data, env, "saveDesign", [design, str(saved)])
+    reopened = api_result(exe, data, env, "openDesign", [str(saved)])
+    if reopened["frontLayers"] != design["frontLayers"]:
+        raise RuntimeError("The reference mirror's layers changed after saving and reopening it")
+
+    grid = {**reference["grid"], "angles": reference["angles_deg"]}
+    spectrum = api_result(exe, data, env, "spectrum", [reopened, grid])
+    mode = reference["eval_mode"]
+    if spectrum["evalMode"] != mode or spectrum["lambda"] != reference["wavelengths_nm"]:
+        raise RuntimeError("Unexpected evaluation mode or wavelength grid for the reference mirror")
+    for angle, curves in reference["modes"][mode].items():
+        for curve in ("R", "T", "A"):
+            expected = curves[curve]
+            actual = spectrum["angles"][angle][curve]
+            if len(actual) != len(expected) or not all(
+                isclose(a, b, rel_tol=0, abs_tol=1e-13) for a, b in zip(actual, expected)
+            ):
+                raise RuntimeError(f"The reference mirror's {curve} curve differs at {angle} degrees")
+    print("Passed packaged design open, save, reopen and spectrum comparison")
+
+
 def check_mcp(exe, data, env):
     version = "2025-11-25"
     initialize = {
@@ -48,13 +88,41 @@ def check_mcp(exe, data, env):
         raise RuntimeError(f"Unexpected MCP initialize reply: {hello}")
     if listed.get("id") != 2 or not listed.get("result", {}).get("tools"):
         raise RuntimeError(f"Unexpected MCP tools/list reply: {listed}")
-    skill = Path(__file__).resolve().parents[1] / "skills/coating-design/SKILL.md"
+    skill = REPO / "skills/coating-design/SKILL.md"
     guide_text = guide.get("result", {}).get("structuredContent", {}).get("method")
     if guide.get("id") != 3 or guide_text != skill.read_text(encoding="utf-8").split("---", 2)[2].strip():
         raise RuntimeError("The packaged MCP design method differs from the Coating Design skill")
 
 
+def macos_window_visible(pid):
+    # Window titles can be unavailable without Screen Recording access. Use the owner PID and level.
+    script = """
+function run(argv) {
+    ObjC.import('CoreFoundation');
+    ObjC.import('CoreGraphics');
+    const windows = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, $.kCGNullWindowID);
+    if (!windows) throw Error('No macOS window server is available');
+    for (let i = 0; i < $.CFArrayGetCount(windows); ++i) {
+        const window = ObjC.castRefToObject($.CFArrayGetValueAtIndex(windows, i));
+        const owner = ObjC.unwrap(window.objectForKey('kCGWindowOwnerPID'));
+        const layer = ObjC.unwrap(window.objectForKey('kCGWindowLayer'));
+        if (owner === Number(argv[0]) && layer === 0) return true;
+    }
+    return false;
+}
+"""
+    match = subprocess.run(
+        ["/usr/bin/osascript", "-l", "JavaScript", "-e", script, str(pid)],
+        capture_output=True, text=True, timeout=5,
+    )
+    if match.returncode:
+        raise RuntimeError(f"Could not inspect macOS windows: {match.stderr.strip()}")
+    return match.stdout.strip() == "true"
+
+
 def window_visible(pid, launcher):
+    if sys.platform == "darwin":
+        return macos_window_visible(pid)
     if os.name != "nt":
         selectors = [] if launcher else ["--pid", str(pid)]
         match = subprocess.run(
@@ -141,6 +209,7 @@ def main():
         else:
             env["PATH"] = "/usr/bin:/bin" if options.launcher else "/usr/sbin:/sbin"
         check_api(exe, data, env)
+        check_design_roundtrip(exe, data, env)
         check_mcp(exe, data, env)
         if options.headless_only:
             print("Passed packaged API and MCP checks")

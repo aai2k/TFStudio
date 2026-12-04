@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, State, Url, WebviewWindow};
+#[cfg(any(target_os = "macos", test))]
+use tauri::{LogicalSize, utils::config::WindowConfig};
 
 /// How long the main window stays hidden at most.
 pub const REVEAL_FALLBACK: Duration = Duration::from_secs(5);
@@ -48,6 +50,24 @@ pub fn background(app: &AppHandle) -> Color {
     Color(r, g, b, 255)
 }
 
+#[cfg(target_os = "macos")]
+pub fn fit_to_work_area(app: &AppHandle, mut config: WindowConfig) -> WindowConfig {
+    config.center = true;
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let available = monitor.work_area().size.to_logical(monitor.scale_factor());
+        clamp_window_size(&mut config, available);
+    }
+    config
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn clamp_window_size(config: &mut WindowConfig, available: LogicalSize<f64>) {
+    config.width = config.width.min(available.width);
+    config.height = config.height.min(available.height);
+    config.min_width = config.min_width.map(|width| width.min(available.width));
+    config.min_height = config.min_height.map(|height| height.min(available.height));
+}
+
 /// Whether the main window has been shown.
 #[derive(Default)]
 pub struct Reveal {
@@ -67,7 +87,8 @@ impl Reveal {
             return;
         }
         if let Some(window) = app.get_webview_window(crate::float_windows::MAIN_LABEL) {
-            // Center using the final window size, including its native resize frame.
+            // macOS centers the borderless window in the work area when it is created.
+            #[cfg(not(target_os = "macos"))]
             let _ = window.center();
             let _ = window.show();
             let _ = window.set_focus();
@@ -105,6 +126,37 @@ pub fn host_set_window_background(app: AppHandle, color: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_display_caps_both_the_initial_and_minimum_window_sizes() {
+        let mut window = WindowConfig {
+            width: 1400.0,
+            height: 900.0,
+            min_width: Some(1200.0),
+            min_height: Some(700.0),
+            ..Default::default()
+        };
+        let area = tauri::PhysicalSize::new(2048_u32, 1320).to_logical(2.0);
+        clamp_window_size(&mut window, area);
+        assert_eq!((window.width, window.height), (1024.0, 660.0));
+        assert_eq!(
+            (window.min_width, window.min_height),
+            (Some(1024.0), Some(660.0))
+        );
+    }
+
+    #[test]
+    fn a_large_display_keeps_the_configured_sizes() {
+        let mut window = WindowConfig {
+            width: 1400.0,
+            height: 900.0,
+            min_width: Some(1200.0),
+            ..Default::default()
+        };
+        clamp_window_size(&mut window, LogicalSize::new(1512.0, 950.0));
+        assert_eq!((window.width, window.height), (1400.0, 900.0));
+        assert_eq!((window.min_width, window.min_height), (Some(1200.0), None));
+    }
 
     #[test]
     fn the_window_is_shown_once_whoever_asks_first() {
