@@ -121,6 +121,7 @@ def check_rii_mirror(materials, seed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", action="store_true", help="check a Linux launcher under an isolated Xvfb display")
+    parser.add_argument("--headless-only", action="store_true", help="check the packaged API and MCP commands only")
     parser.add_argument("exe", type=Path)
     parser.add_argument("seed", type=Path)
     options = parser.parse_args()
@@ -141,6 +142,9 @@ def main():
             env["PATH"] = "/usr/bin:/bin" if options.launcher else "/usr/sbin:/sbin"
         check_api(exe, data, env)
         check_mcp(exe, data, env)
+        if options.headless_only:
+            print("Passed packaged API and MCP checks")
+            return
         check_gui(exe, materials, profile, seed, env, options.launcher)
         check_rii_mirror(materials, seed)
     print(f"Passed API, MCP, window launch and embedded materials: {exe}")

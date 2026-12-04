@@ -292,7 +292,38 @@ fn reveal(path: &std::path::Path, select: bool) -> std::io::Result<()> {
 #[cfg(target_os = "linux")]
 use file_manager::reveal;
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(target_os = "macos")]
+fn reveal(path: &std::path::Path, select: bool) -> std::io::Result<()> {
+    finder_open(path, select).spawn().map(|_| ())
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn finder_open(path: &std::path::Path, select: bool) -> std::process::Command {
+    let mut command = std::process::Command::new("/usr/bin/open");
+    if select {
+        command.arg("-R");
+    }
+    command.arg(path);
+    command
+}
+
+#[cfg(test)]
+#[test]
+fn finder_selects_a_design_and_opens_a_project_folder() {
+    use std::{ffi::OsStr, path::Path};
+
+    let file = Path::new("/Users/test/Film Projects/Mirror.tfs");
+    let reveal = finder_open(file, true);
+    assert_eq!(reveal.get_program(), OsStr::new("/usr/bin/open"));
+    assert!(reveal.get_args().eq([OsStr::new("-R"), file.as_os_str()]));
+
+    let folder = file.parent().unwrap();
+    let open = finder_open(folder, false);
+    assert_eq!(open.get_program(), OsStr::new("/usr/bin/open"));
+    assert!(open.get_args().eq([folder.as_os_str()]));
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn reveal(path: &std::path::Path, select: bool) -> std::io::Result<()> {
     let target = if select { path.parent().unwrap_or(path) } else { path };
     std::process::Command::new("xdg-open").arg(target).spawn().map(|_| ())
@@ -671,6 +702,9 @@ fn open_external_url(url: &tauri::Url) -> Result<(), String> {
 
 #[cfg(not(windows))]
 fn open_external_url(url: &tauri::Url) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let opener = "/usr/bin/open";
+    #[cfg(not(target_os = "macos"))]
     let opener = if url.scheme() == "mailto" {
         "xdg-email"
     } else {

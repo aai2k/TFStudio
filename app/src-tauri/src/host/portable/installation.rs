@@ -60,7 +60,8 @@ pub(super) fn is_installed(exe: &Path) -> bool {
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub(super) fn is_installed(_: &Path) -> bool {
-    false
+    // Keep mutable files in the user's configuration directory on macOS.
+    cfg!(target_os = "macos")
 }
 
 #[cfg(all(test, windows))]

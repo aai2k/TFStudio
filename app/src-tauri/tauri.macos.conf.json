@@ -1,0 +1,9 @@
+{
+  "mainBinaryName": "TFStudio",
+  "bundle": {
+    "macOS": {
+      "minimumSystemVersion": "13.5",
+      "signingIdentity": "-"
+    }
+  }
+}

@@ -55,13 +55,14 @@ fn unpack(seed: &Seed, bytes: &[u8], staging: &Path) -> io::Result<()> {
 #[cfg(windows)]
 pub(in crate::host) use crate::host::new_file::publish as publish_directory;
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(in crate::host) fn publish_directory(source: &Path, destination: &Path) -> io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     let from = CString::new(source.as_os_str().as_bytes())?;
     let to = CString::new(destination.as_os_str().as_bytes())?;
-    // Both buffers are null-terminated and live for the duration of the call.
+    #[cfg(target_os = "linux")]
+    // SAFETY: Both strings are null-terminated and live for the duration of the call.
     let result = unsafe {
         libc::renameat2(
             libc::AT_FDCWD,
@@ -71,6 +72,9 @@ pub(in crate::host) fn publish_directory(source: &Path, destination: &Path) -> i
             libc::RENAME_NOREPLACE,
         )
     };
+    #[cfg(target_os = "macos")]
+    // SAFETY: Both strings are null-terminated and live for the duration of the call.
+    let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
     if result == 0 {
         Ok(())
     } else {
@@ -78,7 +82,7 @@ pub(in crate::host) fn publish_directory(source: &Path, destination: &Path) -> i
     }
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub(in crate::host) fn publish_directory(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,

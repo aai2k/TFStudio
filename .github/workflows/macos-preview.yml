@@ -1,0 +1,68 @@
+name: macOS preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      BUILD_TARGET: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            docs-site/package-lock.json
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --target "$BUILD_TARGET"
+          rustup default 1.100.0
+      - run: npm --prefix app ci
+      - run: npm --prefix docs-site ci
+      - name: Prepare material seed
+        run: |
+          seed_dir="$RUNNER_TEMP/tfstudio-seed"
+          node tools/prepare-material-seed.mjs "$seed_dir"
+          echo "TFSTUDIO_SEED_DIR=$seed_dir" >> "$GITHUB_ENV"
+      - name: Build disk image with an ad hoc signature
+        working-directory: app
+        run: >-
+          npm run tauri build -- --ci --target "$BUILD_TARGET" --bundles dmg
+          --config src-tauri/tauri.rehearsal.conf.json -- --locked
+      - name: Check packaged executable and stage download
+        run: |
+          version=$(node tools/check-release-version.mjs)
+          images=("target/$BUILD_TARGET/release/bundle/dmg/"*.dmg)
+          test "${#images[@]}" -eq 1
+          image="${images[0]}"
+          hdiutil verify "$image"
+          mount_dir=$(mktemp -d "$RUNNER_TEMP/tfstudio-dmg.XXXXXX")
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "$image"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+
+          app="$mount_dir/TFStudio.app"
+          exe="$app/Contents/MacOS/TFStudio"
+          test "$(lipo -archs "$exe")" = arm64
+          codesign --verify --strict "$app"
+          python3 tools/check-rehearsal-package.py --headless-only "$exe" "$TFSTUDIO_SEED_DIR"
+
+          mkdir macos-preview
+          name="TFStudio-$version-macOS-arm64-preview.dmg"
+          cp "$image" "macos-preview/$name"
+          cd macos-preview
+          shasum -a 256 "$name" > SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e092da039d60c310a6a87c2ba75a00873bf # v7
+        with:
+          name: TFStudio-macOS-arm64-preview
+          path: macos-preview/
+          if-no-files-found: error
+          compression-level: 0
