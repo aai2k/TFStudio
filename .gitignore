@@ -2,6 +2,7 @@
 /bindings/
 node_modules/
 /app/dist
+/app/coverage/
 .VSCodeCounter
 /tools/locale-editor/backups/
 /app/demo/generated/

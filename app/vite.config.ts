@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import process from "node:process";
+import { fileURLToPath } from "node:url";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -27,5 +28,10 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test-setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    coverage: {
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: ["**/*.test.*", "**/*.d.ts", "src/backend/types/**", "src/test-setup.ts", "**/builtinRiiData.ts"],
+      reporter: ["text-summary", ["lcovonly", { projectRoot: fileURLToPath(new URL("../", import.meta.url)) }]],
+    },
   },
 });

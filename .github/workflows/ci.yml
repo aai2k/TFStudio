@@ -27,9 +27,13 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - name: Install Rust
         run: |
-          rustup toolchain install 1.100.0 --profile minimal --component clippy
+          rustup toolchain install 1.100.0 --profile minimal --component clippy --component llvm-tools-preview
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustup default 1.100.0
+      - name: Install Rust coverage tool
+        uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-llvm-cov@0.9.2
       - name: Install renderer dependencies
         run: npm --prefix app ci
       - name: Install locale editor dependencies
@@ -41,15 +45,33 @@ jobs:
       - name: Build renderer
         run: npm --prefix app run build
       - name: Run renderer tests
-        run: npm --prefix app run test
+        run: npm --prefix app run test:coverage
       - name: Check generated types
         run: npm --prefix app run types:check
       - name: Run Rust tests
         shell: bash
-        run: cargo test --locked --workspace --color never -- --format terse 2>&1 | node tools/format-rust-test-log.mjs
+        run: >-
+          cargo llvm-cov --locked --workspace --color never --lcov
+          --output-path target/rust-coverage.lcov -- --format terse 2>&1 | node tools/format-rust-test-log.mjs
         env:
           FORCE_COLOR: '1'
           TS_RS_EXPORT_DIR: ${{ runner.temp }}/tfstudio-test-types
+      - name: Run Rust documentation tests
+        run: cargo test --locked --workspace --doc
+      - name: Prepare coverage file paths
+        shell: bash
+        run: node tools/normalize-coverage-paths.mjs app/coverage/lcov.info target/rust-coverage.lcov
+      - name: Upload coverage reports to Codecov
+        if: env.CODECOV_TOKEN != ''
+        continue-on-error: true
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        with:
+          token: ${{ env.CODECOV_TOKEN }}
+          files: app/coverage/lcov.info,target/rust-coverage.lcov
+          disable_search: true
+          fail_ci_if_error: true
       - name: Check Rust lints
         run: cargo clippy --locked --workspace --all-targets
 
