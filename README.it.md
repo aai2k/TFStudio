@@ -7,7 +7,7 @@
        src="assets/banner-on-light.png" />
 </picture>
 
-**Un ambiente open source per la progettazione, l'analisi e l'ottimizzazione di rivestimenti ottici a film sottile.**
+**Software open source per progettare, analizzare e ottimizzare rivestimenti ottici a film sottile.**
 
 [![Licenza MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 ![Version](https://img.shields.io/badge/version-2.2.1-informational)
@@ -38,7 +38,7 @@ Questa edizione usa un motore ottico Rust e un'interfaccia React e TypeScript os
 ## Funzionalità principali
 
 **Progettazione e valutazione**
-- Metodo delle matrici di trasferimento (TMM) per mezzi **assorbenti e dispersivi** a **incidenza obliqua**, sia in polarizzazione **s** sia **p**
+- Metodo delle matrici di trasferimento (TMM) per mezzi assorbenti e dispersivi, con polarizzazioni s e p
 - Modellazione del sistema completo: rivestimento anteriore, substrato (con assorbimento) e rivestimento posteriore, comprese le riflessioni multiple incoerenti nel substrato
 - Progettazione del rivestimento anteriore, di quello posteriore o di entrambi insieme, con il posteriore che può restare la copia speculare dell'anteriore; ogni finestra valuta un solo lato oppure il pezzo intero
 - Media su un cono di illuminazione convergente o divergente, con intensità uniforme, lambertiana o tabulata
@@ -117,15 +117,14 @@ Questa edizione usa un motore ottico Rust e un'interfaccia React e TypeScript os
 
 ## Base scientifica
 
-Metodi e relative fonti:
+Il riferimento principale per i modelli ottici e i metodi di progettazione di TFStudio è *Thin-Film Optical Filters* (5ª ed.) di H. A. Macleod.
 
-- **Metodo delle matrici di trasferimento:** H. A. Macleod, *Thin-Film Optical Filters*, 5th ed.
 - **Sintesi needle numerica:** Sullivan & Dobrowolski, *Appl. Opt.* **35**, 5484 (1996); Tikhonravov et al., *Appl. Opt.* **35**, 5493 (1996)
 - **Evoluzione graduale:** Tikhonravov et al. (2007)
-- **Dispersione e propagazione degli impulsi:** Birge & Kärtner, *Appl. Opt.* **45**, 1478 (2006)
+- Per la dispersione nei multistrati, vedi Birge e Kärtner, *Appl. Opt.* **45**, 1478 (2006).
 - **Stress dei film, curvatura del substrato e criteri di cedimento:** Klokholm, *IBM J. Res. Dev.* **31**, 585 (1987); Suhir, *J. Appl. Phys.* **88**, 2363 (2000); Klein, *J. Appl. Phys.* **88**, 5487 (2000) e *Opt. Eng.* **40**, 1115 (2001)
 
-Il motore a matrici di trasferimento è pubblicato come **[tmmcore](https://github.com/aai2k/tmmcore)** per Rust, JavaScript e Python. L'app desktop usa il [crate Rust](https://crates.io/crates/tmmcore/0.1.0). La [pagina di confronto](https://aai2k.github.io/tmmcore/comparison/) riporta le misure di accuratezza e velocità e spiega come riprodurle.
+TFStudio usa il crate Rust `tmmcore` per i calcoli ottici dei film sottili. [`tmmcore` su crates.io](https://crates.io/crates/tmmcore)
 
 ## Piattaforme e download
 

@@ -7,7 +7,7 @@
        src="assets/banner-on-light.png" />
 </picture>
 
-**开源的光学薄膜设计、分析与优化环境**
+**用于光学薄膜设计、分析和优化的开源软件**
 
 [![MIT 许可证](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 ![Version](https://img.shields.io/badge/version-2.2.1-informational)
@@ -40,7 +40,7 @@ TFStudio 是一款用于**光学薄膜**设计与分析的桌面软件，适用�
 ## 主要功能
 
 **设计与计算**
-- 传输矩阵法（TMM），支持**吸收性和色散性**介质在**斜入射**下的 **s 偏振与 p 偏振**计算
+- 传输矩阵法（TMM），支持吸收和色散介质中的 s 偏振和 p 偏振计算
 - 完整系统建模：正面膜系、基底（含吸收）与背面膜系，并计入基底内部的非相干多次反射
 - 可单独设计正面膜系、背面膜系，或两面同时设计，背面可设为正面的镜像；每个窗口可只评估一面，也可评估整个元件
 - 照明锥平均：会聚或发散光束，锥内强度分布可选均匀、朗伯或表格
@@ -119,15 +119,14 @@ TFStudio 是一款用于**光学薄膜**设计与分析的桌面软件，适用�
 
 ## 科学依据
 
-各项方法及其文献出处：
+H. A. Macleod 的《Thin-Film Optical Filters》（第 5 版）是 TFStudio 光学模型和薄膜设计方法的主要参考书。
 
-- **传输矩阵法：** H. A. Macleod, *Thin-Film Optical Filters*, 5th ed.
 - **数值针式合成：** Sullivan & Dobrowolski, *Appl. Opt.* **35**, 5484 (1996)；Tikhonravov et al., *Appl. Opt.* **35**, 5493 (1996)
 - **逐步演化法：** Tikhonravov et al. (2007)
-- **色散与脉冲传播：** Birge & Kärtner, *Appl. Opt.* **45**, 1478 (2006)
+- 多层膜的色散可参考 Birge 和 Kärtner，*Appl. Opt.* **45**, 1478 (2006)。
 - **薄膜应力、基底弯曲与失效判据：** Klokholm, *IBM J. Res. Dev.* **31**, 585 (1987)；Suhir, *J. Appl. Phys.* **88**, 2363 (2000)；Klein, *J. Appl. Phys.* **88**, 5487 (2000) 与 *Opt. Eng.* **40**, 1115 (2001)
 
-传输矩阵引擎已作为 **[tmmcore](https://github.com/aai2k/tmmcore)** 独立发布，提供 Rust、JavaScript 和 Python 版本。桌面版使用 [Rust crate](https://crates.io/crates/tmmcore/0.1.0)。[对比页面](https://aai2k.github.io/tmmcore/comparison/)给出了内核的精度和速度测试结果及复现方法。
+TFStudio 使用 Rust 的 `tmmcore` 库进行薄膜光学计算。[crates.io 上的 `tmmcore`](https://crates.io/crates/tmmcore)
 
 ## 平台与下载
 
