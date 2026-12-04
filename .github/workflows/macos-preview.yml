@@ -8,9 +8,21 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    name: macOS preview (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: aarch64-apple-darwin
+            arch: arm64
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            arch: x86_64
     env:
-      BUILD_TARGET: aarch64-apple-darwin
+      BUILD_TARGET: ${{ matrix.target }}
+      BUILD_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -24,6 +36,7 @@ jobs:
             docs-site/package-lock.json
       - name: Install Rust
         run: |
+          test "$(uname -m)" = "$BUILD_ARCH"
           rustup toolchain install 1.100.0 --profile minimal --target "$BUILD_TARGET"
           rustup default 1.100.0
       - run: npm --prefix app ci
@@ -62,18 +75,18 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = "$minimum"
           cmp LICENSE "$app/Contents/Resources/TFStudio-LICENSE.txt"
           exe="$app/Contents/MacOS/TFStudio"
-          test "$(lipo -archs "$exe")" = arm64
+          test "$(lipo -archs "$exe")" = "$BUILD_ARCH"
           codesign --verify --deep --strict "$app"
           python3 tools/check-rehearsal-package.py "$exe" "$TFSTUDIO_SEED_DIR"
 
           mkdir macos-preview
-          name="TFStudio-$version-macOS-arm64-preview.dmg"
+          name="TFStudio-$version-macOS-$BUILD_ARCH-preview.dmg"
           cp "$image" "macos-preview/$name"
           cd macos-preview
           shasum -a 256 "$name" > SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: TFStudio-macOS-arm64-preview
+          name: TFStudio-macOS-${{ matrix.arch }}-preview
           path: macos-preview/
           if-no-files-found: error
           compression-level: 0

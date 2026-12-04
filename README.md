@@ -12,7 +12,8 @@
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 ![Version](https://img.shields.io/badge/version-2.2.1-informational)
 [![Downloads](https://img.shields.io/github/downloads/aai2k/TFStudio/total?label=downloads&color=informational)](https://github.com/aai2k/TFStudio/releases)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-2ea44f)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20macOS%20preview-2ea44f)
+[![Coverage](https://codecov.io/gh/aai2k/TFStudio/branch/main/graph/badge.svg)](https://codecov.io/gh/aai2k/TFStudio)
 [![Maintainability](https://qlty.sh/gh/aai2k/projects/TFStudio/maintainability.svg)](https://qlty.sh/gh/aai2k/projects/TFStudio)
 [![TFStudio DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21196149.svg)](https://doi.org/10.5281/zenodo.21196149)
 
@@ -167,6 +168,14 @@ flatpak run xyz.tfstudio.TFStudio
 ```
 
 </details>
+
+### macOS preview
+
+The [macOS preview](https://github.com/aai2k/TFStudio/releases/tag/macos-preview-2.2.1) requires macOS 13.5 or later. Choose the `arm64` disk image for Apple silicon or the `x86_64` disk image for Intel. Check **About This Mac** if you are unsure.
+
+Open the disk image, drag **TFStudio** to **Applications**, and launch it from there. The app uses an ad hoc signature and has no Apple notarization. If macOS blocks the first launch, follow [Apple's Open Anyway instructions](https://support.apple.com/en-us/102445).
+
+Use **Setup → Open** in TFStudio for `.tfs` files. Report export is available as HTML in this preview.
 
 The [live web demo](https://tfstudio.xyz/demo/) has editable designs and live spectra.
 
