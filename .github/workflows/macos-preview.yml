@@ -60,7 +60,7 @@ jobs:
           cp "$image" "macos-preview/$name"
           cd macos-preview
           shasum -a 256 "$name" > SHA256SUMS.txt
-      - uses: actions/upload-artifact@cf430e092da039d60c310a6a87c2ba75a00873bf # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TFStudio-macOS-arm64-preview
           path: macos-preview/
