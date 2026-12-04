@@ -1,5 +1,4 @@
-import { act } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { WINDOW_REGISTRY } from "./components/docking/windowRegistry.js";

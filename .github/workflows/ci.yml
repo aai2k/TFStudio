@@ -14,7 +14,7 @@ jobs:
     uses: ./.github/workflows/browser-demo.yml
 
   app:
-    name: Rust, numerical references and renderer
+    name: Test suite
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -30,18 +30,28 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal --component clippy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustup default 1.100.0
-      - run: npm --prefix app ci
-      - run: npm --prefix tools/locale-editor ci
-      - run: npm --prefix tools/locale-editor test
-      - run: node tools/check-release-version.mjs
-      - run: npm --prefix app run build
-      - run: npm --prefix app run test
-      - run: npm --prefix app run types:check
-      - name: Workspace tests and committed numerical fixtures
-        run: cargo test --locked --workspace
+      - name: Install renderer dependencies
+        run: npm --prefix app ci
+      - name: Install locale editor dependencies
+        run: npm --prefix tools/locale-editor ci
+      - name: Run locale editor tests
+        run: npm --prefix tools/locale-editor test
+      - name: Check release version
+        run: node tools/check-release-version.mjs
+      - name: Build renderer
+        run: npm --prefix app run build
+      - name: Run renderer tests
+        run: npm --prefix app run test
+      - name: Check generated types
+        run: npm --prefix app run types:check
+      - name: Run Rust tests
+        shell: bash
+        run: cargo test --locked --workspace --color never -- --format terse 2>&1 | node tools/format-rust-test-log.mjs
         env:
+          FORCE_COLOR: '1'
           TS_RS_EXPORT_DIR: ${{ runner.temp }}/tfstudio-test-types
-      - run: cargo clippy --locked --workspace --all-targets
+      - name: Check Rust lints
+        run: cargo clippy --locked --workspace --all-targets
 
   docs:
     name: Documentation and API reference

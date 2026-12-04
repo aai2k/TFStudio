@@ -1,6 +1,6 @@
-import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createElement, type ContextType, type ReactNode } from 'react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import * as solver from '../../../../utils/refinement/runRefinement.js';
 import { automaticMaxIter, defaultMaxIter } from '../../../../utils/refinement/methods.js';
@@ -9,6 +9,20 @@ import en from '../../../../constants/locales/en.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { useRefinement } from './useRefinement.js';
+
+const analysisEvaluate = vi.fn();
+
+beforeEach(() => {
+    analysisEvaluate.mockReset().mockResolvedValue({
+        computed: [null], errors: [null], bandLevels: [null], chromas: [null], shares: [null], mf: null, omf: null,
+    });
+    vi.stubGlobal('electronAPI', { analysisEvaluate });
+});
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+});
 
 it('only handles F5 while the mounted Refinement tab is visible', () => {
     const designContext = { design: { id: 'refinement-shortcut', meritOperands: [] } } as unknown as ContextType<typeof DesignContext>;
@@ -43,6 +57,10 @@ it('sends default, automatic and explicit iteration limits from the toolbar and 
     }
     const view = render(createElement(DesignContext.Provider, { value: designContext }, createElement(Toolbar)));
     try {
+        expect(analysisEvaluate).toHaveBeenCalledWith('meritDisplay', expect.objectContaining({
+            design: expect.objectContaining({ id: 'refinement-cycles' }),
+            operands: expect.arrayContaining([expect.objectContaining({ id: 'test-min' })]),
+        }));
         const select = screen.getByRole('combobox', { name: en.refinement.maxIterations }) as HTMLSelectElement;
         const change = (value: string) => fireEvent.change(select, { target: { value } });
         const start = async () => {
