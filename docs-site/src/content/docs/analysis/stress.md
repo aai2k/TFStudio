@@ -84,7 +84,7 @@ $1/k$ is the width of the strip at the rim that carries the shear.
 
 ## References
 
-- E. Klokholm, "Intrinsic stress in evaporated metal films," *IBM J. Res. Dev.* **31**, 585 (1987): the strain-energy criteria for cracking and delamination.
+- E. Klokholm, "Delamination and fracture of thin films," *IBM J. Res. Dev.* **31**, 585 (1987). The paper gives the strain-energy criteria for cracking and delamination. [DOI](https://doi.org/10.1147/rd.315.0585)
 - E. Suhir, "Predicted thermally induced stresses in, and the bow of, a circular substrate/thin-film structure," *J. Appl. Phys.* **88**, 2363 (2000).
 - C. A. Klein, "How accurate are Stoney's equation and recent modifications," *J. Appl. Phys.* **88**, 5487 (2000).
 - C. A. Klein, "Normal and interfacial stresses in thin-film coated optics: the case of diamond-coated zinc sulfide windows," *Opt. Eng.* **40**, 1115 (2001): the interface forces, the curvature and the zero-deflection condition.
