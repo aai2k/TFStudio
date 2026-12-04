@@ -152,6 +152,8 @@ def check_gui(exe, materials, profile, seed, env, launcher):
         for path in sorted((seed / directory).iterdir())
     ]
     expected.append((materials / "refractiveindex-db/manifest.json", (seed / "rii-db.manifest.json").read_bytes()))
+    schott_catalog = materials / "agf/schott2025.catalog.json"
+    has_schott_seed = (seed / "agf/schott2025.AGF").is_file()
     settings = profile / "settings.json"
     profile.mkdir()
     settings.write_text('{"updateCheckEnabled":false}', encoding="utf-8")
@@ -160,12 +162,15 @@ def check_gui(exe, materials, profile, seed, env, launcher):
             deadline = monotonic() + 90
             while app.poll() is None and monotonic() < deadline:
                 # TFStudio reveals its initially hidden window when the renderer is ready.
-                if window_visible(app.pid, launcher) and all(
+                catalogs_ready = not has_schott_seed or schott_catalog.is_file()
+                if catalogs_ready and window_visible(app.pid, launcher) and all(
                     path.is_file() and path.read_bytes() == content for path, content in expected
                 ):
                     return
                 sleep(0.5)
             missing = [str(path) for path, content in expected if not path.is_file() or path.read_bytes() != content]
+            if has_schott_seed and not schott_catalog.is_file():
+                missing.append(str(schott_catalog))
             raise RuntimeError(f"Desktop smoke timed out or exited ({app.poll()}). Settings: {settings.read_text()}. Missing or different seed files: {missing}")
         finally:
             if os.name == "nt" and app.poll() is None:
@@ -196,7 +201,9 @@ def main():
     exe = options.exe.resolve(strict=True)
     seed = options.seed.resolve(strict=True)
     with TemporaryDirectory(prefix="tfstudio-rehearsal-") as folder:
-        root = Path(folder)
+        # macOS can spell its temp directory through the /var symlink. The automatic
+        # catalog scan refuses to write through links.
+        root = Path(folder).resolve()
         data = root / "data"
         materials = data / "Materials"
         profile = root / "profile"
