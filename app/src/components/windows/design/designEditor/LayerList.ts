@@ -8,6 +8,7 @@ type Clip = NonNullable<Parameters<typeof readLayerClipboard>[0]>;
 type Menu = { x: number; y: number; targetId: string | null; targetIds: string[]; pasteLayers: Clip; requestId: number };
 type Props = { layers: Layer[]; side: string; design: Design; media?: Design; updateDesign: Parameters<typeof useCellClipboard>[0]['updateDesign']; missingMaterialIds: Set<string>; c: Palette; removeLayer: (side: string, id: string) => void; updateLayer: (side: string, id: string, patch: Partial<Layer>) => void; addLayerAtDisplayIndex: Parameters<typeof useLayerRowEdits>[0]['addLayerAtDisplayIndex']; removeLayerAt: Parameters<typeof useLayerKeyboard>[0]['removeLayerAt']; duplicateLayerAt: Parameters<typeof useLayerKeyboard>[0]['duplicateLayerAt']; pasteLayersAtDisplayIndex: (side: string, index: number, sources: Clip, reversed: boolean) => string[]; removeLayers: Parameters<typeof useLayerRowEdits>[0]['removeLayers']; reorderLayers: Parameters<typeof useLayerDrag>[0]['reorderLayers']; moveLayersByStep: Parameters<typeof useLayerStep>[0]['moveLayersByStep']; invertActiveSide?: () => void; setAllLocked?: (side: string, locked: boolean) => void; copyToOther?: () => void; onOpenReplaceMaterials?: () => void; refLambda: number; isOptimizing: boolean; t: typeof en };
 import { LockIcon } from '../../../ui/LockIcon.js';
+import { SelectionDialog } from './SelectionDialog.js';
 import { ContextMenu } from '../../../ui/ContextMenu.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { Btn } from './ui.js';
@@ -43,7 +44,7 @@ const { createElement: h, useRef, useCallback, useEffect, useMemo, useState } = 
 // selection that is not a Herpin layer says what to select instead of doing
 // nothing.
 // Save to the coating library comes with the Coating Library window.
-const LAYER_TOOLS = ['replaceMaterial', 'quantize', 'perturb', 'copyTable', 'herpinCollapse', 'herpinExpand'] as const;
+const LAYER_TOOLS = ['replaceMaterial', 'selectionEdit', 'quantize', 'perturb', 'copyTable', 'herpinCollapse', 'herpinExpand'] as const;
 export function layerToolItems(de: typeof en.designEditor, run: (id: string) => void) {
     return LAYER_TOOLS.map(id => ({ id, label: de.tools[id], onSelect: () => run(id) }));
 }
@@ -78,7 +79,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
     const cellTextRef = useRef('');
     const [editRequest, setEditRequest] = useState<{ rowId: string | null; unit: string | null; seed: string | null; token: number }>({ rowId: null, unit: null, seed: null, token: 0 });
     const [contextMenu, setContextMenu] = useState<Menu | null>(null);
-    const [toolDialog, setToolDialog] = useState<'quantize' | 'perturb' | 'herpin' | null>(null);
+    const [toolDialog, setToolDialog] = useState<'selectionEdit' | 'quantize' | 'perturb' | 'herpin' | null>(null);
     const [toolNotice, setToolNotice] = useState('');
     const substrateWarning = missingReferenceStyle(
         media.substrate.material, missingMaterialIds, c, t);
@@ -394,6 +395,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
                 c, label: de.tools.label, title: de.tools.tip,
                 items: layerToolItems(de, (action) => {
                     if (action === 'replaceMaterial') onOpenReplaceMaterials && onOpenReplaceMaterials();
+                    else if (action === 'selectionEdit') setToolDialog('selectionEdit');
                     else if (action === 'quantize') setToolDialog('quantize');
                     else if (action === 'perturb') setToolDialog('perturb');
                     else if (action === 'copyTable') copyStackAsTable();
@@ -496,6 +498,9 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         contextMenu && h(ContextMenu, {
             x: contextMenu.x, y: contextMenu.y, items: menuItems!,
             c, onClose: closeContextMenu, ariaLabel: menuText.label,
+        }),
+        toolDialog === 'selectionEdit' && h(SelectionDialog, {
+            design, side, ids: actionIds, rows: displayedLayers, c, t, hold: isOptimizing, onApply: applyToolDesign, onClose: () => setToolDialog(null),
         }),
         toolDialog === 'quantize' && h(QuantizeDialog, {
             design, side, c, t, hold: isOptimizing, onApply: applyToolDesign, onClose: () => setToolDialog(null),

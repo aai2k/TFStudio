@@ -58,7 +58,9 @@ A whole run of steps or one paste is one Ctrl+Z. A paste leaves locked layers as
 
 ### Tools
 
-**Tools…** above the table holds edits over the whole design or one side; each edit is one undo step.
+Each edit in **Tools…** above the table takes one undo step.
+
+**Edit layer thicknesses…** starts with the selected layers, or the whole side if none are selected. Enter layer numbers or ranges such as **2-6, 9**. Multiply the unlocked layers by a factor, add or subtract a thickness in nm, set a thickness, or round to a controller increment. The dialog shows how many layers you selected and previews the merit before you apply the change.
 
 - **Replace material…**: puts another material in place of any material of the media, substrate or layers. **Keep optical thickness (n·d)** rescales each changed layer to keep $n \cdot d$ at $\lambda_0$.
 - **Round / quantize thicknesses…**: rounds every unlocked layer to **Decimal places**, to a **Controller step (nm)**, or to a **QWOT increment** at $\lambda_0$, showing **MF before** and **MF after**.

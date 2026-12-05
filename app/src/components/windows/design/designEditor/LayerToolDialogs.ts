@@ -4,7 +4,7 @@ import type { ReactNode, CSSProperties } from 'react';
 declare const React: typeof import('react');
 type Design = Parameters<typeof quantizeDesignSide>[0] & { id?: string; meritOperands?: Parameters<typeof useMeritValues>[1] | null };
 type Strings = typeof en.designEditor.layerTools;
-type DialogProps = { design: Design; side: string; c: Palette; t: typeof en; hold: boolean; onApply: (design: Parameters<typeof quantizeDesignSide>[0]) => void; onClose: () => void };
+export type DialogProps = { design: Design; side: string; c: Palette; t: typeof en; hold: boolean; onApply: (design: Parameters<typeof quantizeDesignSide>[0]) => void; onClose: () => void };
 import {
     herpinCollapsePreview, makePerturbationMap,
     perturbDesignSide, quantizeDesignSide,
@@ -18,7 +18,7 @@ import { provisionalMark } from '../../optimization/provisionalMark.js';
 const { createElement: h, useMemo, useState } = React;
 const NO_OPERANDS: NonNullable<Design['meritOperands']> = [];
 
-function DialogFrame({ title, c, children }: { title: string; c: Palette; children?: ReactNode; onClose: () => void }) {
+export function DialogFrame({ title, c, children }: { title: string; c: Palette; children?: ReactNode; onClose: () => void }) {
     return h('div', {
         style: {
             position: 'fixed', inset: 0, zIndex: 1100, display: 'flex',
@@ -37,7 +37,7 @@ function DialogFrame({ title, c, children }: { title: string; c: Palette; childr
     ));
 }
 
-function FormRow({ label, c, children }: { label: string; c: Palette; children?: ReactNode }) {
+export function FormRow({ label, c, children }: { label: string; c: Palette; children?: ReactNode }) {
     return h('label', {
         style: { display: 'flex', alignItems: 'center', gap: 10, margin: '9px 0' },
     }, h('span', { style: { width: 145, color: c.textDim, flexShrink: 0 } }, label), children);
@@ -46,7 +46,7 @@ function FormRow({ label, c, children }: { label: string; c: Palette; children?:
 // Hands up the text as typed, so a dialog previews every keystroke; the dialog
 // reads it with parseNumberStrict, which takes a comma or a dot decimal. The
 // arrow keys step it by `step` within `min` and `max`.
-function NumberInput({ value, onChange, min, max, step, c, width = 90 }: { value: string; onChange: (value: string) => void; min?: number; max?: number; step: number; c: Palette; width?: number }) {
+export function NumberInput({ value, onChange, min, max, step, c, width = 90 }: { value: string; onChange: (value: string) => void; min?: number; max?: number; step: number; c: Palette; width?: number }) {
     return h('input', {
         type: 'text', inputMode: 'decimal', value,
         onChange: event => onChange(event.target.value),
@@ -59,7 +59,7 @@ function NumberInput({ value, onChange, min, max, step, c, width = 90 }: { value
     });
 }
 
-function Footer({ c, strings, onClose, onApply, applyLabel, disabled = false }: { c: Palette; strings: Strings; onClose: () => void; onApply: () => void; applyLabel?: string; disabled?: boolean }) {
+export function Footer({ c, strings, onClose, onApply, applyLabel, disabled = false }: { c: Palette; strings: Strings; onClose: () => void; onApply: () => void; applyLabel?: string; disabled?: boolean }) {
     const button = (primary: boolean): CSSProperties => ({
         // A native button does not inherit the dialog's font, so every one of
         // them has to ask for it or they render in the browser default.
@@ -82,7 +82,7 @@ function markedValue(text: string, provisional: boolean, tip: string, style?: CS
     return h('span', { title: mark.title, style: { ...style, opacity: mark.opacity } }, mark.prefix + text);
 }
 
-function MeritDelta({ merit, c, strings, computingLabel, tip }: { merit: ReturnType<typeof useMeritPreview>; c: Palette; strings: Strings; computingLabel: string; tip: string }) {
+export function MeritDelta({ merit, c, strings, computingLabel, tip }: { merit: ReturnType<typeof useMeritPreview>; c: Palette; strings: Strings; computingLabel: string; tip: string }) {
     const { before, after, busy } = merit;
     if (busy) {
         return h('div', { className: 'tf-delayed-show', style: { marginTop: 12, color: c.textDim } }, computingLabel);
