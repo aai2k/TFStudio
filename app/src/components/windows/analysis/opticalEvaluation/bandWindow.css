@@ -148,7 +148,7 @@
 
 .oe-band-window th,
 .oe-band-window td {
-    padding: 2px 3px;
+    padding: 2px;
     border-bottom: 1px solid var(--tf-border);
     text-align: right;
     white-space: nowrap;
@@ -157,6 +157,7 @@
 .oe-band-window th:first-child { text-align: left; }
 .oe-band-window thead { background: var(--tf-bg); }
 .oe-band-window th { font-weight: 500; }
+.oe-band-window thead th { white-space: normal; }
 .oe-band-level { cursor: pointer; }
 .oe-band-level:hover,
 .oe-band-level[data-marked=true] {

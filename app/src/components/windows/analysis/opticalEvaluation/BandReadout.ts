@@ -52,26 +52,26 @@ function ExtremumList({ rows, t, onPick, c, spectralUnit }: {
                         h('td', null, formatReading(row.value * 100))))))));
 }
 
-function CrossingTable({ rows, levels, basis, absolute, unit, spectralUnit, chosen, onPick, words }: {
-    rows?: LevelCrossing[]; levels: number[]; basis: string; absolute: boolean; unit: string; spectralUnit: string; chosen?: number;
+function CrossingTable({ rows, levels, basis, absolute, spectralUnit, chosen, onPick, words }: {
+    rows?: LevelCrossing[]; levels: number[]; basis: string; absolute: boolean; spectralUnit: string; chosen?: number;
     onPick: (row: LevelCrossing) => void; words: typeof en.opticalEval.measurement;
 }) {
-    const dist = (value: number | null | undefined) => h('td', { title: value === null ? words.noCrossing : undefined },
+    const dist = (value: number | null | undefined, missing = words.noCrossing) => h('td', { title: value === null ? missing : undefined },
         value === undefined ? '…' : formatReading(value));
     const edge = (nm: number | null | undefined) => dist(nm == null ? nm : fromNm(nm, spectralUnit));
     return h('table', { 'aria-label': words.crossings },
-        h('thead', null, h('tr', null, h('th', { scope: 'col', title: basis }, absolute ? words.level + ' (%)' : basis),
-            ...[words.left, words.right, words.width].map(label =>
-                h('th', { key: label, scope: 'col' }, label + ' (' + unit + ')')))),
+        h('thead', null, h('tr', null, h('th', { scope: 'col', title: basis }, words.level),
+            ...[words.left, words.right, words.width].map(label => h('th', { key: label, scope: 'col' }, label)))),
         h('tbody', null, ...levels.map((level, index) => {
             const row = rows?.[index];
             const active = chosen === level && row != null;
+            const label = absolute ? level + ' %' : String(level);
             return h('tr', { key: level, className: row ? 'oe-band-level' : undefined,
                 'data-marked': active, onClick: row ? () => onPick(row) : undefined, title: basis },
                 h('th', { scope: 'row' }, row ? h('button', {
                     type: 'button', 'aria-pressed': active, title: words.mark,
-                }, String(level)) : String(level)),
-                edge(row?.left), edge(row?.right), dist(row ? crossingWidth(row, spectralUnit) : undefined));
+                }, label) : label),
+                edge(row?.left), edge(row?.right), dist(row ? crossingWidth(row, spectralUnit) : undefined, words.widthNeedsCrossings));
         })));
 }
 
@@ -94,8 +94,9 @@ function BandMetrics({ result, metrics, t, spectralUnit }: {
             const unit = wavelength ? t.units[spectralUnit] : '%';
             const label = words.metrics[key].replace('λ', spectralSymbol(spectralUnit));
             const displayed = wavelength && value != null ? fromNm(value, spectralUnit) : value;
-            const text = displayed == null ? result ? '∅' : '…' : formatReading(displayed) + ' ' + unit;
-            return h(React.Fragment, { key }, h('dt', null, label), h('dd', null, text));
+            const text = result ? formatReading(displayed ?? null) + (displayed == null ? '' : ' ' + unit) : '…';
+            const title = words.metricTips[key];
+            return h(React.Fragment, { key }, h('dt', { title }, label), h('dd', { title }, text));
         }));
 }
 
@@ -158,7 +159,7 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
             flag, setFlag, stepLabel: t.specification.step, stepHint: t.specification.stepTips.scan, unit: t.units.nm,
         }) : !status && h('div', { className: 'oe-band-values' },
             h(BandMetrics, { result, metrics, t, spectralUnit: displayUnit }),
-            h(CrossingTable, { rows: result?.levels, levels, basis, absolute, unit, spectralUnit, chosen: crossing?.level,
+            h(CrossingTable, { rows: result?.levels, levels, basis, absolute, spectralUnit, chosen: crossing?.level,
                 onPick: row => select({ level: row.level }), words }),
             extrema && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }) })));
 }

@@ -9,7 +9,7 @@
  * of the same role. Curve colours are not theme colours and stay as they are.
  */
 
-import type { EChartsOption, EChartsType } from 'echarts';
+import type { EChartsOption, EChartsType, LineSeriesOption } from 'echarts';
 import type { electronApi } from '../../backend/electronApi.js';
 import { getPalette, type PaletteSeed } from '../../constants/colorPalettes.ts';
 import { getCurrentLocale, getLocale } from '../../constants/locales/index.js';
@@ -27,6 +27,13 @@ type PictureSaveFeature = { name: string; pixelRatio?: number };
 type PictureChart = Pick<EChartsType, 'getOption' | 'getWidth' | 'getHeight'> &
     Partial<Pick<EChartsType, 'isDisposed'>>;
 type PictureHost = Window & { electronAPI?: Pick<typeof electronApi, 'saveChartPicture'> };
+const pictureAnnotations = new WeakMap<PictureChart, LineSeriesOption>();
+
+/** Include a live DOM overlay when the plot is saved as a picture. */
+export function setChartPictureAnnotation(chart: PictureChart, annotation?: LineSeriesOption) {
+    if (annotation) pictureAnnotations.set(chart, annotation);
+    else pictureAnnotations.delete(chart);
+}
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object'
     && [Object.prototype, null].includes(Object.getPrototypeOf(value));
@@ -87,7 +94,12 @@ export async function saveChartPicture(chart: PictureChart | null | undefined) {
     const feature = (Array.isArray(toolbox) ? toolbox[0] : toolbox)?.feature;
     const save = feature?.mySaveAsImage as PictureSaveFeature | undefined;
     if (!option || !save) throw new Error(text.chart.notShown);
-    const picture = drawPicture(lightOption(option, currentPalette()), {
+    const annotation = pictureAnnotations.get(chart);
+    // getOption() returns component arrays, including series.
+    const withAnnotation = annotation && Array.isArray(option.series)
+        ? { ...option, series: [...option.series, annotation] }
+        : option;
+    const picture = drawPicture(lightOption(withAnnotation, currentPalette()), {
         width: chart.getWidth(), height: chart.getHeight(), pixelRatio: save.pixelRatio,
         backgroundColor: getPalette('Light').panel, excludeComponents: ['toolbox'],
     });

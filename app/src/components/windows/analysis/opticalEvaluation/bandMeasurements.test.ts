@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { crossingWidth, parseBand, parseLevels, sampledExtrema } from './bandMeasurements.js';
+import { bandRangeText, crossingWidth, parseBand, parseLevels, sampledExtrema } from './bandMeasurements.js';
 
 it('lists one point per plateau, skips gaps and leaves out one-sided endpoints', () => {
     const lambda = Array.from({ length: 10 }, (_, i) => 500 + i);
@@ -24,6 +24,15 @@ it('converts both crossings before measuring width in a reciprocal unit', () => 
     expect(crossingWidth(crossing, 'um')).toBeCloseTo(0.05, 12);
     expect(crossingWidth(crossing, 'cm1')).toBeCloseTo(1e7 / 500 - 1e7 / 550, 10);
     expect(crossingWidth({ ...crossing, left: null, width: null }, 'cm1')).toBeNull();
+});
+
+it('shortens the displayed bounds and keeps the unedited value at full precision', () => {
+    const band = [522.48002, 707.43999] as const;
+    expect(bandRangeText(band, 'nm')).toEqual(['522.48', '707.44']);
+    expect(bandRangeText(band, 'um')).toEqual(['0.5225', '0.7074']);
+    expect(parseBand([null, '700'], [400, 800], 'nm', band)).toEqual([522.48002, 700]);
+    expect(parseBand(['522.48', '700'], band)).toEqual([522.48002, 700]);
+    expect(bandRangeText([550.0001, 550.0002], 'nm')).toEqual(['550.0001', '550.0002']);
 });
 
 it('reads relative and absolute levels without silently clamping an entry', () => {

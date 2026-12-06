@@ -1,7 +1,6 @@
-import { enteredWavelength, METRICS, parseBand, parseLevels, type Metric, type WavelengthBand } from './bandMeasurements.js';
+import { bandRangeText, METRICS, parseBand, parseLevels, type Metric, type WavelengthBand } from './bandMeasurements.js';
 import { stepFlags } from '../../../../utils/synthesis/qualifiers.js';
 import { extremumStepNm } from '../../../../utils/physics/optimizer.js';
-import { fromNm } from '../../../../utils/physics/spectralAxis.js';
 import type en from '../../../../constants/locales/en.js';
 import type { ChangeEvent } from 'react';
 
@@ -9,7 +8,7 @@ declare const React: typeof import('react');
 const { createElement: h, useId, useState } = React;
 const steps = stepFlags({ kind: 'FWHM' });
 type Words = typeof en.opticalEval.measurement;
-type RangeDraft = { band: WavelengthBand; spectralUnit: string; text: [string, string]; invalid: boolean };
+type RangeDraft = { band: WavelengthBand; spectralUnit: string; text: [string | null, string | null]; invalid: boolean };
 
 export function BandRange({ band, limits, onChange, words, unit, spectralUnit }: {
     band: WavelengthBand; limits: WavelengthBand; onChange: (band: WavelengthBand) => void; words: Words; unit: string; spectralUnit: string;
@@ -17,8 +16,8 @@ export function BandRange({ band, limits, onChange, words, unit, spectralUnit }:
     const id = useId();
     const [draft, setDraft] = useState<RangeDraft | null>(null);
     const current = draft?.band === band && draft.spectralUnit === spectralUnit ? draft : null;
-    const display = (nm: number) => enteredWavelength(fromNm(nm, spectralUnit));
-    const text: [string, string] = current?.text ?? [display(band[0]), display(band[1])];
+    const text = bandRangeText(band, spectralUnit);
+    const [low, high] = bandRangeText(limits, spectralUnit);
     const labels = [words.start, words.end];
     function apply() {
         if (!current) return;
@@ -32,10 +31,10 @@ export function BandRange({ band, limits, onChange, words, unit, spectralUnit }:
     }
     const input = (index: 0 | 1) => h('input', {
         id: id + index, type: 'text', className: 'oe-band-bound', inputMode: 'decimal',
-        value: text[index], 'aria-label': labels[index],
+        value: current?.text[index] ?? text[index], 'aria-label': labels[index],
         'aria-invalid': current?.invalid || undefined,
         onChange: event => {
-            const next: [string, string] = [...text];
+            const next: RangeDraft['text'] = current ? [...current.text] : [null, null];
             next[index] = event.currentTarget.value;
             setDraft({ band, spectralUnit, invalid: false, text: next });
         },
@@ -46,7 +45,7 @@ export function BandRange({ band, limits, onChange, words, unit, spectralUnit }:
         h('div', { className: 'oe-band-row' }, h('label', { htmlFor: id + '0' }, words.band),
             input(0), h('span', { 'aria-hidden': true }, '–'), input(1), unit),
         current?.invalid && h('div', { role: 'status', className: 'oe-band-error' },
-            words.rangeError(display(limits[0]), display(limits[1]), unit)));
+            words.rangeError(low, high, unit)));
 }
 
 type SettingsProps = {

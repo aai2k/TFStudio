@@ -5,10 +5,10 @@ import { drawChart, useChartTeardown } from '../../../ui/plotSurface.js';
 import { TargetEditorOverlay } from '../../../ui/TargetEditorOverlay.js';
 import { buildChartOption, curveColorFor, readableTargets } from './model.js';
 import { optionWavelengthRuling, wavelengthViewRuling } from './wavelengthZoom.js';
-import { logAxisZoomTicks, plotPercent } from './yScale.js';
+import { logAxisZoomTicks } from './yScale.js';
 import { plotMargin } from '../chrome/plot.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
-import type { EChartsType, LineSeriesOption } from 'echarts';
+import type { EChartsType } from 'echarts';
 import type { ComponentProps } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { createTargetOperands, editTargetOperands, deleteTargetOperand } from './model.js';
@@ -31,23 +31,6 @@ const { createElement: h, useCallback, useEffect, useMemo, useRef } = React;
 
 const AXES = { xAxisIndex: 0, yAxisIndex: 0 };
 
-function addBandOverlay(option: Option, { band, marked, c, yScale }: Props) {
-    if (!Array.isArray(option.series) || (!band && !marked)) return;
-    const crossing = marked && 'crossing' in marked ? marked.crossing : null;
-    const y = crossing ? plotPercent(yScale, marked && 'quantity' in marked ? marked.quantity : null)(crossing.value) : null;
-    const points = y != null && crossing ? [crossing.left, crossing.right].flatMap(x => x == null ? [] : [{ name: String(x), coord: [x, y] }]) : [];
-    const lines: NonNullable<LineSeriesOption['markLine']>['data'] =
-        marked && 'nm' in marked ? [{ xAxis: marked.nm }] : points.length === 2 ? [[points[0]!, points[1]!]] : [];
-    option.series.push({
-        type: 'line', data: [], silent: true, tooltip: { show: false },
-        markArea: band ? { silent: true, itemStyle: { color: c.accent, opacity: 0.1 },
-            data: [[{ xAxis: band[0] }, { xAxis: band[1] }]] } : undefined,
-        markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: c.accent }, data: lines },
-        markPoint: { silent: true, symbol: 'circle', symbolSize: 6, label: { show: false },
-            itemStyle: { color: c.accent }, data: points },
-    });
-}
-
 // The wavelength axis after a zoom: the visible span, read back through the
 // axes at the plot's left and right edges, ruled as the whole range is; the
 // option's own ruling once the view is the whole range again. `appliedRef`
@@ -68,12 +51,7 @@ function syncWavelengthRuling(chart: EChartsType, base: Option, afterRedraw: boo
     appliedRef.current = key;
 }
 
-export function SpectrumChart(props: Props) {
-    const {
-        data, designId, showCurves, targets, showTargets, c,
-        editMode = false, editTool = 'draw', editCurve = 'R', lamRange, yRange, yScale,
-        spectralUnit = 'nm', overlays = [], materialBands, spectralTitles, curveLabels, legendNames,
-    } = props;
+function useSpectrumPlot(option: Option, designId: Props['designId'], yScale: Props['yScale']) {
     const divRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<EChartsType | null>(null);
     const designIdRef = useRef(designId);
@@ -83,18 +61,6 @@ export function SpectrumChart(props: Props) {
     const zoomRulingRef = useRef<number | null>(null);
     const xRulingRef = useRef<string | null>(null);
     yScaleRef.current = yScale;
-    const curveColors = useAnalysisColors('opticalEvaluation');
-    const colors = {
-        bgColor: c.bg || '#1e1e1e', paperColor: c.panel || '#252526',
-        gridColor: c.border || '#3a3a3a', textColor: c.text || '#cccccc',
-    };
-    // The editor offers the targets the plot can draw in the chosen unit, so
-    // nothing can be picked up or drawn that vanishes when editing ends.
-    const editableGeometry = useMemo(
-        () => editMode ? buildEditableTargetGeometry(readableTargets(targets, yScale), lamRange) : [],
-        [editMode, targets, yScale, lamRange],
-    );
-
     // The ruling in the option is chosen for the whole span. After a rectangle
     // zoom the axis shows a fraction of it, and ECharts keeps the spacing it was
     // given, so the visible span is read back through the axes and ruled
@@ -127,6 +93,7 @@ export function SpectrumChart(props: Props) {
 
     useEffect(() => {
         const chart = chartRef.current;
+        if (chart && optionRef.current === option && designIdRef.current === designId) return;
         if (chart && designIdRef.current !== designId) {
             chart.dispatchAction({
                 type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: false,
@@ -134,14 +101,8 @@ export function SpectrumChart(props: Props) {
             chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
         }
         designIdRef.current = designId;
-        const option = buildChartOption({
-            data, showCurves, targets, targetsVisible: showTargets || editMode,
-            overlays, curveColors, ...colors, editMode, editTool, yRange, yScale,
-            spectralUnit, lamRange, materialBands, spectralTitles, curveLabels, legendNames,
-        });
-        addBandOverlay(option, props);
-        optionRef.current = option;
         const drawn = drawChart(divRef.current, chartRef, option);
+        if (drawn) optionRef.current = option;
         if (drawn && zoomListenerRef.current !== drawn) {
             drawn.on('datazoom', () => syncZoomRuling(false));
             zoomListenerRef.current = drawn;
@@ -149,6 +110,33 @@ export function SpectrumChart(props: Props) {
         syncZoomRuling(true);
     });
     useChartTeardown(divRef, chartRef);
+    return { divRef, chartRef };
+}
+
+export function SpectrumChart(props: Props) {
+    const {
+        data, designId, showCurves, targets, showTargets, c,
+        editMode = false, editTool = 'draw', editCurve = 'R', lamRange, yRange, yScale,
+        spectralUnit = 'nm', overlays, materialBands, spectralTitles, curveLabels, legendNames,
+    } = props;
+    const curveColors = useAnalysisColors('opticalEvaluation');
+    const colors = useMemo(() => ({
+        bgColor: c.bg || '#1e1e1e', paperColor: c.panel || '#252526',
+        gridColor: c.border || '#3a3a3a', textColor: c.text || '#cccccc',
+    }), [c.bg, c.panel, c.border, c.text]);
+    const option = useMemo(() => buildChartOption({
+        data, showCurves, targets, targetsVisible: showTargets || editMode,
+        overlays, curveColors, ...colors, editMode, editTool, yRange, yScale,
+        spectralUnit, lamRange, materialBands, spectralTitles, curveLabels, legendNames,
+    }), [data, showCurves, targets, showTargets, overlays, curveColors, colors, editMode, editTool, yRange,
+        yScale, spectralUnit, lamRange, materialBands, spectralTitles, curveLabels, legendNames]);
+    // The editor offers the targets the plot can draw in the chosen unit, so
+    // nothing can be picked up or drawn that vanishes when editing ends.
+    const editableGeometry = useMemo(
+        () => editMode ? buildEditableTargetGeometry(readableTargets(targets, yScale), lamRange) : [],
+        [editMode, targets, yScale, lamRange],
+    );
+    const { divRef, chartRef } = useSpectrumPlot(option, designId, yScale);
 
     if (typeof echarts === 'undefined') return h('div', {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: c.textDim },
@@ -158,7 +146,8 @@ export function SpectrumChart(props: Props) {
         if (props.onMeasure && !event.shiftKey) { event.preventDefault(); props.onMeasure(); }
     }, style: { position: 'relative', width: '100%', height: '100%', minHeight: 200, overflow: 'hidden' } },
         h('div', { ref: divRef, style: { position: 'absolute', inset: 0 } }),
-        props.onBand && h(BandDrag, { chartRef, onBand: props.onBand, color: c.accent, range: lamRange }),
+        props.onBand && h(BandDrag, { chartRef, onBand: props.onBand, color: c.accent, range: lamRange,
+            band: props.band, marked: props.marked, yScale }),
         h(TargetEditorOverlay, {
             chartRef,
             geometry: editableGeometry,

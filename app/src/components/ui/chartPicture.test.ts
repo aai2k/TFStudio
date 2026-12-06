@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import { currentPalette } from '../../utils/theme/appearance.js';
-import { saveChartPicture } from './chartPicture.js';
+import { saveChartPicture, setChartPictureAnnotation } from './chartPicture.js';
 import { drawPicture } from './plotSurface.js';
 
 vi.mock('../../utils/theme/appearance.js', () => ({ currentPalette: vi.fn() }));
@@ -51,4 +51,18 @@ it('downloads a PNG in the browser', async () => {
 
     await expect(saveChartPicture(chart)).resolves.toBe(true);
     expect(click.mock.contexts[0]).toMatchObject({ href: picture, download: 'TFStudio_spectrum.png' });
+});
+
+it('includes the measurement annotation in the saved picture', async () => {
+    const spectrum = { ...chart, getOption: () => ({ ...chart.getOption(), series: [] }) };
+    const markArea = { data: [[{ xAxis: 500 }, { xAxis: 700 }]] as [{ xAxis: number }, { xAxis: number }][] };
+    vi.mocked(drawPicture).mockReturnValue(picture);
+    vi.stubGlobal('electronAPI', { saveChartPicture: vi.fn().mockResolvedValue(true) });
+    setChartPictureAnnotation(spectrum, { type: 'line', data: [], markArea });
+    await saveChartPicture(spectrum);
+    expect(drawPicture).toHaveBeenLastCalledWith(
+        expect.objectContaining({ series: [expect.objectContaining({ markArea })] }),
+        expect.anything(),
+    );
+    expect(spectrum.getOption().series).toEqual([]);
 });

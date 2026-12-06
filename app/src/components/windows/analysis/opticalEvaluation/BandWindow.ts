@@ -16,9 +16,13 @@ const gutter = 6;
 
 function withinPlot(point: Point, panel: HTMLElement): Point {
     const plot = panel.parentElement!;
+    const { left, top } = plot.getBoundingClientRect();
+    const scale = panel.ownerDocument.defaultView?.devicePixelRatio ?? 1;
+    // Keep the text on the same pixel grid at fractional display scaling.
+    const snap = (value: number, origin: number) => Math.round((origin + value) * scale) / scale - origin;
     return {
-        x: Math.max(gutter, Math.min(point.x, plot.clientWidth - panel.offsetWidth - gutter)),
-        y: Math.max(gutter, Math.min(point.y, plot.clientHeight - panel.offsetHeight - gutter)),
+        x: snap(Math.max(gutter, Math.min(point.x, plot.clientWidth - panel.offsetWidth - gutter)), left),
+        y: snap(Math.max(gutter, Math.min(point.y, plot.clientHeight - panel.offsetHeight - gutter)), top),
     };
 }
 
@@ -42,20 +46,20 @@ function useBandWindowPosition(open: boolean) {
     }, [open]);
 
     function grab(event: ReactMouseEvent<HTMLElement>) {
-        if (event.button !== 0) return;
-        const node = panel.current!;
+        const node = panel.current;
+        if (event.button !== 0 || !node || !position) return;
         const doc = node.ownerDocument;
-        const anchor = { x: event.clientX - node.offsetLeft, y: event.clientY - node.offsetTop };
+        const anchor = { x: event.clientX - position.x, y: event.clientY - position.y };
         event.preventDefault();
         function stop() {
             doc.removeEventListener('mousemove', move);
             doc.removeEventListener('mouseup', stop);
             stopDrag.current = null;
         }
-        function move(cursor: MouseEvent) {
+        const move = (cursor: MouseEvent) => {
             if (cursor.buttons & 1) setPosition(withinPlot({ x: cursor.clientX - anchor.x, y: cursor.clientY - anchor.y }, node));
             else stop();
-        }
+        };
         stopDrag.current?.();
         stopDrag.current = stop;
         doc.addEventListener('mousemove', move);
