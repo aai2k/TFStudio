@@ -11,7 +11,7 @@
 //! shape the Specification window reads: `value`, `pass`, `deviation`, `unit`, the `threshold` the
 //! value was held to, or a `summaryKey` saying why it has no value.
 
-use crate::band_scan::{BandScan, band_crossings, crossing_level};
+use crate::band_scan::{BandScan, DEFAULT_CROSSING_FLAG, band_crossings, crossing_level};
 use crate::context::Context;
 use crate::error::MeritError;
 use crate::evaluate::evaluate_in;
@@ -221,6 +221,11 @@ fn band_value(q: &Value, kind: &str, context: &Context, coarse: bool) -> Value {
         "p" => Pol::P,
         _ => Pol::Average,
     };
+    let flag = if coarse {
+        DEFAULT_CROSSING_FLAG
+    } else {
+        own_flag(q).unwrap_or(DEFAULT_CROSSING_FLAG)
+    };
     let scan = BandScan {
         channel,
         pol,
@@ -229,7 +234,7 @@ fn band_value(q: &Value, kind: &str, context: &Context, coarse: bool) -> Value {
         lambda_end: nan_or(q, "lambdaEnd"),
         notch: text(q, "direction") == Some("min"),
         level: number(q, "level"),
-        flag: if coarse { None } else { own_flag(q) },
+        flag: Some(flag),
         band_points: number(q, "bandPoints"),
     };
     let Ok(crossings) = band_crossings(&scan, context) else {
@@ -250,7 +255,12 @@ fn band_value(q: &Value, kind: &str, context: &Context, coarse: bool) -> Value {
             ),
         };
     }
-    match crossings.edge(text(q, "edgeSide") == Some("right")) {
+    let edge = match text(q, "edgeSide") {
+        Some("left") => crossings.left(),
+        Some("right") => crossings.right(),
+        _ => crossings.edge(false),
+    };
+    match edge {
         Some(edge) => finish_compare(q, Some(edge), "nm"),
         None => without_value("nm", "edgeNotCrossed", vec![json!(percent)]),
     }

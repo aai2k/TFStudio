@@ -6,7 +6,7 @@
 //! where a band crosses a level ([`crate::band_crossings`]), and the facts count or total the
 //! layers of the side the design is evaluated on.
 
-use crate::band_scan::{BandScan, band_crossings};
+use crate::band_scan::{BandScan, DEFAULT_CROSSING_FLAG, band_crossings};
 use crate::context::Context;
 use crate::error::MeritError;
 use crate::evaluate::evaluate_in;
@@ -234,7 +234,7 @@ fn derived_value(context: &Context, monitor: &Value, kind: &str) -> Option<f64> 
         lambda_end: number_field(monitor, "lambdaEnd"),
         notch: monitor.get("direction").and_then(Value::as_str) == Some("min"),
         level: monitor.get("level").and_then(Value::as_f64),
-        flag: Some(MONITOR_FLAG),
+        flag: Some(DEFAULT_CROSSING_FLAG),
         band_points: None,
     };
     // There is no spectrum at a wavelength of 0 or below.
@@ -242,10 +242,10 @@ fn derived_value(context: &Context, monitor: &Value, kind: &str) -> Option<f64> 
         return None;
     }
     let crossings = band_crossings(&scan, context).ok()?;
-    let value = if kind == "fwhm" {
-        crossings.width()
-    } else {
-        crossings.edge(kind == "edgeRight")
+    let value = match kind {
+        "fwhm" => crossings.width(),
+        "edgeRight" => crossings.right(),
+        _ => crossings.left(),
     };
     value.filter(|v| v.is_finite())
 }

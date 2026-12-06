@@ -30,13 +30,13 @@ A value faded and marked ≈ is read at the default step while the value at the 
 
 ## Controls and settings
 
-Each row shows only the fields its kind uses: **Ch**, the wavelength or **λ start** and **λ end**, **AOI**, **pol**, and for a peak **dir** (max or min). FWHM and Edge λ add **level**, a fraction of the peak between 0 and 1, and Edge λ the **edge** side, left or right of the peak. **cmp** is ≥, ≤, = ± **tol**, or between **lo** and **hi**.
+Each row shows only the fields its kind uses: **Ch**, the wavelength or **λ start** and **λ end**, **AOI**, **pol**, and for a peak **dir** (max or min). FWHM and Edge λ add **level**, a fraction of the peak between 0 and 1. Edge λ reads the selected **left** or **right** crossing. **Auto** reads the left crossing when present and the right crossing otherwise. **cmp** is ≥, ≤, = ± **tol**, or between **lo** and **hi**.
 
 **step**: how finely a check searches or samples its band.
 
 - On a peak (Min / Max, Central λ): the search step, 1 nm by default, down to 0.001 nm. Two peaks closer than about two steps can read as one. A check on a dip searches the design's fringes and has no step.
 - On a band average or integral: **auto** takes the grid from the design's fringes, no more than 2 nm apart ([sampling a band](/design/operands/#sampling-a-band)), which can step over a narrow pass band; a set step is the grid exactly.
-- On FWHM and Edge λ: the scan step, 1 nm by default, never fewer than 301 samples across the band. Each crossing is found exactly between samples, so the step decides only which peak is found and whether a narrow feature next to it is seen.
+- On FWHM and Edge λ: the scan step, 0.1 nm by default to match the status monitors and Optical Evaluation, with at least 301 samples across the band. Each crossing is found exactly between samples. The step determines which peak is found and whether a narrow feature next to it is seen.
 
 The same step holds wherever the check is read: the report, the Coating Library, the Monte Carlo yield and the tolerance windows' badge. A fine step over a wide band is slow in all of them and in every optimizer run: at 0.01 nm a check over a few hundred nanometres takes a fraction of a second, at 0.001 nm several seconds.
 

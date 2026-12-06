@@ -221,9 +221,10 @@ function renderLevel(meta: KindMeta, q: Q, onF: OnField, c: Palette, ts: Words) 
 function renderEdgeSide(meta: KindMeta, q: Q, onF: OnField, c: Palette, ts: Words) {
     return meta.edgeSide && h(Field, { label: ts.edge || 'edge', c },
         h('select', {
-            value: q.edgeSide || 'left', onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onF('edgeSide', e.target.value),
+            value: q.edgeSide || 'auto', onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onF('edgeSide', e.target.value),
             style: { ...selStyle(c), width: 70 },
         },
+            h('option', { value: 'auto', style: { background: c.panel } }, ts.stepAuto),
             h('option', { value: 'left',  style: { background: c.panel } }, ts.left  || 'left'),
             h('option', { value: 'right', style: { background: c.panel } }, ts.right || 'right'),
         )

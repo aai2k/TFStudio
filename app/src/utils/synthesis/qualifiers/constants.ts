@@ -71,10 +71,12 @@ export function checkStepFlag(qual: Qualifier | null | undefined, type: string) 
     return takesStepFlag({ type, pol: qual?.pol } as Parameters<typeof takesStepFlag>[0]) ? ownFlag(qual) : {};
 }
 
-// The Step a FWHM or edge check scans its band at and searches its peak at, as
-// operand fields; none is 1 nm. These checks have no merit row.
+// The Step a FWHM or edge check reads when no Step was set (DEFAULT_CROSSING_FLAG in tf-merit).
+export const DEFAULT_CROSSING_FLAG = 2;
+
+// The Step a FWHM or edge check scans its band and searches its peak at.
 export function scanStepFlag(qual: Qualifier | null | undefined) {
-    return ownFlag(qual);
+    return { flag: DEFAULT_CROSSING_FLAG, ...ownFlag(qual) };
 }
 
 // The kinds that add up the layers of one side of the part, or of both.
@@ -139,7 +141,7 @@ export function checkStepKind(qual: Qualifier | null | undefined) {
 export function stepFlags(qual: Qualifier | null | undefined) {
     const kind = checkStepKind(qual);
     if (!kind) return [];
-    return kind === 'band' ? [1, 2, 3, 4] : [2, 3, 4];
+    return kind === 'peak' ? [2, 3, 4] : [1, 2, 3, 4];
 }
 
 // Whether a check takes `flag` as its Step: one its control offers, a

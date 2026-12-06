@@ -14,6 +14,9 @@ use crate::operand::{Channel, Operand, Pol};
 use crate::sampling::flag_step_nm;
 use serde_json::json;
 
+/// Default search and crossing scan step for band measurements, monitors and checks (0.1 nm).
+pub const DEFAULT_CROSSING_FLAG: f64 = 2.0;
+
 /// Samples of the scan the crossings are bracketed on, unless the check sets its own number:
 /// a 1 nm step over a 300 nm band.
 const SCAN_POINTS: usize = 301;
@@ -61,6 +64,7 @@ fn scan_count(scan: &BandScan) -> usize {
 }
 
 /// The band's peak and the scan its crossings are found on.
+#[derive(Clone, Copy)]
 pub struct BandCrossings<'a> {
     context: &'a Context,
     scan: &'a BandScan,
@@ -71,13 +75,32 @@ pub struct BandCrossings<'a> {
     pub peak_nm: f64,
     /// The channel's value at the peak.
     pub peak_value: f64,
-    /// The level fraction the crossings are at, after [`crossing_level`].
+    /// The level after [`crossing_level`], or the absolute value passed to [`Self::at_level`].
     pub level: f64,
     /// The channel's value at the crossings.
     pub level_value: f64,
 }
 
 impl BandCrossings<'_> {
+    /// Read another level on the same scan, keeping the extremum and the cached spectrum.
+    /// An absolute level is a channel value in 0..1. A relative level is a fraction of
+    /// the peak, or of the recovery from a notch to 1.
+    pub fn at_level(&self, level: f64, absolute: bool) -> Self {
+        let level = if absolute { level } else { crossing_level(Some(level)) };
+        let level_value = if absolute {
+            level
+        } else if self.scan.notch {
+            self.peak_value + (1.0 - self.peak_value) * level
+        } else {
+            self.peak_value * level
+        };
+        Self {
+            level,
+            level_value,
+            ..*self
+        }
+    }
+
     fn at(&self, lambda_nm: f64) -> f64 {
         self.context
             .property(
@@ -150,6 +173,9 @@ impl BandCrossings<'_> {
     /// The crossing lies between that sample and the one before it. A sample is worked out only
     /// when the walk reaches it.
     fn cross(&self, start: isize, step: isize) -> Option<f64> {
+        if self.past(self.peak_value) {
+            return None;
+        }
         let (mut previous, mut previous_nm) = (self.peak_value, self.peak_nm);
         let mut i = start;
         while i >= 0 && (i as usize) < self.count {
@@ -238,11 +264,5 @@ pub fn band_crossings<'a>(
         level_value: 0.0,
     };
     crossings.peak_value = crossings.at(found.lambda_nm);
-    // A peak crosses at its value times the level; a notch recovers toward 1.
-    crossings.level_value = if scan.notch {
-        crossings.peak_value + (1.0 - crossings.peak_value) * crossings.level
-    } else {
-        crossings.peak_value * crossings.level
-    };
-    Ok(crossings)
+    Ok(crossings.at_level(crossings.level, false))
 }

@@ -69,7 +69,7 @@ mod stress_rows;
 mod weighting;
 
 pub use adaptive_sampling::densify_for_run;
-pub use band_scan::{BandCrossings, BandScan, band_crossings, crossing_level};
+pub use band_scan::{BandCrossings, BandScan, DEFAULT_CROSSING_FLAG, band_crossings, crossing_level};
 pub use color_rows::COLOR_QUANTITIES;
 pub use context::Context;
 pub use error::{MeritError, RowError};
