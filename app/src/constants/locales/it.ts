@@ -2120,6 +2120,8 @@ const locale: LocaleShape<typeof en> = {
       noExtrema: 'Nessun estremo locale nella banda',
       value: 'Valore',
       copy: 'Copia elenco',
+      previousPage: 'Pagina precedente',
+      nextPage: 'Pagina successiva',
       fields: "Campi della misura",
       band: "Banda",
       start: "Lunghezza d’onda iniziale",

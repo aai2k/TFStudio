@@ -187,3 +187,23 @@
 
 .oe-band-extrema { margin-top: 4px; }
 .oe-band-extrema summary { cursor: pointer; }
+
+.oe-band-extrema-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 3px 0;
+}
+
+.oe-band-page-nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: auto;
+    white-space: nowrap;
+}
+
+.oe-band-extrema-actions button:focus-visible {
+    box-shadow: 0 0 0 1px var(--tf-accent);
+}

@@ -2103,6 +2103,8 @@ const locale: LocaleShape<typeof en> = {
       noExtrema: '此波段无局部极值',
       value: '数值',
       copy: '复制列表',
+      previousPage: '上一页',
+      nextPage: '下一页',
       fields: "测量项目",
       band: "波段",
       start: "起始波长",

@@ -1,5 +1,6 @@
 import { ActionButton } from '../chrome/controls.js';
 import { useCsvExport } from '../../../ui/ExportMenu.js';
+import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { useBandMeasurement } from './useBandMeasurement.js';
 import { DEFAULT_CROSSING_FLAG } from '../../../../utils/synthesis/qualifiers.js';
 import { fromNm, spectralSymbol, type SpectralUnitId } from '../../../../utils/physics/spectralAxis.js';
@@ -39,11 +40,14 @@ function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
     return h('details', { className: 'oe-band-extrema' },
         h('summary', { title: words.extremaTip }, words.extrema + ' (' + rows.length + ')'),
         !rows.length ? words.noExtrema : h(React.Fragment, null,
-            h(ActionButton, { c, onClick: copy.copyCSV, disabled: stale, label: copy.copied ? t.opticalEval.csvCopied : words.copy }),
-            pages > 1 && h('span', null,
-                h('button', { type: 'button', disabled: current === 0, onClick: () => setPage(current - 1) }, '‹'),
-                (current + 1) + ' / ' + pages,
-                h('button', { type: 'button', disabled: current + 1 >= pages, onClick: () => setPage(current + 1) }, '›')),
+            h('div', { className: 'oe-band-extrema-actions' },
+                h(ActionButton, { c, onClick: copy.copyCSV, disabled: stale, label: copy.copied ? t.opticalEval.csvCopied : words.copy }),
+                pages > 1 && h('div', { className: 'oe-band-page-nav' },
+                    h(ActionButton, { c, title: words.previousPage, disabled: current === 0,
+                        onClick: () => setPage(current - 1) }, tablerIcon('chevron-left', 12)),
+                    h('span', { 'aria-live': 'polite' }, (current + 1) + ' / ' + pages),
+                    h(ActionButton, { c, title: words.nextPage, disabled: current + 1 >= pages,
+                        onClick: () => setPage(current + 1) }, tablerIcon('chevron-right', 12)))),
             h('table', null,
                 h('thead', null, h('tr', null, ...header.map(text => h('th', { key: text }, text)))),
                 h('tbody', null, ...rows.slice(current * pageSize, (current + 1) * pageSize).map(row =>

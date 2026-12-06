@@ -1713,6 +1713,8 @@ const locale: LocaleShape<typeof en> = {
       noExtrema: 'В диапазоне нет локальных экстремумов',
       value: 'Значение',
       copy: 'Копировать список',
+      previousPage: 'Предыдущая страница',
+      nextPage: 'Следующая страница',
       fields: "Поля измерения",
       band: "Диапазон",
       start: "Начальная длина волны",

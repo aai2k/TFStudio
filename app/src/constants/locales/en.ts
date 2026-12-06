@@ -1751,6 +1751,8 @@ export default {
       noExtrema: 'No local extrema in this band',
       value: 'Value',
       copy: 'Copy list',
+      previousPage: 'Previous page',
+      nextPage: 'Next page',
       fields: "Measurement fields",
       band: "Band",
       start: "Start wavelength",
