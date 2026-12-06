@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createElement as h, type ContextType, type ReactNode } from 'react';
 import { DesignContext, makeDefaultDesign } from '../../../state/DesignContext.js';
@@ -92,6 +92,50 @@ it('measures the plot that is still displayed while a changed stack is being cal
     ]);
     await act(async () => requests('bandMeasurements')[1]!.resolve({ sampleLimit: 1_000_000 }));
     expect(screen.getByText(en.opticalEval.measurement.scanTooLarge)).toBeTruthy();
+});
+
+it('keeps the displayed band readings while waiting for the latest range', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
+    });
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const words = en.opticalEval.measurement;
+    render(h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(OpticalEvaluation, { c: getPalette('Light'), t: en })));
+    await act(async () => answers[0]!.resolve([optical]));
+    fireEvent.click(screen.getByRole('button', { name: words.measure }));
+    const first = {
+        peak: 80, peakAt: 550, center: 550, mean: 40, minimum: 1, minimumAt: 400,
+        levels: [{ level: 0.5, value: 0.4, left: 525, right: 575, width: 50 }],
+    };
+    const scans = () => answers.filter(answer => answer.operation === 'bandMeasurements');
+    await act(async () => scans()[0]!.resolve(first));
+    const table = screen.getByRole('table', { name: words.crossings });
+    const cells = table.textContent;
+    const edit = (name: string, value: string) => {
+        const field = screen.getByRole('textbox', { name });
+        fireEvent.change(field, { target: { value } });
+        fireEvent.keyDown(field, { key: 'Enter' });
+    };
+    edit(words.start, '500');
+    edit(words.end, '600');
+    expect(scans()).toHaveLength(3);
+    expect(table.textContent).toBe(cells);
+    expect(screen.getByText('80 %')).toBeTruthy();
+    expect(within(table).getByRole('button', { name: '0.5' })).toHaveProperty('disabled', true);
+    await act(async () => scans()[1]!.resolve({ ...first, peak: 85 }));
+    expect(table.textContent).toBe(cells);
+    expect(screen.getByText('80 %')).toBeTruthy();
+
+    await act(async () => scans()[2]!.resolve({
+        ...first, peak: 90, levels: [{ level: 0.5, value: 0.45, left: 530, right: 570, width: 40 }],
+    }));
+    expect(screen.getByRole('table', { name: words.crossings })).toBe(table);
+    expect(within(table).getByRole('cell', { name: '40' })).toBeTruthy();
+    expect(within(table).getByRole('button', { name: '0.5' })).toHaveProperty('disabled', false);
 });
 
 it('waits for the matching Ellipsometry sweeps when changing environment and axis', async () => {

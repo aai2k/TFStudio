@@ -9,7 +9,7 @@ const { createElement: h, useLayoutEffect, useRef, useState } = React;
 
 type Point = { x: number; y: number };
 type Props = {
-    open: boolean; title: string; settingsLabel: string; closeLabel: string; settings: boolean;
+    open: boolean; title: string; settingsLabel: string; closeLabel: string; settings: boolean; working?: string;
     toggleSettings: () => void; close: () => void; children?: ReactNode;
 };
 const gutter = 6;
@@ -72,7 +72,7 @@ function useBandWindowPosition(open: boolean) {
     };
 }
 
-export function BandWindow({ open, title, settingsLabel, closeLabel, settings, toggleSettings, close, children }: Props) {
+export function BandWindow({ open, title, settingsLabel, closeLabel, settings, working, toggleSettings, close, children }: Props) {
     const { panel, position, grab } = useBandWindowPosition(open);
     if (!open) return null;
     function escape(event: KeyboardEvent<HTMLElement>) {
@@ -87,7 +87,8 @@ export function BandWindow({ open, title, settingsLabel, closeLabel, settings, t
         style: position ? { left: position.x, top: position.y } : { right: gutter, top: 38 },
     },
         h('header', { className: 'oe-band-title' },
-            h('span', { onMouseDown: grab }, title),
+            h('span', { onMouseDown: grab }, title,
+                working && h('small', { className: 'oe-band-working tf-delayed-show', role: 'status' }, working)),
             h('button', { type: 'button', title: settingsLabel, 'aria-label': settingsLabel, 'aria-expanded': settings, onClick: toggleSettings }, GEAR),
             h('button', { type: 'button', title: closeLabel, 'aria-label': closeLabel, onClick: close }, tablerIcon('x', 13))),
         h('div', { className: 'oe-band-body' }, children));

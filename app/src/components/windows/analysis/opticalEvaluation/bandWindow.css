@@ -40,6 +40,17 @@
     user-select: none;
 }
 
+.oe-band-working {
+    margin-inline-start: auto;
+    padding-inline: 4px;
+    color: var(--tf-textdim);
+    font: inherit;
+    font-weight: normal;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .oe-band-title button {
     width: 20px;
     height: 19px;
