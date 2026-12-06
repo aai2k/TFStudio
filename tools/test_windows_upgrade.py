@@ -58,7 +58,7 @@ class WindowsUpgradeVersionTests(unittest.TestCase):
 
     def test_wizard_selects_the_directory_and_rejects_the_separate_uninstaller(self):
         controls = ModuleType("windows_wizard_controls")
-        for name in ("active_page", "click", "click_finish", "control", "owner", "screenshot", "set_text", "windows"):
+        for name in ("active_page", "click", "click_forward", "control", "owner", "screenshot", "set_text", "windows"):
             setattr(controls, name, Mock())
         with patch.dict(sys.modules, {"windows_wizard_controls": controls}):
             wizard = runpy.run_path(str(Path(__file__).with_name("windows_upgrade_wizard.py")))
@@ -75,8 +75,10 @@ class WindowsUpgradeVersionTests(unittest.TestCase):
         wizard["advance"](None, [folder, forward], state)
         controls.set_text.assert_called_once_with(folder, destination)
         controls.click.assert_not_called()
-        wizard["advance"](None, [{**folder, "text": str(destination)}, forward], state)
-        controls.click.assert_called_once_with(forward)
+        controls.click_forward.assert_not_called()
+        wizard["advance"](42, [{**folder, "text": str(destination)}, forward], state)
+        controls.click_forward.assert_called_once_with(42)
+        controls.click.assert_not_called()
         self.assertTrue(state["directory"])
         controls.active_page.return_value = (1, [forward], True)
         process = Mock(pid=42)

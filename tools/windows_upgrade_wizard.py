@@ -7,7 +7,7 @@ import subprocess
 from time import monotonic, sleep
 
 from windows_wizard_controls import (
-    active_page, click, click_finish, control, owner, screenshot, set_text, windows,
+    active_page, click, click_forward, control, owner, screenshot, set_text, windows,
 )
 
 
@@ -28,7 +28,7 @@ def select_options(buttons, state):
 
 
 def finish(dialog, state):
-    click_finish(dialog)
+    click_forward(dialog)
     state["finishClicked"] = monotonic()
 
 
@@ -71,7 +71,7 @@ def advance(dialog, controls, state):
         if forward["text"].lower() == "finish":
             finish(dialog, state)
         else:
-            click(forward)
+            click_forward(dialog)
 
 
 def run_pages(process, state, output, pages):

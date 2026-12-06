@@ -140,11 +140,11 @@ try {
                    env=env, check=True, timeout=15)
 
 
-def click_finish(dialog):
+def click_forward(dialog):
     # The NSIS navigation buttons belong to the top-level dialog. An embedded
     # page can also expose IDOK. Notify the wizard with its own enabled button.
     button = user.GetDlgItem(dialog, 1)
-    if not button or not user.IsWindowEnabled(button) or control(button)["text"].lower() != "finish":
-        raise AssertionError("The native Finish button is unavailable")
+    if not button or not user.IsWindowEnabled(button):
+        raise AssertionError("The wizard's forward button is unavailable")
     if not user.PostMessageW(dialog, 0x0111, 1, button):  # WM_COMMAND, IDOK, BN_CLICKED
-        raise RuntimeError("The wizard did not receive the Finish command")
+        raise RuntimeError("The wizard did not receive the forward command")
