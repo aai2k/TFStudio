@@ -7,6 +7,7 @@ import json
 from math import isclose
 import os
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -50,7 +51,9 @@ def check_design_roundtrip(exe, data, env):
     source = REPO / "crates/tf-optics/tests/data/spectra.json"
     records = json.loads(source.read_text(encoding="utf-8"))["designs"]
     reference = next(record for record in records if record["fixture"] == "builtin-bare-ids-qw-mirror")
-    fixture = REPO / "crates/tf-design/tests/data/designs" / reference["file"]
+    source_fixture = REPO / "crates/tf-design/tests/data/designs" / reference["file"]
+    fixture = data / source_fixture.name
+    copyfile(source_fixture, fixture)
     design = api_result(exe, data, env, "openDesign", [str(fixture)])
     saved = data / "Saved mirror.tfs"
     api_result(exe, data, env, "saveDesign", [design, str(saved)])
