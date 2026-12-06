@@ -7,21 +7,22 @@ import { useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
 import { MonitorPlot } from './MonitorPlot.js';
 import { LayerTabs, SetupTable } from './controls.js';
 import { depositedDesign, theoreticalLayer } from './model.js';
-import type { LayerResult, Locale, Words } from './model.js';
+import type { LayerResult, Locale, ScaleSetting, SpectrumScale, Words } from './model.js';
 import type { Completed, useSimulation } from './useSimulation.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useEffect, useMemo, useState } = React;
-type Props = { c: Palette; words: Words; t: Locale; run: ReturnType<typeof useSimulation>; start: () => void };
+type Props = ScaleSetting & { c: Palette; words: Words; t: Locale; run: ReturnType<typeof useSimulation>; start: () => void };
+const SCALES = ['auto', 'fixed'] as const;
 
-export function Deposition({ c, words: w, t, run, start }: Props) {
+export function Deposition({ c, words: w, t, run, start, yScale, setYScale }: Props) {
     const controls = h('div', { className: 'monitor-sim-controls' },
             h(DialogButton, { c, primary: true, label: run.result ? w.restart : w.start, disabled: Boolean(run.progress), onClick: start }),
             run.progress && h(DialogButton, { c, label: t.bbmSim.stop, onClick: run.stop }),
             run.progress && h('progress', { value: run.progress.done, max: Math.max(run.progress.total, 1), 'aria-label': w.computing }),
             run.progress && h('span', { role: 'status' }, w.computing),
             run.error && h('p', { role: 'alert', style: { color: c.error } }, run.error));
-    return h(Playback, { key: run.result ? 'computed' : 'idle', c, t, words: w, completed: run.result, controls });
+    return h(Playback, { key: run.result ? 'computed' : 'idle', c, t, words: w, completed: run.result, controls, yScale, setYScale });
 }
 
 function currentLayer(layers: LayerResult[], elapsed: number) {
@@ -38,13 +39,12 @@ function currentLayer(layers: LayerResult[], elapsed: number) {
     return { index: 0, ratio: 0 };
 }
 
-function Playback({ c, t, words: w, completed, controls }: {
+function Playback({ c, t, words: w, completed, controls, yScale, setYScale }: ScaleSetting & {
     c: Palette; t: Locale; words: Words; completed: Completed | null; controls: React.ReactNode;
 }) {
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(10);
     const [elapsed, setElapsed] = useState(0);
-    const [fixed, setFixed] = useState(true);
     const layers = completed?.layers ?? [];
     const total = layers.reduce((sum, layer) => sum + layer.durationSeconds, 0);
     useEffect(() => {
@@ -69,11 +69,11 @@ function Playback({ c, t, words: w, completed, controls }: {
                 curves: [{ name: '', values }], bars: true, barColors: ['#e5484d', '#19b3c4', '#2da44e'],
                 xLabel: '', yLabel: t.units.nm, showLegend: false, fill: true, zero: true })),
             h('strong', null, w.yAxisScale),
-            [true, false].map(choice => h('label', { key: String(choice), className: 'monitor-sim-inline' },
-                h('input', { type: 'radio', name: 'monitor-playback-scale', checked: fixed === choice, onChange: () => setFixed(choice) }),
-                choice ? w.fixed : w.auto))),
+            SCALES.map(choice => h('label', { key: choice, className: 'monitor-sim-inline' },
+                h('input', { type: 'radio', name: 'monitor-playback-scale', checked: yScale === choice, onChange: () => setYScale(choice) }),
+                w[choice]))),
         h('div', { className: 'monitor-sim-preview' },
-            completed ? h(SpectrumPlot, { c, words: w, t, completed, elapsed, index, fixed })
+            completed ? h(SpectrumPlot, { c, words: w, t, completed, elapsed, index, yScale })
                 : h('div', { style: { flex: 1, display: 'grid', placeItems: 'center', color: c.textDim, fontStyle: 'italic' } }, w.pressStart),
             completed && h(LayerTabs, { count: layers.length, index, label: w.layerWord,
                 onSelect: chosen => seek(layers.slice(chosen + 1).reduce((sum, item) => sum + item.durationSeconds, 0)) }),
@@ -92,8 +92,8 @@ function Playback({ c, t, words: w, completed, controls }: {
 }
 
 type Series = { lambda: number[]; series: Record<string, number[]>[] };
-function SpectrumPlot({ c, t, words: w, completed, elapsed, index, fixed }: {
-    c: Palette; t: Locale; words: Words; completed: Completed; elapsed?: number; index?: number; fixed?: boolean;
+function SpectrumPlot({ c, t, words: w, completed, elapsed, index, yScale }: {
+    c: Palette; t: Locale; words: Words; completed: Completed; elapsed?: number; index?: number; yScale: SpectrumScale;
 }) {
     const { source, settings, layers } = completed;
     const mode = resolveEvalMode(source);
@@ -113,18 +113,22 @@ function SpectrumPlot({ c, t, words: w, completed, elapsed, index, fixed }: {
     const curves = data.flatMap((item, i) => item?.series?.[0]?.[channel]
         ? [{ name: names[i]!, color: colors[i], values: item.series[0][channel]!.map(y => y * 100) }] : []);
     return h(MonitorPlot, { c, axis: data[0]?.lambda ?? [], curves,
-        xLabel: t.bbmSim.wavelengthAxis, yLabel: `${channel}, %`, fill: index !== undefined,
-        showLegend: index === undefined, range: fixed ? [0, 100] : undefined });
+        xLabel: t.bbmSim.wavelengthAxis, yLabel: `${channel}, %`, fill: true,
+        showLegend: index === undefined, percentScale: yScale });
 }
 
 const TABS = ['spectralPerf', 'relErrors', 'absErrors', 'thicknesses', 'refIndices'] as const;
 type Tab = typeof TABS[number];
-export function Results({ c, words: w, t, result }: { c: Palette; words: Words; t: Locale; result: Completed | null }) {
+export function Results({ c, words: w, t, result, yScale, setYScale }: ScaleSetting & { c: Palette; words: Words; t: Locale; result: Completed | null }) {
     const [tab, setTab] = useState<Tab>('spectralPerf');
     if (!result) return h('p', null, w.runFirst);
-    return h('div', null, h(ChoiceGroup, { c, ariaLabel: w.p6Title, activeId: tab,
-        items: TABS.map(id => ({ id, label: w[id] })), onSelect: id => setTab(id as Tab) }),
-        tab === 'spectralPerf' ? h(SpectrumPlot, { c, t, words: w, completed: result })
+    return h('div', { className: 'monitor-sim-results' },
+        h('div', { className: 'monitor-sim-result-controls' },
+            h(ChoiceGroup, { c, ariaLabel: w.p6Title, activeId: tab,
+                items: TABS.map(id => ({ id, label: w[id] })), onSelect: id => setTab(id as Tab) }),
+            tab === 'spectralPerf' && h(ChoiceGroup, { c, label: w.yAxisScale, activeId: yScale,
+                items: SCALES.map(id => ({ id, label: w[id] })), onSelect: id => setYScale(id as SpectrumScale) })),
+        tab === 'spectralPerf' ? h(SpectrumPlot, { c, t, words: w, completed: result, yScale })
             : h(LayerResults, { c, words: w, result, tab }));
 }
 
@@ -133,7 +137,7 @@ function LayerResults({ c, words: w, result, tab }: { c: Palette; words: Words; 
     if (tab === 'relErrors' || tab === 'absErrors') {
         const relative = tab === 'relErrors';
         return h(MonitorPlot, { c, axis: layers.map((_, i) => i + 1), xLabel: w.tblLayerNum,
-            yLabel: relative ? w.deltaPct : w.deltaNm, bars: true,
+            yLabel: relative ? w.deltaPct : w.deltaNm, bars: true, fill: true,
             curves: [{ name: w[tab], values: layers.map(layer => relative ? relativeError(layer) : layer.actualNm - layer.targetNm) }] });
     }
     if (tab === 'refIndices') return h(IndexTable, { words: w, result, layers });

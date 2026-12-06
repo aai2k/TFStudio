@@ -27,6 +27,8 @@ Layers with large errors are those whose wavelength or strategy does not serve t
 | 5 **Signal Errors** | **Random errors, %** of the reading, **Absolute noise, %** of full scale, which does not shrink with the signal, and **Drift, % per 1000 s**. |
 | 6 **Deposition Simulation** | **Start** runs the experiment and plays it back. |
 
+On **Resulting Performance**, set **Y axis scale** to **Fixed** for 0-100% or **Auto** to fit the curves. Signal Errors and Deposition Simulation share this setting.
+
 The deposited side and how the result is scored follow the surface mode in the [Design Editor](/design/design-editor/). The signal is read through the whole witness chip, coating and bare back face added incoherently, with air above the coating: a bare chip of $n = 1.52$ reads 91.8 %, not the 95.7 % of its coated surface alone.
 
 ## Termination strategies

@@ -23,6 +23,9 @@
 .monitor-sim-bars { height: 100%; }
 .monitor-sim-preview { display: flex; flex-direction: column; min-height: 0; }
 .monitor-sim-preview .monitor-sim-fill { flex: 1; }
+.monitor-sim-results { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 6px; }
+.monitor-sim-result-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.monitor-sim-results .monitor-sim-fill { flex: 1 1 200px; height: auto; }
 .monitor-sim-table { overflow: auto; max-height: 325px; border: 1px solid var(--sim-border); border-radius: 4px; }
 .monitor-sim-table table { width: 100%; border-collapse: collapse; }
 .monitor-sim-table th,

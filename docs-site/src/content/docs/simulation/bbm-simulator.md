@@ -26,6 +26,8 @@ A manufactured curve on top of the theoretical one with small error bars means t
 | 4 **Signal Errors** | **Random Errors, %** of the signal and a slow **Drift, % per 1000 s**, with the noisy signal previewed. |
 | 5 **Deposition Simulation** | **Start** runs the experiment; **Restart**, **Stop** and **Time multiplier rate**. |
 
+On **Resulting Performance**, set **Y Axis Scale** to **Fixed** for 0-100% or **Auto** to fit the curves. Signal Errors and Deposition Simulation share this setting.
+
 The coating side deposited, and how the result is scored, follow the surface mode in the [Design Editor](/design/design-editor/), shown as a badge.
 
 ## How the monitor cuts a layer

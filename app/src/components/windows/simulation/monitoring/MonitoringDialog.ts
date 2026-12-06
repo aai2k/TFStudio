@@ -11,7 +11,7 @@ import { Deviations, RateSettings } from './ProcessSettings.js';
 import { NoiseSettings, OpticalSetup, WavelengthPlan } from './OpticalSettings.js';
 import { Deposition, Results } from './SimulationResults.js';
 import { simulationRequest, settingsFor, storedLayers } from './model.js';
-import type { Locale, PlanRow, Simulator, Words } from './model.js';
+import type { Locale, PlanRow, Simulator, SpectrumScale, Words } from './model.js';
 import { useSimulation } from './useSimulation.js';
 import './monitoring.css';
 
@@ -42,6 +42,7 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
     const [settings, setSettings] = useState(() => settingsFor(design, simulator));
     const [page, setPage] = useState(0);
     const [rateNonce, setRateNonce] = useState(0);
+    const [yScale, setYScale] = useState<SpectrumScale>('fixed');
     const job = useSimulation();
     const mono = simulator === 'monochromatic';
     const patch = (changes: Partial<typeof settings>) => {
@@ -50,6 +51,7 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
     };
     const plan = usePlan({ design, simulator, settings, setSettings, mono });
     const params = { c, t, words: w, design, settings, simulator, set: patch };
+    const scale = { yScale, setYScale };
     const headings = [
         [w.p1Title, w.p1Sub], [w.p2Title, w.p2Sub], [w.p3Title, w.p3Sub],
         ...(mono ? [[t.monoSim.p4Title, t.monoSim.p4Sub]] : []),
@@ -60,9 +62,9 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
         h(RateSettings, { ...params, nonce: rateNonce, randomize: () => setRateNonce(n => n + 1) }),
         h(Deviations, params), h(OpticalSetup, params),
         ...(mono ? [h(WavelengthPlan, { ...params, plan })] : []),
-        h(NoiseSettings, params),
-        h(Deposition, { c, words: w, t, run: job, start: () => void job.start(design, simulator, settings) }),
-        h(Results, { c, t, words: w, result: job.result }),
+        h(NoiseSettings, { ...params, ...scale }),
+        h(Deposition, { c, words: w, t, ...scale, run: job, start: () => void job.start(design, simulator, settings) }),
+        h(Results, { c, t, words: w, ...scale, result: job.result }),
     ];
     const help = mono ? 'simulation/mono-simulator' : 'simulation/bbm-simulator';
     const vars = { '--sim-panel': c.panel, '--sim-muted': c.textDim, '--sim-border': c.border,

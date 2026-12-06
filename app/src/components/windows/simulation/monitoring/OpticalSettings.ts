@@ -7,7 +7,7 @@ import { MonitorPlot } from './MonitorPlot.js';
 import { LayerTabs, NumberControl, SetupTable } from './controls.js';
 import type { SetupProps } from './ProcessSettings.js';
 import { simulationRequest, storedLayers } from './model.js';
-import type { Locale, Monitor, PlanRow, Simulator, Strategy } from './model.js';
+import type { Locale, Monitor, PlanRow, ScaleSetting, Simulator, Strategy } from './model.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useEffect, useState } = React;
@@ -42,11 +42,11 @@ export function OpticalSetup(props: OpticalProps) {
                     h('label', { key }, t.bbmSim[label], h(NumberControl, { c, label: t.bbmSim[label], value: mon[key],
                         integer: key === 'nPoints', min: key === 'nPoints' ? 3 : 1, max: key === 'nPoints' ? 4000 : undefined,
                         step: 1, onChange: value => update({ [key]: value }) }))))),
-        h(OpticalPreview, { ...props, noise: false }));
+        h(OpticalPreview, props));
 }
 
-export function NoiseSettings(props: OpticalProps) {
-    const { c, words: w, t, settings: { sig }, set } = props;
+export function NoiseSettings(props: OpticalProps & ScaleSetting) {
+    const { c, words: w, t, settings: { sig }, set, yScale, setYScale } = props;
     const labels = { randomPct: w.randomErrors, absNoisePct: t.monoSim.absNoise, driftPctPer1000s: w.drift };
     const keys = props.simulator === 'monochromatic' ? ['randomPct', 'absNoisePct', 'driftPctPer1000s'] as const
         : ['randomPct', 'driftPctPer1000s'] as const;
@@ -55,16 +55,15 @@ export function NoiseSettings(props: OpticalProps) {
             keys.map(key => h('label', { key },
                 labels[key], h(NumberControl, { c, label: labels[key], value: sig[key], step: 0.01,
                     onChange: value => set({ sig: { ...sig, [key]: value } }) })))),
-        h(OpticalPreview, { ...props, noise: true }));
+        h(OpticalPreview, { ...props, noiseScale: { yScale, setYScale } }));
 }
 
-export function OpticalPreview({ c, t, words: w, design, settings, simulator, noise }: OpticalProps & { noise: boolean }) {
+function OpticalPreview({ c, t, words: w, design, settings, simulator, noiseScale }: OpticalProps & { noiseScale?: ScaleSetting }) {
     const layers = storedLayers(design);
     const [layer, setLayer] = useState(layers.length - 1);
     const [curves, setCurves] = useState<Curves | null>(null);
     const [error, setError] = useState('');
     const [revision, refresh] = useState(0);
-    const [fixed, setFixed] = useState(true);
     useEffect(() => {
         let live = true;
         void evaluateOnAnalysisWorker('monitoringPreview', { ...simulationRequest(design, simulator, settings), layer, revision }).then(
@@ -76,16 +75,16 @@ export function OpticalPreview({ c, t, words: w, design, settings, simulator, no
         error && h('p', { role: 'status' }, error),
         curves && h(MonitorPlot, { c, axis: curves.axis,
             xLabel: simulator === 'broadband' ? t.bbmSim.wavelengthAxis : t.monoSim.thicknessAxis,
-            yLabel: `${settings.mon.char}, %`, fill: true, showLegend: noise,
-            range: noise && fixed ? [0, 100] : undefined, mark: curves.target ?? undefined, curves: [
+            yLabel: `${settings.mon.char}, %`, fill: true, showLegend: !!noiseScale,
+            percentScale: noiseScale?.yScale, mark: curves.target ?? undefined, curves: [
                 { name: w.seriesTheory, values: curves.nominal.map(y => y * 100) },
-                ...(noise ? [{ name: w.fluctuations, values: curves.measured.map(y => y * 100) }] : []),
+                ...(noiseScale ? [{ name: w.fluctuations, values: curves.measured.map(y => y * 100) }] : []),
             ] }),
         h(LayerTabs, { count: layers.length, index: layer, label: w.layerWord, onSelect: setLayer }),
         h('div', { className: 'monitor-sim-controls' },
             h(DialogButton, { c, compact: true, label: w.update, onClick: () => refresh(revision + 1) }),
-            noise && h(DialogButton, { c, compact: true, label: fixed ? w.fixed : w.auto, title: w.yAxisScale,
-                onClick: () => setFixed(!fixed) })));
+            noiseScale && h(DialogButton, { c, compact: true, label: w[noiseScale.yScale], title: w.yAxisScale,
+                onClick: () => noiseScale.setYScale(noiseScale.yScale === 'fixed' ? 'auto' : 'fixed') })));
 }
 
 const STRATEGIES: Strategy[] = ['turning', 'level', 'time'];
@@ -123,5 +122,5 @@ export function WavelengthPlan({ c, t, design, settings, set, simulator, plan }:
                         row.strategy === 'time' ? h(NumberControl, { c, label: w.colRelThkErr, value: row.sigmaRelPct,
                             onChange: sigmaRelPct => update(i, { sigmaRelPct }) }) : null],
                 })) })),
-        h(OpticalPreview, { c, t, words: w, design, settings, set, simulator, noise: false }));
+        h(OpticalPreview, { c, t, words: w, design, settings, set, simulator }));
 }

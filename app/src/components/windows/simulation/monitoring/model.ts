@@ -28,6 +28,8 @@ export type Settings = {
 };
 export type Locale = typeof en;
 export type Words = Locale['bbmSim'] | Locale['monoSim'];
+export type SpectrumScale = 'auto' | 'fixed';
+export type ScaleSetting = { yScale: SpectrumScale; setYScale: (value: SpectrumScale) => void };
 
 export function storedLayers(design: SavedDesign) {
     return depositedSide(design) === 'back' ? [...design.backLayers].reverse() : design.frontLayers;

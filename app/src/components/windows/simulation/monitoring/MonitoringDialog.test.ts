@@ -1,16 +1,17 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { createElement as h } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import en from '../../../../constants/locales/en.js';
 import { DesignProvider } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
+import { drawChart } from '../../../ui/plotSurface.js';
 import { MonitoringDialog } from './MonitoringDialog.js';
 import { settingsFor, type Simulator } from './model.js';
 import { useSimulation } from './useSimulation.js';
 
-vi.mock('./MonitorPlot.js', () => ({ MonitorPlot: () => null }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+vi.mock('../../../ui/plotSurface.js', () => ({ drawChart: vi.fn(), disposeChart: vi.fn(), useChartTeardown: vi.fn() }));
+afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 const design = { ...makeDefaultDesign('Monitoring'), frontLayers: [{ material: 'builtin:SiO2', thickness: 100 }] };
 
@@ -57,4 +58,52 @@ it.each<Simulator>(['monochromatic', 'broadband'])('uses different seeds on succ
     expect(runs).toHaveLength(2);
     expect(runs[0]?.[1].settings.seed).not.toBe(runs[1]?.[1].settings.seed);
     expect(result.current.result?.settings.seed).toBe(runs[1]?.[1].settings.seed);
+});
+
+it.each<Simulator>(['broadband', 'monochromatic'])('changes the %s result axis without discarding the run', async simulator => {
+    const mono = simulator === 'monochromatic';
+    const words = mono ? en.monoSim : en.bbmSim;
+    const spectrum = { lambda: [540, 550], series: [{ T: [0.72, 0.75], R: [0.72, 0.75] }] };
+    const evaluate = vi.fn(async (op: string) => {
+        switch (op) {
+            case 'monitoringPlan':
+                return [{ lambda: 550, strategy: 'turning', order: 1, sigmaRelPct: 0 }];
+            case 'monitoringPreview':
+                return { axis: spectrum.lambda, nominal: [0.72, 0.75], measured: [0.73, 0.74], target: null };
+            case 'monitoringRun':
+                return { layers: [{ material: 'builtin:SiO2', targetNm: 100, actualNm: 101, estimatedNm: 100,
+                    durationSeconds: 100, indexDelta: { dn: 0, dk: 0, inh: 0 } }] };
+            default:
+                return [spectrum, spectrum];
+        }
+    });
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    const state = { designs: { [design.id]: design }, activeDesignId: design.id };
+    render(h(DesignProvider, { ...state, onDesignChange: vi.fn(), getDesignState: () => state }, h(MonitoringDialog, {
+        c: getPalette('Charcoal'), t: en, simulator, onClose: vi.fn(),
+    })));
+    const button = (name: string) => screen.getByRole('button', { name });
+    for (let i = 0; i < (mono ? 5 : 4); i++) {
+        await waitFor(() => expect(button(words.next)).toHaveProperty('disabled', false));
+        fireEvent.click(button(words.next));
+    }
+    fireEvent.click(button(words.start));
+    await screen.findByRole('button', { name: words.restart });
+    fireEvent.click(button(words.next));
+
+    const scale = () => within(screen.getByRole('group', { name: words.yAxisScale }));
+    const yAxis = () => vi.mocked(drawChart).mock.lastCall?.[2].yAxis;
+    expect(scale().getByRole('button', { name: words.fixed }).getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(yAxis()).toMatchObject({ min: 0, max: 100 }));
+    fireEvent.click(scale().getByRole('button', { name: words.auto }));
+    expect(yAxis()).toMatchObject({ min: 70, max: 80 });
+    fireEvent.click(button(words.relErrors));
+    fireEvent.click(button(words.spectralPerf));
+    expect(scale().getByRole('button', { name: words.auto }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(button(words.back));
+    expect(screen.getByRole('radio', { name: words.auto })).toHaveProperty('checked', true);
+    fireEvent.click(button(words.next));
+    await waitFor(() => expect(yAxis()).toMatchObject({ min: 70, max: 80 }));
+    expect(evaluate.mock.calls.filter(([op]) => op === 'monitoringRun')).toHaveLength(1);
 });
