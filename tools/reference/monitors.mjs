@@ -1,6 +1,6 @@
-// Records what the JavaScript TFStudio's status bar monitors read (computeMonitor of
-// statusMonitorEvaluation.js), into crates/tf-merit/tests/data/monitors.json, so the Rust tests of
-// tf-merit's `monitor_values` run without the JavaScript app.
+// Records the JavaScript TFStudio's monitor readings in crates/tf-merit/tests/data/monitors.json
+// so the Rust tests of `monitor_values` run without the JavaScript app. Left edges use the left
+// crossing from the reference scan directly.
 //
 //   node tools/reference/monitors.mjs
 //
@@ -26,7 +26,9 @@ const jsVersion = JSON.parse(readFileSync(join(JS_DIR, 'package.json'), 'utf8'))
 
 await load('tests/_designCorpusApp.mjs');
 const { initWasmForTest, tmmWasmActive } = await load('tests/_wasmInit.mjs');
-const { computeMonitor } = await load('src/utils/physics/statusMonitorEvaluation.js');
+const { computeMonitor, MONITOR_FLAG } = await load('src/utils/physics/statusMonitorEvaluation.js');
+const { buildEvalContext } = await load('src/utils/physics/optimizer.js');
+const { bandCrossings } = await load('src/utils/synthesis/qualifiers/bandScan.js');
 const { designMaterialLookup } = await load('src/utils/materials/designMaterials.js');
 
 if (!await initWasmForTest()) throw new Error('the WASM kernel did not load');
@@ -92,7 +94,11 @@ for (const [name, design] of Object.entries(DESIGNS)) {
     readings.push({
         name, design,
         values: MONITORS.map(monitor => {
-            const value = computeMonitor(monitor, design, resolveMaterial);
+            // Read the left crossing directly because the legacy monitor can fall back to the right.
+            const value = monitor.type === 'edgeLeft'
+                ? bandCrossings({ ...monitor, kind: 'EDGE_LAMBDA', channel: monitor.qty, flag: MONITOR_FLAG },
+                    buildEvalContext(design, resolveMaterial)).left()
+                : computeMonitor(monitor, design, resolveMaterial);
             return Number.isFinite(value) ? value : null;
         }),
     });
@@ -101,8 +107,8 @@ for (const [name, design] of Object.entries(DESIGNS)) {
 }
 
 const text = JSON.stringify({
-    source: `Written by tools/reference/monitors.mjs from TFStudio ${jsVersion}. computeMonitor of ` +
-        `statusMonitorEvaluation.js on designs built there. WASM kernel ${tmmWasmActive()}.`,
+    source: `Written by tools/reference/monitors.mjs from TFStudio ${jsVersion}. ` +
+        `computeMonitor for status readings and bandCrossings.left for left edges. WASM kernel ${tmmWasmActive()}.`,
     monitors: MONITORS, designs: readings,
 }) + '\n';
 mkdirSync(dirname(OUT), { recursive: true });

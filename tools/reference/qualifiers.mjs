@@ -6,7 +6,8 @@
 //
 // The JavaScript app is read from ../TFStudio Open-source GH/TFStudio next to this repository, or
 // from the folder in the TFSTUDIO_JS_DIR environment variable. It is only read. Every design is
-// read by every check, at the default step (coarse) and at each check's own Step.
+// read by every check, at the default step (coarse) and at each check's own Step. Band checks
+// use 0.1 nm by default, and explicit left edges read the left crossing directly.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -25,6 +26,10 @@ const jsVersion = JSON.parse(readFileSync(join(JS_DIR, 'package.json'), 'utf8'))
 await load('tests/_designCorpusApp.mjs');
 const { initWasmForTest, tmmWasmActive } = await load('tests/_wasmInit.mjs');
 const { evaluateQualifiers } = await load('src/utils/synthesis/qualifiers/evaluate.js');
+const { finishCompare } = await load('src/utils/synthesis/qualifiers/format.js');
+const { bandCrossings } = await load('src/utils/synthesis/qualifiers/bandScan.js');
+const { buildEvalContext } = await load('src/utils/physics/optimizer.js');
+const { MONITOR_FLAG } = await load('src/utils/physics/statusMonitorEvaluation.js');
 const { designMaterialLookup } = await load('src/utils/materials/designMaterials.js');
 
 if (!await initWasmForTest()) throw new Error('the WASM kernel did not load');
@@ -86,11 +91,28 @@ const QUALIFIERS = [
 const clean = value => (typeof value === 'number' && !Number.isFinite(value) ? null : value);
 const normalized = result => JSON.parse(JSON.stringify(result, (key, value) => clean(value)));
 
+function referenceCheck(q, design, resolveMaterial, coarse) {
+    if (q.kind !== 'FWHM' && q.kind !== 'EDGE_LAMBDA') {
+        return evaluateQualifiers([q], design, resolveMaterial, { coarse })[0];
+    }
+    // The width and edge checks use the status monitor's step by default.
+    const check = { ...q, flag: coarse ? MONITOR_FLAG : q.flag ?? MONITOR_FLAG };
+    if (q.kind === 'EDGE_LAMBDA' && q.edgeSide === 'left') {
+        const crossings = bandCrossings(check, buildEvalContext(design, resolveMaterial));
+        const edge = crossings.left();
+        return edge == null ? {
+            value: null, pass: false, deviation: null, unit: 'nm',
+            summaryKey: 'edgeNotCrossed', summaryArgs: [(crossings.level * 100).toFixed(0)],
+        } : finishCompare(check, edge, 'nm');
+    }
+    return evaluateQualifiers([check], design, resolveMaterial)[0];
+}
+
 const records = [];
 for (const [name, design] of Object.entries(DESIGNS)) {
     const resolve = designMaterialLookup(design);
     const results = coarse => QUALIFIERS.map(q => {
-        try { return normalized(evaluateQualifiers([q], design, resolve, { coarse })[0]); } catch (e) { return { error: String(e.message) }; }
+        try { return normalized(referenceCheck(q, design, resolve, coarse)); } catch (e) { return { error: String(e.message) }; }
     });
     records.push({ name, design, coarse: results(true), own: results(false) });
     const own = records[records.length - 1].own;
@@ -98,8 +120,8 @@ for (const [name, design] of Object.entries(DESIGNS)) {
 }
 
 const text = JSON.stringify({
-    source: `Written by tools/reference/qualifiers.mjs from TFStudio ${jsVersion}. evaluateQualifier of ` +
-        `utils/synthesis/qualifiers/evaluate.js on designs built there. WASM kernel ${tmmWasmActive()}.`,
+    source: `Written by tools/reference/qualifiers.mjs from TFStudio ${jsVersion}. evaluateQualifier with the ` +
+        `0.1 nm band scan default and bandCrossings.left for explicit left edges. WASM kernel ${tmmWasmActive()}.`,
     qualifiers: QUALIFIERS, designs: records,
 }) + '\n';
 mkdirSync(dirname(OUT), { recursive: true });
