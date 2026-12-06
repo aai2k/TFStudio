@@ -34,10 +34,12 @@ export function OpticalSetup(props: OpticalProps) {
                 min: 0.001, onChange: scanIntervalSec => update({ scanIntervalSec }) })),
             simulator === 'monochromatic' && h('label', null, t.monoSim.confirmScans, h(NumberControl, { c, label: t.monoSim.confirmScans, value: mon.confirmScans,
                 integer: true, step: 1, min: 1, max: 1000, onChange: confirmScans => update({ confirmScans }) })),
-            h('div', { title: w.chipGlassHint }, w.chipGlass, h(MaterialPicker, { c, t,
+            h('div', { className: 'monitor-sim-chip-glass', title: w.chipGlassHint },
+                h('span', null, w.chipGlass), h(MaterialPicker, { c, t,
                 value: mon.chipMaterial || design.substrate?.material || 'builtin:BK7',
                 onChange: chipMaterial => update({ chipMaterial }) })),
-            simulator === 'broadband' && h('fieldset', null, h('legend', null, t.bbmSim.band),
+            simulator === 'broadband' && h('fieldset', { className: 'monitor-sim-band' },
+                h('legend', null, `${t.bbmSim.band} (${t.units.nm})`),
                 ...([['lambdaStart', 'lamMin'], ['lambdaEnd', 'lamMax'], ['nPoints', 'points']] as const).map(([key, label]) =>
                     h('label', { key }, t.bbmSim[label], h(NumberControl, { c, label: t.bbmSim[label], value: mon[key],
                         integer: key === 'nPoints', min: key === 'nPoints' ? 3 : 1, max: key === 'nPoints' ? 4000 : undefined,
@@ -98,7 +100,7 @@ export function WavelengthPlan({ c, t, design, settings, set, simulator, plan }:
     const update = (i: number, patch: Partial<PlanRow>) =>
         set({ monTable: settings.monTable.map((row, j) => j === i ? { ...row, ...patch } : row) });
     const options = STRATEGIES.map(strategy => h('option', { key: strategy, value: strategy }, names[strategy]));
-    return h('div', { className: 'monitor-sim-split' },
+    return h('div', { className: 'monitor-sim-split monitor-sim-wavelength-plan' },
         h('div', null,
             h('div', { className: 'monitor-sim-controls' },
                 h(ActionButton, { c, title: w.autoLambdaHint, label: plan.pending ? w.computing : w.autoLambda, disabled: plan.pending,
@@ -113,13 +115,13 @@ export function WavelengthPlan({ c, t, design, settings, set, simulator, plan }:
             h(SetupTable, { headers: [w.colNum, w.colMaterial, w.colLambda, w.colStrategy, w.colOrder, w.colRelThkErr],
                 rows: [...settings.monTable.entries()].reverse().map(([i, row]) => ({
                     key: i, cells: [layers.length - i, designMaterialName(design, layers[i]?.material),
-                        h(NumberControl, { c, label: w.colLambda, value: row.lambda, min: 1, step: 1,
+                        h(NumberControl, { c, label: w.colLambda, value: row.lambda, min: 1, step: 1, width: 66, compact: true,
                             onChange: lambda => update(i, { lambda }) }),
                         h('select', { title: w.colStrategy, value: row.strategy, onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
                             update(i, { strategy: e.target.value as Strategy }) }, options),
-                        h(NumberControl, { c, label: w.colOrder, value: row.order, min: 1, step: 1, integer: true,
+                        h(NumberControl, { c, label: w.colOrder, value: row.order, min: 1, step: 1, integer: true, width: 44, compact: true,
                             onChange: order => update(i, { order }) }),
-                        row.strategy === 'time' ? h(NumberControl, { c, label: w.colRelThkErr, value: row.sigmaRelPct,
+                        row.strategy === 'time' ? h(NumberControl, { c, label: w.colRelThkErr, value: row.sigmaRelPct, width: 62, compact: true,
                             onChange: sigmaRelPct => update(i, { sigmaRelPct }) }) : null],
                 })) })),
         h(OpticalPreview, { c, t, words: w, design, settings, set, simulator }));

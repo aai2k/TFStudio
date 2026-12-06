@@ -3925,8 +3925,8 @@ export default {
     chipGlass:    'Chip glass',
     chipGlassHint: 'The witness chip the monitor watches. It opens on the design substrate; pick another material when the witness is a different glass than the part.',
     band:         'Band',
-    lamMin:       'Wavelength min, nm:',
-    lamMax:       'Wavelength max, nm',
+    lamMin:       'From',
+    lamMax:       'To',
     points:       'Points:',
     update:       'Update',
     // Page 4: Signal Errors

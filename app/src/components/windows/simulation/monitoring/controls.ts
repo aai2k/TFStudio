@@ -6,11 +6,16 @@ import { dialogField } from '../../analysis/chrome/dialogControls.js';
 declare const React: typeof import('react');
 const { createElement: h } = React;
 
-export function NumberControl({ label, value, onChange, c, min = 0, max, step = 0.1, integer, width = 88, size = 12 }: {
+export function NumberControl({ label, value, onChange, c, min = 0, max, step = 0.1, integer, width = 88, size = 12, compact = false }: {
     label: string; value: number; onChange: (value: number) => void; c: Palette;
-    min?: number; max?: number; step?: number; integer?: boolean; width?: number; size?: number;
+    min?: number; max?: number; step?: number; integer?: boolean; width?: number; size?: number; compact?: boolean;
 }) {
-    return h(NumberField, { c, value, min, max, step, integer, title: label, spin: true, style: dialogField(c, width, size),
+    const style = dialogField(c, width, size);
+    if (compact) {
+        style.height = 21;
+        style.padding = '2px 6px';
+    }
+    return h(NumberField, { c, value, min, max, step, integer, title: label, spin: true, style,
         onChange: n => { if (n !== null) onChange(n); } });
 }
 

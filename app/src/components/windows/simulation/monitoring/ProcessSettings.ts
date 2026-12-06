@@ -51,7 +51,7 @@ export function Deviations({ c, words: w, design, settings, set }: SetupProps) {
             h(SetupTable, { headers, rows: Object.entries(settings.matDev).map(([id, dev]) => ({
                 key: id, cells: [designMaterialName(design, id),
                     ...(['reNSyst', 'reNRand', 'systInh'] as const).map((key, i) => h(NumberControl, {
-                        c, label: headers[i + 1]!, min: key === 'reNSyst' ? -99 : 0, step: 0.001, value: dev[key],
+                        c, label: headers[i + 1]!, min: key === 'reNSyst' ? -99 : 0, step: 0.001, value: dev[key], width: 64, compact: true,
                         onChange: value => set({ matDev: { ...settings.matDev, [id]: { ...dev, [key]: value } } }),
                     }))],
             })) }),
@@ -72,7 +72,7 @@ function LayerExclusions({ c, words: w, design, settings, set }: SetupProps) {
                     layer.thickness?.toFixed(3), h(Checkbox, { c, checked: settings.excludeLayers.includes(i),
                         title: w.colExclude, onChange: e => set({ excludeLayers: e.target.checked
                             ? [...settings.excludeLayers, i] : settings.excludeLayers.filter(layer => layer !== i) }) }),
-                    h(NumberControl, { c, label: w.colRelThkErr, value: settings.relThkErrByLayer[i] || 0,
+                    h(NumberControl, { c, label: w.colRelThkErr, value: settings.relThkErrByLayer[i] || 0, width: 64, compact: true,
                         onChange: value => set({ relThkErrByLayer: { ...settings.relThkErrByLayer, [i]: value } }) })],
             })) }));
 }

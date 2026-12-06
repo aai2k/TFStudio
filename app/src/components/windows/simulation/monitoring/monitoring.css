@@ -11,6 +11,17 @@
 .monitor-sim-rate-fields .monitor-sim-inline,
 .monitor-sim-fields label { display: flex; flex-direction: row; align-items: center; gap: 6px; justify-content: space-between; }
 .monitor-sim-rate-fields .monitor-sim-inline { justify-content: flex-start; }
+.monitor-sim-band {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 5px 0 0;
+    border: 0;
+    border-top: 1px solid var(--sim-border);
+}
+.monitor-sim-band legend { padding: 0 6px 0 0; color: var(--sim-muted); }
+.monitor-sim-chip-glass { display: flex; flex-direction: column; gap: 4px; }
 .monitor-sim select { background-color: var(--sim-field); color: inherit; border: 1px solid var(--sim-border); padding: 5px 26px 5px 7px; }
 .monitor-sim-controls,
 .monitor-sim-timeline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 6px; }
@@ -29,8 +40,10 @@
 .monitor-sim-table { overflow: auto; max-height: 325px; border: 1px solid var(--sim-border); border-radius: 4px; }
 .monitor-sim-table table { width: 100%; border-collapse: collapse; }
 .monitor-sim-table th,
-.monitor-sim-table td { text-align: left; white-space: nowrap; padding: 4px 6px; border-bottom: 1px solid var(--sim-border); }
+.monitor-sim-table td { text-align: left; white-space: nowrap; padding: 2px 6px; border-bottom: 1px solid var(--sim-border); }
 .monitor-sim-table th { position: sticky; top: 0; background: var(--sim-panel); z-index: 1; }
+.monitor-sim-wavelength-plan { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.monitor-sim-wavelength-plan td select { width: 100%; min-width: max-content; height: 21px; padding-block: 0; }
 .monitor-sim-layer-tabs { display: flex; flex-wrap: wrap; gap: 2px; max-height: 85px; overflow-y: auto; border-top: 1px solid var(--sim-border); padding: 6px 4px 0; }
 .monitor-sim-layer-tabs button {
     padding: 3px 9px;
