@@ -4,7 +4,7 @@ members = ["crates/*", "app/src-tauri"]
 exclude = ["crates/tmmcore"]
 
 [workspace.package]
-version = "2.2.1"
+version = "2.2.2"
 edition = "2024"
 license = "MIT"
 publish = false

@@ -1,7 +1,7 @@
 {
   "name": "tfstudio-docs",
   "type": "module",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "description": "TFStudio documentation site (Astro Starlight).",
   "scripts": {

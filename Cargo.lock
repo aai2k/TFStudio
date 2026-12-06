@@ -3958,7 +3958,7 @@ dependencies = [
 
 [[package]]
 name = "tf-app"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -4015,7 +4015,7 @@ dependencies = [
 
 [[package]]
 name = "tf-color"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4023,7 +4023,7 @@ dependencies = [
 
 [[package]]
 name = "tf-design"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4036,7 +4036,7 @@ dependencies = [
 
 [[package]]
 name = "tf-filter"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "num-complex",
  "serde",
@@ -4051,7 +4051,7 @@ dependencies = [
 
 [[package]]
 name = "tf-materials"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "num-complex",
  "serde",
@@ -4061,7 +4061,7 @@ dependencies = [
 
 [[package]]
 name = "tf-merit"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "num-complex",
  "serde",
@@ -4077,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "tf-monitor"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "num-complex",
  "serde",
@@ -4091,7 +4091,7 @@ dependencies = [
 
 [[package]]
 name = "tf-montecarlo"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4106,7 +4106,7 @@ dependencies = [
 
 [[package]]
 name = "tf-nk"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "num-complex",
  "serde",
@@ -4118,7 +4118,7 @@ dependencies = [
 
 [[package]]
 name = "tf-optics"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "num-complex",
  "rayon",
@@ -4132,7 +4132,7 @@ dependencies = [
 
 [[package]]
 name = "tf-refine"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4145,7 +4145,7 @@ dependencies = [
 
 [[package]]
 name = "tf-stress"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -4157,7 +4157,7 @@ dependencies = [
 
 [[package]]
 name = "tf-synth"
-version = "2.2.1"
+version = "2.2.2"
 dependencies = [
  "serde",
  "serde_json",
