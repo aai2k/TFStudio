@@ -10,7 +10,7 @@
 **用于光学薄膜设计、分析和优化的开源软件**
 
 [![MIT 许可证](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-![Version](https://img.shields.io/badge/version-2.2.1-informational)
+[![最新版本](https://img.shields.io/github/v/release/aai2k/TFStudio?label=release)](https://github.com/aai2k/TFStudio/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/aai2k/TFStudio/total?label=downloads&color=informational)](https://github.com/aai2k/TFStudio/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20macOS-2ea44f)
 [![测试覆盖率](https://codecov.io/gh/aai2k/TFStudio/branch/main/graph/badge.svg)](https://codecov.io/gh/aai2k/TFStudio)
@@ -139,7 +139,7 @@ TFStudio 使用 Rust 的 `tmmcore` 库进行薄膜光学计算。[crates.io 上�
 需要 Windows 10 或更新版本，以及 Microsoft Edge WebView2。
 
 - **安装版：** 运行 `*-setup.exe`。
-- **便携版：** 在可写目录中运行 `TFStudio-2.2.1-Portable.exe`。升级已有的便携版时，将新程序放在原有 `AppData` 文件夹旁，即可沿用原来的设置。
+- **便携版：** 在可写目录中运行 `TFStudio-*-Portable.exe`。升级已有的便携版时，将新程序放在原有 `AppData` 文件夹旁，即可沿用原来的设置。
 - **Windows 7 和 8.1：** 使用 [TFStudio 2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0) 的 Win7 安装版或便携版。
 
 ### Linux x64
@@ -164,7 +164,7 @@ chmod +x TFStudio_*_amd64.AppImage
 <summary>安装 Flatpak 软件包</summary>
 
 ```bash
-flatpak install --user ./TFStudio-2.2.1-x86_64.flatpak
+flatpak install --user ./TFStudio-*-x86_64.flatpak
 flatpak run xyz.tfstudio.TFStudio
 ```
 

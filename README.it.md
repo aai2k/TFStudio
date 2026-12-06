@@ -10,7 +10,7 @@
 **Software open source per progettare, analizzare e ottimizzare rivestimenti ottici a film sottile.**
 
 [![Licenza MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-![Version](https://img.shields.io/badge/version-2.2.1-informational)
+[![Ultima versione](https://img.shields.io/github/v/release/aai2k/TFStudio?label=release)](https://github.com/aai2k/TFStudio/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/aai2k/TFStudio/total?label=downloads&color=informational)](https://github.com/aai2k/TFStudio/releases)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64%20%7C%20macOS-2ea44f)
 [![Copertura dei test](https://codecov.io/gh/aai2k/TFStudio/branch/main/graph/badge.svg)](https://codecov.io/gh/aai2k/TFStudio)
@@ -137,7 +137,7 @@ Se aggiorni dalla versione 2.1.0, salva i progetti aperti prima di chiudere l’
 Richiede Windows 10 o una versione successiva e Microsoft Edge WebView2.
 
 - **Installer:** avvia `*-setup.exe`.
-- **Portabile:** avvia `TFStudio-2.2.1-Portable.exe` da una cartella scrivibile. Per aggiornare una copia portabile, metti il nuovo eseguibile accanto alla cartella `AppData` esistente per mantenere le impostazioni.
+- **Portabile:** avvia `TFStudio-*-Portable.exe` da una cartella scrivibile. Per aggiornare una copia portabile, metti il nuovo eseguibile accanto alla cartella `AppData` esistente per mantenere le impostazioni.
 - **Windows 7 e 8.1:** usa l'installer o l'eseguibile portabile Win7 di [TFStudio 2.1.0](https://github.com/aai2k/TFStudio/releases/tag/2.1.0).
 
 ### Linux x64
@@ -162,7 +162,7 @@ chmod +x TFStudio_*_amd64.AppImage
 <summary>Installare il pacchetto Flatpak</summary>
 
 ```bash
-flatpak install --user ./TFStudio-2.2.1-x86_64.flatpak
+flatpak install --user ./TFStudio-*-x86_64.flatpak
 flatpak run xyz.tfstudio.TFStudio
 ```
 
