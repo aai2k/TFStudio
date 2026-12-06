@@ -39,7 +39,9 @@ Right-click the plot or click the **Measure** ruler to open the floating readout
 <!-- shot: optical-eval-measure | 550 nm bandpass measured from 500 to 700 nm at peak fractions 0.5 and 0.1 -->
 ![Floating measurement readout for a 550 nm bandpass](/screenshots/optical-eval-measure.png)
 
-Use the readout's gear to choose fields, levels and the search step. The default **0.1 nm** step matches FWHM and edge readings in Specification and the status monitors. If the measurement needs more than a million samples per scan, narrow the band or choose a larger step. Enter levels as fractions of the peak or as absolute percentages. For a notch, a fraction measures recovery from the minimum toward 100%. The centre wavelength is the midpoint of the two relative 0.5 crossings. Enable **Sampled peaks and valleys** to inspect or copy local extrema from the plotted samples. Shift+right-click opens the usual webview menu.
+Use the readout's gear to choose fields, levels and the search step. The default **0.1 nm** step matches FWHM and edge readings in Specification and the status monitors. If the measurement needs more than a million samples per scan, narrow the band or choose a larger step. Enter levels as fractions of the peak or as absolute percentages. For a notch, a fraction measures recovery from the minimum toward 100%. The centre wavelength is the midpoint of the two relative 0.5 crossings. Shift+right-click opens the usual webview menu.
+
+Enable **Peaks and valleys** to inspect or copy local extrema. Measure finds turning points on the plotted grid and refines each position and value with the coating model. A finer plot step can separate closer features.
 
 A dash marks a missing reading. The width and centre wavelength each need both crossings inside the band. Hover over a reading for its definition.
 
