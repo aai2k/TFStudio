@@ -60,8 +60,13 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
     const compatible = result.payload?.viewKey === viewKey && result.payload?.params === spectrumParams;
     const spectra = compatible && result.data?.length === views.length ? result.data : null;
     const data = useMemo(() => shownSpectrum(spectra, every, views), [spectra, every, views]);
+    // Measure uses the designs that produced the plot while a newer request is pending.
+    const plottedDesigns = spectra ? result.payload?.designs : null;
+    const spectrumViews = useMemo(() => plottedDesigns
+        ? views.map(({ number }, index) => ({ number, design: plottedDesigns[index]! }))
+        : [], [plottedDesigns, views]);
     const exportData = result.payload === payload ? data : null;
-    return { data, exportData, error: result.error, busy: !compatible || result.busy };
+    return { data, exportData, spectrumViews, error: result.error, busy: !compatible || result.busy };
 }
 
 // `shownRows` are the merit rows the plot draws, the ones a drawn or dragged

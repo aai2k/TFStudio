@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { useSpecificationResults } from './useSpecificationResults.js';
+import { markProvisional, useSpecificationResults } from './useSpecificationResults.js';
 import { useSpecVerdictResults } from '../../../SpecVerdict.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
@@ -21,6 +21,13 @@ afterEach(() => {
 });
 
 const checks = [{ id: 'check', kind: 'T_AVG', enabled: true, flag: 1 }];
+
+it.each(['FWHM', 'EDGE_LAMBDA'])('marks a live %s check when its step differs from 0.1 nm', kind => {
+    const reading = { value: 5, pass: true };
+    const flags = [undefined, 1, 2, -0.1, 3];
+    expect(markProvisional(flags.map(flag => ({ kind, flag })), flags.map(() => reading)))
+        .toEqual([reading, { ...reading, provisional: true }, reading, reading, { ...reading, provisional: true }]);
+});
 
 function controlledBackend() {
     const calls: { operation: string; coarse: boolean; wavelength: number; reply: (value: unknown) => void }[] = [];

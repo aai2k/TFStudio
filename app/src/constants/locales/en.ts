@@ -1770,6 +1770,7 @@ export default {
       noCrossing: "No crossing in this band",
       noCurve: "Turn on a curve to measure it.",
       failed: "Measurement failed.",
+      scanTooLarge: "Too many samples. Narrow the band or increase the step.",
       levelExample: "Separate levels with commas (0.5, 0.1) or semicolons (0,5; 0,1).",
       absoluteError: "Enter levels from 0 to 100%.",
       relativeError: "Enter fractions from 0.001 to 0.999.",

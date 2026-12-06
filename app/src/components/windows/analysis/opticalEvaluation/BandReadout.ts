@@ -13,8 +13,9 @@ import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { ChangeEvent } from 'react';
 
 declare const React: typeof import('react');
-const { createElement: h, useEffect, useId, useMemo, useState } = React;
+const { createElement: h, useId, useLayoutEffect, useMemo, useState } = React;
 type Column = ReturnType<typeof buildTableColumns>[number];
+type MeasurementAnswer = Reading | { sampleLimit: number };
 type Props = {
     c: Palette; data: Parameters<typeof buildTableColumns>[0] | null; columns: Column[];
     band: WavelengthBand; limits: WavelengthBand; open: boolean; ready: boolean; spectralUnit: string;
@@ -119,13 +120,14 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
     const request = useMemo(() => ({ design, curve, aoi, band, notch, absolute, levels, flag }),
         [design, curve, aoi, band, notch, absolute, levels, flag]);
     const active = open && ready;
-    const reading = useAnalysisEvaluation<Reading>(active && !!curve && !!design, 'bandMeasurements', request);
+    const reading = useAnalysisEvaluation<MeasurementAnswer>(active && !!curve && !!design, 'bandMeasurements', request);
     const answered = active && reading.payload === request ? reading : null;
-    const result = answered?.data ?? null;
+    const reply = answered?.data;
+    const result = reply && 'levels' in reply ? reply : null;
     const items = useMemo(() => extrema && data && column ? sampledExtrema(data.lambda, column.ys, band) : [],
         [extrema, data, column, band]);
     const crossing = pickMarkedCrossing(result, selection);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (crossing && curve) {
             onMark({ crossing, quantity: curve });
         } else if (result && 'nm' in selection && items.some(item => item.nm === selection.nm)) {
@@ -138,7 +140,7 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
     const toggleMetric = (key: Metric) => setMetrics(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
     const toggleSettings = () => setSettings(current => !current);
     const basis = absolute ? words.absolute : notch ? words.notchFraction : words.fraction;
-    const status = answered?.error ? words.failed : !column ? words.noCurve : '';
+    const status = measurementStatus(words, reply, answered?.error, Boolean(column));
     const displayUnit = spectralUnit as SpectralUnitId;
     const unit = t.units[displayUnit] ?? t.units.nm;
     return h(BandWindow, { open, title: words.measure, settingsLabel: words.fields, closeLabel: t.materialResolution.close,
@@ -149,14 +151,21 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
                 value: column ? columnId(column) : '',
                 onChange: (event: ChangeEvent<HTMLSelectElement>) => { setChosen(event.currentTarget.value); select({ level: levels[0]! }); },
             }, ...columns.map(item => h('option', { key: columnId(item), value: columnId(item) }, item.label ?? item.cv.key)))),
+        status && h('div', { role: 'status', className: 'oe-band-muted' }, status),
         settings ? h(BandFields, {
             words, notch, setNotch, absolute, setAbsolute, levels, setLevels: absolute ? setPercent : setFractions,
             metrics, toggleMetric, extrema, setExtrema, peakWord: t.statusMonitors.peak, notchWord: t.statusMonitors.notch,
             flag, setFlag, stepLabel: t.specification.step, stepHint: t.specification.stepTips.scan, unit: t.units.nm,
-        }) : h('div', { className: 'oe-band-values' },
-            status ? h('div', { role: 'status', className: 'oe-band-muted' }, status) : h(React.Fragment, null,
-                h(BandMetrics, { result, metrics, t, spectralUnit: displayUnit }),
-                h(CrossingTable, { rows: result?.levels, levels, basis, absolute, unit, spectralUnit, chosen: crossing?.level,
-                    onPick: row => select({ level: row.level }), words }),
-                extrema && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }) }))));
+        }) : !status && h('div', { className: 'oe-band-values' },
+            h(BandMetrics, { result, metrics, t, spectralUnit: displayUnit }),
+            h(CrossingTable, { rows: result?.levels, levels, basis, absolute, unit, spectralUnit, chosen: crossing?.level,
+                onPick: row => select({ level: row.level }), words }),
+            extrema && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }) })));
+}
+
+function measurementStatus(words: typeof en.opticalEval.measurement, reply: MeasurementAnswer | null | undefined,
+    error: string | null | undefined, hasCurve: boolean) {
+    if (reply && 'sampleLimit' in reply) return words.scanTooLarge;
+    if (error) return words.failed;
+    return hasCurve ? '' : words.noCurve;
 }

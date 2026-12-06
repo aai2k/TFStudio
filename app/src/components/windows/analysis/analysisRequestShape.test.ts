@@ -1,4 +1,4 @@
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createElement as h, type ContextType, type ReactNode } from 'react';
 import { DesignContext, makeDefaultDesign } from '../../../state/DesignContext.js';
@@ -12,8 +12,11 @@ import { buildEllipsometryTable } from './ellipsometryEvaluation/EllipsometryRes
 import { useEllipsometryEvaluation } from './ellipsometryEvaluation/useEllipsometryEvaluation.js';
 import { exportRows as integralExportRows } from './integralValues/exportModel.js';
 import { useIntegralValues } from './integralValues/useIntegralValues.js';
+import { OpticalEvaluation } from './opticalEvaluation/OpticalEvaluation.js';
 import { useOpticalEvaluation } from './opticalEvaluation/useOpticalEvaluation.js';
 import { useRoughnessScattering } from './roughnessScattering/useRoughnessScattering.js';
+
+vi.mock('./opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 
 type TestEnvironment = { id: string; name?: string; incidentMedium?: string; enabled?: boolean };
 const designWithEnvironments = (): ReturnType<typeof makeDefaultDesign> & { environments: TestEnvironment[] } => ({
@@ -27,9 +30,9 @@ const optical = { lambda: [500, 600], series: [{ R: [.2, .3], T: [.8, .7] }] };
 const labels = { aoi: 'Angle', lambda: 'Wavelength' };
 
 function deferredBackend(actions = {}) {
-    const answers: Array<{ operation: string; resolve: (value: unknown) => void }> = [];
+    const answers: Array<{ operation: string; payload: unknown; resolve: (value: unknown) => void }> = [];
     vi.stubGlobal('electronAPI', {
-        analysisEvaluate: (operation: string) => new Promise(resolve => answers.push({ operation, resolve })),
+        analysisEvaluate: (operation: string, payload: unknown) => new Promise(resolve => answers.push({ operation, payload, resolve })),
         ...actions,
     });
     return answers;
@@ -59,6 +62,36 @@ it('blocks Optical Evaluation CSV until the selected environments have been calc
     await act(async () => answers[1]!.resolve([optical, optical]));
     await act(() => result.current.saveCSV());
     expect(spectrumSaveFile).toHaveBeenCalledWith(expect.stringContaining('Wet'), expect.any(String));
+});
+
+it('measures the plot that is still displayed while a changed stack is being calculated', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
+    });
+    const original = designWithEnvironments();
+    const edited = { ...original, frontLayers: [{ ...original.frontLayers[0]!, thickness: 120 }] };
+    const answers = deferredBackend();
+    const plot = (design: typeof original) => h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(OpticalEvaluation, { c: getPalette('Light'), t: en }));
+    const { rerender } = render(plot(original));
+    const spectrum = { ...optical, series: [{ ...optical.series[0], theta: 0 }] };
+    const requests = (operation: string) => answers.filter(answer => answer.operation === operation);
+    await act(async () => requests('opticalSpectra')[0]!.resolve([spectrum]));
+    fireEvent.click(screen.getByRole('button', { name: en.opticalEval.measurement.measure }));
+    const measurements = () => requests('bandMeasurements').map(answer => answer.payload);
+    expect(measurements()).toMatchObject([{ design: { frontLayers: [{ thickness: 100 }] } }]);
+
+    rerender(plot(edited));
+    expect(measurements()).toHaveLength(1);
+    await act(async () => requests('opticalSpectra')[1]!.resolve([spectrum]));
+    expect(measurements()).toMatchObject([
+        { design: { frontLayers: [{ thickness: 100 }] } },
+        { design: { frontLayers: [{ thickness: 120 }] } },
+    ]);
+    await act(async () => requests('bandMeasurements')[1]!.resolve({ sampleLimit: 1_000_000 }));
+    expect(screen.getByText(en.opticalEval.measurement.scanTooLarge)).toBeTruthy();
 });
 
 it('waits for the matching Ellipsometry sweeps when changing environment and axis', async () => {

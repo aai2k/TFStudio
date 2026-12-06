@@ -32,7 +32,7 @@ use crate::error::RowError;
 use crate::line_minimum::{Parabola, Point, Start, brent_minimum, local_minima};
 use crate::operand::{Channel, Operand, Pol};
 use crate::sampling::{
-    extremum_base_lambdas, extremum_grid_count, extremum_search_count, looks_for_peak,
+    band_grid_of_count, band_of, extremum_grid_count, extremum_search_count, looks_for_peak,
     sample_count_override,
 };
 
@@ -294,8 +294,21 @@ fn is_lossless(ctx: &Context, lambdas: &[f64]) -> bool {
 /// The row's extremum over its band, or an extremum with NaN for both where a sample has no
 /// value. A row that is not a band-extremum row has none.
 pub fn find_band_extremum(op: &Operand, ctx: &Context) -> Option<Result<Extremum, RowError>> {
+    find_band_extremum_up_to(op, ctx, usize::MAX)
+}
+
+pub(crate) fn find_band_extremum_up_to(
+    op: &Operand,
+    ctx: &Context,
+    limit: usize,
+) -> Option<Result<Extremum, RowError>> {
     let spec = spec_of(op)?;
-    let lambdas = extremum_base_lambdas(op, Some(search_count(op, ctx)));
+    let count = extremum_grid_count(op, Some(search_count(op, ctx)));
+    if count > limit {
+        return Some(Err(RowError::TooManySamples { limit }));
+    }
+    let (lo, hi) = band_of(op);
+    let lambdas = band_grid_of_count(lo, hi, count);
     if spec.channel == Channel::A && is_lossless(ctx, &lambdas) {
         return Some(Ok(Extremum {
             lambda_nm: lambdas[0],

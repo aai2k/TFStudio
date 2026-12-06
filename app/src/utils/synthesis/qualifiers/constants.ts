@@ -153,11 +153,13 @@ export function takesCheckFlag(qual: Qualifier | null | undefined, flag: number)
 }
 
 // Whether a check's own Step reads its band otherwise than its default step
-// does: a peak, centre, FWHM or edge check at other than 1 nm, or an average or
+// does: a peak or centre check at other than 1 nm, a crossing check at other
+// than DEFAULT_CROSSING_FLAG's step, or an average or
 // integral check with a step of its own, its default being Step 0, the
 // design's fringe grid.
 export function hasOwnStep(qual: Qualifier | null | undefined) {
     const kind = checkStepKind(qual);
     const step = flagStepNm(ownFlag(qual).flag);
-    return !!kind && step != null && (kind === 'band' || step !== 1);
+    const defaultStep = kind === 'scan' ? flagStepNm(DEFAULT_CROSSING_FLAG) : 1;
+    return !!kind && step != null && (kind === 'band' || step !== defaultStep);
 }

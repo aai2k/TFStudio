@@ -4,8 +4,13 @@ use std::sync::Arc;
 use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_merit::{
-    BandScan, Channel, Context, DEFAULT_CROSSING_FLAG, Operand, Pol, band_crossings, evaluate_in,
+    BandScan, Channel, Context, DEFAULT_CROSSING_FLAG, Operand, Pol, RowError, band_crossings_up_to,
+    band_row_count, evaluate_in,
 };
+
+// Keep sub-nanometre searches available across ordinary spectral bands while
+// bounding the allocations for wide bands, as for the Plot Engine grids.
+const MAX_SAMPLES: usize = 1_000_000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +54,28 @@ pub(super) fn measure(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result
         Design::from_json(&request.design.to_string()).map_err(|err| err.to_string())?;
     design.catalogs = catalogs;
     let context = Context::new(&design).map_err(|err| err.to_string())?;
+    match read_band(&request, channel, pol, &context) {
+        Err(RowError::TooManySamples { limit }) => Ok(json!({ "sampleLimit": limit })),
+        result => result.map_err(|err| err.to_string()),
+    }
+}
+
+fn read_band(
+    request: &Request,
+    channel: Channel,
+    pol: Pol,
+    context: &Context,
+) -> Result<Value, RowError> {
+    let [from, to] = request.band;
+    let mean_row = Operand::from_value(&json!({
+        "id": "mean", "type": format!("{}AV", &request.curve[..1]), "enabled": true,
+        "lambdaStart": from, "lambdaEnd": to, "aoi": request.aoi,
+        "pol": match pol { Pol::S => "s", Pol::P => "p", _ => "avg" },
+        "target": 0, "weight": 1,
+    }));
+    if band_row_count(&mean_row) > MAX_SAMPLES {
+        return Err(RowError::TooManySamples { limit: MAX_SAMPLES });
+    }
     let peak_scan = BandScan {
         channel,
         pol,
@@ -64,20 +91,14 @@ pub(super) fn measure(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result
         notch: true,
         ..peak_scan
     };
-    let peak = band_crossings(&peak_scan, &context).map_err(|err| err.to_string())?;
-    let minimum = band_crossings(&min_scan, &context).map_err(|err| err.to_string())?;
+    let peak = band_crossings_up_to(&peak_scan, context, MAX_SAMPLES)?;
+    let minimum = band_crossings_up_to(&min_scan, context, MAX_SAMPLES)?;
     let feature = if request.notch { &minimum } else { &peak };
     let center = feature
         .left()
         .zip(feature.right())
         .map(|(l, r)| (l + r) / 2.0);
-    let mean_row = Operand::from_value(&json!({
-        "id": "mean", "type": format!("{}AV", &request.curve[..1]), "enabled": true,
-        "lambdaStart": from, "lambdaEnd": to, "aoi": request.aoi,
-        "pol": match pol { Pol::S => "s", Pol::P => "p", _ => "avg" },
-        "target": 0, "weight": 1,
-    }));
-    let mean = evaluate_in(&context, &[mean_row]).values[0].map(|v| v * 100.0);
+    let mean = evaluate_in(context, &[mean_row]).values[0].map(|v| v * 100.0);
     let levels: Vec<Value> = request
         .levels
         .iter()
@@ -122,6 +143,28 @@ mod tests {
             "band": [500, 700], "curve": "T", "aoi": 0, "notch": false, "absolute": false,
             "levels": [0.5, 0.1],
         })
+    }
+
+    #[test]
+    fn a_wide_band_at_the_finest_step_returns_a_sample_limit() {
+        let mut payload = bandpass();
+        payload["band"] = json!([400, 20000]);
+        payload["flag"] = json!(4);
+        assert_eq!(
+            measure(payload, None).unwrap(),
+            json!({ "sampleLimit": MAX_SAMPLES })
+        );
+    }
+
+    #[test]
+    fn a_fine_fringe_grid_is_checked_even_at_a_coarse_step() {
+        let mut payload = bandpass();
+        payload["design"]["frontLayers"][6]["thickness"] = json!(200_000_000);
+        payload["flag"] = json!(1);
+        assert_eq!(
+            measure(payload, None).unwrap(),
+            json!({ "sampleLimit": MAX_SAMPLES })
+        );
     }
 
     #[test]

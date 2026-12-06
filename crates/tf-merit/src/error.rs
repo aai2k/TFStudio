@@ -23,6 +23,9 @@ pub enum RowError {
     /// The row's value is not a finite number.
     #[error("its value is not a finite number")]
     NotFinite,
+    /// The wavelength grid exceeds the caller's sample budget.
+    #[error("the band needs more than {limit} samples")]
+    TooManySamples { limit: usize },
     /// A math row reads a row that is disabled, missing, in a reference cycle or without
     /// a value.
     #[error("a row it references is disabled, missing, in a reference cycle, or has no value")]

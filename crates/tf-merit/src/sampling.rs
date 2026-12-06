@@ -209,7 +209,7 @@ fn own_search_count(op: &Operand) -> usize {
         .extremum()
         .is_some_and(|search| looks_for_peak(search.channel, search.lowest));
     let from_step = if peak {
-        ((hi - lo) / extremum_step_nm(op)).ceil() as usize + 1
+        (((hi - lo) / extremum_step_nm(op)).ceil() as usize).saturating_add(1)
     } else {
         0
     };
@@ -226,7 +226,7 @@ pub fn extremum_search_count(op: &Operand, group_thickness_nm: f64) -> usize {
         return own;
     }
     let fringe_step = (lo * lo) / (2.0 * group_thickness_nm * SEARCH_SAMPLES_PER_FRINGE);
-    own.max(((hi - lo) / fringe_step).ceil() as usize + 1)
+    own.max((((hi - lo) / fringe_step).ceil() as usize).saturating_add(1))
 }
 
 /// The sample count of the grid a row's search starts from: its own, or `count` when that

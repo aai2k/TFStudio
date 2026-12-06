@@ -11,7 +11,7 @@ import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
 type ChartProps = ComponentProps<typeof SpectrumChart>;
 type Props = Omit<ChartProps, 'designId' | 'overlays' | 'materialBands' | 'spectralTitles' | 'curveLabels' | 'legendNames'> & {
-    measure: boolean; setMeasure: (on: boolean) => void; environment: { views: { number: number; design: SavedDesign }[] };
+    measure: boolean; setMeasure: (on: boolean) => void; spectrumViews: { number: number; design: SavedDesign }[];
     design: { id?: string | number | null; measuredCurves?: ChartProps['overlays'] };
     rangeMaterials: Parameters<typeof uncoveredMaterialRegions>[0]; lamRange: { min: number; max: number };
     error?: string | null; busy?: boolean; showEmpty?: boolean; oe: typeof en.opticalEval; t: typeof en };
@@ -80,7 +80,7 @@ export function ChartPanel(props: Props) {
                 }
             }, oe.noFrontLayers),
             h(BandReadout, { c, data: data ?? null, columns, band, limits: fullBand, open, ready, spectralUnit,
-                views: props.environment.views, t, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
+                views: props.spectrumViews, t, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
         ),
     );
 }

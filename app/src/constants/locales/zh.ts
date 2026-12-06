@@ -2122,6 +2122,7 @@ const locale: LocaleShape<typeof en> = {
       noCrossing: "波段内无交点",
       noCurve: "请启用要测量的曲线。",
       failed: "测量失败。",
+      scanTooLarge: "采样点过多。请缩小波段或增大步长。",
       levelExample: "用逗号 (0.5, 0.1) 或分号 (0,5; 0,1) 分隔阈值。",
       absoluteError: "输入 0 到 100% 的阈值。",
       relativeError: "输入 0.001 到 0.999 的比例。",

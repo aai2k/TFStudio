@@ -9,7 +9,7 @@
 
 use crate::context::Context;
 use crate::error::RowError;
-use crate::extremum::find_band_extremum;
+use crate::extremum::find_band_extremum_up_to;
 use crate::operand::{Channel, Operand, Pol};
 use crate::sampling::flag_step_nm;
 use serde_json::json;
@@ -233,6 +233,19 @@ pub fn band_crossings<'a>(
     scan: &'a BandScan,
     context: &'a Context,
 ) -> Result<BandCrossings<'a>, RowError> {
+    band_crossings_up_to(scan, context, usize::MAX)
+}
+
+/// Read a band with an upper bound on the search and crossing grids.
+pub fn band_crossings_up_to<'a>(
+    scan: &'a BandScan,
+    context: &'a Context,
+    limit: usize,
+) -> Result<BandCrossings<'a>, RowError> {
+    let count = scan_count(scan);
+    if count > limit {
+        return Err(RowError::TooManySamples { limit });
+    }
     let letter = match scan.channel {
         Channel::T => 'T',
         Channel::R => 'R',
@@ -250,12 +263,12 @@ pub fn band_crossings<'a>(
     if let Some(flag) = scan.flag {
         row["flag"] = json!(flag);
     }
-    let found =
-        find_band_extremum(&Operand::from_value(&row), context).expect("an extremum row")?;
+    let found = find_band_extremum_up_to(&Operand::from_value(&row), context, limit)
+        .expect("an extremum row")?;
     let mut crossings = BandCrossings {
         context,
         scan,
-        count: scan_count(scan),
+        count,
         low: scan.lambda_start.min(scan.lambda_end),
         high: scan.lambda_start.max(scan.lambda_end),
         peak_nm: found.lambda_nm,

@@ -2139,6 +2139,7 @@ const locale: LocaleShape<typeof en> = {
       noCrossing: "Nessuna intersezione nella banda",
       noCurve: "Attiva una curva da misurare.",
       failed: "Misura non riuscita.",
+      scanTooLarge: "Troppi campioni. Restringi la banda o aumenta il passo.",
       levelExample: "Separa i livelli con virgole (0.5, 0.1) o punti e virgola (0,5; 0,1).",
       absoluteError: "Inserisci livelli da 0 a 100%.",
       relativeError: "Inserisci frazioni da 0,001 a 0,999.",
