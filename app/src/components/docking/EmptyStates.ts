@@ -71,12 +71,12 @@ export function EmptyWorkspace({ c, t, onCreateProject }: { c: Palette; t?: Word
     style: {
       flex: 1, display: 'flex', flexDirection: 'column',
       alignItems: 'center', justifyContent: 'center',
-      color: c.textDim, gap: 14,
+      color: c.text, gap: 14,
       fontFamily: 'system-ui, -apple-system, sans-serif', padding: 24, textAlign: 'center'
     }
   },
-    h('div', { style: { fontSize: 16, fontWeight: 600, color: c.text, opacity: 0.6 } }, 'TFStudio'),
-    h('div', { style: { fontSize: 12.5, opacity: 0.5, maxWidth: 360, lineHeight: 1.5 } },
+    h('div', { style: { fontSize: 16, fontWeight: 600 } }, 'TFStudio'),
+    h('div', { style: { fontSize: 12.5, maxWidth: 360, lineHeight: 1.5 } },
       e.hint || 'Create a project to begin, or pick an existing design from the Explorer on the left.'),
     onCreateProject && h('button', {
       onClick: () => onCreateProject(),
