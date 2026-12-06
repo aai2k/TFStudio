@@ -1,0 +1,177 @@
+.oe-band-window {
+    position: absolute;
+    z-index: 8;
+    box-sizing: border-box;
+    width: min(258px, calc(100% - 12px));
+    max-height: calc(100% - 12px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--tf-border);
+    border-radius: 5px;
+    background: var(--tf-panel);
+    box-shadow: 0 4px 14px #0003;
+    color: var(--tf-text);
+    font-size: 11px;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+}
+
+.oe-band-title {
+    display: flex;
+    height: 24px;
+    flex: none;
+    align-items: center;
+    padding-right: 3px;
+    border-bottom: 1px solid var(--tf-border);
+    background: var(--tf-bg);
+    border-radius: 5px 5px 0 0;
+}
+
+.oe-band-title span {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    height: 100%;
+    padding-left: 6px;
+    font-weight: 600;
+    cursor: move;
+    touch-action: none;
+    user-select: none;
+}
+
+.oe-band-title button {
+    width: 20px;
+    height: 19px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 3px;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+.oe-band-title button:hover,
+.oe-band-title button[aria-expanded=true] {
+    background: color-mix(in srgb, var(--tf-accent) 15%, var(--tf-panel));
+}
+
+.oe-band-body {
+    min-height: 0;
+    overflow: auto;
+    padding: 4px 6px 6px;
+}
+
+.oe-band-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    margin-bottom: 3px;
+}
+
+.oe-band-row > label:first-child { flex: 0 0 70px; }
+
+.oe-band-row input:not([type=checkbox]),
+.oe-band-row select {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 21px;
+    margin: 0;
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    padding: 0 4px;
+    color: inherit;
+    background: var(--tf-field);
+    font: inherit;
+}
+
+.oe-band-row input[aria-invalid=true] { border-color: var(--tf-error); }
+.oe-band-error { color: var(--tf-error); margin: 3px 0; }
+.oe-band-body:has(.oe-band-bound[aria-invalid=true]) .oe-band-values { display: none; }
+.oe-band-curve { max-width: calc(100% - 75px); }
+.oe-band-muted { color: var(--tf-textdim); }
+
+.oe-band-bound {
+    width: 57px;
+    text-align: right;
+}
+
+.oe-band-settings .oe-band-row input:not([type=checkbox]) {
+    flex: 1;
+}
+
+.oe-band-settings fieldset {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 6px;
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 5px 0 0;
+}
+
+.oe-band-settings label:has(input[type=checkbox]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+.oe-band-settings fieldset label:last-child { grid-column: 1 / -1; }
+
+.oe-band-settings input[type=checkbox] {
+    margin: 0;
+    accent-color: var(--tf-accent);
+}
+
+.oe-band-metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 5px;
+    margin: 4px 0;
+    padding: 3px 1px 0;
+    border-top: 1px solid var(--tf-border);
+}
+
+.oe-band-metrics dd {
+    margin: 0;
+    text-align: right;
+    white-space: nowrap;
+}
+.oe-band-metrics dt { color: var(--tf-textdim); }
+
+.oe-band-window table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.oe-band-window th,
+.oe-band-window td {
+    padding: 2px 3px;
+    border-bottom: 1px solid var(--tf-border);
+    text-align: right;
+    white-space: nowrap;
+}
+
+.oe-band-window th:first-child { text-align: left; }
+.oe-band-window thead { background: var(--tf-bg); }
+.oe-band-window th { font-weight: 500; }
+.oe-band-level { cursor: pointer; }
+.oe-band-level:hover,
+.oe-band-level[data-marked=true] {
+    background: color-mix(in srgb, var(--tf-accent) 13%, var(--tf-panel));
+}
+
+.oe-band-level button,
+.oe-band-extrema td button {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.oe-band-extrema { margin-top: 4px; }
+.oe-band-extrema summary { cursor: pointer; }

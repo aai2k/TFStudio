@@ -90,7 +90,7 @@ export function PopoverButton({ c, label, title, tone, width = 250, icon, tour, 
 }
 
 // A cog: teeth around a hub, not spokes radiating from a disc.
-const GEAR = h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
+export const GEAR = h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
     h('path', {
         d: 'M6.75 1.6h2.5l.32 1.85 1.16.67 1.75-.66 1.25 2.16-1.43 1.22v1.32l1.43 1.22-1.25 2.16-1.75-.66-1.16.67-.32 1.85h-2.5l-.32-1.85-1.16-.67-1.75.66-1.25-2.16 1.43-1.22V7.62L2.27 6.4l1.25-2.16 1.75.66 1.16-.67.32-1.85z',
         stroke: 'currentColor', strokeWidth: 1.2, strokeLinejoin: 'round',

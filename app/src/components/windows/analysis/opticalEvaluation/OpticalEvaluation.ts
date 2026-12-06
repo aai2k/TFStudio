@@ -15,6 +15,7 @@ const { createElement: h, useCallback } = React;
 
 export function OpticalEvaluation({ c, theme, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const state = useOpticalEvaluation();
+    const [measure, setMeasure] = React.useState(false);
     const { setParams } = state;
     const fixRange = useCallback(
         ([from, to]: [number, number]) => setParams({ lambdaStart: from, lambdaEnd: to }),
@@ -33,14 +34,14 @@ export function OpticalEvaluation({ c, theme, t }: { c: Palette; theme?: unknown
         },
     });
     const props = {
-        ...state, c, theme, t, oe,
+        ...state, c, theme, t, oe, measure, setMeasure, hasSpectrum: !!state.data,
         notices: [rangeNotice].filter(Boolean),
         exportMenu,
     };
     return h(AnalysisWindow, { c },
         h(ControlBar, props),
         h(TargetToolbar, props),
-        h(ChartPanel, props),
+        h(ChartPanel, { ...props, key: state.design.id }),
         h(BadgeRow, { ...props, cone: true }),
         h(ResultsPanel, props),
     );

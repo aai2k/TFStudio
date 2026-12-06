@@ -1,6 +1,6 @@
 import { CURVE_GROUPS } from './model.js';
 import { CurveGroup } from './controls.js';
-import { activeFill } from '../chrome/controls.js';
+import { activeFill, rowButtonStyle } from '../chrome/controls.js';
 import { ControlRow } from '../chrome/layout.js';
 import { NoticeBadge } from '../chrome/popover.js';
 import { SetupPanel } from './SetupPanel.js';
@@ -8,10 +8,22 @@ import type { SetupProps } from './SetupPanel.js';
 import type { ComponentProps, Dispatch, SetStateAction } from 'react';
 
 declare const React: typeof import('react');
-type Words = SetupProps['oe'] & ComponentProps<typeof CurveGroup>['oe'] & { editTargetsTooltipOn: string; editTargetsTooltipOff: string; editTargets: string; targetsTooltipOn: string; targetsTooltipOff: string; targets: string; polAvg: string; polSShort: string; polPShort: string };
-type Props = SetupProps & { oe: Words; t: SetupProps['t'] & { analysisChrome: { notices: string } }; showCurves: Record<string, boolean>; toggleCurve: (key: string) => void; notices: ComponentProps<typeof NoticeBadge>['notices']; editMode: boolean; setEditMode: Dispatch<SetStateAction<boolean>>; showTargets: boolean; setShowTargets: Dispatch<SetStateAction<boolean>>; hasTargets: boolean };
+type Words = { measurement: { measure: string } } & SetupProps['oe'] & ComponentProps<typeof CurveGroup>['oe'] & { editTargetsTooltipOn: string; editTargetsTooltipOff: string; editTargets: string; targetsTooltipOn: string; targetsTooltipOff: string; targets: string; polAvg: string; polSShort: string; polPShort: string };
+type Props = SetupProps & { measure: boolean; hasSpectrum: boolean; setMeasure: (on: boolean) => void; oe: Words; t: SetupProps['t'] & { analysisChrome: { notices: string } }; showCurves: Record<string, boolean>; toggleCurve: (key: string) => void; notices: ComponentProps<typeof NoticeBadge>['notices']; editMode: boolean; setEditMode: Dispatch<SetStateAction<boolean>>; showTargets: boolean; setShowTargets: Dispatch<SetStateAction<boolean>>; hasTargets: boolean };
 
 const { createElement: h } = React;
+
+function MeasureButton({ c, oe, measure, setMeasure, hasSpectrum, editMode }: Props) {
+    const disabled = editMode || (!hasSpectrum && !measure);
+    const active = measure && !editMode;
+    return h('button', {
+        type: 'button', title: oe.measurement.measure, 'aria-label': oe.measurement.measure,
+        'aria-expanded': active, disabled, onClick: () => setMeasure(!measure),
+        style: { ...rowButtonStyle(c, { active, disabled }), width: 26, padding: 0, justifyContent: 'center' },
+    }, h('svg', { width: 15, height: 15, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('rect', { x: 1.5, y: 4.5, width: 13, height: 7, rx: 1.1, stroke: 'currentColor', strokeWidth: 1.2 }),
+        h('path', { d: 'M4.5 5v3M7 5v2M9.5 5v3M12 5v2', stroke: 'currentColor', strokeWidth: 1.1 })));
+}
 
 function EditTargetsButton({ c, oe, editMode, setEditMode }: Props) {
     return h('button', {
@@ -67,6 +79,7 @@ export function ControlBar(props: Props) {
     return h(ControlRow, {
         c,
         trailing: [
+            h(MeasureButton, { key: 'measure', ...props }),
             h(ShowTargetsButton, { key: 'targets', ...props }),
             h(EditTargetsButton, { key: 'edit', ...props }),
             h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),

@@ -1,3 +1,7 @@
+import { BandReadout } from './BandReadout.js';
+import { buildTableColumns } from './model.js';
+import type { BandMark, WavelengthBand } from './bandMeasurements.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { SpectrumChart } from './SpectrumChart.js';
 import { materialCoverageBands } from '../../../ui/chartOptions.js';
 import { uncoveredMaterialRegions } from '../../../../utils/materials/materialRange.js';
@@ -7,6 +11,7 @@ import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
 type ChartProps = ComponentProps<typeof SpectrumChart>;
 type Props = Omit<ChartProps, 'designId' | 'overlays' | 'materialBands' | 'spectralTitles' | 'curveLabels' | 'legendNames'> & {
+    measure: boolean; setMeasure: (on: boolean) => void; environment: { views: { number: number; design: SavedDesign }[] };
     design: { id?: string | number | null; measuredCurves?: ChartProps['overlays'] };
     rangeMaterials: Parameters<typeof uncoveredMaterialRegions>[0]; lamRange: { min: number; max: number };
     error?: string | null; busy?: boolean; showEmpty?: boolean; oe: typeof en.opticalEval; t: typeof en };
@@ -28,6 +33,16 @@ export function ChartPanel(props: Props) {
             t.materialRange.bandLabel),
         [rangeMaterials, lamRange, t],
     );
+    const [selection, selectBand] = React.useState<WavelengthBand | null>(null);
+    const [marked, setMarked] = React.useState<BandMark | null>(null);
+    const fullBand = useMemo<WavelengthBand>(() => [lamRange.min, lamRange.max], [lamRange.min, lamRange.max]);
+    const band = selection && selection[0] >= fullBand[0] && selection[1] <= fullBand[1] ? selection : fullBand;
+    const ready = !!data && !error && !busy;
+    const open = props.measure && !editMode;
+    const measuring = open && ready;
+    const columns = useMemo(() => open && data ? buildTableColumns(data, showCurves, undefined, yScale, oe.curveLabels) : [],
+        [open, data, showCurves, yScale, oe.curveLabels]);
+    const setBand = (band: WavelengthBand) => { selectBand(band); setMarked(null); };
     return h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' } },
             h(SpectrumChart, {
@@ -36,6 +51,9 @@ export function ChartPanel(props: Props) {
                 spectralUnit, overlays: design.measuredCurves, materialBands,
                 spectralTitles: t.spectralAxis, curveLabels: t.opticalEval.curveLabels, legendNames: t.legendNames,
                 onCreateTarget, onEditTarget, onDeleteTarget,
+                band: measuring && band !== fullBand ? band : null, marked: measuring ? marked : null,
+                onBand: measuring ? setBand : undefined,
+                onMeasure: !editMode && data ? () => props.setMeasure(true) : undefined,
             }),
             busy && h('div', {
                 className: 'tf-delayed-show',
@@ -60,7 +78,9 @@ export function ChartPanel(props: Props) {
                     color: c.textDim, fontSize: 12, fontStyle: 'italic',
                     background: c.bg
                 }
-            }, oe.noFrontLayers)
-        )
+            }, oe.noFrontLayers),
+            h(BandReadout, { c, data: data ?? null, columns, band, limits: fullBand, open, ready, spectralUnit,
+                views: props.environment.views, t, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
+        ),
     );
 }

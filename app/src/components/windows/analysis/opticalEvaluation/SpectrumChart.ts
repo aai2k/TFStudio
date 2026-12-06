@@ -1,12 +1,14 @@
+import { BandDrag } from './BandDrag.js';
+import type { BandMark, WavelengthBand } from './bandMeasurements.js';
 import { buildEditableTargetGeometry } from '../../../../utils/physics/spectrumTargets.js';
 import { drawChart, useChartTeardown } from '../../../ui/plotSurface.js';
 import { TargetEditorOverlay } from '../../../ui/TargetEditorOverlay.js';
 import { buildChartOption, curveColorFor, readableTargets } from './model.js';
 import { optionWavelengthRuling, wavelengthViewRuling } from './wavelengthZoom.js';
-import { logAxisZoomTicks } from './yScale.js';
+import { logAxisZoomTicks, plotPercent } from './yScale.js';
 import { plotMargin } from '../chrome/plot.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
-import type { EChartsType } from 'echarts';
+import type { EChartsType, LineSeriesOption } from 'echarts';
 import type { ComponentProps } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { createTargetOperands, editTargetOperands, deleteTargetOperand } from './model.js';
@@ -15,6 +17,7 @@ declare const React: typeof import('react');
 declare const echarts: typeof import('echarts');
 type Options = Parameters<typeof buildChartOption>[0];
 type Props = Omit<Options, 'targetsVisible' | 'curveColors' | 'paperColor' | 'bgColor' | 'gridColor' | 'textColor'> & {
+    onMeasure?: () => void; onBand?: (band: WavelengthBand) => void; band?: WavelengthBand | null; marked?: BandMark | null;
     designId: string | number | null | undefined; showTargets: boolean; c: Palette; theme?: unknown;
     editCurve?: string; editPol?: string; editKind?: string;
     onCreateTarget: (line: Parameters<typeof createTargetOperands>[0]['line']) => void;
@@ -27,6 +30,23 @@ type Option = ReturnType<typeof buildChartOption>;
 const { createElement: h, useCallback, useEffect, useMemo, useRef } = React;
 
 const AXES = { xAxisIndex: 0, yAxisIndex: 0 };
+
+function addBandOverlay(option: Option, { band, marked, c, yScale }: Props) {
+    if (!Array.isArray(option.series) || (!band && !marked)) return;
+    const crossing = marked && 'crossing' in marked ? marked.crossing : null;
+    const y = crossing ? plotPercent(yScale, marked && 'quantity' in marked ? marked.quantity : null)(crossing.value) : null;
+    const points = y != null && crossing ? [crossing.left, crossing.right].flatMap(x => x == null ? [] : [{ name: String(x), coord: [x, y] }]) : [];
+    const lines: NonNullable<LineSeriesOption['markLine']>['data'] =
+        marked && 'nm' in marked ? [{ xAxis: marked.nm }] : points.length === 2 ? [[points[0]!, points[1]!]] : [];
+    option.series.push({
+        type: 'line', data: [], silent: true, tooltip: { show: false },
+        markArea: band ? { silent: true, itemStyle: { color: c.accent, opacity: 0.1 },
+            data: [[{ xAxis: band[0] }, { xAxis: band[1] }]] } : undefined,
+        markLine: { silent: true, symbol: 'none', label: { show: false }, lineStyle: { color: c.accent }, data: lines },
+        markPoint: { silent: true, symbol: 'circle', symbolSize: 6, label: { show: false },
+            itemStyle: { color: c.accent }, data: points },
+    });
+}
 
 // The wavelength axis after a zoom: the visible span, read back through the
 // axes at the plot's left and right edges, ruled as the whole range is; the
@@ -119,6 +139,7 @@ export function SpectrumChart(props: Props) {
             overlays, curveColors, ...colors, editMode, editTool, yRange, yScale,
             spectralUnit, lamRange, materialBands, spectralTitles, curveLabels, legendNames,
         });
+        addBandOverlay(option, props);
         optionRef.current = option;
         const drawn = drawChart(divRef.current, chartRef, option);
         if (drawn && zoomListenerRef.current !== drawn) {
@@ -133,8 +154,11 @@ export function SpectrumChart(props: Props) {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: c.textDim },
     }, 'ECharts not loaded — check index.html');
 
-    return h('div', { style: { position: 'relative', width: '100%', height: '100%', minHeight: 200, overflow: 'hidden' } },
+    return h('div', { onContextMenu: event => {
+        if (props.onMeasure && !event.shiftKey) { event.preventDefault(); props.onMeasure(); }
+    }, style: { position: 'relative', width: '100%', height: '100%', minHeight: 200, overflow: 'hidden' } },
         h('div', { ref: divRef, style: { position: 'absolute', inset: 0 } }),
+        props.onBand && h(BandDrag, { chartRef, onBand: props.onBand, color: c.accent, range: lamRange }),
         h(TargetEditorOverlay, {
             chartRef,
             geometry: editableGeometry,

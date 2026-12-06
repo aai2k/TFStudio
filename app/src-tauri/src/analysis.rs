@@ -3,6 +3,7 @@
 //! the window reads. An operation is added here when the window that asks for it is copied.
 
 mod admittance;
+mod band_measurements;
 mod color;
 mod curves;
 mod edge;
@@ -45,6 +46,7 @@ pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>
         "meritPair" => merit_pair(payload, catalogs),
         "meritTimeline" => merit_timeline(payload, catalogs),
         "opticalSpectra" => optical_spectra(payload, catalogs),
+        "bandMeasurements" => band_measurements::measure(payload, catalogs),
         "statusMonitors" => status_monitors(payload, catalogs),
         "admittanceLoci" => admittance::loci(payload, catalogs),
         "colorReports" => color::reports(payload, catalogs),
