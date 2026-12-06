@@ -4,9 +4,10 @@ import { fromNm, spectralRangeControl, toNm } from '../../../../utils/physics/sp
 
 export type WavelengthBand = readonly [number, number];
 export type Extremum = { nm: number; value: number; peak: boolean };
+export type ExtremumBracket = { band: WavelengthBand; peak: boolean };
 export type LevelCrossing = { level: number; value: number; left: number | null; right: number | null; width: number | null };
 export type BandMark = { nm: number } | { crossing: LevelCrossing; quantity: string };
-export type Reading = Record<Metric, number | null> & { levels: LevelCrossing[] };
+export type Reading = Record<Metric, number | null> & { levels: LevelCrossing[]; extrema?: Extremum[] };
 export type Metric = typeof METRICS[number];
 export const METRICS = ['peak', 'peakAt', 'center', 'mean', 'minimum', 'minimumAt'] as const;
 export const nmMetric = (key: Metric) => key === 'peakAt' || key === 'center' || key === 'minimumAt';
@@ -47,9 +48,9 @@ export function crossingWidth(row: LevelCrossing, unit: string) {
     return unit === 'nm' ? row.width : Math.abs(fromNm(row.right, unit) - fromNm(row.left, unit));
 }
 
-/** A flat extremum is listed once at its middle sample. Endpoints and gaps have no two-sided extremum. */
-export function sampledExtrema(lambda: number[], values: number[], [low, high]: WavelengthBand): Extremum[] {
-    const found: Extremum[] = [];
+/** Bracket each turning point with its neighbors, including both sides of any flat run. */
+export function bracketExtrema(lambda: number[], values: number[], [low, high]: WavelengthBand): ExtremumBracket[] {
+    const found: ExtremumBracket[] = [];
     let i = 1;
     while (i < values.length - 1) {
         const start = i;
@@ -57,11 +58,11 @@ export function sampledExtrema(lambda: number[], values: number[], [low, high]: 
         while (i + 1 < values.length && values[i + 1] === value) i++;
         const before = values[start - 1]!;
         const after = values[i + 1]!;
-        const nm = lambda[Math.floor((start + i) / 2)]!;
+        const from = lambda[start - 1]!, to = lambda[i + 1]!;
         const peak = before < value && value > after;
         const valley = before > value && value < after;
-        if (nm >= low && nm <= high && (peak || valley) && [before, value, after].every(Number.isFinite)) {
-            found.push({ nm, value, peak });
+        if (from < high && to > low && (peak || valley) && [before, value, after].every(Number.isFinite)) {
+            found.push({ band: [from, to], peak });
         }
         i++;
     }

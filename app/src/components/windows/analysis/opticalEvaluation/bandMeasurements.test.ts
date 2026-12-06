@@ -1,13 +1,14 @@
 import { expect, it } from 'vitest';
-import { bandRangeText, crossingWidth, parseBand, parseLevels, sampledExtrema } from './bandMeasurements.js';
+import { bandRangeText, bracketExtrema, crossingWidth, parseBand, parseLevels } from './bandMeasurements.js';
 
-it('lists one point per plateau, skips gaps and leaves out one-sided endpoints', () => {
+it('brackets each turning point once and leaves out gaps and one-sided endpoints', () => {
     const lambda = Array.from({ length: 10 }, (_, i) => 500 + i);
     const y = [0, 1, 1, 0.4, 0.2, 0.4, NaN, 0, 1, 1];
-    expect(sampledExtrema(lambda, y, [500, 509])).toEqual([
-        { nm: 501, value: 1, peak: true }, { nm: 504, value: 0.2, peak: false },
+    expect(bracketExtrema(lambda, y, [500, 509])).toEqual([
+        { band: [500, 503], peak: true }, { band: [503, 505], peak: false },
     ]);
-    expect(sampledExtrema(lambda, y, [502, 507])).toHaveLength(1);
+    expect(bracketExtrema(lambda, y, [502, 507])).toHaveLength(2);
+    expect(bracketExtrema(lambda, y, [503, 507])).toEqual([{ band: [503, 505], peak: false }]);
 });
 
 it('keeps strict band limits and decimal wavelengths entered by hand', () => {

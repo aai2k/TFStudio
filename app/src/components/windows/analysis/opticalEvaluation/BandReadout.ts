@@ -5,7 +5,7 @@ import { DEFAULT_CROSSING_FLAG } from '../../../../utils/synthesis/qualifiers.js
 import { fromNm, spectralSymbol, type SpectralUnitId } from '../../../../utils/physics/spectralAxis.js';
 import { BandWindow } from './BandWindow.js';
 import { BandFields, BandRange } from './BandFields.js';
-import { METRICS, crossingWidth, formatReading, nmMetric, sampledExtrema, type BandMark, type LevelCrossing, type Metric, type Reading, type WavelengthBand } from './bandMeasurements.js';
+import { METRICS, bracketExtrema, crossingWidth, formatReading, nmMetric, type BandMark, type Extremum, type LevelCrossing, type Metric, type Reading, type WavelengthBand } from './bandMeasurements.js';
 import type { buildTableColumns } from './model.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
@@ -25,7 +25,7 @@ const columnId = (column: Column) => [column.env?.number, column.theta, column.c
 const pageSize = 25;
 
 function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
-    rows: ReturnType<typeof sampledExtrema>; t: typeof en; onPick: (nm: number) => void; c: Palette; spectralUnit: SpectralUnitId;
+    rows: Extremum[]; t: typeof en; onPick: (nm: number) => void; c: Palette; spectralUnit: SpectralUnitId;
     stale: boolean;
 }) {
     const words = t.opticalEval.measurement;
@@ -37,7 +37,7 @@ function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
     const copy = useCsvExport(() => [header, ...rows.map(row =>
         [label(row.peak), fromNm(row.nm, spectralUnit), row.value * 100])].map(row => row.join('\t')).join('\n'), () => '');
     return h('details', { className: 'oe-band-extrema' },
-        h('summary', null, words.extrema + ' (' + rows.length + ')'),
+        h('summary', { title: words.extremaTip }, words.extrema + ' (' + rows.length + ')'),
         !rows.length ? words.noExtrema : h(React.Fragment, null,
             h(ActionButton, { c, onClick: copy.copyCSV, disabled: stale, label: copy.copied ? t.opticalEval.csvCopied : words.copy }),
             pages > 1 && h('span', null,
@@ -120,20 +120,21 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
     const aoi = column?.theta;
     const setup = useMemo(() => ({ design, curve, aoi, notch, absolute, levels, flag }),
         [design, curve, aoi, notch, absolute, levels, flag]);
-    const { result, displayedBand, pending, reply, error } = useBandMeasurement(open && ready, setup, band);
+    const brackets = useMemo(() => extrema && data && column ? bracketExtrema(data.lambda, column.ys, band) : undefined,
+        [extrema, data, column, band]);
+    const { result, pending, reply, error } = useBandMeasurement(open && ready, setup, band, brackets);
     const stale = pending && result != null;
-    const items = useMemo(() => extrema && data && column ? sampledExtrema(data.lambda, column.ys, displayedBand) : [],
-        [extrema, data, column, displayedBand]);
+    const items = extrema ? result?.extrema : undefined;
     const crossing = pickMarkedCrossing(result, selection);
     useLayoutEffect(() => {
         if (!pending && crossing && curve) {
             onMark({ crossing, quantity: curve });
-        } else if (!pending && result && 'nm' in selection && items.some(item => item.nm === selection.nm)) {
+        } else if (!pending && 'nm' in selection && items?.some(item => item.nm === selection.nm)) {
             onMark(selection);
         } else {
             onMark(null);
         }
-    }, [pending, curve, result, crossing, items, selection, onMark]);
+    }, [pending, curve, crossing, items, selection, onMark]);
 
     const toggleMetric = (key: Metric) => setMetrics(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key]);
     const toggleSettings = () => setSettings(current => !current);
@@ -159,7 +160,7 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
             h(BandMetrics, { result, metrics, t, spectralUnit: displayUnit }),
             h(CrossingTable, { rows: result?.levels, levels, basis, absolute, spectralUnit, chosen: crossing?.level,
                 onPick: row => select({ level: row.level }), words, stale }),
-            extrema && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }), stale })));
+            items && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }), stale })));
 }
 
 function measurementStatus(words: typeof en.opticalEval.measurement, reply: ReturnType<typeof useBandMeasurement>['reply'],

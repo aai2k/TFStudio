@@ -1708,7 +1708,8 @@ const locale: LocaleShape<typeof en> = {
   opticalEval: {
     measurement: {
       measure: 'Измерить',
-      extrema: 'Пики и минимумы по отсчётам',
+      extrema: 'Пики и минимумы',
+      extremaTip: 'Уточняет положение локальных пиков и минимумов, найденных на сетке графика.',
       noExtrema: 'В диапазоне нет локальных экстремумов',
       value: 'Значение',
       copy: 'Копировать список',

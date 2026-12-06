@@ -2098,7 +2098,8 @@ const locale: LocaleShape<typeof en> = {
   opticalEval: {
     measurement: {
       measure: '测量',
-      extrema: '采样点的峰谷',
+      extrema: '峰和谷',
+      extremaTip: '细化从绘图采样点找到的局部峰谷位置。',
       noExtrema: '此波段无局部极值',
       value: '数值',
       copy: '复制列表',

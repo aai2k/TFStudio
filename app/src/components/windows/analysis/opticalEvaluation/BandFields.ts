@@ -92,5 +92,6 @@ export function BandFields(props: SettingsProps) {
         h('fieldset', null, h('legend', null, words.fields),
             ...METRICS.map(key => h('label', { key },
                 h('input', { type: 'checkbox', checked: metrics.includes(key), onChange: () => toggleMetric(key) }), words.metrics[key])),
-            h('label', null, h('input', { type: 'checkbox', checked: extrema, onChange: e => setExtrema(e.currentTarget.checked) }), words.extrema)));
+            h('label', { title: words.extremaTip },
+                h('input', { type: 'checkbox', checked: extrema, onChange: e => setExtrema(e.currentTarget.checked) }), words.extrema)));
 }

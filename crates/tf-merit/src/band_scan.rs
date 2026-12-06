@@ -9,7 +9,7 @@
 
 use crate::context::Context;
 use crate::error::RowError;
-use crate::extremum::find_band_extremum_up_to;
+use crate::extremum::{Extremum, find_band_extremum_up_to, search_grid_count};
 use crate::operand::{Channel, Operand, Pol};
 use crate::sampling::flag_step_nm;
 use serde_json::json;
@@ -246,6 +246,66 @@ pub fn band_crossings_up_to<'a>(
     if count > limit {
         return Err(RowError::TooManySamples { limit });
     }
+    let found =
+        find_band_extremum_up_to(&extremum_row(scan), context, limit).expect("an extremum row")?;
+    let mut crossings = BandCrossings {
+        context,
+        scan,
+        count,
+        low: scan.lambda_start.min(scan.lambda_end),
+        high: scan.lambda_start.max(scan.lambda_end),
+        peak_nm: found.lambda_nm,
+        peak_value: 0.0,
+        level: crossing_level(scan.level),
+        level_value: 0.0,
+    };
+    crossings.peak_value = crossings.at(found.lambda_nm);
+    Ok(crossings.at_level(crossings.level, false))
+}
+
+/// Refine each bracket of a plotted turning point with the band's model.
+pub fn refine_band_extrema_up_to(
+    scan: &BandScan,
+    context: &Context,
+    brackets: impl IntoIterator<Item = ([f64; 2], bool)>,
+    limit: usize,
+) -> Result<Vec<(bool, Extremum)>, RowError> {
+    let low = scan.lambda_start.min(scan.lambda_end);
+    let high = scan.lambda_start.max(scan.lambda_end);
+    let mut remaining = limit;
+    let mut extrema = Vec::new();
+    for ([left, right], peak) in brackets {
+        let valid_bracket = left > 0.0 && left < right && right.is_finite();
+        let overlaps_band = left < high && low < right;
+        if !valid_bracket || !overlaps_band {
+            continue;
+        }
+        let row = extremum_row(&BandScan {
+            lambda_start: left,
+            lambda_end: right,
+            notch: !peak,
+            ..*scan
+        });
+        let count = search_grid_count(&row, context);
+        if count > remaining {
+            return Err(RowError::TooManySamples { limit });
+        }
+        remaining -= count;
+        let found = find_band_extremum_up_to(&row, context, count).expect("an extremum row")?;
+        // Both neighbors establish a turning point, even when the band clips its bracket.
+        if left < found.lambda_nm
+            && found.lambda_nm < right
+            && (low..=high).contains(&found.lambda_nm)
+            && found.value.is_finite()
+        {
+            extrema.push((peak, found));
+        }
+    }
+    extrema.sort_by(|(_, a), (_, b)| a.lambda_nm.total_cmp(&b.lambda_nm));
+    Ok(extrema)
+}
+
+fn extremum_row(scan: &BandScan) -> Operand {
     let letter = match scan.channel {
         Channel::T => 'T',
         Channel::R => 'R',
@@ -263,19 +323,5 @@ pub fn band_crossings_up_to<'a>(
     if let Some(flag) = scan.flag {
         row["flag"] = json!(flag);
     }
-    let found = find_band_extremum_up_to(&Operand::from_value(&row), context, limit)
-        .expect("an extremum row")?;
-    let mut crossings = BandCrossings {
-        context,
-        scan,
-        count,
-        low: scan.lambda_start.min(scan.lambda_end),
-        high: scan.lambda_start.max(scan.lambda_end),
-        peak_nm: found.lambda_nm,
-        peak_value: 0.0,
-        level: crossing_level(scan.level),
-        level_value: 0.0,
-    };
-    crossings.peak_value = crossings.at(found.lambda_nm);
-    Ok(crossings.at_level(crossings.level, false))
+    Operand::from_value(&row)
 }

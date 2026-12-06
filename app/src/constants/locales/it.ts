@@ -2115,7 +2115,8 @@ const locale: LocaleShape<typeof en> = {
   opticalEval: {
     measurement: {
       measure: 'Misura',
-      extrema: 'Massimi e minimi campionati',
+      extrema: 'Massimi e minimi',
+      extremaTip: 'Affina la posizione dei massimi e minimi locali trovati nei campioni del grafico.',
       noExtrema: 'Nessun estremo locale nella banda',
       value: 'Valore',
       copy: 'Copia elenco',

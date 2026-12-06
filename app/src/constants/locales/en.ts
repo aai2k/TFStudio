@@ -1746,7 +1746,8 @@ export default {
   opticalEval: {
     measurement: {
       measure: 'Measure',
-      extrema: 'Sampled peaks and valleys',
+      extrema: 'Peaks and valleys',
+      extremaTip: 'Refine local peaks and valleys found in the plotted samples.',
       noExtrema: 'No local extrema in this band',
       value: 'Value',
       copy: 'Copy list',

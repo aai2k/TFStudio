@@ -5,7 +5,7 @@ use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_merit::{
     BandScan, Channel, Context, DEFAULT_CROSSING_FLAG, Operand, Pol, RowError, band_crossings_up_to,
-    band_row_count, evaluate_in,
+    band_row_count, evaluate_in, refine_band_extrema_up_to,
 };
 
 // Keep sub-nanometre searches available across ordinary spectral bands while
@@ -23,6 +23,13 @@ struct Request {
     notch: bool,
     absolute: bool,
     levels: Vec<f64>,
+    extremum_brackets: Option<Vec<ExtremumBracket>>,
+}
+
+#[derive(Deserialize)]
+struct ExtremumBracket {
+    band: [f64; 2],
+    peak: bool,
 }
 
 fn curve(key: &str) -> Option<(Channel, Pol)> {
@@ -116,11 +123,28 @@ fn read_band(
             })
         })
         .collect();
-    Ok(json!({
+    let mut reading = json!({
         "peak": peak.peak_value * 100.0, "peakAt": peak.peak_nm,
         "minimum": minimum.peak_value * 100.0, "minimumAt": minimum.peak_nm,
         "center": center, "mean": mean, "levels": levels,
-    }))
+    });
+    if let Some(brackets) = &request.extremum_brackets {
+        let extrema = refine_band_extrema_up_to(
+            &peak_scan,
+            context,
+            brackets.iter().map(|bracket| (bracket.band, bracket.peak)),
+            MAX_SAMPLES,
+        )?;
+        reading["extrema"] = Value::Array(
+            extrema
+                .into_iter()
+                .map(|(peak, point)| {
+                    json!({ "peak": peak, "nm": point.lambda_nm, "value": point.value })
+                })
+                .collect(),
+        );
+    }
+    Ok(reading)
 }
 
 #[cfg(test)]
@@ -187,6 +211,33 @@ mod tests {
         assert!(clipped["levels"][0]["left"].is_number());
         assert!(clipped["levels"][0]["right"].is_null());
         assert!(clipped["levels"][0]["width"].is_null());
+    }
+
+    #[test]
+    fn local_turning_points_are_refined_and_sorted_within_the_band() {
+        let mut payload = bandpass();
+        let single_peak = measure(payload.clone(), None).unwrap();
+        assert!(single_peak.get("extrema").is_none());
+        payload["band"] = json!([400.0, 800.0]);
+        payload["extremumBrackets"] = json!([
+            { "band": [549.5, 550.5], "peak": true },
+            { "band": [497.0, 501.0], "peak": false },
+            { "band": [360.0, 361.0], "peak": true }
+        ]);
+        let reading = measure(payload.clone(), None).unwrap();
+        let items = reading["extrema"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["peak"], json!(false));
+        assert_eq!(items[1]["peak"], json!(true));
+        let local_peak = items[1]["nm"].as_f64().unwrap();
+        assert!((local_peak - single_peak["peakAt"].as_f64().unwrap()).abs() < 1e-5);
+        assert!((local_peak - 550.0).abs() > 0.001);
+        let value = items[1]["value"].as_f64().unwrap() * 100.0;
+        assert!((value - single_peak["peak"].as_f64().unwrap()).abs() < 1e-7);
+
+        payload["band"] = json!([local_peak + 0.01, 700.0]);
+        let clipped = measure(payload, None).unwrap();
+        assert_eq!(clipped["extrema"], json!([]));
     }
 
     #[test]

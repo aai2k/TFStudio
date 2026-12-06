@@ -271,10 +271,14 @@ fn search_count(op: &Operand, ctx: &Context) -> usize {
     })
 }
 
+pub(crate) fn search_grid_count(op: &Operand, ctx: &Context) -> usize {
+    extremum_grid_count(op, Some(search_count(op, ctx)))
+}
+
 /// The step, nm, of the grid the row's search starts from on this design: 0 for a band of one
 /// sample.
 pub(crate) fn search_step_nm(op: &Operand, ctx: &Context) -> f64 {
-    let n = extremum_grid_count(op, Some(search_count(op, ctx)));
+    let n = search_grid_count(op, ctx);
     if n > 1 {
         (op.lambda_end - op.lambda_start).abs() / (n - 1) as f64
     } else {
@@ -303,7 +307,7 @@ pub(crate) fn find_band_extremum_up_to(
     limit: usize,
 ) -> Option<Result<Extremum, RowError>> {
     let spec = spec_of(op)?;
-    let count = extremum_grid_count(op, Some(search_count(op, ctx)));
+    let count = search_grid_count(op, ctx);
     if count > limit {
         return Some(Err(RowError::TooManySamples { limit }));
     }

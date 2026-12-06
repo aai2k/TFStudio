@@ -1,6 +1,6 @@
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
-import type { Reading, WavelengthBand } from './bandMeasurements.js';
+import type { ExtremumBracket, Reading, WavelengthBand } from './bandMeasurements.js';
 
 declare const React: typeof import('react');
 const { useMemo } = React;
@@ -9,11 +9,11 @@ type Setup = {
     design: SavedDesign | undefined; curve: string | undefined; aoi: number | undefined;
     notch: boolean; absolute: boolean; levels: number[]; flag: number;
 };
-type Request = Setup & { band: WavelengthBand };
+type Request = Setup & { band: WavelengthBand; extremumBrackets: ExtremumBracket[] | undefined };
 type Answer = Reading | { sampleLimit: number };
 
-export function useBandMeasurement(open: boolean, setup: Setup, band: WavelengthBand) {
-    const request = useMemo<Request>(() => ({ ...setup, band }), [setup, band]);
+export function useBandMeasurement(open: boolean, setup: Setup, band: WavelengthBand, extremumBrackets: ExtremumBracket[] | undefined) {
+    const request = useMemo<Request>(() => ({ ...setup, band, extremumBrackets }), [setup, band, extremumBrackets]);
     const active = open && !!setup.design && !!setup.curve;
     const reading = useAnalysisEvaluation<Answer, Request>(active, 'bandMeasurements', request);
     const previous = reading.payload;
@@ -25,7 +25,6 @@ export function useBandMeasurement(open: boolean, setup: Setup, band: Wavelength
     const result = data && 'levels' in data ? data : null;
     return {
         result,
-        displayedBand: result && previous ? previous.band : band,
         pending,
         reply: answered ? reading.data : null,
         error: answered ? reading.error : null,
