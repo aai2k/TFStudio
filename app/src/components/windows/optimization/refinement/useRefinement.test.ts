@@ -145,6 +145,57 @@ it('keeps the Run button mounted and shows the optical merit reported by the act
     }
 });
 
+it.each([
+    { method: 'sqp', completed: true, useRecord: true },
+    { method: 'sqp', completed: false, useRecord: false },
+    { method: 'all', completed: true, useRecord: false },
+    { method: 'dls-multi', completed: true, useRecord: false },
+])('uses the full trend only for a completed run of one method ($method, completed=$completed)', async ({ method, completed, useRecord }) => {
+    const designContext = {
+        design: { id: 'refinement-trend', frontLayers: [], backLayers: [],
+            meritOperands: [{ id: 'limit', type: 'MNT', enabled: true, target: 5, weight: 1 }] },
+        beginOptimization: vi.fn(), endOptimization: vi.fn(), updateDesign: vi.fn(),
+    } as unknown as ContextType<typeof DesignContext>;
+    const sampled = [{ iter: 0, mf: 0.06 }, { iter: 29, mf: 0.001 }];
+    const recorded = [sampled[0]!, { iter: 8, mf: 0.001 }, sampled[1]!];
+    let finish!: (value: Awaited<ReturnType<typeof solver.runRefinement>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof solver.runRefinement>>>(resolve => { finish = resolve; });
+    const run = vi.spyOn(solver, 'runRefinement').mockImplementation((_design, _rows, _settings, hooks) => {
+        hooks?.onStart?.({ seed: null });
+        hooks?.onProgress?.({ iter: 29, mfHistory: sampled });
+        return pending;
+    });
+    const { result, unmount } = renderHook(() => useRefinement({ t: en }), {
+        wrapper: ({ children }: { children: ReactNode }) => createElement(DesignContext.Provider, { value: designContext }, children),
+    });
+    try {
+        act(() => result.current.onMethod(method));
+        act(() => result.current.onRun());
+        expect(result.current.plotHistory).toEqual(sampled);
+        const row = {
+            method: method === 'all' ? 'sqp' : method, iter: 29, mf: 0.001, omf: 0.001,
+            layerSide: 'frontLayers' as const, frontLayers: [], backLayers: [], mfHistory: recorded,
+            ...(method === 'dls-multi' ? { restarts: 2 } : {}),
+        };
+        await act(async () => {
+            run.mock.lastCall?.[3]?.onRecord?.(row);
+            finish({
+                completed, stopReason: completed ? 'stalled' : 'stopped', iter: 29, mf: 0.001, omf: 0.001,
+                mfInitial: 0.06, omfInitial: 0.06, frontLayers: [], backLayers: [], seed: null,
+            });
+        });
+        expect(result.current.plotHistory).toEqual(useRecord ? recorded : sampled);
+        const entry = result.current.histEntries[0]!;
+        act(() => result.current.onSelectHistory(entry));
+        expect(result.current.plotHistory).toEqual(recorded);
+        act(() => result.current.onSelectHistory(entry));
+        expect(result.current.plotHistory).toEqual(useRecord ? recorded : sampled);
+    } finally {
+        unmount();
+        run.mockRestore();
+    }
+});
+
 it('lets only one Refinement copy write a design, including after Stop while its solver unwinds', async () => {
     const updateDesign = vi.fn();
     const context = { design: { id: 'writer-test', frontLayers: [], backLayers: [],

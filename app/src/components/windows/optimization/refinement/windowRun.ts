@@ -20,7 +20,7 @@ type Result = Awaited<ReturnType<typeof runRefinement>>;
 type Side = 'frontLayers' | 'backLayers';
 type Ref<T> = RefObject<T>;
 type Context = { methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setRestartIdx: (value: number) => void; t: typeof en };
-type Run = { sides: Side[]; method: string | string[]; num: number | null; isCurrent: () => boolean; onDesign: () => boolean };
+type Run = { sides: Side[]; method: string | string[]; num: number | null; fullTrend: HistoryEntry['mfHistory'] | null; isCurrent: () => boolean; onDesign: () => boolean };
 
 // Readout values a run reports, and the setter that shows each.
 const PATCH_SETTERS = [
@@ -95,6 +95,11 @@ function showProgress(ctx: Context, patch: Progress, run: Run) {
 // to (HistoryPanel.js groups the rows by it): the run's number and the method
 // setting it ran with.
 function recordRow(ctx: Context, row: RecordRow, run: Run) {
+    // The full method history fills gaps between throttled progress samples.
+    // For multiple methods or restarts, the live plot tracks the wider run.
+    if (typeof run.method === 'string' && run.method !== 'all' && row.restarts == null) {
+        run.fullTrend = row.mfHistory;
+    }
     const tr = ctx.t.refinement;
     const stacks = Object.fromEntries(run.sides.map(side => [side, row[side] || []]));
     const name = (tr.methods as Record<string, string>)[row.method] || row.method;
@@ -124,6 +129,7 @@ function endWindowRun(ctx: Context, result: Result | { completed: false; stopRea
     ctx.setRunning(false);
     ctx.setRestartIdx(0);
     if (!run.onDesign()) return;
+    if (result.completed && run.fullTrend?.length) ctx.setMfHistory(run.fullTrend);
     if (result.completed && 'frontLayers' in result && result.frontLayers) {
         ctx.updateDesignRef.current({ frontLayers: result.frontLayers, backLayers: result.backLayers as SavedLayer[] }, { transient: true });
         ctx.lastBestRef.current = bestRecord(result, run.sides);
@@ -153,6 +159,7 @@ export function startWindowRun(ctx: Context) {
         sides: optimizedSides(design.surfaceMode),
         method: settings.method,
         num: null,
+        fullTrend: null,
         isCurrent: () => ctx.activeRunRef.current === controller && writer.current(),
         onDesign: () => run.isCurrent() && ctx.designRef.current?.id === design.id,
     };
