@@ -5,6 +5,9 @@ import { markProvisional, useSpecificationResults } from './useSpecificationResu
 import { useSpecVerdictResults } from '../../../SpecVerdict.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
+import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
+import { makeQualifier } from '../../../../utils/synthesis/qualifiers.js';
+import { useSpecificationState } from './useSpecificationState.js';
 import type { ContextType, ReactNode } from 'react';
 
 const live = vi.hoisted(() => ({ design: { id: 'test', referenceWavelength: 550 }, preview: true }));
@@ -39,6 +42,31 @@ function controlledBackend() {
         act(async () => calls[index]!.reply([{ value, pass: true }]));
     return { calls, finish };
 }
+
+it('opens and returns to a design without saved checks', async () => {
+    live.preview = false;
+    const { calls, finish } = controlledBackend();
+    const empty = makeDefaultDesign('New Design', 'empty');
+    const checked = { ...makeDefaultDesign('Witness', 'witness'), qualifiers: [makeQualifier({ kind: 'T_AVG' })] };
+    const updateDesign = vi.fn();
+    const { result, rerender } = renderHook(
+        (design: Parameters<typeof useSpecificationState>[0]['design']) => useSpecificationState({ design, updateDesign }),
+        { initialProps: empty },
+    );
+    expect(result.current.qualifiers).toEqual([]);
+    expect(result.current.results).toEqual([]);
+    expect(calls).toHaveLength(0);
+
+    rerender(checked);
+    expect(calls).toHaveLength(1);
+    await finish(0, 0.95);
+    expect(result.current.results).toEqual([{ value: 0.95, pass: true }]);
+
+    rerender(empty);
+    expect(result.current.qualifiers).toEqual([]);
+    expect(result.current.results).toEqual([]);
+    expect(calls).toHaveLength(1);
+});
 
 it('shows coarse results during a run with only one sample in flight, then switches to the fine result', async () => {
     vi.useFakeTimers();

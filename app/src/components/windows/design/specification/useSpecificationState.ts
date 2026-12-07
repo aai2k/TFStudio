@@ -20,6 +20,7 @@ import { useSpecificationResults } from './useSpecificationResults.js';
 import { useWindowSession } from '../../windowSession.js';
 
 const { useCallback, useMemo, useRef } = React;
+const NO_QUALIFIERS: Qualifier[] = [];
 
 export function addQualifierTo(qualifiers: Qualifier[], writeQualifiers: Writer, setSelectedId: Select, kind: string | null | undefined, design: Design) {
     const k = kind || 'T_AVG';
@@ -113,7 +114,7 @@ function applyBuiltinPresetTo(qualifiers: Qualifier[], writeQualifiers: Writer, 
 
 export function useSpecificationState({ design, updateDesign, checkpoint }: { design: Design; updateDesign: Update; checkpoint?: (() => void) | null }) {
     // Source of truth: design.qualifiers (persisted in .tfs).
-    const qualifiers = design?.qualifiers || [];
+    const qualifiers = design?.qualifiers ?? NO_QUALIFIERS;
 
     const results = useSpecificationResults(qualifiers);
 
