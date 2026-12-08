@@ -66,7 +66,7 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
         ? views.map(({ number }, index) => ({ number, design: plottedDesigns[index]! }))
         : [], [plottedDesigns, views]);
     const exportData = result.payload === payload ? data : null;
-    return { data, exportData, spectrumViews, error: result.error, busy: !compatible || result.busy };
+    return { data, exportData, spectrumViews, error: result.errorDetail || result.error, busy: !compatible || result.busy };
 }
 
 // `shownRows` are the merit rows the plot draws, the ones a drawn or dragged

@@ -43,6 +43,16 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it('shows the backend reason when Optical Evaluation cannot read a design', async () => {
+    const design = { ...designWithEnvironments(), cone: { enabled: false } };
+    const reason = 'This design is not in the .tfs format: invalid layer data';
+    deferredBackend({ analysisEvaluate: vi.fn().mockRejectedValue(reason) });
+    render(h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(OpticalEvaluation, { c: getPalette('Light'), t: en })));
+    expect(await screen.findByText(reason)).toBeTruthy();
+});
+
 it('blocks Optical Evaluation CSV until the selected environments have been calculated', async () => {
     const design = designWithEnvironments();
     const spectrumSaveFile = vi.fn().mockResolvedValue({ success: false });

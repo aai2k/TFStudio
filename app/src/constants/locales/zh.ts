@@ -2069,8 +2069,8 @@ const locale: LocaleShape<typeof en> = {
     },
   },
   analysisEvaluation: {
-    computing: '正在计算锥响应…',
-    failed: '锥响应计算失败。',
+    computing: '正在计算…',
+    failed: '计算失败。',
   },
   materialResolution: {
     banner: (n) => `${n} 种材料不可用 — 计算被阻止`,

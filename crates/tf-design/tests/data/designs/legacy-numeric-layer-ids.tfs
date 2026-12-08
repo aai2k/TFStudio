@@ -1,0 +1,16 @@
+{
+  "tfs_version": "1.0",
+  "id": "legacy-numeric-layer-ids",
+  "name": "Legacy numeric layer IDs",
+  "incidentMedium": "Air",
+  "substrate": { "material": "BK7", "thickness": 1.0 },
+  "exitMedium": "Air",
+  "surfaceMode": "front_only",
+  "frontLayers": [
+    { "id": "l-front", "material": "MgF2", "thickness": 100.0 },
+    { "id": 42, "material": "SiO2", "thickness": 90.0 }
+  ],
+  "backLayers": [
+    { "id": 1700000000000.3157, "material": "MgF2", "thickness": 95.0 }
+  ]
+}

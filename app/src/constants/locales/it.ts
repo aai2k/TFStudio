@@ -2084,8 +2084,8 @@ const locale: LocaleShape<typeof en> = {
     },
   },
   analysisEvaluation: {
-    computing: 'Calcolo della risposta in cono…',
-    failed: 'Calcolo della risposta in cono non riuscito.',
+    computing: 'Calcolo in corso…',
+    failed: 'Calcolo non riuscito.',
   },
   materialResolution: {
     banner: (n) => `${n} material${n === 1 ? 'e non disponibile' : 'i non disponibili'}, quindi i calcoli sono bloccati`,

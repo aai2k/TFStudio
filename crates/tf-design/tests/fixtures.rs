@@ -1,7 +1,6 @@
-//! Every design file of the JavaScript app's test corpus (28 files, written by
-//! releases 1.0.0 to 2.0.1 and by other programs): each one reads, writes back with
-//! every field it had, and the fields the corpus says a save must keep survive.
-//! `tools/reference/spectra.mjs` copies the files and the corpus manifest.
+//! Designs from the JavaScript app's test corpus and file format regressions.
+//! Each design reads and writes back with the fields the file format preserves.
+//! `tools/reference/spectra.mjs` copies the original corpus and its manifest.
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -63,14 +62,23 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// What the file holds once a load has filled in an absent layer list as empty and
-/// dropped the version.
+/// What the file holds once a load has filled absent layer lists, converted numeric
+/// layer IDs to strings and dropped the version.
 fn as_loaded(mut file: Value) -> Value {
     let map = file.as_object_mut().unwrap();
     map.shift_remove("tfs_version");
     for side in ["frontLayers", "backLayers"] {
-        if map.get(side).is_none_or(Value::is_null) {
-            map.insert(side.to_string(), Value::Array(Vec::new()));
+        match map.get_mut(side).and_then(Value::as_array_mut) {
+            Some(layers) => {
+                for layer in layers {
+                    if let Some(id) = layer["id"].as_number() {
+                        layer["id"] = Value::String(id.to_string());
+                    }
+                }
+            }
+            None => {
+                map.insert(side.to_string(), Value::Array(Vec::new()));
+            }
         }
     }
     file
@@ -78,7 +86,7 @@ fn as_loaded(mut file: Value) -> Value {
 
 #[test]
 fn the_corpus_is_all_there() {
-    assert_eq!(fixtures().len(), 28);
+    assert_eq!(fixtures().len(), 29);
 }
 
 #[test]

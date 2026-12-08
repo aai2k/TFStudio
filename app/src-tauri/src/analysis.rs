@@ -263,6 +263,26 @@ mod tests {
     }
 
     #[test]
+    fn optical_spectra_accept_legacy_ids_even_on_the_ignored_coating() {
+        let legacy: Value = serde_json::from_str(include_str!(
+            "../../../crates/tf-design/tests/data/designs/legacy-numeric-layer-ids.tfs"
+        ))
+        .unwrap();
+        let mut current = legacy.clone();
+        current["frontLayers"][1]["id"] = json!("42");
+        current["backLayers"][0]["id"] = json!("1700000000000.3157");
+        for mode in ["front", "total"] {
+            let payload = json!({
+                "designs": [legacy, current],
+                "evalModes": [mode, mode],
+                "params": { "lambdas": [450, 550, 650], "thetas": [0, 30] },
+            });
+            let spectra = evaluate("opticalSpectra", payload, None).unwrap();
+            assert_eq!(spectra[0], spectra[1], "{mode}");
+        }
+    }
+
+    #[test]
     fn a_listed_set_of_wavelengths_is_used_as_it_is() {
         let payload = json!({
             "designs": [coated(100.0)], "evalModes": ["front"],

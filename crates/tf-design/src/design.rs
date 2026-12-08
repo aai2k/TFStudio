@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Number, Value};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use web_time::{SystemTime, UNIX_EPOCH};
@@ -81,7 +81,11 @@ pub struct Substrate {
 /// One coating layer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layer {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "read_layer_id",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub id: Option<String>,
     /// Material id. A layer with none is made of Air.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -94,6 +98,21 @@ pub struct Layer {
     pub locked: Option<bool>,
     #[serde(flatten)]
     pub other: Extra,
+}
+
+// Older design files stored layer IDs as numbers, including fractional timestamps.
+fn read_layer_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum LayerId {
+        Text(String),
+        Numeric(Number),
+    }
+
+    Ok(Option::<LayerId>::deserialize(deserializer)?.map(|id| match id {
+        LayerId::Text(text) => text,
+        LayerId::Numeric(number) => number.to_string(),
+    }))
 }
 
 impl Layer {

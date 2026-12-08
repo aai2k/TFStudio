@@ -19,7 +19,7 @@ type Payload = {
     options?: { chipMaterial?: string; env?: string }; setup?: { chips?: { chipMaterial?: string } };
     params?: object; curves?: object[]; char?: unknown; evalMode?: unknown; record?: unknown; environment?: string;
 };
-type Answer<Data> = { data: Data | null; error: string | null; busy: boolean };
+type Answer<Data> = { data: Data | null; error: string | null; errorDetail?: string; busy: boolean };
 type Evaluation<Data, Request> = Answer<Data> & { payload?: Request | null; operation?: string | null };
 type AnalysisWindow = Window & { electronAPI?: Pick<typeof electronApi, 'analysisEvaluate'> };
 type Progress = { done: number; total: number };
@@ -105,7 +105,8 @@ function watchedEvaluation(operation: string, payload: Payload | null, report: (
         error => {
             if (!live) return;
             console.error('[Analysis evaluation]', error);
-            report(FAILED);
+            const errorDetail = error instanceof Error ? error.message : typeof error === 'string' ? error : undefined;
+            report({ ...FAILED, errorDetail });
         },
     );
     return () => {

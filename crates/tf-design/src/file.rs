@@ -13,9 +13,8 @@ use std::path::{Path, PathBuf};
 /// - 1.2: adds mechanical constants of a material, `stress` and `substrate.diameterMm`
 /// - 1.3: adds `environments` and the `env` of merit rows and checks
 ///
-/// Nothing is migrated in either direction: a file of any version reads, every field
-/// this crate does not model is carried through, and a file written here opens in an
-/// older build too, which ignores what it does not know.
+/// A file of any version reads, and every field this crate does not model is carried
+/// through. Older numeric layer IDs are written as text.
 pub const TFS_VERSION: &str = "1.3";
 
 /// The key the file's version is under. It is not a field of [`Design`]: a read drops

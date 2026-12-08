@@ -1715,8 +1715,8 @@ export default {
     units: { none: '', percent: '%', deg: '°' },
   },
   analysisEvaluation: {
-    computing: 'Computing cone response…',
-    failed: 'Cone-response calculation failed.',
+    computing: 'Calculating…',
+    failed: 'Calculation failed.',
   },
   materialResolution: {
     banner: (n: unknown) => `${n} unavailable material${n === 1 ? '' : 's'}, so calculations are blocked`,

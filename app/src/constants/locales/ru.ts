@@ -1677,8 +1677,8 @@ const locale: LocaleShape<typeof en> = {
     units: { none: '', percent: '%', deg: '°' },
   },
   analysisEvaluation: {
-    computing: 'Расчёт отклика в световом конусе…',
-    failed: 'Не удалось рассчитать отклик в световом конусе.',
+    computing: 'Выполняется расчёт…',
+    failed: 'Не удалось выполнить расчёт.',
   },
   materialResolution: {
     banner: (n) => `Недоступных материалов: ${n} — расчёты заблокированы`,
