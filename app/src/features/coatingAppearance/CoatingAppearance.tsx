@@ -9,6 +9,7 @@ import type { SavedDesign } from '../../utils/io/newDesign.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
 import { type CadModel } from './cad.js';
+import { emptyFaceSelection, selectCadFaces, type FaceGesture, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
 import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { prepareFaceCoatings, cadFaceOptics, type SourceLookup } from './coatingSourcesFaces.js';
 import { useAppearanceOptics } from './opticsHook.js';
@@ -52,7 +53,7 @@ interface Session {
     illuminant: AppearanceIlluminant;
     importedIlluminants: readonly ImportedIlluminant[];
     cad: CadModel | null;
-    face: string | null;
+    selection: FaceSelection;
     highlightFace: boolean;
     assignments: Record<string, string>;
     picture: BackdropPicture | null;
@@ -64,7 +65,7 @@ interface Session {
 const appearanceSession = createWindowSession<Session>({
     settings: defaultAppearanceSettings, customPose: null, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
     importedIlluminants: [],
-    cad: null, face: null, highlightFace: true, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
+    cad: null, selection: emptyFaceSelection, highlightFace: true, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
 }, { scope: 'design' });
 type Props = { c: Palette; t: typeof en };
 
@@ -80,12 +81,11 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const faceOptics = useMemo(() => result.optics ? cadFaceOptics(selected, result.optics) : undefined,
         [result.optics, selected]);
     const issue = geometryIssue(settings);
-    const selectedFaceId = cad && state.highlightFace && state.inspectorOpen && state.tab === 'coatings' ? state.face : null;
     const scene = useMemo<AppearanceScene | null>(() => {
         if (!result.optics || issue || selected.missing) return null;
         return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, settings, cad,
-            background: state.picture?.pixels, environment, selectedFaceId };
-    }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment, selectedFaceId]);
+            background: state.picture?.pixels, environment };
+    }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment]);
     return { scene, issue, busy: result.busy, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };
 }
@@ -122,6 +122,17 @@ function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, needsPa
     return { scene: view.scene, error: !!error, message: error || notice };
 }
 
+function changeFaceSelection(state: Session, id: string | null, gesture: FaceGesture): Partial<Session> {
+    if (!state.cad) return {};
+    const opening = !state.inspectorOpen || state.tab !== 'coatings';
+    const selection = selectCadFaces(state.cad.faces, state.selection, id, opening && gesture === 'pick' ? 'only' : gesture);
+    return id ? { selection, tab: 'coatings', inspectorOpen: true } : { selection };
+}
+
+function highlightedFaces(state: Session) {
+    return state.highlightFace && state.inspectorOpen && state.tab === 'coatings' ? state.selection.ids : emptyFaceSelection.ids;
+}
+
 function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
     const w = t.coatingAppearance;
     const inspectorId = useId();
@@ -149,18 +160,22 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
     };
     const files = useAppearanceFiles(model => {
         // Face identifiers belong to one tessellation. Keep the two analytic face choices.
-        patch(previous => ({ cad: model, face: model.faces[0]!.id, tab: 'coatings',
+        patch(previous => ({ cad: model, selection: selectCadFaces(model.faces, emptyFaceSelection, model.faces[0]!.id, 'only'), tab: 'coatings',
             assignments: Object.fromEntries(Object.entries(previous.assignments)
                 .filter(([id]) => id === 'front' || id === 'back')),
             settings: { ...previous.settings, shape: 'cad', zoom: defaultAppearanceView.zoom, panX: 0, panY: 0 } }));
     }, picture => setField('picture', picture));
     const panorama = usePanoramaFile(file => setField('panorama', file));
-    const selectFace = useCallback((id: string) => patch({ face: id, tab: 'coatings', inspectorOpen: true }), [patch]);
-    const pickFace = (id: string) => {
-        selectFace(id);
+    const selectFace: SelectFace = useCallback((id, gesture) => patch(state => changeFaceSelection(state, id, gesture)), [patch]);
+    const pickFace: SelectFace = (id, gesture) => {
+        selectFace(id, gesture);
         setFacePickCount(count => count + 1);
     };
-    const assign = (id: string, coating: string) => setField('assignments', previous => ({ ...previous, [id]: coating }));
+    const assign = (faces: Iterable<string>, coating: string) => setField('assignments', previous => {
+        const next = { ...previous };
+        for (const id of faces) next[id] = coating;
+        return next;
+    });
     const resetView = () => change(defaultAppearanceView);
     const chooseSetup = (id: SceneSetup) => patch(previous => switchSetup(id, previous.settings, previous.customPose));
     const shared = { c, w, settings, change };
@@ -178,7 +193,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                 onSelect={axis => setField('orbitAxis', axis as OrbitAxis)}/>
         </ControlRow>
         <div className="appearance-body">
-            <AppearanceViewport {...viewport} view={settings} setView={change} onFace={pickFace} axis={state.orbitAxis} onBackend={setActiveBackend}
+            <AppearanceViewport {...viewport} view={settings} setView={change} onFace={pickFace} highlights={highlightedFaces(state)} axis={state.orbitAxis} onBackend={setActiveBackend}
                 label={w.preview} help={w.orbitHelp} words={w}/>
             {state.inspectorOpen && <aside className="appearance-inspector" aria-label={w.settings}>
                 <div className="appearance-tabs" role="tablist" aria-label={w.settings} onKeyDown={navigateTabs}>
@@ -193,7 +208,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                             setMaterial={value => setField('substrateSelection', value)}/>
                     </SubstrateControls>}
                     {state.tab === 'coatings' && <CoatingControls c={c} t={t} cad={settings.shape === 'cad' && state.cad ? {
-                        model: state.cad, face: state.face, onFace: selectFace, pickCount: facePickCount, highlighted: state.highlightFace,
+                        model: state.cad, selection: state.selection, onFace: selectFace, pickCount: facePickCount, highlighted: state.highlightFace,
                         setHighlighted: value => setField('highlightFace', value),
                     } : null} catalog={catalog} assignments={state.assignments} assign={assign}
                         media={sample} blackBacking={state.substrateSelection === 'black'}/>}

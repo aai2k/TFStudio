@@ -11,6 +11,7 @@ import { createAppearancePicker, createAppearanceSampler, defaultAppearanceSetti
 vi.mock('./renderer.js', async original => ({
     ...await original<typeof import('./renderer.js')>(), renderAppearance: vi.fn(),
 }));
+vi.mock('./cadSelectionOverlay.js', () => ({ CadSelectionOverlay: () => null }));
 
 const width = 480, height = 360;
 const size = { width, height };
@@ -63,16 +64,6 @@ function movedScene(view: Partial<AppearanceView>): AppearanceScene {
     return { ...scene, settings: { ...scene.settings, ...view } };
 }
 
-it('tints the selected STEP face while preserving the appearance of other faces', () => {
-    const sample = createAppearanceSampler(scene, width, height);
-    const selected = createAppearanceSampler({ ...scene, selectedFaceId: '0:0' }, width, height);
-    const highlighted = selected(166, 180);
-    expect(highlighted[2]).toBeGreaterThan(highlighted[0]);
-    expect(highlighted).not.toEqual(sample(166, 180));
-    expect(selected(308, 180)).toEqual(sample(308, 180));
-    expect(selected(0, 0)).toEqual(sample(0, 0));
-});
-
 it.each([['0:0', 166], ['0:1', 308]])('keeps CAD face %s under its cursor after panning and zooming', (id, x) => {
     const y = 180, dx = 27, dy = -35;
     const pick = (s: AppearanceScene, offsetX: number, offsetY: number) =>
@@ -110,7 +101,7 @@ function mountViewport(fixture = scene) {
         return <WindowVisibilityProvider visible={visible}>
             <AppearanceViewport scene={shown} view={view} axis="free"
                 setView={change => { setView(change); update(previous => ({ ...previous, ...change })); }}
-                onFace={onFace} onBackend={() => {}} label="Preview" help={en.coatingAppearance.orbitHelp} message={null} error={!valid}
+                onFace={onFace} highlights={new Set()} onBackend={() => {}} label="Preview" help={en.coatingAppearance.orbitHelp} message={null} error={!valid}
                 words={en.coatingAppearance}/>
         </WindowVisibilityProvider>;
     }
@@ -131,7 +122,7 @@ it.each([{ button: 1 }, { button: 0, shiftKey: true }])('pans by dragging withou
     expect(onFace).not.toHaveBeenCalled();
     fireEvent.pointerDown(canvas, { ...end, button: 0, shiftKey: false });
     fireEvent.pointerUp(canvas, { ...end, button: 0, shiftKey: false });
-    expect(onFace).toHaveBeenCalledWith('0:0');
+    expect(onFace).toHaveBeenCalledWith('0:0', 'pick');
 });
 
 it('retains the picked face through a wheel event over a panned viewport', () => {
@@ -143,7 +134,25 @@ it('retains the picked face through a wheel event over a panned viewport', () =>
     const click = { ...cursor, button: 0, pointerId: 1, isPrimary: true };
     fireEvent.pointerDown(canvas, click);
     fireEvent.pointerUp(canvas, click);
-    expect(onFace).toHaveBeenCalledWith('0:0');
+    expect(onFace).toHaveBeenCalledWith('0:0', 'pick');
+});
+
+it('distinguishes modified clicks, empty space and Escape from pan gestures', () => {
+    const { canvas, onFace, setView } = mountViewport();
+    const point = { pointerId: 1, button: 0, isPrimary: true, clientX: 177, clientY: 203 };
+    const click = (change: Partial<typeof point> & { ctrlKey?: boolean; shiftKey?: boolean; metaKey?: boolean }) => {
+        fireEvent.pointerDown(canvas, { ...point, ...change });
+        fireEvent.pointerUp(canvas, { ...point, ...change });
+    };
+    click({ shiftKey: true });
+    click({ metaKey: true });
+    click({ shiftKey: true, ctrlKey: true });
+    click({ clientX: 12, clientY: 24, ctrlKey: true });
+    click({ clientX: 12, clientY: 24 });
+    click({ button: 1 });
+    fireEvent.keyDown(canvas, { key: 'Escape' });
+    expect(onFace.mock.calls).toEqual([['0:0', 'range'], ['0:0', 'toggle'], ['0:0', 'addRange'], [null, 'clear'], [null, 'clear']]);
+    expect(setView).not.toHaveBeenCalled();
 });
 
 it('orbits with a plain left drag and keeps selection for clicks', () => {

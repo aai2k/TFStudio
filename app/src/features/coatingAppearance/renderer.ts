@@ -1,4 +1,4 @@
-import { highlightFace, markRowEdges, sampleHighRow, sampleRow, selectedFaceColor, smoothRowEdges, type Sampler } from './imageSampling.js';
+import { markRowEdges, sampleHighRow, sampleRow, smoothRowEdges, type Sampler } from './imageSampling.js';
 import { presentScene, type AppearanceBackend, type AppearanceQuality } from './presentation.js';
 export { appearanceResolution, releaseAppearanceRenderer, type AppearanceBackend, type AppearanceQuality } from './presentation.js';
 export { encodeAppearancePixel } from './imageSampling.js';
@@ -43,7 +43,6 @@ export interface AppearanceScene {
   groundFaces?: ReadonlySet<string>;
   background?: ImageData | null;
   environment?: RadianceMap | null;
-  selectedFaceId?: string | null;
 }
 
 const intersectors = new WeakMap<CadModel, Intersect>();
@@ -111,19 +110,10 @@ export function createAppearanceSampler(scene: AppearanceScene, width: number, h
   const ctx: TraceContext = { intersect, epsilon, radiance, coating: id => faceCoating(scene, id),
     bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly, groundFaces,
     plate: scene.settings.shape === 'flat' && !groundFaces ? scene.optics.plate : undefined };
-  const displayWhite = 2 ** -scene.settings.exposureEv;
-  const outline = scale(selectedFaceColor, displayWhite);
-  const neighbors = [[-2, 0], [2, 0], [0, -2], [0, 2]] as const;
-  function onBoundary(x: number, y: number, id: string) {
-    return neighbors.some(([dx, dy]) => intersect(origin, ray(x + dx, y + dy), epsilon)?.faceId !== id);
-  }
   return (x: number, y: number): Vec3 => {
     const direction = ray(x, y);
     const hit = intersect(origin, direction, epsilon);
-    if (!hit) return radiance(origin, direction);
-    if (hit.faceId !== scene.selectedFaceId) return traceSurface(ctx, direction, hit);
-    if (onBoundary(x, y, hit.faceId)) return outline;
-    return highlightFace(traceSurface(ctx, direction, hit), displayWhite);
+    return hit ? traceSurface(ctx, direction, hit) : radiance(origin, direction);
   };
 }
 

@@ -9,6 +9,7 @@ import type { CadModel } from './cad.js';
 import type { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { CoatingPicker } from './coatingPicker.js';
 import { CadFaceList } from './cadFaceList.js';
+import type { FaceSelection, SelectFace } from './cadFaceSelection.js';
 import { selectedSetup, type SceneSetup } from './sceneSetup.js';
 import type { useAppearanceFiles } from './appearanceFiles.js';
 import type { usePanoramaFile } from './usePanoramaFile.js';
@@ -96,26 +97,35 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
     </>;
 }
 
-type CadCoatings = { model: CadModel; face: string | null; onFace: (id: string) => void; pickCount: number;
+type CadCoatings = { model: CadModel; selection: FaceSelection; onFace: SelectFace; pickCount: number;
     highlighted: boolean; setHighlighted: (value: boolean) => void };
+
+function cadCoatingTarget(model: CadModel | undefined, ids: FaceSelection['ids'] | undefined, assignments: Record<string, string>, w: typeof en.coatingAppearance) {
+    if (!ids?.size || !model) return null;
+    const first = ids.values().next().value!;
+    const value = assignments[first] ?? 'bare';
+    const label = ids.size === 1 ? w.faceCoating(model.faces.findIndex(f => f.id === first) + 1) : w.facesCoating(ids.size);
+    for (const id of ids) if ((assignments[id] ?? 'bare') !== value) return { label, value: null };
+    return { label, value };
+}
 
 export function CoatingControls({ c, t, catalog, cad, assignments, assign, media, blackBacking }: {
     c: Palette; t: typeof en; catalog: ReturnType<typeof useCoatingSources>; cad: CadCoatings | null;
-    assignments: Record<string, string>; assign: (face: string, id: string) => void;
+    assignments: Record<string, string>; assign: (faces: Iterable<string>, id: string) => void;
     media: { incidentMedium?: string; exitMedium?: string }; blackBacking: boolean;
 }) {
     const w = t.coatingAppearance;
-    const model = cad?.model, face = cad?.face;
-    const selectedIndex = useMemo(() => model?.faces.findIndex(f => f.id === face) ?? -1, [model, face]);
-    const picker = (id: string, label: string, fallback: string) => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
-        label={label} value={assignments[id] ?? fallback} assign={source => assign(id, source)}
-        destination={{ exterior: (!cad && id === 'back' ? media.exitMedium : media.incidentMedium) || 'Air', blackBacking }}/>;
-    if (!cad) return <>{picker('front', w.frontFace, 'front')}{picker('back', w.rearFace, 'back')}</>;
+    const model = cad?.model, ids = cad?.selection.ids;
+    const target = useMemo(() => cadCoatingTarget(model, ids, assignments, w), [ids, model, assignments, w]);
+    if (!cad) return <>{(['front', 'back'] as const).map(id => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
+        label={id === 'front' ? w.frontFace : w.rearFace} value={assignments[id] ?? id} assign={source => assign([id], source)}
+        destination={{ exterior: (id === 'back' ? media.exitMedium : media.incidentMedium) || 'Air', blackBacking }}/>)}</>;
     return <>
-        <CadFaceList w={w} faces={cad.model.faces} selectedIndex={selectedIndex} onSelect={cad.onFace} pickCount={cad.pickCount}
+        <CadFaceList c={c} w={w} faces={cad.model.faces} selection={cad.selection} onSelect={cad.onFace} pickCount={cad.pickCount}
             assignments={assignments} getSource={catalog.getSource}/>
         <CheckField c={c} label={w.highlightFace} checked={cad.highlighted} onChange={event => cad.setHighlighted(event.target.checked)}/>
-        {face && selectedIndex >= 0 && <div className="appearance-face-assignment">{picker(face, w.faceCoating(selectedIndex + 1), 'bare')}</div>}
+        {target && <div className="appearance-face-assignment"><CoatingPicker c={c} t={t} catalog={catalog} {...target}
+            assign={source => assign(cad.selection.ids, source)} destination={{ exterior: media.incidentMedium || 'Air', blackBacking }}/></div>}
     </>;
 }
 

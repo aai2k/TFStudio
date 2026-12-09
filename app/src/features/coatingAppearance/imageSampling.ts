@@ -1,15 +1,5 @@
 import type { Vec3 } from './rays.js';
 
-export const selectedFaceColor: Vec3 = [.015, .35, 1];
-export const selectedFaceOpacity = .28;
-
-/** Composite the selection in display space, then return to the sampler's linear radiance units. */
-export function highlightFace(color: Vec3, displayWhite: number): Vec3 {
-  const white = Math.max(displayWhite, ...color);
-  const channel = (i: 0 | 1 | 2) => (1 - selectedFaceOpacity) * Math.max(0, color[i]) + selectedFaceOpacity * selectedFaceColor[i] * white;
-  return [channel(0), channel(1), channel(2)];
-}
-
 // IEC 61966-2-1. Decode before interpolating colors in linear light.
 export const srgbByteToLinear = Float64Array.from({ length: 256 }, (_, i) => {
   const s = i / 255;

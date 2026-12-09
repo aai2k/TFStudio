@@ -1,12 +1,15 @@
 import { memo, useEffect, useId, useMemo, useRef, type KeyboardEvent } from 'react';
 import type en from '../../constants/locales/en.js';
 import type { CadFace } from './cad.js';
+import type { Palette } from '../../constants/colorPalettes.js';
+import { ActionButton } from '../../components/windows/analysis/chrome/controls.js';
+import { faceGesture, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
 import { coatingSourceLabel, localCoatingLabels } from './coatingLabels.js';
 import type { SourceLookup } from './coatingSourcesFaces.js';
 
 type Words = typeof en.coatingAppearance;
 type Props = {
-    w: Words; faces: readonly CadFace[]; selectedIndex: number; onSelect: (id: string) => void;
+    c: Palette; w: Words; faces: readonly CadFace[]; selection: FaceSelection; onSelect: SelectFace;
     assignments: Record<string, string>; getSource: SourceLookup; pickCount: number;
 };
 
@@ -16,7 +19,21 @@ function faceLabel(w: Words, index: number, partName: string) {
     return !part || /^Open CASCADE(?:\s+STEP\s+translator\b.*)?$/i.test(part) ? face : `${face} · ${part}`;
 }
 
-export const CadFaceList = memo(function CadFaceList({ w, faces, selectedIndex, onSelect, assignments, getSource, pickCount }: Props) {
+function navigateFaces(event: KeyboardEvent, faces: readonly CadFace[], active: number, onSelect: SelectFace) {
+    const additive = event.ctrlKey || event.metaKey;
+    const next: Record<string, number> = { ArrowUp: Math.max(0, active - 1), ArrowDown: Math.min(faces.length - 1, active + 1),
+        Home: 0, End: faces.length - 1 };
+    const index = next[event.key];
+    if (event.key === 'Escape') onSelect(null, 'clear');
+    else if (additive && event.key.toLowerCase() === 'a') onSelect(null, 'all');
+    else if (event.key === ' ' || event.key === 'Enter') onSelect(faces[Math.max(active, 0)]!.id, 'toggle');
+    else if (index !== undefined) onSelect(faces[index]!.id, event.shiftKey ? faceGesture(event) : additive ? 'focus' : 'only');
+    else return;
+    event.preventDefault();
+}
+
+export const CadFaceList = memo(function CadFaceList({ c, w, faces, selection, onSelect, assignments, getSource, pickCount }: Props) {
+    const { active, ids } = selection;
     const list = useRef<HTMLDivElement>(null);
     const id = useId();
     const labels = useMemo(() => faces.map((face, index) => faceLabel(w, index, face.partName)), [faces, w]);
@@ -29,34 +46,32 @@ export const CadFaceList = memo(function CadFaceList({ w, faces, selectedIndex, 
     }, [assignments, getSource, w]);
 
     useEffect(() => {
-        list.current?.children.item(selectedIndex)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    }, [faces, selectedIndex, pickCount]);
-
-    function navigate(event: KeyboardEvent<HTMLDivElement>) {
-        const next: Record<string, number> = { ArrowUp: Math.max(0, selectedIndex - 1), ArrowDown: Math.min(faces.length - 1, selectedIndex + 1),
-            Home: 0, End: faces.length - 1 };
-        const index = next[event.key];
-        if (index === undefined) return;
-        event.preventDefault();
-        if (index !== selectedIndex) onSelect(faces[index]!.id);
-    }
+        list.current?.children.item(active)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }, [faces, active, pickCount]);
 
     return <>
         <div className="appearance-face-heading">
             <h3 id={`${id}-label`}>{w.stepFaces}</h3>
-            <small>{faces.length}</small>
+            <small role="status">{w.faceCount(ids.size, faces.length)}</small>
         </div>
         <small id={`${id}-help`}>{w.chooseFace}</small>
-        <div className="appearance-face-list" role="listbox" tabIndex={0} ref={list} onKeyDown={navigate}
+        <div className="appearance-face-actions">
+            <ActionButton c={c} label={w.allFaces} disabled={ids.size === faces.length} onClick={() => onSelect(null, 'all')}/>
+            <ActionButton c={c} label={w.clearFaces} disabled={!ids.size} onClick={() => onSelect(null, 'clear')}/>
+        </div>
+        <div className="appearance-face-list" role="listbox" aria-multiselectable="true" tabIndex={0} ref={list}
+            onKeyDown={event => navigateFaces(event, faces, active, onSelect)}
             aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`}
-            aria-activedescendant={selectedIndex >= 0 ? `${id}-${selectedIndex}` : undefined}>
+            aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}>
             {faces.map((face, index) => {
                 const coating = coatings.get(assignments[face.id] ?? 'bare');
-                return <div key={face.id} id={`${id}-${index}`} role="option" aria-selected={index === selectedIndex}
-                    className="appearance-face-option" onClick={() => {
+                return <div key={face.id} id={`${id}-${index}`} role="option" aria-selected={ids.has(face.id)} data-active={index === active}
+                    className="appearance-face-option" onClick={event => {
                         list.current?.focus({ preventScroll: true });
-                        if (index !== selectedIndex) onSelect(face.id);
+                        const check = (event.target as HTMLElement).closest('.appearance-face-check');
+                        onSelect(face.id, check && !event.shiftKey ? 'toggle' : faceGesture(event));
                     }}>
+                    <i className="appearance-face-check" aria-hidden="true"/>
                     <span title={labels[index]}>{labels[index]}</span>
                     <span title={coating}>{coating}</span>
                 </div>;

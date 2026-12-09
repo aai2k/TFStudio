@@ -63,8 +63,8 @@ function dragView(start: Drag, event: PointerEvent<HTMLCanvasElement>, setView: 
     }
 }
 
-function isOrbitClick(start: Drag, event: PointerEvent<HTMLCanvasElement>) {
-    return start.mode === 'orbit' && !start.moved && Math.hypot(event.clientX - start.x, event.clientY - start.y) < dragThresholdPx;
+function isFaceClick(start: Drag, event: PointerEvent<HTMLCanvasElement>) {
+    return event.button === 0 && !start.moved && Math.hypot(event.clientX - start.x, event.clientY - start.y) < dragThresholdPx;
 }
 
 function captureDrag(event: PointerEvent<HTMLCanvasElement>, view: AppearanceView, axis: OrbitAxis): Drag | null {
@@ -95,7 +95,7 @@ export function useAppearanceViewportInput(canvas: RefObject<HTMLCanvasElement |
     function end(event: PointerEvent<HTMLCanvasElement>) {
         const active = drag.current?.pointer === event.pointerId ? drag.current : null;
         cancel(event);
-        return active !== null && isOrbitClick(active, event);
+        return active !== null && isFaceClick(active, event);
     }
     function key(event: KeyboardEvent<HTMLCanvasElement>) {
         const bounds = event.ctrlKey ? canvasBounds(event.currentTarget) : null;

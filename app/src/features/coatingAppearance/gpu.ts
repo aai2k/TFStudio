@@ -154,14 +154,12 @@ function setupTextures(d: Device, { location }: GpuProgram, scene: AppearanceSce
     gl.uniform1f(location('uPictureAspect'), scene.background ? scene.background.width / scene.background.height : 0);
 }
 
-function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, quality: Quality, cad: CadModel | null) {
+function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, quality: Quality) {
     const s = scene.settings;
     const missing = 3;
     const modes = scene.environment
         ? { dark: 0, studio: 1, room: 2, customRoom: 4, panorama: 5 }
         : { dark: 0, studio: missing, room: missing, customRoom: 4, panorama: missing };
-    const selected = scene.selectedFaceId ?? '';
-    const id = cad ? cad.faces.findIndex(face => face.id === selected) : ['front', 'back', 'rim'].indexOf(selected);
     gl.uniform1i(location('uSurround'), modes[s.surround]);
     gl.uniform1i(location('uPanelMode'), { dark: 0, studio: 1, room: 2, panorama: 2, customRoom: 2 }[s.surround]);
     if (s.surround === 'customRoom') {
@@ -169,8 +167,6 @@ function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, qu
         gl.uniform3f(location('uRoomFloor'), ...linearRoomColor(s.roomColors.floor));
         gl.uniform3f(location('uRoomCeiling'), ...linearRoomColor(s.roomColors.ceiling));
     }
-    gl.uniform1i(location('uSelectedFace'), id);
-    gl.uniform1i(location('uOutlineRays'), id >= 0 ? 4 : 0);
     gl.uniform1i(location('uSamples'), { draft: 1, balanced: 2, high: highSubpixels.length }[quality]);
     gl.uniform1i(location('uEncounters'), 8);
     gl.uniform1i(location('uGroundSamples'), groundSampleCount);
@@ -210,7 +206,7 @@ export function renderGpuAppearance(canvas: HTMLCanvasElement, scene: Appearance
         gl.uniform1f(shader.location('uRowOffset'), rows ? height - rows.top - canvas.height : 0);
         if (geometry.kind !== 'cad') bindGpuLens(gl, shader.location, geometry);
         setupTextures(d, shader, scene);
-        setupScene(gl, shader, scene, quality, cad);
+        setupScene(gl, shader, scene, quality);
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.disable(gl.DITHER);
         gl.drawArrays(gl.TRIANGLES, 0, 3);

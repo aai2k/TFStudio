@@ -6,6 +6,8 @@ import { appearanceResolution, releaseAppearanceRenderer, type AppearanceBackend
 import type { OrbitAxis } from './orbit.js';
 import type { AppearanceView } from './camera.js';
 import { canvasBounds, canvasPoint, useAppearanceViewportInput } from './appearanceViewportInput.js';
+import { faceGesture, type SelectFace } from './cadFaceSelection.js';
+import { CadSelectionOverlay } from './cadSelectionOverlay.js';
 
 interface Props {
     scene: AppearanceScene | null;
@@ -13,7 +15,8 @@ interface Props {
     axis: OrbitAxis;
     onBackend: (value: AppearanceBackend) => void;
     setView: (change: Partial<AppearanceView>) => void;
-    onFace: (id: string) => void;
+    onFace: SelectFace;
+    highlights: ReadonlySet<string>;
     label: string;
     help: string;
     words: typeof en.coatingAppearance;
@@ -64,6 +67,13 @@ function probePointer(event: PointerEvent<HTMLCanvasElement>, pick?: Picker) {
     return pick(x, y);
 }
 
+function pickFace(event: PointerEvent<HTMLCanvasElement>, pick: Picker, onFace: SelectFace) {
+    const hit = probePointer(event, pick);
+    const gesture = faceGesture(event);
+    if (hit) onFace(hit.faceId, gesture);
+    else if (gesture === 'pick') onFace(null, 'clear');
+}
+
 function useAppearanceProbe(scene: Props['scene'], size: { width: number; height: number }, words: Props['words']) {
     const probe = useMemo(() => scene ? { pick: createAppearancePicker(scene, size.width, size.height), id: Symbol() } : null,
         [scene, size]);
@@ -79,14 +89,27 @@ function useAppearanceProbe(scene: Props['scene'], size: { width: number; height
         setReading(probe && (hit || keyboard) ? { viewId: probe.id, hit, keyboard } : null);
     }
     return {
-        pick: probe?.pick, pickCad: cad ? probe?.pick : undefined, show, clear: () => setReading(null),
+        cad, pick: probe?.pick, pickCad: cad ? probe?.pick : undefined, show, clear: () => setReading(null),
         text: current ? text : null, announcement: current?.keyboard ? text : null,
     };
 }
 
-export function AppearanceViewport({ scene, view, axis, setView, onFace, onBackend, label, help, words, message, error }: Props) {
+function viewportKey(event: KeyboardEvent<HTMLCanvasElement>, probe: ReturnType<typeof useAppearanceProbe>,
+    input: ReturnType<typeof useAppearanceViewportInput>, onFace: SelectFace) {
+    if (event.key === 'Escape' && probe.pickCad) {
+        event.preventDefault();
+        onFace(null, 'clear');
+    } else if (event.key === 'Enter' && probe.pick && !input.isDragging()) {
+        event.preventDefault();
+        const { width, height } = event.currentTarget;
+        probe.show(probe.pick(width / 2, height / 2), true);
+    } else input.key(event);
+}
+
+export function AppearanceViewport({ scene, view, axis, setView, onFace, highlights, onBackend, label, help, words, message, error }: Props) {
     const { canvas, size, hasViewport } = useRayCanvas(scene, onBackend);
-    const probe = useAppearanceProbe(hasViewport && !error ? scene : null, size, words);
+    const visibleScene = error ? null : scene;
+    const probe = useAppearanceProbe(hasViewport ? visibleScene : null, size, words);
     const input = useAppearanceViewportInput(canvas, view, axis, setView);
     function start(event: PointerEvent<HTMLCanvasElement>) {
         if (input.start(event)) probe.clear();
@@ -96,26 +119,17 @@ export function AppearanceViewport({ scene, view, axis, setView, onFace, onBacke
         if (probe.pick && event.isPrimary && !event.buttons) probe.show(probePointer(event, probe.pick));
     }
     function end(event: PointerEvent<HTMLCanvasElement>) {
-        if (!input.end(event)) return;
-        const hit = probePointer(event, probe.pickCad);
-        if (hit) onFace(hit.faceId);
+        if (!input.end(event) || !probe.pickCad) return;
+        pickFace(event, probe.pickCad, onFace);
     }
-    function keyDown(event: KeyboardEvent<HTMLCanvasElement>) {
-        if (event.key === 'Enter' && probe.pick && !input.isDragging()) {
-            event.preventDefault();
-            probe.show(probe.pick(size.width / 2, size.height / 2), true);
-            return;
-        }
-        input.key(event);
-    }
-
     return <div className="appearance-viewport">
-        <canvas aria-label={label} aria-description={help} aria-keyshortcuts="Enter" tabIndex={0} ref={canvas}
-            width={size.width} height={size.height} style={{ visibility: scene && !error ? 'visible' : 'hidden' }}
+        <canvas aria-label={label} aria-description={help} aria-keyshortcuts={probe.cad ? 'Enter Escape' : 'Enter'} tabIndex={0} ref={canvas}
+            width={size.width} height={size.height} style={{ visibility: visibleScene ? 'visible' : 'hidden' }}
             onPointerDown={start} onPointerMove={move} onPointerUp={end}
             onPointerLeave={probe.clear} onBlur={probe.clear}
             onPointerCancel={input.cancel} onLostPointerCapture={input.cancel}
-            onKeyDown={keyDown}/>
+            onKeyDown={event => viewportKey(event, probe, input, onFace)}/>
+        {probe.cad && scene && <CadSelectionOverlay model={probe.cad} settings={scene.settings} {...size} selected={highlights}/>}
         {message && <div className="appearance-notice" role={error ? 'alert' : 'status'}>{message}</div>}
         {probe.text && <div className="appearance-view-angle" aria-hidden={!!probe.announcement}>{probe.text}</div>}
         <div className="appearance-view-angle-announcement" aria-live="polite" aria-atomic="true">{probe.announcement}</div>

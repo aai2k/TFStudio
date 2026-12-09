@@ -11,8 +11,10 @@ import { useAppearanceOptics } from './opticsHook.js';
 import { PLATE_ENGINE_MISMATCH } from './optics.js';
 import { useEnvironment } from './useEnvironment.js';
 import { createAppearancePicker, renderAppearance } from './renderer.js';
+import { CadSelectionOverlay } from './cadSelectionOverlay.js';
 
 vi.mock('./opticsHook.js', () => ({ useAppearanceOptics: vi.fn(() => ({ optics: null, busy: true, error: null })) }));
+vi.mock('./cadSelectionOverlay.js', () => ({ CadSelectionOverlay: vi.fn(() => null) }));
 vi.mock('./useEnvironment.js', () => ({ useEnvironment: vi.fn(() => ({ image: null, error: false })) }));
 vi.mock('./cad.js', async original => ({ ...await original<typeof import('./cad.js')>(), importStep: vi.fn() }));
 vi.mock('./renderer.js', async original => ({ ...await original<typeof import('./renderer.js')>(),
@@ -337,7 +339,47 @@ describe('Coating Appearance window', () => {
         expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('ground');
     });
 
-    it('synchronizes clicked and keyboard-selected STEP rows with the preview highlight', async () => {
+    it('bulk assigns mixed faces by checkbox, range and Select all, and preserves assignments on clear or cancel', async () => {
+        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        const fileName = 'Batch mirror.tfs';
+        vi.stubGlobal('electronAPI', { importTfs: async () => ({ success: true, fileName, design: sample }) });
+        mount();
+        upload('faces.step');
+        const list = await screen.findByRole('listbox', { name: w.stepFaces });
+        const rows = within(list).getAllByRole('option');
+        const count = () => within(list).queryAllByRole('option', { selected: true }).length;
+        const picker = (n: number) => screen.getByLabelText<HTMLSelectElement>(w.facesCoating(n));
+        select(w.faceCoating(1), 'ground');
+        fireEvent.click(rows[2]!.querySelector('.appearance-face-check')!);
+        expect(count()).toBe(2);
+        expect(picker(2).selectedOptions[0]!.text).toBe(w.mixedCoatings);
+        select(w.facesCoating(2), 'designs');
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.riiDatabase.cancel }));
+        expect(picker(2).value).toBe('');
+        select(w.facesCoating(2), 'designs');
+        const chooser = within(screen.getByRole('dialog'));
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingChooser.openTfs }));
+        await chooser.findByRole('button', { name: fileName });
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingLibrary.apply }));
+        expect(rows[0]!.textContent).toContain(fileName);
+        expect(rows[1]!.textContent).toContain(w.bare);
+        expect(rows[2]!.textContent).toContain(fileName);
+        expect(picker(2).value).not.toBe('');
+
+        fireEvent.click(rows[0]!);
+        fireEvent.click(rows[2]!, { shiftKey: true });
+        expect(count()).toBe(3);
+        fireEvent.keyDown(list, { key: 'ArrowUp', shiftKey: true });
+        expect(count()).toBe(2);
+        click(w.allFaces);
+        select(w.facesCoating(3), 'ground');
+        click(w.clearFaces);
+        expect(count()).toBe(0);
+        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(rows.every(row => row.textContent?.includes(w.groundGlass))).toBe(true);
+    });
+
+    it('synchronizes the STEP overlay, including deselection, without restarting the optical render', async () => {
         const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
         const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
         const optics = { front: face, back: face, bare: face, extra: [] };
@@ -349,14 +391,18 @@ describe('Coating Appearance window', () => {
             upload('faces.step');
             const list = await screen.findByRole('listbox', { name: w.stepFaces });
             const rows = within(list).getAllByRole('option');
-            const selectedInPreview = () => vi.mocked(renderAppearance).mock.lastCall?.[1].selectedFaceId;
-            expect(selectedInPreview()).toBe('0:0');
+            const selectedInPreview = () => Array.from(vi.mocked(CadSelectionOverlay).mock.lastCall![0].selected);
+            expect(selectedInPreview()).toEqual(['0:0']);
+            const draws = vi.mocked(renderAppearance).mock.calls.length;
+            expect(draws).toBeGreaterThan(0);
             fireEvent.click(rows[1]!);
             expect(document.activeElement).toBe(list);
-            expect(selectedInPreview()).toBe('0:1');
+            expect(selectedInPreview()).toEqual(['0:1']);
+            fireEvent.click(rows[2]!, { ctrlKey: true });
+            expect(selectedInPreview()).toEqual(['0:1', '1:0']);
             fireEvent.keyDown(list, { key: 'Home' });
             expect(rows[0]!.getAttribute('aria-selected')).toBe('true');
-            expect(selectedInPreview()).toBe('0:0');
+            expect(selectedInPreview()).toEqual(['0:0']);
 
             const scroll = vi.fn();
             rows[2]!.scrollIntoView = scroll;
@@ -369,20 +415,24 @@ describe('Coating Appearance window', () => {
             expect(list.getAttribute('aria-activedescendant')).toBe(rows[2]!.id);
             expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
             expect(document.activeElement).toBe(canvas);
-            expect(selectedInPreview()).toBe('1:0');
+            expect(selectedInPreview()).toEqual(['1:0']);
             fireEvent.pointerDown(canvas, point);
             fireEvent.pointerUp(canvas, point);
             expect(scroll).toHaveBeenCalledTimes(2);
+            expect(selectedInPreview()).toEqual([]);
+            expect(screen.queryByLabelText(w.faceCoating(3))).toBeNull();
+            fireEvent.keyDown(list, { key: ' ' });
 
             const highlight = screen.getByRole<HTMLInputElement>('checkbox', { name: w.highlightFace });
             expect(highlight.checked).toBe(true);
             fireEvent.click(highlight);
-            expect(selectedInPreview()).toBeNull();
+            expect(selectedInPreview()).toEqual([]);
             expect(rows[2]!.getAttribute('aria-selected')).toBe('true');
             fireEvent.click(highlight);
-            expect(selectedInPreview()).toBe('1:0');
+            expect(selectedInPreview()).toEqual(['1:0']);
             click(w.substrate);
-            expect(selectedInPreview()).toBeNull();
+            expect(selectedInPreview()).toEqual([]);
+            expect(vi.mocked(renderAppearance).mock.calls.length).toBe(draws);
         });
     });
 

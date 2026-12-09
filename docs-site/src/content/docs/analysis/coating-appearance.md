@@ -30,7 +30,11 @@ The preview shows layer thicknesses and the spectrum of the selected stack on th
 
 For a shaped window, import a local `.step` or `.stp` file from **Substrate**. Use a closed solid for a transmission preview so a ray can meet both an entry face and an exit face. Once a ray leaves the solid, it samples the surroundings directly. Paths that strike a second part or return to an exterior concave face need further tracing.
 
-In **Coatings**, the **STEP faces** list shows the coating or finish on every face. The imported part starts with all faces bare and polished. Click a face in the preview to bring its row into view, or select a row in the list. With the list focused, use the Up and Down arrow keys to select a face. Change the selected face's assignment below the list. Clear **Highlight selected face** to inspect the coating color without the selection overlay. Assignments belong to the imported part.
+In **Coatings**, the **STEP faces** list shows the coating or finish on every face. Imported faces start bare and polished. Click a face in the preview or its name in the list to select it. If it is the only selected face, clicking it again clears the selection. Clicking empty space in the preview also clears it.
+
+To coat several faces, check their boxes or choose **Select all**. In the preview or list, Ctrl-click (Cmd-click on macOS) adds or removes a face. Shift-click selects a range in face-number order. Shift-drag still pans the preview. With the list focused, Space toggles a face and Ctrl/Cmd+arrow moves the keyboard focus without changing the selection. Use **Clear selection** or press Escape in the list or preview to deselect.
+
+The coating field shows **Mixed assignments** when the selected faces have different finishes or coatings. Choosing a finish applies it to every selected face. In the design or library chooser, **Apply** assigns the previewed stack to those faces. Clear **Highlight selected faces** to inspect their optical appearance while keeping the selection.
 
 ## Choose the solid material
 

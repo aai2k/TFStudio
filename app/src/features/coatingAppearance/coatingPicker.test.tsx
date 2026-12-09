@@ -68,7 +68,7 @@ it('assigns the bare ground-glass finish to the chosen face directly', () => {
     const front = screen.getByLabelText(w.frontFace);
     const option = within(front).getByRole<HTMLOptionElement>('option', { name: w.groundGlass });
     fireEvent.change(front, { target: { value: option.value } });
-    expect(assign).toHaveBeenCalledWith('front', 'ground');
+    expect(assign).toHaveBeenCalledWith(['front'], 'ground');
     expect(catalog.loadLibrary).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
 });

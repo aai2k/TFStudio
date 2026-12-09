@@ -4,7 +4,7 @@ import environment from './gpuEnvironment.glsl?raw';
 import trace from './gpuTrace.glsl?raw';
 import { gpuCadShader } from './gpuCadShader.js';
 import type { GpuShaderKind } from './gpuGeometry.js';
-import { highSubpixels, selectedFaceColor, selectedFaceOpacity } from './imageSampling.js';
+import { highSubpixels } from './imageSampling.js';
 import { roomHalfSize } from './roomSurround.js';
 import { groundOffsets, groundSampleCount } from './groundGlass.js';
 
@@ -26,13 +26,11 @@ uniform float uLampIntensity,uLampHalfWidth,uPictureAspect,uExposure,uRowOffset;
 uniform vec2 uSize,uRim,uCurvature,uSampleTilt,uPanMm;
 uniform vec2 uBulkScale;
 uniform vec3 uRoomWalls,uRoomFloor,uRoomCeiling;
-uniform int uSurround,uPanelMode,uSelectedFace,uSamples,uEncounters,uPlateRow,uOutlineRays;
+uniform int uSurround,uPanelMode,uSamples,uEncounters,uPlateRow;
 uniform bool uReflectionOnly;
 uniform sampler2D uEnvironment,uPicture,uOptics,uBulk;
 uniform isampler2D uFaces;
 const float FAR_T=1.e30;
-const vec3 FACE_COLOR=vec3(${selectedFaceColor.join(',')});
-const float FACE_OPACITY=${selectedFaceOpacity};
 const vec3 ROOM_HALF_SIZE=vec3(${roomHalfSize.join(',')});
 struct Hit {float t; vec3 n; int face;};
 Hit miss() {return Hit(FAR_T,vec3(0.),-1);}
