@@ -76,7 +76,7 @@ it('plots library design bands at the specified incidence and switches to visibl
     }));
 
     fireEvent.click(screen.getByRole('button', { name: en.coatingChooser.visibleNormal }));
-    expect(screen.getByText(en.coatingChooser.partialCoverage('470–780 nm'))).toBeTruthy();
+    expect(await screen.findByText(en.coatingChooser.partialCoverage('470–780 nm'))).toBeTruthy();
     await waitFor(() => expect(evaluate).toHaveBeenLastCalledWith('opticalSpectra', expect.objectContaining({
         params: expect.objectContaining({ lambdaStart: 470, lambdaEnd: 780, thetas: [0] }),
     })));
@@ -115,8 +115,9 @@ it('uses the destination exterior and matched absorber without changing the stag
     expect(source!.design.substrate).toBe(sample.substrate);
 });
 
-it('shows the bare interface and clears a previous spectrum while a different source computes', async () => {
-    const [front, back, bare] = coatingSources(sample, [], [], []);
+it('keeps the plotted stack together through rapid face changes and clears it on a failed calculation', async () => {
+    const [front, back, bare] = coatingSources({ ...sample, surfaceMode: 'both_independent',
+        backLayers: [{ material: 'SiO2', thickness: 125 }] }, [], [], []);
     const replies: Array<(value: unknown) => void> = [];
     const evaluate = vi.fn(() => new Promise(resolve => replies.push(resolve)));
     vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
@@ -128,15 +129,28 @@ it('shows the bare interface and clears a previous spectrum while a different so
         designs: [expect.objectContaining({ frontLayers: [] })],
     }));
     await act(async () => replies[0]!(spectrum));
-    expect(screen.getByRole('img')).toBeTruthy();
+    const plot = screen.getByRole('img');
+    const firstDraws = vi.mocked(drawChart).mock.calls.length;
 
     view.rerender(form(front));
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByRole('img')).toBe(plot);
     expect(screen.getByRole('status').textContent).toBe(en.analysisEvaluation.computing);
     view.rerender(form(back));
     await act(async () => replies[1]!(spectrum));
+    expect(screen.getByRole('heading', { name: en.coatingAppearance.bare })).toBeTruthy();
+    expect(screen.getByText('0.00 nm')).toBeTruthy();
+    expect(drawChart).toHaveBeenCalledTimes(firstDraws);
+    await act(async () => replies[2]!([{ lambda: [450, 700], series: [{ R: [.25, .75], T: [.75, .25], A: [0, 0] }] }]));
+    expect(screen.getByRole('img')).toBe(plot);
+    expect(screen.getByText(en.coatingAppearance.rearFace)).toBeTruthy();
+    expect(screen.getByText('125.00 nm')).toBeTruthy();
+    expect(drawChart).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.objectContaining({
+        animation: false, series: expect.arrayContaining([expect.objectContaining({ name: 'R', data: [[450, 25], [700, 75]] })]),
+    }));
+    view.rerender(form(front));
+    await act(async () => replies[3]!([]));
     expect(screen.queryByRole('img')).toBeNull();
-    await act(async () => replies[2]!([]));
+    expect(screen.getByText(en.coatingAppearance.frontFace)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe(en.spectrumExchange.previewErrors.evaluation);
 });
 

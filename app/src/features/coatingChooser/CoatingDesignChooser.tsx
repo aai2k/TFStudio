@@ -56,6 +56,7 @@ export function CoatingDesignChooser(props: Props) {
     const design = model.tab === 'designs';
     const dialog = useRef<HTMLDialogElement>(null), search = useRef<HTMLInputElement>(null);
     const [reading, setReading] = useState(false);
+    const [switchingPreview, setSwitchingPreview] = useState(false);
     const title = useId();
     useLayoutEffect(() => {
         const element = dialog.current!;
@@ -109,13 +110,13 @@ export function CoatingDesignChooser(props: Props) {
                 {design && <ChoiceGroup c={c} label={w.sourceSide} activeId={model.side}
                     items={[{ id: 'front', label: t.coatingLibrary.sideFront }, { id: 'back', label: t.coatingLibrary.sideBack }]}
                     onSelect={id => model.setSide(id as CoatingSide)}/>}
-                <CoatingStackPreview source={model.selection} c={c} t={t} destination={props.destination}/>
+                <CoatingStackPreview source={model.selection} c={c} t={t} destination={props.destination} onSwitching={setSwitchingPreview}/>
             </section>
         </div>
         <footer>
             {catalog.error && <small role="alert">{catalog.error}</small>}
             <ActionButton c={c} label={t.riiDatabase.cancel} onClick={onCancel}/>
-            <SolidButton c={c} color={c.accent} label={t.coatingLibrary.apply} disabled={!model.selection || reading}
+            <SolidButton c={c} color={c.accent} label={t.coatingLibrary.apply} disabled={!model.selection || reading || switchingPreview}
                 onClick={() => { if (model.selection) onApply(model.selection); }}/>
         </footer>
     </dialog>;

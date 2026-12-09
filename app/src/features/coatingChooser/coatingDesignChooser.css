@@ -33,7 +33,7 @@
     box-shadow: inset 3px 0 var(--chooser-accent); }
 .coating-chooser-results p { margin: 12px; color: var(--chooser-dim); }
 .coating-chooser-list nav { display: flex; gap: 8px; justify-content: center; align-items: center; font-size: 11px; }
-.coating-chooser-preview { overflow: auto; }
+.coating-chooser-preview { overflow: auto; scrollbar-gutter: stable; }
 .coating-design-chooser > footer { border-top: 1px solid var(--chooser-border); justify-content: flex-end; }
 .coating-design-chooser > footer [role=alert] { margin-right: auto; }
 .coating-design-chooser :focus-visible { outline: 2px solid var(--chooser-accent); outline-offset: -2px; }

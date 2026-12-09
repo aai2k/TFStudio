@@ -25,10 +25,28 @@
     padding: 8px 0;
 }
 
+.coating-stack-preview-chart {
+    position: relative;
+    height: 190px;
+    min-width: 0;
+}
+
 .coating-stack-preview-plot {
     min-width: 0;
-    height: 190px;
+    height: 100%;
 }
+
+.coating-stack-preview-updating {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 2px 6px;
+    color: var(--coating-preview-dim);
+    background: var(--coating-preview-bg);
+    font-size: 11px;
+    animation: coating-preview-busy 0s .18s backwards;
+}
+@keyframes coating-preview-busy { from { opacity: 0; } }
 
 .coating-stack-preview table {
     width: 100%;
