@@ -1,6 +1,6 @@
 use crate::error::OpticsError;
 use crate::mode::EvalMode;
-use crate::total::SubstratePass;
+use crate::total::{Plate, SubstratePass};
 use num_complex::Complex64;
 use std::collections::HashMap;
 use tf_design::Design;
@@ -32,6 +32,41 @@ pub fn spectrum(
     mode: EvalMode,
 ) -> Result<Spectrum, OpticsError> {
     Stacks::new(design, wavelengths_nm)?.at(design, wavelengths_nm, angle_deg, mode)
+}
+
+/// Powers in the first two spatially distinct beams to leave a parallel plate
+/// after entering it. Rows follow the input wavelength grid, with s then p.
+pub struct PlatePathSpectrum {
+    pub rear_return: [Vec<f64>; 2],
+    pub direct_transmission: [Vec<f64>; 2],
+}
+
+/// Trace each collimated incident ray through both coatings and the substrate.
+/// The returned beams exclude the initial reflection and later internal returns.
+pub fn first_plate_paths(
+    design: &Design,
+    wavelengths_nm: &[f64],
+    angles_deg: &[f64],
+) -> Result<Vec<PlatePathSpectrum>, OpticsError> {
+    let stacks = Stacks::new(design, wavelengths_nm)?;
+    angles_deg
+        .iter()
+        .map(|&theta| {
+            let rows = || std::array::from_fn(|_| Vec::with_capacity(wavelengths_nm.len()));
+            let mut paths = PlatePathSpectrum {
+                rear_return: rows(),
+                direct_transmission: rows(),
+            };
+            stacks.visit_plates(design, wavelengths_nm, theta, |s, p| {
+                for (index, plate) in [s, p].iter().enumerate() {
+                    let (rear, direct) = plate.first_paths();
+                    paths.rear_return[index].push(rear);
+                    paths.direct_transmission[index].push(direct);
+                }
+            })?;
+            Ok(paths)
+        })
+        .collect()
 }
 
 /// The index of every medium and layer of a design over a wavelength grid, each
@@ -141,6 +176,28 @@ impl Stacks {
         wavelengths_nm: &[f64],
         angle_deg: f64,
     ) -> Result<Spectrum, OpticsError> {
+        let mut out = Spectrum {
+            s: empty(wavelengths_nm.len()),
+            p: empty(wavelengths_nm.len()),
+        };
+        self.visit_plates(design, wavelengths_nm, angle_deg, |s, p| {
+            for (side, plate) in [(&mut out.s, s), (&mut out.p, p)] {
+                let powers = plate.powers();
+                side.reflectance.push(powers.reflectance);
+                side.transmittance.push(powers.transmittance);
+                side.absorptance.push(powers.absorptance);
+            }
+        })?;
+        Ok(out)
+    }
+
+    fn visit_plates(
+        &self,
+        design: &Design,
+        wavelengths_nm: &[f64],
+        angle_deg: f64,
+        mut visit: impl FnMut(Plate, Plate),
+    ) -> Result<(), OpticsError> {
         let forward = tmmcore::spectrum(wavelengths_nm, &[angle_deg], &self.front_pass())?;
         let slabs: Vec<_> = wavelengths_nm
             .iter()
@@ -173,27 +230,18 @@ impl Stacks {
                 layers: self.back.clone(),
             },
         )?;
-        let mut out = Spectrum {
-            s: empty(wavelengths_nm.len()),
-            p: empty(wavelengths_nm.len()),
-        };
         for (i, slab) in slabs.iter().enumerate() {
-            for (side, f, r, b) in [
-                (&mut out.s, &forward.s, &reverse.s, &back.s),
-                (&mut out.p, &forward.p, &reverse.p, &back.p),
-            ] {
-                let pass = |from: &PolarizedSpectrum| Rta {
-                    reflectance: from.reflectance[i],
-                    transmittance: from.transmittance[i],
-                    absorptance: from.absorptance[i],
-                };
-                let t = slab.plate(pass(f), pass(r), pass(b)).powers();
-                side.reflectance.push(t.reflectance);
-                side.transmittance.push(t.transmittance);
-                side.absorptance.push(t.absorptance);
-            }
+            let pass = |from: &PolarizedSpectrum| Rta {
+                reflectance: from.reflectance[i],
+                transmittance: from.transmittance[i],
+                absorptance: from.absorptance[i],
+            };
+            visit(
+                slab.plate(pass(&forward.s), pass(&reverse.s), pass(&back.s)),
+                slab.plate(pass(&forward.p), pass(&reverse.p), pass(&back.p)),
+            );
         }
-        Ok(out)
+        Ok(())
     }
 }
 

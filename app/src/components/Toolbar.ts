@@ -157,6 +157,10 @@ export const ICONS: Record<string, ReactElement> = {
                           P('M4 14.5 C8 14.5 12 5.5 16.5 5.5',1.7),
                       ]),
     'color-eval':     I([ F('M10 2a8 8 0 100 16A8 8 0 0010 2z','none'), P('M10 2a8 8 0 100 16A8 8 0 0010 2z'), P('M10 10L4.5 6.5'), P('M10 10L10 3'), P('M10 10L15.5 6.5') ]),
+    'coating-appearance': I([
+        P('M3 13 C4 8 10 3 15 3 C18 3 18 6 16 9 C13 14 7 18 4 17 C2 16 2 15 3 13 Z'),
+        P('M4 17 C9 16 16 9 17 5 M6 11 L9 8', 1.2),
+    ]),
 
     // Admittance: Re/Im axes with a spiralling admittance locus (the trajectory
     // the optical admittance traces through the layer stack) + start-point dot.
@@ -454,7 +458,7 @@ const TOOL_GROUP: Record<string, keyof typeof GROUP_COLORS> = {
     'specification': 'design', 'stack-formula': 'design', 'edge-filter': 'design',
     'environments': 'design', 'environment-previous': 'design', 'environment-next': 'design',
     'preferences': 'information',
-    'optical-eval': 'analysis', 'color-eval': 'analysis', 'admittance': 'analysis', 'efield': 'analysis',
+    'optical-eval': 'analysis', 'color-eval': 'analysis', 'coating-appearance': 'analysis', 'admittance': 'analysis', 'efield': 'analysis',
     'ellipsometry': 'analysis', 'gd-gdd': 'analysis', 'pulse-analysis': 'analysis', 'material-dispersion': 'analysis', 'ri-profiler': 'analysis', 'layer-thicknesses': 'analysis', 'integral-values': 'analysis',
     'plot-engine': 'analysis', 'error-analysis': 'analysis', 'sensitivity': 'analysis',
     'wavelength-angle-map': 'analysis',
@@ -514,7 +518,7 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
         },
         {
             key: 'analysis', label: tb.tabs.analysis, groups: [
-                grp('general',   ['optical-eval', 'wavelength-angle-map', 'color-eval', 'integral-values',
+                grp('general',   ['optical-eval', 'wavelength-angle-map', 'color-eval', 'coating-appearance', 'integral-values',
                                   'admittance', 'efield', 'ri-profiler', 'layer-thicknesses', 'plot-engine']),
                 grp('phase',     ['gd-gdd', 'pulse-analysis', 'material-dispersion', 'ellipsometry']),
                 grp('tolerance', ['error-analysis', 'sensitivity', 'inhomogeneities', 'systematic-dev', 'roughness', 'stress']),

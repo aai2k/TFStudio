@@ -68,7 +68,8 @@ export function ToolContent({ toolId, copyId = null, c, theme, t, setInputDialog
       fallback: (error: unknown, retry: () => void) => h(WindowFailedPane, {
         error, onReopen: retry, c, t, title: windowTitle(toolId, t),
       }),
-    }, h(entry.component as ComponentType<typeof props>, props)));
+    }, h(React.Suspense, { fallback: h(CenteredMessage, { c, message: t.windowChrome.working }) },
+      h(entry.component as ComponentType<typeof props>, props))));
   }
 
   return asCopy(h('div', {

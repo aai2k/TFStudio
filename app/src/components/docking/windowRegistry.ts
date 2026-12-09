@@ -36,6 +36,7 @@
  * and its ribbon button is disabled (Toolbar.js).
  */
 
+import { lazy } from 'react';
 import { DesignEditor } from '../windows/design/designEditor/DesignEditor.js';
 import { HistoryWindow } from '../windows/edit/HistoryWindow.js';
 import { MaterialEditor } from '../windows/design/materialEditor/MaterialEditor.js';
@@ -86,6 +87,8 @@ type WindowEntry = { component?: import('react').ComponentType<never> | null; ti
   help: string; theme?: boolean; dialog?: boolean; createDesign?: boolean; requiresDesign?: boolean;
   requiresResolvedMaterials?: boolean; background?: boolean };
 
+const CoatingAppearance = lazy(() => import('../../features/coatingAppearance/CoatingAppearance.js'));
+
 export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   // ── Design ──────────────────────────────────────────────────────────────────
   'design-editor':   { component: DesignEditor,        title: 'Design Editor',        label: 'Design Editor: layer stack table',                                    help: 'design/design-editor', requiresDesign: true },
@@ -106,6 +109,7 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   'optical-eval':    { component: OpticalEvaluation,         title: 'Optical Evaluation',          label: 'Optical Evaluation: T/R/A plots',                                 help: 'analysis/optical-evaluation', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'wavelength-angle-map': { component: WavelengthAngleMap, title: 'Wavelength vs Angle',         label: 'Wavelength vs Angle: T, R or A mapped over wavelength and angle of incidence', help: 'analysis/wavelength-angle-map', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'color-eval':      { component: ColorEvaluation, title: 'Color Evaluation',            label: 'Color Evaluation: CIE diagram',                                   help: 'analysis/color-evaluation', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
+  'coating-appearance': { component: CoatingAppearance, title: 'Coating Appearance', help: 'analysis/coating-appearance', requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'admittance':      { component: AdmittanceDiagram, title: 'Admittance Diagram',          label: 'Admittance Diagram: locus plot',                                  help: 'analysis/admittance', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'efield':          { component: EFieldEvaluation, title: 'Electric Field',              label: 'Electric Field: |E(z)|² vs depth',                                help: 'analysis/efield', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'ellipsometry':    { component: EllipsometryEvaluation, title: 'Ellipsometry',                label: 'Ellipsometry: Ψ(λ) and Δ(λ)',                                     help: 'analysis/ellipsometry', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },

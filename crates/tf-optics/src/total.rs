@@ -84,6 +84,21 @@ pub struct Plate {
 }
 
 impl Plate {
+    /// Leading rear-return and transmission terms in Macleod, 5th ed.,
+    /// §2.14, pp. 60-61, preceding Eq. 2.165. The rear reflection crosses the substrate twice
+    /// and the direct transmission crosses it once (Eq. 2.86, p. 34).
+    pub(crate) fn first_paths(&self) -> (f64, f64) {
+        if self.bulk == 0.0 || self.forward.transmittance == 0.0 {
+            return (0.0, 0.0);
+        }
+        let rear = self.forward.transmittance
+            * self.reverse.transmittance
+            * self.bulk.powi(2)
+            * self.back.reflectance;
+        let direct = self.forward.transmittance * self.bulk * self.back.transmittance;
+        (rear, direct)
+    }
+
     pub fn powers(&self) -> Rta {
         let f = self.forward;
         if self.bulk == 0.0 || (self.forward.transmittance == 0.0 && self.denominator <= 0.0) {
@@ -101,12 +116,9 @@ impl Plate {
                 absorptance: f64::NAN,
             };
         }
-        let transmitted = f.transmittance * self.bulk * self.back.transmittance / self.denominator;
-        let returned = f.transmittance
-            * self.reverse.transmittance
-            * self.bulk.powi(2)
-            * self.back.reflectance
-            / self.denominator;
+        let (first_rear, first_direct) = self.first_paths();
+        let transmitted = first_direct / self.denominator;
+        let returned = first_rear / self.denominator;
         let reflectance = f.reflectance + returned;
         let absorbed = if self.absorbing_entrance {
             f.absorptance + (f.transmittance - transmitted) - returned

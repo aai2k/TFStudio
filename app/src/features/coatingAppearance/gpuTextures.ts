@@ -1,0 +1,112 @@
+import type { AppearanceScene } from './renderer.js';
+import type { OpticalResponse } from './optics.js';
+import { studioChannel, type RadianceMap } from './studio.js';
+
+type GL = WebGL2RenderingContext;
+
+function makeTexture(gl: GL, unit: number, linear: boolean) {
+    const texture = gl.createTexture();
+    if (!texture) throw new Error('WebGL texture allocation failed.');
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    const filter = linear ? gl.LINEAR : gl.NEAREST;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+}
+
+export class GpuTextures {
+    private readonly textures: WebGLTexture[] = [];
+    private readonly images = new Map<number, RadianceMap | null>();
+    private readonly limit: number;
+    private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad'> & { isCad: boolean };
+    plateRow = -1;
+
+    constructor(private gl: GL) {
+        this.limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        try {
+            for (let unit = 0; unit < 5; unit++) this.textures.push(makeTexture(gl, unit, unit >= 2));
+        } catch (error) { this.dispose(); throw error; }
+    }
+
+    private bind(unit: number) {
+        this.gl.activeTexture(this.gl.TEXTURE0 + unit);
+        this.gl.bindTexture(this.gl.TEXTURE_2D, this.textures[unit]!);
+    }
+
+    image(unit: number, image?: RadianceMap | null, studio = false) {
+        const gl = this.gl;
+        this.bind(unit);
+        if (this.images.get(unit) === (image ?? null)) return;
+        const w = image?.width ?? 1, h = image?.height ?? 1;
+        if (Math.max(w, h) > this.limit) throw new RangeError('Image exceeds the WebGL texture size.');
+        if (studio && image) {
+            const radiance = Float32Array.from(image.data, value => studioChannel[value]!);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, radiance);
+        } else {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0,
+                gl.RGBA, gl.UNSIGNED_BYTE, image?.data ?? new Uint8Array(4));
+        }
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL image upload failed.');
+        this.images.set(unit, image ?? null);
+    }
+
+    optics(scene: AppearanceScene) {
+        const previous = this.previous;
+        const isCad = scene.settings.shape === 'cad';
+        if (previous?.optics === scene.optics && previous.faceOptics === scene.faceOptics &&
+            previous.cad === scene.cad && previous.isCad === isCad) {
+            this.bind(0);
+            this.bind(1);
+            return;
+        }
+        const { front, back, bare, plate } = scene.optics;
+        const cad = isCad && scene.cad;
+        const maps = scene.faceOptics ?? {};
+        const faces = cad ? cad.faces.map(f => maps[f.id] ?? bare)
+            : [maps.front ?? front, maps.back ?? back, maps.rim ?? bare];
+        const coatings = [...new Set(faces)];
+        this.plateRow = plate ? 4 * coatings.length : -1;
+        const rows = 4 * (coatings.length + (plate ? 1 : 0));
+        if (rows > this.limit || faces.length > this.limit ** 2) throw new RangeError('Optical table exceeds the WebGL texture size.');
+        const values = new Float32Array(91 * 4 * rows);
+        let offset = 0;
+        function append(rgb: Float32Array, index: number) {
+            for (let j = 0; j < rgb.length; j += 3) {
+                values[offset++] = rgb[j]!;
+                values[offset++] = rgb[j + 1]!;
+                values[offset++] = rgb[j + 2]!;
+                values[offset++] = index;
+            }
+        }
+        for (const coating of coatings) {
+            append(coating.outside.reflection, coating.outsideIor);
+            append(coating.outside.transmission, coating.substrateIor);
+            append(coating.inside.reflection, coating.substrateIor);
+            append(coating.inside.transmission, coating.outsideIor);
+        }
+        if (plate) {
+            append(plate.front.reflection, 0); append(plate.front.transmission, 0);
+            append(plate.back.reflection, 0); append(plate.back.transmission, 0);
+        }
+        const indices = new Map<OpticalResponse, number>(coatings.map((c, i) => [c, i]));
+        const width = Math.min(this.limit, faces.length), height = Math.ceil(faces.length / width);
+        const ids = new Int32Array(width * height);
+        faces.forEach((face, i) => { ids[i] = indices.get(face)!; });
+        const gl = this.gl;
+        this.bind(0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 91, rows, 0, gl.RGBA, gl.FLOAT, values);
+        this.bind(1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, width, height, 0, gl.RED_INTEGER, gl.INT, ids);
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL coating data upload failed.');
+        this.previous = { optics: scene.optics, faceOptics: scene.faceOptics, cad: scene.cad, isCad };
+    }
+
+    dispose() {
+        for (const texture of this.textures) this.gl.deleteTexture(texture);
+        this.images.clear();
+        this.previous = undefined;
+    }
+}

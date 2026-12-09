@@ -32,7 +32,7 @@ pub(crate) use monte_carlo::progress_frame as monte_carlo_progress;
 use crate::merit_view::{MeritRequest, MeritView};
 use tf_design::Design;
 use tf_optics::cone::spectrum_in_cone;
-use tf_optics::{EvalMode, wavelength_grid_up_to, wavenumber_grid};
+use tf_optics::{EvalMode, PlatePathSpectrum, first_plate_paths, wavelength_grid_up_to, wavenumber_grid};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tf_materials::Catalogs;
@@ -174,6 +174,18 @@ fn number(value: Option<&Value>, default: f64) -> f64 {
     value.and_then(Value::as_f64).unwrap_or(default)
 }
 
+/// In the platePaths response R is the first rear return and T is the direct
+/// transmission. Natural light is averaged after evaluating each complete path.
+fn plate_path_series(theta: f64, paths: PlatePathSpectrum) -> Value {
+    let mean = |s: &[f64], p: &[f64]| -> Vec<f64> {
+        s.iter().zip(p).map(|(s, p)| (s + p) * 0.5).collect()
+    };
+    let [rs, rp] = paths.rear_return;
+    let [ts, tp] = paths.direct_transmission;
+    json!({ "theta": theta, "R": mean(&rs, &rp), "Rs": rs, "Rp": rp,
+                           "T": mean(&ts, &tp), "Ts": ts, "Tp": tp })
+}
+
 /// R, T and A of designs over a wavelength range at each angle, as `computeOpticalSpectrum` of
 /// the JavaScript app gives them: for each design its wavelengths and one series per angle, with
 /// natural light and the s and p parts, in fractions. A design lit by a cone of angles gives the
@@ -212,7 +224,14 @@ fn optical_spectra(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Va
     for (k, raw) in designs.iter().enumerate() {
         let mut design = Design::from_json(&raw.to_string()).map_err(|e| e.to_string())?;
         design.catalogs = catalogs.clone();
-        let mode = match modes.and_then(|m| m.get(k)).and_then(Value::as_str) {
+        let requested_mode = modes.and_then(|m| m.get(k)).and_then(Value::as_str);
+        if requested_mode == Some("platePaths") {
+            let paths = first_plate_paths(&design, &lambdas, &thetas).map_err(|e| e.to_string())?;
+            let series: Vec<_> = thetas.iter().zip(paths).map(|(&theta, paths)| plate_path_series(theta, paths)).collect();
+            answers.push(json!({ "mode": "platePaths", "lambda": lambdas, "series": series }));
+            continue;
+        }
+        let mode = match requested_mode {
             Some("back") => EvalMode::Back,
             Some("total") => EvalMode::Total,
             _ => EvalMode::Front,
@@ -260,6 +279,40 @@ mod tests {
         let (t, r, a) = (series[0]["T"][0].as_f64().unwrap(), series[0]["R"][0].as_f64().unwrap(), series[0]["A"][0].as_f64().unwrap());
         assert!((t + r + a - 1.0).abs() < 1e-12);
         assert!(series[1]["Rs"][2].as_f64().unwrap() > series[1]["Rp"][2].as_f64().unwrap());
+    }
+
+    #[test]
+    fn plate_paths_expose_the_first_rear_return_and_direct_transmission() {
+        let glass = json!({
+            "incidentMedium": "Air", "exitMedium": "Air",
+            "substrate": { "material": "user:Glass" },
+            "materials": { "user:Glass": { "formulaNum": 102, "coefficients": [1.5] } },
+        });
+        let payload = json!({
+            "designs": [glass, glass],
+            "evalModes": ["platePaths", "front"],
+            "params": { "lambdas": [450, 600], "thetas": [0, 55] },
+        });
+        let result = evaluate("opticalSpectra", payload, None).unwrap();
+        assert_eq!(result[0]["mode"], "platePaths");
+        assert!(result[1].get("mode").is_none());
+        for (i, angle) in [0.0, 55.0].iter().enumerate() {
+            let row = &result[0]["series"][i];
+            assert_eq!(row["theta"].as_f64(), Some(*angle));
+            for wavelength in 0..2 {
+                let mut mean = [0.0; 2];
+                for (rk, tk) in [("Rs", "Ts"), ("Rp", "Tp")] {
+                    let r = result[1]["series"][i][rk][wavelength].as_f64().unwrap();
+                    let direct = (1.0 - r).powi(2);
+                    assert!((row[rk][wavelength].as_f64().unwrap() - direct * r).abs() < 1e-12);
+                    assert!((row[tk][wavelength].as_f64().unwrap() - direct).abs() < 1e-12);
+                    mean[0] += 0.5 * direct * r;
+                    mean[1] += 0.5 * direct;
+                }
+                assert!((row["R"][wavelength].as_f64().unwrap() - mean[0]).abs() < 1e-12);
+                assert!((row["T"][wavelength].as_f64().unwrap() - mean[1]).abs() < 1e-12);
+            }
+        }
     }
 
     #[test]

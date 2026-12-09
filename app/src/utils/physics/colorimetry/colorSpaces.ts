@@ -48,11 +48,12 @@ export function tristimulus(spectrum: Spectrum, observer: string, illuminant: st
  * @returns {{x: Float64Array, y: Float64Array, z: Float64Array}} all zero when
  *          the grid has no width inside the band
  */
-export function tristimulusWeights(lambda: number[], observer: string, illuminant: string) {
+export function tristimulusWeights(lambda: number[], observer: string, illuminant: string | ((nm: number) => number)) {
   const cmf = cmfTable(observer);
   const n = lambda.length;
   const cols = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
-  const weightAt = (lam: number, col: number) => illumValue(illuminant, lam) * interp(cmf, lam, col);
+  const sourceAt = typeof illuminant === 'string' ? (nm: number) => illumValue(illuminant, nm) : illuminant;
+  const weightAt = (lam: number, col: number) => sourceAt(lam) * interp(cmf, lam, col);
   let norm = 0;
   for (let i = 1; i < n; i++) {
     const cut = bandInterval(lambda[i - 1]!, lambda[i]!);

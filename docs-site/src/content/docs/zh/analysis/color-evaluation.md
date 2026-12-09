@@ -9,6 +9,8 @@ ribbonIcon: color-eval
 <!-- shot: color-eval | refined four-layer AR in reflection, D65 and the 2° observer, angles 0 to 60° every 10° as a path on the x, y diagram, lines under the diagram showing each angle -->
 ![颜色评价](/screenshots/color-eval-zh.png)
 
+要移动光源并观察平板或曲面透镜两个表面的反射，请打开[镀膜外观](/zh/analysis/coating-appearance/)。
+
 ## 计算的量
 
 所有数值都来自三个数 X、Y、Z：到达人眼的光按观察者的三条颜色匹配函数加权后的结果。两个光谱只要 X、Y、Z 相同，在该照明体下看起来就是同一种颜色，无论它们的曲线差别多大。在窗口中悬停在某个数值上可看到它的含义。

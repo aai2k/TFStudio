@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import { makeDefaultDesign } from '../../utils/io/newDesign.js';
+import { appearanceColorimetry, buildAppearanceRequest, integrateAppearance, PLATE_ENGINE_MISMATCH, sampleOpticalTable } from './optics.js';
+import { traceSurface } from './transport.js';
+import type { AppearanceIlluminant, AppearanceObserver } from './optics.js';
+
+describe('angles and spectra in the coating appearance window', () => {
+    it('requires a plate response in each requested direction before displaying the rear return', () => {
+        const sample = makeDefaultDesign();
+        const request = buildAppearanceRequest(sample, [], 3);
+        const { lambdas: lambda, thetas } = request.payload.params;
+        const series = thetas.map(theta => ({ theta, R: lambda.map(() => .04), T: lambda.map(() => .96) }));
+        const legacy = request.payload.designs.map(() => ({ lambda, series }));
+        const tagged = legacy.map((s, i) => request.payload.evalModes[i] === 'platePaths' ? { ...s, mode: 'platePaths' } : s);
+        const read = (results: typeof legacy) => integrateAppearance(sample, request, results, 'D65', '2');
+        expect(() => read(legacy)).toThrow(PLATE_ENGINE_MISMATCH);
+        expect(() => read(tagged.map((s, i) => i === request.plateIndex! + 1 ? legacy[i]! : s))).toThrow(PLATE_ENGINE_MISMATCH);
+        expect(read(tagged).plate!.back.reflection[0]).toBeCloseTo(.04, 6);
+    });
+
+    it('sends each stack in the order light meets it, including a symmetric rear coating', () => {
+        const layers = [{ material: 'MgF2', thickness: 97 }, { material: 'SiO2', thickness: 60 }];
+        const sample = { ...makeDefaultDesign(), surfaceMode: 'symmetric', frontLayers: layers,
+            exitMedium: 'H2O', backLayers: [{ material: 'unused', thickness: 70 }], cone: { enabled: true } };
+        const { payload, faceIndices, plateIndex } = buildAppearanceRequest(sample, [], 3);
+        const face = (slot: number, reverse = false) => payload.designs[faceIndices[slot]! + Number(reverse)]!;
+        expect(face(1).frontLayers).toEqual(layers);
+        expect(face(1).incidentMedium).toBe('H2O');
+        expect(face(1, true).frontLayers).toEqual([...layers].reverse());
+        expect(face(1, true).substrate?.material).toBe('H2O');
+        expect(face(1, true).incidentMedium).toBe('BK7');
+        expect(face(2).frontLayers).toEqual([]);
+        expect(face(0)).not.toHaveProperty('cone');
+        expect(payload.designs[plateIndex!]?.substrate?.thickness).toBe(3);
+        expect(payload.designs[plateIndex! + 1]?.incidentMedium).toBe('H2O');
+        expect(payload.evalModes.slice(plateIndex!)).toEqual(['platePaths', 'platePaths']);
+    });
+
+    it('retains the assigned coating material definitions and the medium of the receiving side', () => {
+        const sample = makeDefaultDesign();
+        const source = { ...sample, incidentMedium: 'Water', frontLayers: [{ material: 'coat:H', thickness: 81 }],
+            materials: { 'coat:H': { formulaNum: -1, tabData: [[380, 2, 0], [780, 2, 0]] } } };
+        const { payload, faceIndices } = buildAppearanceRequest(sample, [source]);
+        const assigned = payload.designs[faceIndices[3]!]!;
+        expect(assigned.materials).toEqual(source.materials);
+        expect(assigned.incidentMedium).toBe('Water');
+        expect(assigned.substrate?.material).toBe('BK7');
+        expect(faceIndices.slice(0, 3)).toEqual([0, 0, 0]);
+    });
+
+    it('interpolates linear powers and clamps grazing rays to the last computed incidence', () => {
+        const table = new Float32Array(273);
+        table.set([0, 0.1, 0.2, 1, 0.9, 0.8], 3 * 89);
+        const midpoint = sampleOpticalTable(table, 89.495);
+        midpoint.forEach(v => expect(v).toBeCloseTo(0.5, 6));
+        expect(sampleOpticalTable(table, 90)[0]).toBe(1);
+        expect(sampleOpticalTable(table, -1)).toEqual([0, 0, 0]);
+    });
+
+    it('uses the sample glass for ray bending and extinction across a millimetre of substrate', () => {
+        const material = 'test:neutral-density';
+        const tabData = [380, 780].map(nm => [nm, 1.62, Math.log(2) * nm / (4 * Math.PI * 1e6)]);
+        const sample = { ...makeDefaultDesign(), substrate: { material, thickness: 4 },
+            materials: { [material]: { formulaNum: -1, tabData } } };
+        const request = buildAppearanceRequest(sample);
+        const { lambdas: lambda, thetas } = request.payload.params;
+        const series = thetas.map(theta => ({ theta, R: lambda.map(() => 0.04), T: lambda.map(() => 0.96) }));
+        const results = request.payload.designs.map(() => ({ lambda, series }));
+        const optics = integrateAppearance(sample, request, results, 'LED-B3', '2');
+        expect(optics.front.substrateIor).toBe(1.62);
+        optics.bulkTransmissionPerMm.forEach(v => expect(v).toBeCloseTo(0.5, 10));
+        expect(optics.plate).toBeUndefined();
+    });
+
+    it.each(['opaque', 'black'] as const)('traces only the exterior reflection from a %s body', body => {
+        const sample = { ...makeDefaultDesign(), exitMedium: 'H2O' };
+        const request = buildAppearanceRequest(sample, [], 3, body);
+        const { designs, evalModes, params: { lambdas: lambda, thetas } } = request.payload;
+        const expectedSubstrates = body === 'black' ? ['Air', 'H2O'] : ['BK7', 'BK7'];
+        expect(designs.map(face => face.substrate!.material)).toEqual(expectedSubstrates);
+        expect(evalModes).toEqual(['front', 'front']);
+        expect(request.plateIndex).toBeNull();
+        const series = thetas.map(theta => ({ theta, R: lambda.map(() => .25), T: lambda.map(() => .70) }));
+        const optics = integrateAppearance(sample, request, designs.map(() => ({ lambda, series })), 'D65', '2');
+        expect(optics.plate).toBeUndefined();
+        expect(optics.bulkTransmissionPerMm).toEqual([0, 0, 0]);
+        for (const face of [optics.front, optics.back, optics.bare]) {
+            expect(face.outside.transmission.every(v => v === 0)).toBe(true);
+            expect(face.inside.reflection.every(v => v === 0)).toBe(true);
+            expect(face.inside.transmission.every(v => v === 0)).toBe(true);
+            const intersect = vi.fn(() => null);
+            const radiance = traceSurface({
+                intersect, epsilon: .001, coating: () => face, radiance: () => [1, 1, 1],
+                bulkTransmissionPerMm: optics.bulkTransmissionPerMm, reflectionOnly: false,
+            }, [0, 0, -1], { point: [0, 0, 0], normal: [0, 0, 1], distance: 1, faceId: 'front' });
+            expect(radiance).toEqual([.25, .25, .25]);
+            expect(intersect).not.toHaveBeenCalled();
+        }
+    });
+
+    // Independent 5 nm trapezoids over the CIE tables, Bradford adaptation and
+    // an RGB matrix derived from the IEC 61966-2-1 primaries. Values are linear.
+    const cases: [AppearanceIlluminant, AppearanceObserver, number[]][] = [
+        ['D65', '2', [0.65965618, 0.32220292, 0.12002155]],
+        ['LED-B3', '2', [0.67450892, 0.36066975, 0.11278870]],
+        ['A', '10', [0.65770419, 0.34756753, 0.10974197]],
+    ];
+    it.each(cases)('integrates a color-selective reflectance under %s, observer %s°', (source, observer, expected) => {
+        const curve = Array.from({ length: 81 }, (_, i) => 0.15 + 0.5 * Math.exp(-0.5 * ((380 + 5 * i - 595) / 32) ** 2));
+        const integrate = appearanceColorimetry(source, observer);
+        integrate(curve).forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 4));
+        expect(integrate(curve.map(() => 1))).toEqual([1, 1, 1]);
+        expect(() => integrate(curve.slice(1))).toThrow();
+    });
+});

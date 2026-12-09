@@ -1,0 +1,81 @@
+import analytic from './gpuAnalytic.glsl?raw';
+import environment from './gpuEnvironment.glsl?raw';
+import trace from './gpuTrace.glsl?raw';
+import { gpuCadShader } from './gpuCadShader.js';
+
+const vertexSource = `#version 300 es
+void main() {
+    vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+    gl_Position=vec4(p*2.-1.,0.,1.);
+}`;
+
+const declarations = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+precision highp isampler2D;
+out vec4 fragColor;
+uniform mat3 uCamera, uLamp;
+uniform float uAperture,uHalfThickness,uRadius,uMinT,uEyeDistance,uPixelMm;
+uniform float uLampIntensity,uLampHalfWidth,uPictureAspect,uExposure;
+uniform vec2 uSize,uRim,uCurvature,uSampleTilt;
+uniform vec3 uBulk;
+uniform int uSurround,uPanelMode,uSelectedFace,uSamples,uEncounters,uPlateRow,uOutlineRays;
+uniform bool uReflectionOnly;
+uniform sampler2D uRoom,uPicture,uStudio,uOptics;
+uniform isampler2D uFaces;
+const float FAR_T=1.e30;
+struct Hit {float t; vec3 n; int face;};
+Hit miss() {return Hit(FAR_T,vec3(0.),-1);}
+`;
+
+const cadPart = `
+Hit intersectPart(vec3 origin,vec3 direction,float minMm) {
+    float distance; vec3 normal; int face;
+    if (intersectCad(origin,direction,minMm,distance,normal,face)) return Hit(distance,normal,face);
+    return miss();
+}`;
+
+function compile(gl: WebGL2RenderingContext, type: number, source: string) {
+    const shader = gl.createShader(type);
+    if (!shader) throw new Error('WebGL shader allocation failed.');
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return shader;
+}
+
+export function linkGpuProgram(gl: WebGL2RenderingContext, isCad: boolean) {
+    const program = gl.createProgram();
+    if (!program) throw new Error('WebGL program allocation failed.');
+    const shaders: WebGLShader[] = [];
+    try {
+        const geometry = isCad ? gpuCadShader + cadPart : analytic;
+        shaders.push(compile(gl, gl.VERTEX_SHADER, vertexSource));
+        shaders.push(compile(gl, gl.FRAGMENT_SHADER, [declarations, geometry, environment, trace].join('\n')));
+        for (const shader of shaders) gl.attachShader(program, shader);
+        gl.linkProgram(program);
+    } catch (error) {
+        gl.deleteProgram(program);
+        throw error;
+    } finally {
+        for (const shader of shaders) gl.deleteShader(shader);
+    }
+    const uniforms = new Map<string, WebGLUniformLocation | null>();
+    function location(name: string) {
+        if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(program, name));
+        return uniforms.get(name)!;
+    }
+    return { program, location, validated: false };
+}
+
+export type GpuProgram = ReturnType<typeof linkGpuProgram>;
+
+/** Reading LINK_STATUS can synchronously block ANGLE while it translates the shader. */
+export function validateProgram(gl: WebGL2RenderingContext, shader: GpuProgram) {
+    if (shader.validated) return;
+    if (!gl.getProgramParameter(shader.program, gl.LINK_STATUS)) {
+        const details = (gl.getAttachedShaders(shader.program) ?? []).map(s => gl.getShaderInfoLog(s));
+        throw new Error([gl.getProgramInfoLog(shader.program), ...details].filter(Boolean).join('\n') || 'WebGL program link failed.');
+    }
+    shader.validated = true;
+}

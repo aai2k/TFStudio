@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { createLensIntersector, geometryIssue, surfaceRadii } from './geometry.js';
+import { refract, type Vec3 } from './rays.js';
+import { createAppearanceSampler, defaultAppearanceSettings, pickAppearanceFace, type AppearanceScene } from './renderer.js';
+import type { OpticalTable } from './optics.js';
+
+function rgbTable(reflection: Vec3, transmission: Vec3): OpticalTable {
+  const values = (rgb: Vec3) => Float32Array.from({ length: 273 }, (_, i) => rgb[i % 3]!);
+  return { reflection: values(reflection), transmission: values(transmission) };
+}
+
+const flat = { ...defaultAppearanceSettings, diameterMm: 60, thicknessMm: 6,
+  sampleTiltDeg: 0, yawDeg: 0, pitchDeg: 0, rollDeg: 0, zoom: 1 };
+function clearScene(): AppearanceScene {
+  const table = rgbTable([0, 0, 0], [1, 1, 1]);
+  const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
+  return {
+    settings: { ...flat, surround: 'dark', lampIntensity: 0 },
+    optics: { front: face, back: face, bare: face, bulkTransmissionPerMm: [1, 1, 1], extra: [] },
+  };
+}
+
+describe('optical substrate geometry', () => {
+  it('uses the 1.53 lens-clock convention on both faces', () => {
+    expect(surfaceRadii({ ...flat, shape: 'b6' })).toEqual([530 / 6, 530 / 6]);
+    expect(surfaceRadii({ ...flat, shape: 'b8' })).toEqual([66.25, 66.25]);
+  });
+
+  it('keeps only the spherical cap at the signed radius and closes the polished edge', () => {
+    const lens = { ...flat, shape: 'custom' as const, frontRadiusMm: -50, backRadiusMm: 0 };
+    const intersect = createLensIntersector(lens);
+    // The 30-40-50 triangle places the front rim 10 mm above its vertex.
+    const front = intersect([30, 0, 100], [0, 0, -1], 0);
+    expect(front?.point[2]).toBeCloseTo(13, 10);
+    expect(front?.normal[0]).toBeCloseTo(-.6, 10);
+    expect(front?.normal[2]).toBeCloseTo(.8, 10);
+    expect(intersect([60, 0, 8], [-1, 0, 0], 0)?.faceId).toBe('rim');
+    expect(intersect([0, 0, -60], [0, 0, 1], 0)?.faceId).toBe('back');
+  });
+
+  it('rejects radii smaller than the aperture and faces that cross within it', () => {
+    const lens = { ...flat, shape: 'custom' as const, frontRadiusMm: 25, backRadiusMm: 0 };
+    expect(geometryIssue(lens)).toBe('radius');
+    expect(geometryIssue({ ...lens, frontRadiusMm: 50 })).toBe('intersection');
+    expect(geometryIssue({ ...lens, frontRadiusMm: 200 })).toBeNull();
+    expect(geometryIssue({ ...lens, thicknessMm: NaN })).toBe('size');
+  });
+
+  it('refracts conjugate rays reversibly and recognizes total internal reflection', () => {
+    const fromAir: Vec3 = [.6, 0, -.8];
+    const internal = refract(fromAir, [0, 0, 1], 1 / 1.5)!;
+    expect(internal[0]).toBeCloseTo(.4, 12);
+    expect(refract(internal, [0, 0, 1], 1.5)![2]).toBeCloseTo(-.8, 12);
+    expect(refract([.8, 0, -.6], [0, 0, 1], 1.5)).toBeNull();
+  });
+});
+
+describe('coating transport', () => {
+  it('reflects an overhead lamp into a downward-looking camera when the sample bisects the two directions', () => {
+    const scene = clearScene();
+    scene.settings = { ...scene.settings, sampleTiltDeg: 60, pitchDeg: 40, lampAzimuthDeg: 0,
+      lampElevationDeg: 80, lampSizeDeg: 8, lampIntensity: 2, reflectionOnly: true };
+    scene.optics.front.outside = rgbTable([.5, .5, .5], [0, 0, 0]);
+    expect(createAppearanceSampler(scene, 100, 100)(50, 50)).toEqual([1, 1, 1]);
+    scene.settings.sampleTiltDeg = 45;
+    expect(createAppearanceSampler(scene, 100, 100)(50, 50)).toEqual([.006, .006, .006]);
+  });
+
+  it('selects the visible entrance face when the camera orbits to the back', () => {
+    const scene = clearScene();
+    expect(pickAppearanceFace(scene, 100, 100, 50, 50)).toBe('front');
+    scene.settings.yawDeg = 180;
+    expect(pickAppearanceFace(scene, 100, 100, 50, 50)).toBe('back');
+  });
+
+  it('uses the integrated plate paths once and isolates the returned beam in reflection view', () => {
+    const scene = clearScene();
+    const paths = rgbTable([.125, .25, .375], [.375, .25, .125]);
+    scene.optics.plate = { front: paths, back: paths };
+    const sampleCenter = () => createAppearanceSampler(scene, 100, 100)(50, 50);
+    expect(sampleCenter()).toEqual([.006, .006, .006]);
+    scene.settings.reflectionOnly = true;
+    const reflected = sampleCenter();
+    expect(reflected[0]).toBeCloseTo(.012 * .125, 12);
+    expect(reflected[1]).toBeCloseTo(.012 * .25, 12);
+    expect(reflected[2]).toBeCloseTo(.012 * .375, 12);
+  });
+
+  it('attenuates the transmitted image with the actual distance inside the solid', () => {
+    const scene = clearScene();
+    scene.optics.bulkTransmissionPerMm = [.9, .8, .7];
+    const result = createAppearanceSampler(scene, 100, 100)(50, 50);
+    expect(result[0]).toBeCloseTo(.012 * .9 ** 6, 12);
+    expect(result[1]).toBeCloseTo(.012 * .8 ** 6, 12);
+    expect(result[2]).toBeCloseTo(.012 * .7 ** 6, 12);
+  });
+});

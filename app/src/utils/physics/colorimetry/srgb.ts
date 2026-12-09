@@ -106,6 +106,13 @@ export function chromaticityDisplayRgb(x: number, y: number, white: Xyz | null =
   return lifted.map(v => Math.round(encode(v / peak) * 255)) as Triple;
 }
 
+/** Linear sRGB relative to the source white. XYZ and white have Y on a 0 to 100 scale. */
+export function xyzToLinearSRGB(XYZ: Xyz, white: Xyz): Triple {
+  const src: Triple = [XYZ.X / 100, XYZ.Y / 100, XYZ.Z / 100];
+  const wS: Triple = [white.X / 100, white.Y / 100, white.Z / 100];
+  return mul3(M_XYZ_RGB, bradford(src, wS, D65_WHITE));
+}
+
 /**
  * sRGB swatch for the sample, Bradford-adapted from the source illuminant
  * white to D65 so the patch shows the perceived colour under that source.
@@ -120,10 +127,7 @@ export function chromaticityDisplayRgb(x: number, y: number, white: Xyz | null =
  *     hue at full brightness independent of luminance.
  */
 export function xyzToSRGB(XYZ: Xyz, white: Xyz, { fit = false } = {}) {
-  // Normalise so white maps to Y=1; adapt source-white → D65.
-  const src: Triple = [XYZ.X / 100, XYZ.Y / 100, XYZ.Z / 100];
-  const wS: Triple = [white.X / 100, white.Y / 100, white.Z / 100];
-  let rgb: number[] = mul3(M_XYZ_RGB, bradford(src, wS, D65_WHITE));
+  let rgb: number[] = xyzToLinearSRGB(XYZ, white);
   if (fit) {
     const peak = Math.max(rgb[0]!, rgb[1]!, rgb[2]!, 1e-12);
     rgb = rgb.map(v => Math.max(0, v) / peak);

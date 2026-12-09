@@ -125,6 +125,30 @@ fn coated_lossy_plate() -> Design {
 }
 
 #[test]
+fn first_plate_paths_match_byrnes_with_different_coatings_and_absorbing_media() {
+    // tmm 0.2.0 coh_tmm on the forward, reversed front and rear stacks with
+    // the same real transverse index. The glass crosses 230 nm per axial pass.
+    let rows = tf_optics::first_plate_paths(&coated_lossy_plate(), &[550.0], &[0.0, 58.0]).unwrap();
+    for (row, rear, direct) in [
+        (
+            &rows[0],
+            [0.00023594385360299104; 2],
+            [0.13933586250189486; 2],
+        ),
+        (
+            &rows[1],
+            [7.096468673344448e-6, 1.1424326214023043e-5],
+            [0.005498648285587718, 0.005072975466413597],
+        ),
+    ] {
+        for pol in 0..2 {
+            assert!((row.rear_return[pol][0] - rear[pol]).abs() < 1e-14);
+            assert!((row.direct_transmission[pol][0] - direct[pol]).abs() < 1e-14);
+        }
+    }
+}
+
+#[test]
 fn the_first_pulse_uses_one_transit_and_the_same_transverse_wavevector() {
     use tf_optics::pulse::{Channel, ResponseOptions, ResponsePolarization, coating_responses};
     use tf_optics::{Coefficient, PhaseSide};
