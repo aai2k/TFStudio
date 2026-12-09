@@ -1,11 +1,12 @@
+import { ActionButton, SolidButton } from '../../analysis/chrome/controls.js';
+import type { Palette } from '../../../../constants/colorPalettes.js';
 import {
     CONTRIBUTE_EMAIL, conditionsText, discussionUrl, layerTable, mailUrl, packCoating,
 } from '../../../../utils/coatingLibrary/share.js';
-import { FONT, buttonStyle, failReason } from './ui.js';
+import { FONT, failReason } from './ui.js';
 import type { makeCoatingEntry } from '../../../../utils/coatingLibrary/entryModel.js';
 declare const React: typeof import('react');
 type Entry = ReturnType<typeof makeCoatingEntry>;
-type Colors = { border: string; panel: string; text: string; textDim: string; bg: string; accent: string; error: string };
 type ShareStrings = { title: string; intro: string; forEntry: (name: string) => string; discussion: string; email: (address: string) => string; packTip: string; pack: string; fileHint: string; close: string; packed: (file: string) => string; packFailed: (reason: string) => string };
 
 const { createElement: h, useState } = React;
@@ -23,7 +24,7 @@ function openLink(url: string) {
  * be written as one file to attach. With nothing selected, the dialog only
  * points at the two ways to send a design.
  */
-export function ShareDialog({ entry, c, t, onClose }: { entry: Entry | null; c: Colors; t: { coatingLibrary: { share: ShareStrings } }; onClose: () => void }) {
+export function ShareDialog({ entry, c, t, onClose }: { entry: Entry | null; c: Palette; t: { coatingLibrary: { share: ShareStrings } }; onClose: () => void }) {
     const ts = t.coatingLibrary.share;
     const [status, setStatus] = useState('');
 
@@ -59,12 +60,12 @@ export function ShareDialog({ entry, c, t, onClose }: { entry: Entry | null; c: 
                 },
             }, `${layerTable(entry)}\n\n${conditionsText(entry)}`)),
         h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-            h('button', { onClick: () => openLink(discussionUrl(entry)), style: buttonStyle(c, { primary: true }) }, ts.discussion),
-            h('button', { onClick: () => openLink(mailUrl(entry)), style: buttonStyle(c) }, ts.email(CONTRIBUTE_EMAIL)),
-            entry && h('button', { onClick: pack, title: ts.packTip, style: buttonStyle(c) }, ts.pack)),
+            h(SolidButton, { c, color: c.accent, label: ts.discussion, onClick: () => openLink(discussionUrl(entry)) }),
+            h(ActionButton, { c, label: ts.email(CONTRIBUTE_EMAIL), onClick: () => openLink(mailUrl(entry)) }),
+            entry && h(ActionButton, { c, label: ts.pack, title: ts.packTip, onClick: pack })),
         entry && h('div', { style: { color: c.textDim, marginTop: 10, lineHeight: 1.45 } }, ts.fileHint),
         status && h('div', { role: 'status', style: { marginTop: 10, color: c.textDim, fontStyle: 'italic' } }, status),
         h('div', { style: { display: 'flex', justifyContent: 'flex-end', marginTop: 18 } },
-            h('button', { onClick: onClose, style: buttonStyle(c) }, ts.close)),
+            h(ActionButton, { c, label: ts.close, onClick: onClose })),
     ));
 }

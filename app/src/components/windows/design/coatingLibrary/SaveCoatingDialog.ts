@@ -1,3 +1,5 @@
+import { ActionButton, ChoiceGroup, SolidButton } from '../../analysis/chrome/controls.js';
+import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { ChangeEvent, ReactNode } from 'react';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 declare const React: typeof import('react');
@@ -14,7 +16,6 @@ type Coating = {
     band?: readonly [number, number];
     aoi?: number;
 };
-type Colors = { textDim: string; text: string; border: string; panel: string; bg: string; accent: string; error: string };
 type Strings = {
     saveDialog: { title: string; side: string; front: string; back: string; name: string; type: string; use: string; band: string; aoi: string; polarization: string; emptyStack: string; nameRequired: string; saveFailed: (reason: string) => string; cancel: string; save: string };
     layersShort: (count: number) => string;
@@ -26,7 +27,7 @@ export type SaveCoatingDialogProps = {
     design?: SavedDesign;
     side?: Side;
     coating?: Coating | null;
-    c: Colors;
+    c: Palette;
     t: { coatingLibrary: Strings };
     onClose: () => void;
     onSaved?: (name: string) => void;
@@ -39,12 +40,12 @@ import {
 import { validateEntry } from '../../../../utils/coatingLibrary/validateEntry.js';
 import { saveUserCoating } from '../../../../utils/coatingLibrary/userCoatings.js';
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
-import { FONT, Segmented, buttonStyle, failReason, inputStyle } from './ui.js';
+import { FONT, failReason, inputStyle } from './ui.js';
 
 const { createElement: h, useMemo, useState } = React;
 
-function Row({ label, c, children }: { label: string; c: Colors; children?: ReactNode }) {
-    return h('label', { style: { display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0' } },
+function Row({ label, c, children, as = 'label' }: { label: string; c: Palette; children?: ReactNode; as?: 'label' | 'div' }) {
+    return h(as, { style: { display: 'flex', alignItems: 'center', gap: 10, margin: '8px 0' } },
         h('span', { style: { width: 150, color: c.textDim, flexShrink: 0, fontSize: 12 } }, label),
         children);
 }
@@ -70,13 +71,13 @@ const typedNumber = (text: string) => (text.trim() === '' ? 0 : parseNumberStric
 
 // How many layers are saved: the coating's, or those of the chosen side of the
 // design, with the picker for the side.
-function StackRow({ coating, design, side, setSide, c, ts }: { coating: Coating | null; design?: SavedDesign; side: Side; setSide: (side: Side) => void; c: Colors; ts: Strings }) {
+function StackRow({ coating, design, side, setSide, c, ts }: { coating: Coating | null; design?: SavedDesign; side: Side; setSide: (side: Side) => void; c: Palette; ts: Strings }) {
     const sd = ts.saveDialog;
     const count = (coating ? coating.layers : sideLayers(design, side)).length;
-    return h(Row, { label: sd.side, c },
-        !coating && h(Segmented, {
-            value: side, onChange: (value: string) => setSide(value as Side), c, disabled: undefined,
-            options: [['front', sd.front], ['back', sd.back]],
+    return h(Row, { label: sd.side, c, as: 'div' },
+        !coating && h(ChoiceGroup, {
+            c, ariaLabel: sd.side, activeId: side, onSelect: value => setSide(value as Side),
+            items: [{ id: 'front', label: sd.front }, { id: 'back', label: sd.back }],
         }),
         h('span', { style: { color: c.textDim } }, ts.layersShort(count)));
 }
@@ -175,7 +176,7 @@ export function SaveCoatingDialog({ design, side: initialSide = 'front', coating
         problems.length > 0 && h('div', { style: { color: c.error, margin: '10px 0' } },
             problems.map((problem, i) => h('div', { key: i }, problem))),
         h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 } },
-            h('button', { onClick: onClose, style: buttonStyle(c) }, sd.cancel),
-            h('button', { onClick: save, disabled: busy, style: buttonStyle(c, { primary: true, disabled: busy }) }, sd.save)),
+            h(ActionButton, { c, label: sd.cancel, onClick: onClose }),
+            h(SolidButton, { c, color: c.accent, label: sd.save, onClick: save, disabled: busy })),
     ));
 }

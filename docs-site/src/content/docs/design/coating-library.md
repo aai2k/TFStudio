@@ -23,9 +23,11 @@ Every built-in coating uses built-in materials or carries its own, so it compute
 
 ## Controls and settings
 
-The list keeps one folder per family, each with a count; a strip on every row shows the stack in the materials' colors, substrate on the left. Narrow it by type, substrate, a **λ in band** that must lie inside a design band, **Max layers**, and text over the name, use, tags, substrate and materials. **Tags** unfolds the tags of the entries left, one line per kind, each chip with the count it would keep; chosen tags must all be on an entry and stay in the bar when the panel folds. Hover a tag for what it means.
+Use **Built-in** or **My coatings** in the top bar to switch sources. The top bar also has **Save current coating…** and **Share a coating…**. The filter row below searches names, uses, tags, substrates and materials. Narrow the results by **Type**, **Substrate**, **λ in band**, or **Max layers**. Enter a wavelength in nm to keep coatings with a design band that contains it. The count shows how many coatings match out of the selected source.
 
-**Apply to the active design**: **Front** or **Back**, then **Replace the stack** or **Add on top of the stack**, where the coating's layers become the outermost ones. One undo step. The design's substrate and media do not change, so compare them with the entry's before relying on its numbers.
+The list keeps one folder per family, each with a count. A strip on every row shows the stack in the materials' colors with the substrate on the left. **Tags** unfolds the tags of the entries left, one line per kind, each chip with the count it would keep. Chosen tags must all be on an entry and stay in the bar when the panel folds. Hover a tag for what it means.
+
+At the bottom of the window, choose **Front** or **Back** and select **Replace the stack** or **Add on top of the stack**. Click **Apply**. Adding on top makes the coating's layers the outermost ones. One undo step restores the previous stack. The design's substrate and media do not change, so compare them with the entry's before relying on its numbers.
 
 **Save current coating…** here, or **Save coating to library…** in the Design Editor's Tools menu, saves the front or back stack into My coatings with a name, type, use note, band, angle and polarization. The [Zemax Coatings](/data-exchange/zemax-coatings/) and [CODE V Coatings](/data-exchange/codev-coatings/) windows save a coating read from a file through the same dialog. Saved coatings are `.tfsc` JSON files in the Coatings folder (Preferences, Data folder); a name already there is replaced. **Delete** removes the selected saved coating.
 
