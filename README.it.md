@@ -208,6 +208,8 @@ Se TFStudio ha contribuito al tuo lavoro, citalo con il [DOI del progetto](https
 
 Issue e pull request sono benvenute. Poiché TFStudio è uno strumento scientifico, i contributi al motore ottico devono rispettare uno standard di correttezza fisica (cita le fonti, valida rispetto a un riferimento, aggiungi un test). Leggi [**CONTRIBUTING.md**](./CONTRIBUTING.md) prima di aprire una pull request.
 
+[Sostieni TFStudio](https://tfstudio.xyz/support/) con una donazione volontaria.
+
 ## Licenza
 
 Licenza [MIT](./LICENSE). © 2026 Andrey Achapovsky.

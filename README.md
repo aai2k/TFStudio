@@ -190,6 +190,8 @@ If TFStudio contributes to your work, please cite the project. [Project DOI](htt
 
 Issues and pull requests are welcome. Read [`CONTRIBUTING.md`](./CONTRIBUTING.md) for setup and how to verify changes to the optical engine.
 
+[Support TFStudio](https://tfstudio.xyz/support/) with a voluntary donation.
+
 ## License and credits
 
 [MIT](./LICENSE) © 2026 Andrey Achapovsky. [ORCID 0009-0005-1497-6279](https://orcid.org/0009-0005-1497-6279)

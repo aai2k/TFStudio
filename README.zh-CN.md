@@ -210,6 +210,8 @@ Windows 可执行文件位于 `target/release/TFStudio.exe`，Linux 可执行文
 
 欢迎提交 issue 与 pull request。由于 TFStudio 是一款科学计算工具，涉及光学引擎的贡献需满足物理正确性要求：注明文献出处、与参考结果对比验证、并补充测试。提交 pull request 前请先阅读 [**CONTRIBUTING.md**](./CONTRIBUTING.md)。
 
+[支持 TFStudio](https://tfstudio.xyz/zh/support/)：欢迎自愿捐赠。
+
 ## 许可证
 
 采用 [MIT 许可证](./LICENSE)。© 2026 Andrey Achapovsky。
