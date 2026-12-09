@@ -110,7 +110,7 @@ export function AppearanceViewport({ scene, view, axis, setView, onFace, onBacke
     }
 
     return <div className="appearance-viewport">
-        <canvas aria-label={label} aria-keyshortcuts="Enter" title={help} tabIndex={0} ref={canvas}
+        <canvas aria-label={label} aria-description={help} aria-keyshortcuts="Enter" tabIndex={0} ref={canvas}
             width={size.width} height={size.height} style={{ visibility: scene && !error ? 'visible' : 'hidden' }}
             onPointerDown={start} onPointerMove={move} onPointerUp={end}
             onPointerLeave={probe.clear} onBlur={probe.clear}

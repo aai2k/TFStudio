@@ -100,7 +100,7 @@ function mountViewport(fixture = scene) {
         return <WindowVisibilityProvider visible={visible}>
             <AppearanceViewport scene={shown} view={view} axis="free"
                 setView={change => { setView(change); update(previous => ({ ...previous, ...change })); }}
-                onFace={onFace} onBackend={() => {}} label="Preview" help="" message={null} error={!valid}
+                onFace={onFace} onBackend={() => {}} label="Preview" help={en.coatingAppearance.orbitHelp} message={null} error={!valid}
                 words={en.coatingAppearance}/>
         </WindowVisibilityProvider>;
     }
@@ -149,6 +149,8 @@ it('orbits with a plain left drag and keeps selection for clicks', () => {
 
 it('probes the CAD face on hover and clears on a miss, leave, drag or camera change', () => {
     const { canvas, onFace } = mountViewport();
+    expect(canvas.hasAttribute('title')).toBe(false);
+    expect(canvas.getAttribute('aria-description')).toBe(en.coatingAppearance.orbitHelp);
     const point = { pointerId: 1, isPrimary: true, clientX: 177, clientY: 203 };
     const readout = 'Face 1 · Viewing angle 8.8°';
     fireEvent.pointerMove(canvas, point);
