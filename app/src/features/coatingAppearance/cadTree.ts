@@ -65,15 +65,23 @@ interface CadTree {
 }
 
 const trees = new WeakMap<CadModel, CadTree>();
+const triangleFaces = new WeakMap<CadModel, Uint32Array>();
+
+export function cadTriangleFaces(model: CadModel): Uint32Array {
+    const cached = triangleFaces.get(model);
+    if (cached) return cached;
+    const faces = new Uint32Array(model.indices.length / 3);
+    model.faces.forEach((face, i) => faces.fill(i, face.start / 3, (face.start + face.count) / 3));
+    triangleFaces.set(model, faces);
+    return faces;
+}
 
 export function cadTriangleTree(model: CadModel): CadTree {
     const cached = trees.get(model);
     if (cached) return cached;
     const triangleCount = model.indices.length / 3;
     const order = Uint32Array.from({ length: triangleCount }, (_, index) => index);
-    const faceByTriangle = new Uint32Array(triangleCount);
-    model.faces.forEach((face, i) => faceByTriangle.fill(i, face.start / 3, (face.start + face.count) / 3));
-    const tree = { root: buildTree(model, order), order, faceByTriangle };
+    const tree = { root: buildTree(model, order), order, faceByTriangle: cadTriangleFaces(model) };
     trees.set(model, tree);
     return tree;
 }
