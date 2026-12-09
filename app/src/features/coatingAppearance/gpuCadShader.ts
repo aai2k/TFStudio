@@ -38,7 +38,11 @@ bool cadRayTriangle(vec3 a, vec3 b, vec3 c, ivec3 axes, vec3 shear,
     vec2 p = vec2(a[kx], a[ky]) - shear.xy * a[kz];
     vec2 q = vec2(b[kx], b[ky]) - shear.xy * b[kz];
     vec2 r = vec2(c[kx], c[ky]) - shear.xy * c[kz];
-    vec3 e = vec3(r.x*q.y - r.y*q.x, p.x*r.y - p.y*r.x, q.x*p.y - q.y*p.x);
+    vec3 left = vec3(r.x, p.x, q.x) * vec3(q.y, r.y, p.y);
+    vec3 right = vec3(r.y, p.y, q.y) * vec3(q.x, r.x, p.x);
+    // Reversing a shared edge swaps these products. Treat equal rounded products
+    // as zero even when the driver fuses the multiply and subtract.
+    vec3 e = mix(left - right, vec3(0.0), equal(left, right));
     if (any(lessThan(e, vec3(0.0))) && any(greaterThan(e, vec3(0.0)))) return false;
     float det = e.x + e.y + e.z;
     if (det == 0.0) return false;
