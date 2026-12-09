@@ -1,7 +1,9 @@
 import analytic from './gpuAnalytic.glsl?raw';
+import asphere from './gpuAsphere.glsl?raw';
 import environment from './gpuEnvironment.glsl?raw';
 import trace from './gpuTrace.glsl?raw';
 import { gpuCadShader } from './gpuCadShader.js';
+import type { GpuShaderKind } from './gpuGeometry.js';
 import { highSubpixels } from './imageSampling.js';
 import { roomHalfSize } from './roomSurround.js';
 
@@ -37,11 +39,26 @@ const vec2 highSubpixels[${highSubpixels.length}] = vec2[${highSubpixels.length}
 `;
 
 const cadPart = `
-Hit intersectPart(vec3 origin,vec3 direction,float minMm) {
+Hit intersectPart(vec3 origin,vec3 direction,float minMm,int previousFace) {
     float distance; vec3 normal; int face;
     if (intersectCad(origin,direction,minMm,distance,normal,face)) return Hit(distance,normal,face);
     return miss();
 }`;
+
+const conicCaps = '#define CONIC_CAPS';
+const polynomialCaps = `#define POLYNOMIAL_CAPS
+uniform ivec2 uPolynomial;
+uniform vec4 uFrontAsphere,uBackAsphere;
+uniform vec2 uFrontSagBounds,uBackSagBounds;
+${asphere}`;
+
+const geometrySource: Record<GpuShaderKind, string> = {
+    sphere: analytic,
+    conic: [conicCaps, analytic].join('\n'),
+    polynomial: [conicCaps, polynomialCaps, analytic].join('\n'),
+    'higher-polynomial': [conicCaps, '#define HIGHER_ASPHERE', polynomialCaps, analytic].join('\n'),
+    cad: gpuCadShader + cadPart,
+};
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string) {
     const shader = gl.createShader(type);
@@ -51,14 +68,13 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string) {
     return shader;
 }
 
-export function linkGpuProgram(gl: WebGL2RenderingContext, isCad: boolean) {
+export function linkGpuProgram(gl: WebGL2RenderingContext, kind: GpuShaderKind) {
     const program = gl.createProgram();
     if (!program) throw new Error('WebGL program allocation failed.');
     const shaders: WebGLShader[] = [];
     try {
-        const geometry = isCad ? gpuCadShader + cadPart : analytic;
         shaders.push(compile(gl, gl.VERTEX_SHADER, vertexSource));
-        shaders.push(compile(gl, gl.FRAGMENT_SHADER, [declarations, geometry, environment, trace].join('\n')));
+        shaders.push(compile(gl, gl.FRAGMENT_SHADER, [declarations, geometrySource[kind], environment, trace].join('\n')));
         for (const shader of shaders) gl.attachShader(program, shader);
         gl.linkProgram(program);
     } catch (error) {

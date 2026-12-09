@@ -1,9 +1,9 @@
 import type { AppearanceScene } from './renderer.js';
 import type { CadModel } from './cadModel.js';
 import { createGpuCad, type GpuCad } from './gpuCad.js';
+import { bindGpuLens, gpuGeometry, gpuHitEpsilon, gpuShaderKind, type GpuShaderKind } from './gpuGeometry.js';
 import { linkGpuProgram, validateProgram, type GpuProgram } from './gpuProgram.js';
 import { GpuTextures } from './gpuTextures.js';
-import { sag, surfaceRadii } from './geometry.js';
 import { directionFrame, radians } from './orbit.js';
 import { appearanceProjection } from './camera.js';
 import { highSubpixels } from './imageSampling.js';
@@ -16,7 +16,7 @@ type FrameRows = { top: number; imageHeight: number };
 interface Device {
     gl: GL;
     textures: GpuTextures;
-    programs: Map<boolean, GpuProgram | null>;
+    programs: Map<GpuShaderKind, GpuProgram | null>;
     model: CadModel | null;
     mesh: GpuCad | null;
     forget: () => void;
@@ -24,18 +24,6 @@ interface Device {
 
 const devices = new WeakMap<HTMLCanvasElement, Device>();
 const preparing = new WeakMap<GpuProgram, Promise<boolean>>();
-const gpuHitEpsilon = 2e-6;
-
-function needsDoublePrecision(scene: AppearanceScene) {
-    const s = scene.settings;
-    if (s.shape === 'asphere') return true;
-    if (s.shape === 'cad') return false;
-    const [front, back] = surfaceRadii(s);
-    const aperture = s.diameterMm / 2;
-    const rimThickness = s.thicknessMm - sag(front, aperture) + sag(back, aperture);
-    // The nearest opposite face must be beyond the self-intersection cutoff.
-    return Math.min(s.thicknessMm, rimThickness) <= gpuHitEpsilon * sampleRadius(scene, null);
-}
 
 function device(canvas: HTMLCanvasElement): Device | null {
     const current = devices.get(canvas);
@@ -47,7 +35,7 @@ function device(canvas: HTMLCanvasElement): Device | null {
         canvas.removeEventListener('webglcontextlost', lost);
         devices.delete(canvas);
     }
-    const result = { gl, programs: new Map<boolean, GpuProgram | null>(), textures: new GpuTextures(gl),
+    const result = { gl, programs: new Map<GpuShaderKind, GpuProgram | null>(), textures: new GpuTextures(gl),
         model: null, mesh: null, forget: () => canvas.removeEventListener('webglcontextlost', lost) };
     canvas.addEventListener('webglcontextlost', lost);
     devices.set(canvas, result);
@@ -65,55 +53,64 @@ export function disposeGpuAppearance(canvas: HTMLCanvasElement) {
     d.gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
-function getProgram(d: Device, cad: boolean) {
-    if (!d.programs.has(cad)) {
-        d.programs.set(cad, null);
-        d.programs.set(cad, linkGpuProgram(d.gl, cad));
+function getProgram(d: Device, kind: GpuShaderKind) {
+    if (!d.programs.has(kind)) {
+        d.programs.set(kind, null);
+        if (kind !== 'sphere' && kind !== 'cad') {
+            const format = d.gl.getShaderPrecisionFormat(d.gl.FRAGMENT_SHADER, d.gl.HIGH_FLOAT);
+            if (!format || format.precision < 23) return null;
+        }
+        d.programs.set(kind, linkGpuProgram(d.gl, kind));
     }
-    return d.programs.get(cad);
+    return d.programs.get(kind);
 }
 
-function validate(d: Device, cad: boolean, shader: GpuProgram) {
+function validate(d: Device, kind: GpuShaderKind, shader: GpuProgram) {
     try {
         validateProgram(d.gl, shader);
     } catch (error) {
         d.gl.deleteProgram(shader.program);
-        d.programs.set(cad, null);
+        d.programs.set(kind, null);
         throw error;
     }
 }
 
-async function awaitProgram(canvas: HTMLCanvasElement, d: Device, cad: boolean, shader: GpuProgram) {
+async function awaitProgram(canvas: HTMLCanvasElement, d: Device, kind: GpuShaderKind, shader: GpuProgram) {
     const parallel = d.gl.getExtension('KHR_parallel_shader_compile');
     while (parallel && !d.gl.getProgramParameter(shader.program, parallel.COMPLETION_STATUS_KHR)) {
         await new Promise(resolve => setTimeout(resolve, 32));
         if (devices.get(canvas) !== d || d.gl.isContextLost()) return false;
     }
-    validate(d, cad, shader);
+    validate(d, kind, shader);
     return true;
+}
+
+function sceneGeometry(scene: AppearanceScene) {
+    const geometry = gpuGeometry(scene.settings);
+    if (geometry?.kind !== 'cad') return geometry;
+    const cad = scene.cad;
+    if (!cad) return null;
+    const radius = .5 * Math.hypot(...cad.bounds.max.map((v, i) => v - cad.bounds.min[i]!));
+    return { kind: 'cad', radius, cad } as const;
 }
 
 /** Allows a CPU preview to remain interactive during first-use driver compilation. */
 export async function prepareGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene): Promise<boolean> {
     try {
-        const cad = scene.settings.shape === 'cad';
-        const d = needsDoublePrecision(scene) ? null : device(canvas);
-        if (!d || d.gl.isContextLost() || (cad && !scene.cad)) return false;
-        const shader = getProgram(d, cad);
+        const geometry = sceneGeometry(scene);
+        const d = geometry && device(canvas);
+        if (!geometry || !d || d.gl.isContextLost()) return false;
+        const kind = gpuShaderKind(geometry);
+        const shader = getProgram(d, kind);
         if (!shader) return false;
         if (shader.validated) return true;
-        const job = preparing.get(shader) ?? awaitProgram(canvas, d, cad, shader);
+        const job = preparing.get(shader) ?? awaitProgram(canvas, d, kind, shader);
         preparing.set(shader, job);
         return await job;
     } catch (error) {
         console.warn('Coating Appearance WebGL2:', error);
         return false;
     }
-}
-
-function sampleRadius(scene: AppearanceScene, cad: CadModel | null) {
-    if (cad) return .5 * Math.hypot(...cad.bounds.max.map((v, i) => v - cad.bounds.min[i]!));
-    return .5 * Math.max(scene.settings.diameterMm, scene.settings.thicknessMm);
 }
 
 function basis(az: number, el: number, tilt: number, roll = 0) {
@@ -135,16 +132,6 @@ function setupCamera(gl: GL, { location }: GpuProgram, scene: AppearanceScene, s
     gl.uniform1f(location('uMinT'), radius * gpuHitEpsilon);
     gl.uniform2f(location('uSampleTilt'), Math.cos(radians(s.sampleTiltDeg)), Math.sin(radians(s.sampleTiltDeg)));
     gl.uniform1f(location('uLampHalfWidth'), radius * 12 * Math.tan(radians(s.lampSizeDeg / 2)));
-}
-
-function setupLens(gl: GL, { location }: GpuProgram, scene: AppearanceScene) {
-    const s = scene.settings;
-    const aperture = s.diameterMm / 2, half = s.thicknessMm / 2;
-    const [front, back] = surfaceRadii(s);
-    gl.uniform1f(location('uHalfThickness'), half);
-    gl.uniform1f(location('uAperture'), aperture);
-    gl.uniform2f(location('uCurvature'), front === 0 ? 0 : 1 / front, back === 0 ? 0 : 1 / back);
-    gl.uniform2f(location('uRim'), -half - sag(back, aperture), half - sag(front, aperture));
 }
 
 function setupTextures(d: Device, { location }: GpuProgram, scene: AppearanceScene) {
@@ -188,10 +175,10 @@ function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, qu
     gl.uniform1f(location('uExposure'), 2 ** s.exposureEv);
 }
 
-function partProgram(d: Device, cad: CadModel | null) {
-    const shader = getProgram(d, !!cad);
+function partProgram(d: Device, kind: GpuShaderKind, cad: CadModel | null) {
+    const shader = getProgram(d, kind);
     if (!shader) return null;
-    validate(d, !!cad, shader);
+    validate(d, kind, shader);
     d.gl.useProgram(shader.program);
     if (d.model !== cad) {
         d.mesh?.dispose();
@@ -206,18 +193,18 @@ function partProgram(d: Device, cad: CadModel | null) {
 /** Draws immediately into the supplied WebGL canvas. False selects the CPU renderer. */
 export function renderGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene, quality: Quality, rows?: FrameRows): boolean {
     try {
-        const d = needsDoublePrecision(scene) ? null : device(canvas);
-        if (!d || d.gl.isContextLost() || !canvas.width || !canvas.height) return false;
+        const geometry = sceneGeometry(scene);
+        const d = geometry && canvas.width && canvas.height ? device(canvas) : null;
+        if (!geometry || !d || d.gl.isContextLost()) return false;
         const { gl } = d;
-        const cad = scene.settings.shape === 'cad' ? scene.cad ?? null : null;
-        if (!cad && scene.settings.shape === 'cad') return false;
-        const shader = partProgram(d, cad);
+        const cad = geometry.kind === 'cad' ? geometry.cad : null;
+        const shader = partProgram(d, gpuShaderKind(geometry), cad);
         if (!shader) return false;
         const height = rows?.imageHeight ?? canvas.height;
-        setupCamera(gl, shader, scene, { width: canvas.width, height }, sampleRadius(scene, cad));
+        setupCamera(gl, shader, scene, { width: canvas.width, height }, geometry.radius);
         // The destination is top-down, while fragment coordinates start at the bottom of the band.
         gl.uniform1f(shader.location('uRowOffset'), rows ? height - rows.top - canvas.height : 0);
-        setupLens(gl, shader, scene);
+        if (geometry.kind !== 'cad') bindGpuLens(gl, shader.location, geometry);
         setupTextures(d, shader, scene);
         setupScene(gl, shader, scene, quality, cad);
         gl.viewport(0, 0, canvas.width, canvas.height);

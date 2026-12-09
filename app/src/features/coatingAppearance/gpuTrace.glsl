@@ -30,7 +30,7 @@ vec3 trace(vec2 pixel) {
     // avoids drivers compiling four separate copies of the STEP BVH traversal.
     for (int i=0;i<=uOutlineRays;i++) {
         vec3 probe=i==0 ? dir : viewRay(pixel+neighbors[i-1]);
-        Hit hit=intersectPart(eye,probe,uMinT);
+        Hit hit=intersectPart(eye,probe,uMinT,-1);
         if (i==0) {
             entry=hit;
             if (entry.face<0) return radiance(eye,dir);
@@ -48,10 +48,12 @@ vec3 trace(vec2 pixel) {
     if (dot(dir,dir)==0.) return result;
     vec3 weight=t.rgb;
     bool exact=uPlateRow>=0 && entry.face<2;
+    int previousFace=entry.face;
     for (int i=0;i<uEncounters;i++) {
         if (!exact && max(weight.x,max(weight.y,weight.z))<.0001) break;
-        Hit hit=intersectPart(origin,dir,uMinT);
+        Hit hit=intersectPart(origin,dir,uMinT,previousFace);
         if (hit.face<0) break;
+        previousFace=hit.face;
         origin+=hit.t*dir;
         vec3 n=faceforward(hit.n,dir,hit.n);
         float a=incidence(dir,n);
