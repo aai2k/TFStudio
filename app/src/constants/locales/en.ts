@@ -4530,7 +4530,7 @@ export default {
       region: 'Spectral region', band: 'Band structure', purpose: 'Purpose', function: 'What it does',
       structure: 'How it is built', geometry: 'Geometry', substrate: 'Substrate', context: 'Context',
     },
-    lambdaLabel: 'λ in band',
+    lambdaLabel: 'λ in band (nm)',
     lambdaTip: 'Show only coatings whose design band contains this wavelength (nm)',
     maxLayersLabel: 'Max layers',
     saveCurrent: 'Save current coating…',

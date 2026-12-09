@@ -4449,7 +4449,7 @@ const locale: LocaleShape<typeof en> = {
       region: 'Спектральная область', band: 'Структура диапазона', purpose: 'Назначение', function: 'Что делает',
       structure: 'Как устроено', geometry: 'Геометрия', substrate: 'Подложка', context: 'Контекст',
     },
-    lambdaLabel: 'λ в диапазоне',
+    lambdaLabel: 'λ в диапазоне (нм)',
     lambdaTip: 'Показывать только покрытия, расчётный диапазон которых содержит эту длину волны (нм)',
     maxLayersLabel: 'Макс. слоёв',
     saveCurrent: 'Сохранить текущее покрытие…',

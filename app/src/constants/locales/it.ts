@@ -5178,7 +5178,7 @@ const locale: LocaleShape<typeof en> = {
       substrate: 'Substrato',
       context: 'Contesto',
     },
-    lambdaLabel: 'λ nella banda',
+    lambdaLabel: 'λ nella banda (nm)',
     lambdaTip: "Mostra solo i rivestimenti la cui banda di progetto contiene questa lunghezza d'onda (nm)",
     maxLayersLabel: 'Strati max',
     saveCurrent: 'Salva il rivestimento corrente…',

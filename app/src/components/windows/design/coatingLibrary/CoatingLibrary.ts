@@ -17,6 +17,7 @@ import {
     COATING_TAGS, COATING_TAG_GROUPS, COATING_TYPES, tagGroupOf,
 } from '../../../../utils/coatingLibrary/entryModel.js';
 import { materialLabel } from '../../../../utils/materials/catalogManager.js';
+import { FieldLabel } from '../../analysis/chrome/controls.js';
 import { EntryList } from './EntryList.js';
 import { EntryDetail } from './EntryDetail.js';
 import { SaveCoatingDialog } from './SaveCoatingDialog.js';
@@ -30,6 +31,11 @@ const barStyle = (c: Palette, edge: 'borderTop' | 'borderBottom'): CSSProperties
     display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0,
     padding: '6px 10px', background: c.panel, [edge]: `1px solid ${c.border}`,
 });
+
+function FilterField({ label, c, children }: { label: string; c: Palette; children?: ReactNode }) {
+    return h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+        h(FieldLabel, { c }, label), children);
+}
 
 // `saveOff` is why saving the current coating is off, or null while it is on.
 function FilterBar({ session, setField, entries, visible, substrates, saveOff, onSave, onShare, c, ts }: Common & { entries: Library['entries']; visible: Library['visible']; substrates: string[]; saveOff: string | null; onSave: () => void; onShare: () => void }) {
@@ -56,16 +62,16 @@ function FilterBar({ session, setField, entries, visible, substrates, saveOff, o
         },
             h('option', { value: '' }, ts.anySubstrate),
             substrates.map(id => h('option', { key: id, value: id }, materialLabel(id)))),
-        label(ts.lambdaLabel),
-        h('input', {
-            value: session.lambda, title: ts.lambdaTip, inputMode: 'decimal',
-            onChange: (event: ChangeEvent<HTMLInputElement>) => setField('lambda', event.target.value), style: inputStyle(c, 64),
-        }),
-        label(ts.maxLayersLabel),
-        h('input', {
-            value: session.maxLayers, inputMode: 'numeric',
-            onChange: (event: ChangeEvent<HTMLInputElement>) => setField('maxLayers', event.target.value), style: inputStyle(c, 50),
-        }),
+        h(FilterField, { c, label: ts.lambdaLabel },
+            h('input', {
+                value: session.lambda, title: ts.lambdaTip, inputMode: 'decimal',
+                onChange: (event: ChangeEvent<HTMLInputElement>) => setField('lambda', event.target.value), style: inputStyle(c, 64),
+            })),
+        h(FilterField, { c, label: ts.maxLayersLabel },
+            h('input', {
+                value: session.maxLayers, inputMode: 'numeric',
+                onChange: (event: ChangeEvent<HTMLInputElement>) => setField('maxLayers', event.target.value), style: inputStyle(c, 50),
+            })),
         label(ts.count(visible.length, entries.length)),
         h('span', { style: { flex: 1 } }),
         h('button', {

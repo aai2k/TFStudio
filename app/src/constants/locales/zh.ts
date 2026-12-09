@@ -5141,7 +5141,7 @@ const locale: LocaleShape<typeof en> = {
       region: '光谱区域', band: '波段结构', purpose: '用途', function: '功能',
       structure: '结构', geometry: '几何', substrate: '基底', context: '背景',
     },
-    lambdaLabel: '波段内 λ',
+    lambdaLabel: '波段内 λ (nm)',
     lambdaTip: '仅显示设计波段包含此波长 (nm) 的镀膜',
     maxLayersLabel: '最多层数',
     saveCurrent: '保存当前镀膜…',
