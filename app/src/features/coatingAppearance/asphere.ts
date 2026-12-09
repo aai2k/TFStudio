@@ -54,8 +54,7 @@ function conicSag(p: AsphereProfile, q: number) {
   return p.curvature * q / (1 + Math.sqrt(radicand(p, q)));
 }
 
-function higherPolynomial(terms: readonly number[] | undefined, q: number, derivative: boolean) {
-  if (!terms) return 0;
+function higherPolynomial(terms: readonly number[], q: number, derivative: boolean) {
   let sum = 0;
   for (let i = terms.length - 1; i >= 0; i--) {
     sum = q * sum + (derivative ? i + 4 : 1) * terms[i]!;
@@ -64,20 +63,22 @@ function higherPolynomial(terms: readonly number[] | undefined, q: number, deriv
 }
 
 export function surfaceSag(p: AsphereProfile, q: number) {
-  return conicSag(p, q) + q * q * (p.a4 + q * (p.a6 + q * higherPolynomial(p.higher, q, false)));
+  const polynomial = p.higher ? p.a4 + q * (p.a6 + q * higherPolynomial(p.higher, q, false)) : p.a4 + p.a6 * q;
+  return conicSag(p, q) + q * q * polynomial;
 }
 
 export function polynomialSlope(p: AsphereProfile, q: number) {
-  return q * (2 * p.a4 + q * (3 * p.a6 + q * higherPolynomial(p.higher, q, true)));
+  const slope = p.higher ? 2 * p.a4 + q * (3 * p.a6 + q * higherPolynomial(p.higher, q, true)) : 2 * p.a4 + 3 * p.a6 * q;
+  return q * slope;
 }
 
 function sumRanges(a: [number, number], b: [number, number], c: [number, number]): [number, number] {
-  return [Math.min(...a) + Math.min(...b) + Math.min(...c), Math.max(...a) + Math.max(...b) + Math.max(...c)];
+  return [Math.min(a[0], a[1]) + Math.min(b[0], b[1]) + Math.min(c[0], c[1]),
+    Math.max(a[0], a[1]) + Math.max(b[0], b[1]) + Math.max(c[0], c[1])];
 }
 
-function addHigherRange(bounds: [number, number], terms: readonly number[] | undefined,
+function addHigherRange(bounds: [number, number], terms: readonly number[],
   lo: number, hi: number, derivative: boolean): [number, number] {
-  if (!terms) return bounds;
   let [low, high] = bounds;
   for (const [i, term] of terms.entries()) {
     const power = i + 4;
@@ -92,7 +93,7 @@ function addHigherRange(bounds: [number, number], terms: readonly number[] | und
 
 export function sagRange(p: AsphereProfile, lo: number, hi: number) {
   const bounds = sumRanges([conicSag(p, lo), conicSag(p, hi)], [p.a4 * lo ** 2, p.a4 * hi ** 2], [p.a6 * lo ** 3, p.a6 * hi ** 3]);
-  return addHigherRange(bounds, p.higher, lo, hi, false);
+  return p.higher ? addHigherRange(bounds, p.higher, lo, hi, false) : bounds;
 }
 
 export function conicSlope(p: AsphereProfile, q: number) {
@@ -101,7 +102,7 @@ export function conicSlope(p: AsphereProfile, q: number) {
 
 export function slopeRange(p: AsphereProfile, lo: number, hi: number) {
   const bounds = sumRanges([conicSlope(p, lo), conicSlope(p, hi)], [2 * p.a4 * lo, 2 * p.a4 * hi], [3 * p.a6 * lo ** 2, 3 * p.a6 * hi ** 2]);
-  return addHigherRange(bounds, p.higher, lo, hi, true);
+  return p.higher ? addHigherRange(bounds, p.higher, lo, hi, true) : bounds;
 }
 
 // A monotone function stays between its endpoint values. If the slope changes

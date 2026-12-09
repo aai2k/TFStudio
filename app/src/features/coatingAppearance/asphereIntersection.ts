@@ -53,6 +53,11 @@ function radialSlope(ray: Ray, t: number) {
   return 2 * ((ray.x + ray.dx * t) * ray.dx + (ray.y + ray.dy * t) * ray.dy);
 }
 
+function slopeProduct(rate: number, slope: number) {
+  // A zero radial rate contributes zero even at a vertical rim with infinite slope.
+  return rate === 0 ? 0 : rate * slope;
+}
+
 function residual(ray: Ray, profile: AsphereProfile): Residual {
   const closest = -(ray.x * ray.dx + ray.y * ray.dy) / (ray.dx * ray.dx + ray.dy * ray.dy);
   return {
@@ -66,9 +71,10 @@ function residual(ray: Ray, profile: AsphereProfile): Residual {
       const qMin = closest > lo && closest < hi ? radialSquare(ray, closest) : Math.min(q1, q2);
       const [minSlope, maxSlope] = slopeRange(profile, qMin, Math.max(q1, q2));
       // d(z + sag) / dt = dz / dt + (d sag / dq)(dq / dt).
-      const products = [radialSlope(ray, lo), radialSlope(ray, hi)]
-        .flatMap(rate => rate === 0 ? [0] : [rate * minSlope, rate * maxSlope]);
-      return [ray.dz + Math.min(...products), ray.dz + Math.max(...products)];
+      const loRate = radialSlope(ray, lo), hiRate = radialSlope(ray, hi);
+      const loMin = slopeProduct(loRate, minSlope), loMax = slopeProduct(loRate, maxSlope);
+      const hiMin = slopeProduct(hiRate, minSlope), hiMax = slopeProduct(hiRate, maxSlope);
+      return [ray.dz + Math.min(loMin, loMax, hiMin, hiMax), ray.dz + Math.max(loMin, loMax, hiMin, hiMax)];
     },
   };
 }
