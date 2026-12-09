@@ -5,12 +5,14 @@ import type { AppearanceOptics, OpticalResponse } from './optics.js';
 type PreparedCoatings = { design: SavedDesign; extras: SavedDesign[]; cadSlots: Map<string, number>; missing: boolean };
 type Face = { id: string };
 export type SourceLookup = (id: string) => CoatingSource | undefined;
+export const groundGlassSource = 'ground';
 
 function analyticCoatings(sample: SavedDesign, getSource: SourceLookup, assignments: Record<string, string>): PreparedCoatings {
     const prepared = { design: sample, extras: [], cadSlots: new Map<string, number>(), missing: false };
     const frontId = assignments.front ?? 'front', backId = assignments.back ?? 'back';
     if (frontId === 'front' && backId === 'back') return prepared;
-    const front = getSource(frontId)?.design, back = getSource(backId)?.design;
+    const front = getSource(frontId === groundGlassSource ? 'bare' : frontId)?.design;
+    const back = getSource(backId === groundGlassSource ? 'bare' : backId)?.design;
     if (!front || !back) return { ...prepared, missing: true };
     return { ...prepared, design: {
         ...sample, surfaceMode: 'both_independent', frontLayers: front.frontLayers,
@@ -26,7 +28,7 @@ function cadCoatings(sample: SavedDesign, getSource: SourceLookup, assignments: 
     let missing = false;
     for (const face of faces) {
         const id = assignments[face.id];
-        if (!id || id === 'bare') continue;
+        if (!id || id === 'bare' || id === groundGlassSource) continue;
         const source = getSource(id);
         if (!source) { missing = true; continue; }
         let index = sourceSlots.get(id);
@@ -41,7 +43,9 @@ function cadCoatings(sample: SavedDesign, getSource: SourceLookup, assignments: 
 }
 
 export function prepareFaceCoatings(sample: SavedDesign, getSource: SourceLookup, assignments: Record<string, string>, cad: { faces: readonly Face[] } | null) {
-    return cad ? cadCoatings(sample, getSource, assignments, cad.faces) : analyticCoatings(sample, getSource, assignments);
+    const prepared = cad ? cadCoatings(sample, getSource, assignments, cad.faces) : analyticCoatings(sample, getSource, assignments);
+    const faceIds = cad ? cad.faces.map(f => f.id) : ['front', 'back'];
+    return { ...prepared, groundFaces: new Set(faceIds.filter(id => assignments[id] === groundGlassSource)) };
 }
 
 export function cadFaceOptics(prepared: PreparedCoatings, optics: AppearanceOptics): Record<string, OpticalResponse> {

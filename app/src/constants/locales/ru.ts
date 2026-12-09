@@ -152,6 +152,7 @@ const locale: LocaleShape<typeof en> = {
     frontStack: "Переднее покрытие конструкции",
     backStack: "Заднее покрытие конструкции",
     bare: "Полированная грань без покрытия",
+    groundGlass: 'Шлифованная грань без покрытия',
     importTfs: "Загрузить покрытия TFS…",
     activeDesign: "Текущая конструкция",
     coating: "Покрытие",

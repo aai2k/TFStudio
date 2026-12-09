@@ -40,6 +40,7 @@ export interface AppearanceScene {
   optics: AppearanceOptics;
   cad?: CadModel | null;
   faceOptics?: Readonly<Record<string, OpticalResponse>>;
+  groundFaces?: ReadonlySet<string>;
   background?: ImageData | null;
   environment?: RadianceMap | null;
   selectedFaceId?: string | null;
@@ -108,7 +109,8 @@ export function createAppearanceSampler(scene: AppearanceScene, width: number, h
   const epsilon = radius * 1e-8;
   const ctx: TraceContext = { intersect, epsilon, radiance, coating: id => faceCoating(scene, id),
     bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly,
-    plate: scene.settings.shape === 'flat' ? scene.optics.plate : undefined };
+    groundFaces: scene.groundFaces?.size ? scene.groundFaces : undefined,
+    plate: scene.settings.shape === 'flat' && !scene.groundFaces?.size ? scene.optics.plate : undefined };
   const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
   function onBoundary(x: number, y: number, id: string) {
     return neighbors.some(([dx, dy]) => intersect(origin, ray(x + dx, y + dy), epsilon)?.faceId !== id);

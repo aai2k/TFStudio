@@ -63,6 +63,19 @@ describe('Coating Appearance window', () => {
             });
     });
 
+    it('traces a ground rear face as bare and restores the flat-plate shortcut for a polished rear', () => {
+        mount();
+        click(w.coatings);
+        const request = () => vi.mocked(useAppearanceOptics).mock.lastCall!;
+        expect(request()[4]?.plateThicknessMm).toBeDefined();
+        select(w.rearFace, 'ground');
+        expect(screen.getByRole('option', { name: w.groundGlass, selected: true })).toBeTruthy();
+        expect(request()[0].backLayers).toEqual([]);
+        expect(request()[4]?.plateThicknessMm).toBeUndefined();
+        select(w.rearFace, 'bare');
+        expect(request()[4]?.plateThicknessMm).toBeDefined();
+    });
+
     it('imports and reselects light spectra and keeps them with the window copy and design', async () => {
         const first = mount();
         click(w.lighting);

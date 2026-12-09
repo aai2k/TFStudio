@@ -150,6 +150,7 @@ export default {
     frontStack: "Design front stack",
     backStack: "Design rear stack",
     bare: "Bare polished face",
+    groundGlass: 'Bare ground-glass face',
     importTfs: "Load TFS coatings…",
     activeDesign: "Active design",
     coating: "Coating",

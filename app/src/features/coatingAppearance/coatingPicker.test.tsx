@@ -46,7 +46,7 @@ function mount(sources: CoatingSource[] = [], useControls = false) {
 it('keeps the face menu short and pages library names without resolving coatings', () => {
     const n = 50_000;
     const { assign, catalog, trigger, open } = mount(Array.from({ length: n }, (_, i) => source('user/' + i, 'Mirror ' + i, 'user')));
-    expect(trigger.options).toHaveLength(5);
+    expect(trigger.options).toHaveLength(6);
     expect(catalog.loadLibrary).not.toHaveBeenCalled();
     open('library');
     expect(catalog.loadLibrary).toHaveBeenCalledOnce();
@@ -61,6 +61,16 @@ it('keeps the face menu short and pages library names without resolving coatings
     expect(dialog.getByText('user/49999').tagName).toBe('OUTPUT');
     fireEvent.click(dialog.getByRole('button', {name: en.coatingLibrary.apply}));
     expect(assign).toHaveBeenCalledWith('user/49999');
+});
+
+it('assigns the bare ground-glass finish to the chosen face directly', () => {
+    const { assign, catalog } = mount([], true);
+    const front = screen.getByLabelText(w.frontFace);
+    const option = within(front).getByRole<HTMLOptionElement>('option', { name: w.groundGlass });
+    fireEvent.change(front, { target: { value: option.value } });
+    expect(assign).toHaveBeenCalledWith('front', 'ground');
+    expect(catalog.loadLibrary).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('passes the destination rear medium and black backing through the chooser for a front source stack', () => {

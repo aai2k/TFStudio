@@ -6,6 +6,7 @@ import { gpuCadShader } from './gpuCadShader.js';
 import type { GpuShaderKind } from './gpuGeometry.js';
 import { highSubpixels } from './imageSampling.js';
 import { roomHalfSize } from './roomSurround.js';
+import { groundOffsets, groundSampleCount } from './groundGlass.js';
 
 const vertexSource = `#version 300 es
 void main() {
@@ -35,6 +36,14 @@ struct Hit {float t; vec3 n; int face;};
 Hit miss() {return Hit(FAR_T,vec3(0.),-1);}
 const vec2 highSubpixels[${highSubpixels.length}] = vec2[${highSubpixels.length}](
     ${highSubpixels.map(([x, y]) => `vec2(${x - .5},${.5 - y})`).join(',')}
+);
+`;
+
+const groundSource = `#define GROUND_GLASS
+const int GROUND_SAMPLES=${groundSampleCount};
+uniform int uGroundSamples;
+const vec2 groundOffsets[GROUND_SAMPLES] = vec2[GROUND_SAMPLES](
+    ${groundOffsets.map(([x, y]) => `vec2(${x.toFixed(9)},${y.toFixed(9)})`).join(',')}
 );
 `;
 
@@ -68,13 +77,14 @@ function compile(gl: WebGL2RenderingContext, type: number, source: string) {
     return shader;
 }
 
-export function linkGpuProgram(gl: WebGL2RenderingContext, kind: GpuShaderKind) {
+export function linkGpuProgram(gl: WebGL2RenderingContext, kind: GpuShaderKind, ground = false) {
     const program = gl.createProgram();
     if (!program) throw new Error('WebGL program allocation failed.');
     const shaders: WebGLShader[] = [];
     try {
         shaders.push(compile(gl, gl.VERTEX_SHADER, vertexSource));
-        shaders.push(compile(gl, gl.FRAGMENT_SHADER, [declarations, geometrySource[kind], environment, trace].join('\n')));
+        const fragment = [declarations, geometrySource[kind], environment, ground ? groundSource : '', trace].join('\n');
+        shaders.push(compile(gl, gl.FRAGMENT_SHADER, fragment));
         for (const shader of shaders) gl.attachShader(program, shader);
         gl.linkProgram(program);
     } catch (error) {

@@ -22,7 +22,7 @@ export class GpuTextures {
     private panorama?: RadianceMap | null;
     private picture?: ImageData | null;
     private readonly limit: number;
-    private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad'> & { isCad: boolean };
+    private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad' | 'groundFaces'> & { isCad: boolean };
     plateRow = -1;
 
     constructor(private gl: GL) {
@@ -64,18 +64,20 @@ export class GpuTextures {
     optics(scene: AppearanceScene) {
         const previous = this.previous;
         const isCad = scene.settings.shape === 'cad';
-        if (previous?.optics === scene.optics && previous.faceOptics === scene.faceOptics &&
-            previous.cad === scene.cad && previous.isCad === isCad) {
+        const samePart = previous?.cad === scene.cad && previous?.isCad === isCad;
+        if (previous?.optics === scene.optics && previous.faceOptics === scene.faceOptics && previous.groundFaces === scene.groundFaces && samePart) {
             this.bind(0);
             this.bind(1);
             this.bind(4);
             return;
         }
-        const { front, back, bare, plate, bulkTransmission } = scene.optics;
+        const { front, back, bare, bulkTransmission } = scene.optics;
+        const plate = scene.groundFaces?.size ? undefined : scene.optics.plate;
         const cad = isCad && scene.cad;
         const maps = scene.faceOptics ?? {};
-        const faces = cad ? cad.faces.map(f => maps[f.id] ?? bare)
-            : [maps.front ?? front, maps.back ?? back, maps.rim ?? bare];
+        const faceIds = cad ? cad.faces.map(f => f.id) : ['front', 'back', 'rim'];
+        const defaults: Readonly<Record<string, OpticalResponse>> = cad ? {} : { front, back };
+        const faces = faceIds.map(id => maps[id] ?? defaults[id] ?? bare);
         const coatings = [...new Set(faces)];
         this.plateRow = plate ? 4 * coatings.length : -1;
         const rows = 4 * (coatings.length + (plate ? 1 : 0));
@@ -103,7 +105,8 @@ export class GpuTextures {
         const indices = new Map<OpticalResponse, number>(coatings.map((c, i) => [c, i]));
         const width = Math.min(this.limit, faces.length), height = Math.ceil(faces.length / width);
         const ids = new Int32Array(width * height);
-        faces.forEach((face, i) => { ids[i] = indices.get(face)!; });
+        // A coating uses four consecutive rows. The low bit marks a ground face.
+        faces.forEach((face, i) => { ids[i] = 4 * indices.get(face)! + Number(scene.groundFaces?.has(faceIds[i]!) ?? false); });
         const gl = this.gl;
         this.bind(0);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 91, rows, 0, gl.RGBA, gl.FLOAT, values);
@@ -113,7 +116,7 @@ export class GpuTextures {
         this.bind(4);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, bulk.length / 3, 1, 0, gl.RGB, gl.FLOAT, bulk);
         if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL coating data upload failed.');
-        this.previous = { optics: scene.optics, faceOptics: scene.faceOptics, cad: scene.cad, isCad };
+        this.previous = { optics: scene.optics, faceOptics: scene.faceOptics, cad: scene.cad, groundFaces: scene.groundFaces, isCad };
     }
 
     dispose() {

@@ -201,3 +201,19 @@ it('uses the sample incident medium around a CAD solid and shares one response f
     expect(request.payload.designs[request.faceIndices[1]!]!.incidentMedium).toBe('Air');
     expect(prepareFaceCoatings(plate, () => undefined, { b: 'deleted-source' }, cad).missing).toBe(true);
 });
+
+it('uses the polished bare spectrum in the receiving medium for a ground face', () => {
+    const plate = { ...sample, exitMedium: 'SiO2' };
+    const getSource = findSource(coatingSources(plate, [], [], []));
+    const ground = prepareFaceCoatings(plate, getSource, { back: 'ground' }, null);
+    const polished = prepareFaceCoatings(plate, getSource, { back: 'bare' }, null);
+    expect(ground.missing).toBe(false);
+    expect(ground.design).toEqual(polished.design);
+    expect([...ground.groundFaces]).toEqual(['back']);
+
+    const cad = { faces: [{ id: 'a' }, { id: 'b' }] };
+    const prepared = prepareFaceCoatings(plate, () => undefined, { a: 'ground', other: 'ground' }, cad);
+    expect(prepared.missing).toBe(false);
+    expect(prepared.extras).toHaveLength(0);
+    expect([...prepared.groundFaces]).toEqual(['a']);
+});

@@ -72,7 +72,7 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const selected = useMemo(() => prepareFaceCoatings(design, getSource, state.assignments, cad),
         [design, getSource, state.assignments, cad]);
     const result = useAppearanceOptics(selected.design, state.illuminant, state.observer, selected.extras,
-        { plateThicknessMm: settings.shape === 'flat' ? settings.thicknessMm : undefined,
+        { plateThicknessMm: settings.shape === 'flat' && !selected.groundFaces.size ? settings.thicknessMm : undefined,
             body: state.substrateSelection === 'black' ? 'black' : 'transparent' });
     const room = useEnvironment(settings.surround, settings.quality);
     const environment = settings.surround === 'panorama' ? state.panorama?.map : room.image;
@@ -82,8 +82,9 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const selectedFaceId = cad && state.inspectorOpen && state.tab === 'coatings' ? state.face : null;
     const scene = useMemo<AppearanceScene | null>(() => {
         if (!result.optics || issue || selected.missing) return null;
-        return { optics: result.optics, faceOptics, settings, cad, background: state.picture?.pixels, environment, selectedFaceId };
-    }, [result.optics, faceOptics, issue, selected.missing, settings, cad, state.picture, environment, selectedFaceId]);
+        return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, settings, cad,
+            background: state.picture?.pixels, environment, selectedFaceId };
+    }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment, selectedFaceId]);
     return { scene, issue, busy: result.busy, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };
 }

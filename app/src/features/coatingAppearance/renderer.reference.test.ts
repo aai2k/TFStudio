@@ -80,3 +80,35 @@ describe('Mitsuba 3.9.0 image reference', () => {
     }
   });
 });
+
+describe('Ground glass preview', () => {
+  const headOn = { ...settings, yawDeg: 0, pitchDeg: 0, lampElevationDeg: 0, lampSizeDeg: 19 };
+  function center(scene: AppearanceScene) {
+    return createAppearanceSampler(scene, width, height)(width / 2, height / 2)[0];
+  }
+
+  it('broadens the front reflection and preserves its weight under constant light', () => {
+    const scene = { settings: { ...headOn, lampAzimuthDeg: 20, reflectionOnly: true }, optics: optics(.04, 0) };
+    const ground = { ...scene, groundFaces: new Set(['front']) };
+    expect(center(ground)).toBeGreaterThan(center(scene) + .001);
+    const uniform = { ...scene.settings, lampIntensity: 0 };
+    expect(center({ ...ground, settings: uniform })).toBeCloseTo(center({ ...scene, settings: uniform }), 10);
+  });
+
+  it.each(['front', 'back'])('softens a transmitted light source at the %s face', face => {
+    const scene = { settings: { ...headOn, lampAzimuthDeg: 180 }, optics: optics(0, 1) };
+    const ground = { ...scene, groundFaces: new Set([face]) };
+    expect(center(ground)).toBeLessThan(center(scene) * .5);
+    const offAxis = [155, 160, 165, 195, 200, 205].map(lampAzimuthDeg => ({ ...scene.settings, lampAzimuthDeg }));
+    const gathered = (s: AppearanceScene) => offAxis.reduce((sum, settings) => sum + center({ ...s, settings }), 0);
+    expect(gathered(ground)).toBeGreaterThan(gathered(scene) + .05);
+  });
+
+  it('softens a rear reflection seen through a polished front', () => {
+    const scene = { settings: { ...headOn, lampAzimuthDeg: 0, reflectionOnly: true }, optics: optics(.04, .96) };
+    const frontOnly = center({ ...scene, optics: optics(.04, 0) });
+    const ground = center({ ...scene, groundFaces: new Set(['back']) });
+    expect(ground).toBeGreaterThan(frontOnly);
+    expect(ground).toBeLessThan(frontOnly + (center(scene) - frontOnly) * .5);
+  });
+});
