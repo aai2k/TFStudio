@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { Surround } from './environment.js';
-import { loadAppearanceEnvironment, type PhotographicSurround, type RadianceMap } from './environmentMaps.js';
+import { loadAppearanceEnvironment, type BuiltInPanorama, type RadianceMap } from './environmentMaps.js';
 import type { AppearanceQuality } from './renderer.js';
 
 interface EnvironmentView {
-  surround: PhotographicSurround;
+  surround: BuiltInPanorama;
   image: RadianceMap;
 }
 
-async function loadWithPreview(surround: PhotographicSurround, quality: AppearanceQuality, signal: AbortSignal,
+async function loadWithPreview(surround: BuiltInPanorama, quality: AppearanceQuality, signal: AbortSignal,
   showPreview: (image: RadianceMap) => void): Promise<RadianceMap> {
   const preview = await loadAppearanceEnvironment(surround, 'draft', signal);
   signal.throwIfAborted();
@@ -23,7 +23,7 @@ export function useEnvironment(surround: Surround, quality: AppearanceQuality, e
   const [failed, setFailed] = useState<string>();
   const selection = `${surround}/${quality}`;
   useEffect(() => {
-    if (!enabled || surround === 'dark') return;
+    if (!enabled || (surround !== 'room' && surround !== 'studio')) return;
     const request = new AbortController();
     const { signal } = request;
     setFailed(undefined);

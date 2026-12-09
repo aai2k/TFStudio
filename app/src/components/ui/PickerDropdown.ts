@@ -6,8 +6,8 @@ export type PickerItem = { id: string; label?: string; color?: string | null; ba
 type Cell = { item?: PickerItem; header?: Group; group: Group | null };
 type Position = { top: number | null; bottom?: number | null; left: number; width: number; maxH: number };
 type CloseReason = 'pick' | 'escape' | 'trigger' | 'outside' | null;
-type Props = { value: string; onChange: (id: string) => void; c: PickerPalette; compact?: boolean; triggerLabel: string; triggerColor?: string | null; groups?: Group[]; currentGroup?: string | null; search: (query: string, groupId: string | null) => PickerItem[]; isActive?: (item: PickerItem) => boolean; sections?: boolean; searchPlaceholder: string; allLabel: string; emptyText: string; minDropWidth?: number; autoOpen?: boolean; initialQuery?: string; onClose?: (reason: CloseReason) => void; mark?: 'focus' | 'selected' | null; openOnDoubleClick?: boolean; bare?: boolean };
-type State = { dropRef: RefObject<HTMLDivElement | null>; dropPos: Position; c: PickerPalette; searchRef: RefObject<HTMLInputElement | null>; query: string; setQuery: Dispatch<SetStateAction<string>>; searchPlaceholder: string; catFilter: string; setCatFilter: Dispatch<SetStateAction<string>>; currentGroup: string | null; allLabel: string; groups: Group[]; listRef: RefObject<HTMLDivElement | null>; onListScroll: (event: React.UIEvent<HTMLDivElement>) => void; cells: Cell[]; tops: number[]; scrollTop: number; emptyText: string; activeOf: (item: PickerItem) => boolean; select: (id: string) => void; highlight: number; onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void };
+type Props = { value: string; onChange: (id: string) => void; c: PickerPalette; compact?: boolean; triggerLabel: string; triggerColor?: string | null; buttonLabel?: string; groups?: Group[]; currentGroup?: string | null; search: (query: string, groupId: string | null) => PickerItem[]; isActive?: (item: PickerItem) => boolean; sections?: boolean; searchPlaceholder: string; allLabel: string; emptyText: string; minDropWidth?: number; autoOpen?: boolean; initialQuery?: string; onClose?: (reason: CloseReason) => void; mark?: 'focus' | 'selected' | null; openOnDoubleClick?: boolean; bare?: boolean };
+type State = { dropRef: RefObject<HTMLDivElement | null>; dropPos: Position; c: PickerPalette; searchRef: RefObject<HTMLInputElement | null>; query: string; setQuery: Dispatch<SetStateAction<string>>; searchPlaceholder: string; buttonLabel?: string; catFilter: string; setCatFilter: Dispatch<SetStateAction<string>>; currentGroup: string | null; allLabel: string; groups: Group[]; listRef: RefObject<HTMLDivElement | null>; onListScroll: (event: React.UIEvent<HTMLDivElement>) => void; cells: Cell[]; tops: number[]; scrollTop: number; emptyText: string; activeOf: (item: PickerItem) => boolean; select: (id: string) => void; highlight: number; onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void };
 /**
  * PickerDropdown — generic searchable dropdown with category filter tabs.
  *
@@ -34,6 +34,7 @@ type State = { dropRef: RefObject<HTMLDivElement | null>; dropPos: Position; c: 
  * @param {object}   c           color palette
  * @param {boolean}  [compact]   narrow trigger (table cells) vs full-width
  * @param {string}   triggerLabel   text shown in the closed trigger
+ * @param {string}   [buttonLabel] field name for a focusable standalone trigger, followed by its current value
  * @param {string}   [triggerColor] dot colour in the trigger (omit for no dot)
  * @param {Array}    [groups]    [{ id, label }] filter tabs; tabs shown when >1
  * @param {string}   [currentGroup] group the current value belongs to. Its tab
@@ -258,7 +259,7 @@ function listBody(s: State, win: ReturnType<typeof visibleWindow>) {
 
 // Open-state positioned overlay: search box, filter tabs, result list.
 export function overlayEl(s: State) {
-    const { dropRef, dropPos, c, searchRef, query, setQuery, searchPlaceholder,
+    const { dropRef, dropPos, c, searchRef, query, setQuery, searchPlaceholder, buttonLabel,
             catFilter, setCatFilter, currentGroup, allLabel, groups,
             listRef, onListScroll, cells, tops, scrollTop } = s;
     // The window is measured against the overlay's maximum height rather than
@@ -276,7 +277,7 @@ export function overlayEl(s: State) {
         onClick: stopPropagation,
         onContextMenu: stopPropagation,
         onPointerDown: stopPropagation,
-        onKeyDown: s.onKeyDown,
+        onKeyDown: buttonLabel ? undefined : s.onKeyDown,
         style: {
             position: 'fixed', zIndex: 9999,
             ...(dropPos.top != null ? { top: dropPos.top } : { bottom: dropPos.bottom }),
@@ -292,12 +293,14 @@ export function overlayEl(s: State) {
             h('input', {
                 ref: searchRef, value: query,
                 onChange: (e) => setQuery(e.target.value),
+                onKeyDown: buttonLabel ? s.onKeyDown : undefined,
                 placeholder: searchPlaceholder,
+                'aria-label': buttonLabel ? searchPlaceholder : undefined,
                 style: {
                     width: '100%', height: 22, boxSizing: 'border-box',
                     backgroundColor: c.panel, color: c.text,
                     border: `1px solid ${c.border}`, borderRadius: 3,
-                    fontSize: 12, padding: '0 6px', outline: 'none'
+                    fontSize: 12, padding: '0 6px', outline: buttonLabel ? undefined : 'none'
                 }
             })
         ),
@@ -307,7 +310,7 @@ export function overlayEl(s: State) {
         // once the overlay has its width. They are drawn in that first frame
         // all the same: the list below has its height then, and opens scrolled
         // to the current entry by it.
-        h(PickerTabs, { key: dropPos.width > 0 ? 'placed' : 'unplaced', groups, catFilter, setCatFilter, currentGroup, allLabel, c }),
+        h(PickerTabs, { key: dropPos.width > 0 ? 'placed' : 'unplaced', groups, catFilter, setCatFilter, currentGroup, allLabel, c, showFocus: Boolean(buttonLabel) }),
         h('div', {
             ref: listRef, onScroll: onListScroll,
             style: { flex: 1, overflowY: 'auto' }
@@ -335,7 +338,7 @@ export function useDismiss(open: boolean, setOpen: (open: boolean, reason: Close
 
 export function PickerDropdown(props: Props) {
     const {
-        value, onChange, c, compact, triggerLabel, triggerColor,
+        value, onChange, c, compact, triggerLabel, triggerColor, buttonLabel,
         groups = [], currentGroup = null, search, isActive, sections = false,
         searchPlaceholder, allLabel, emptyText, minDropWidth = 240,
         // A picker mounted already open, as a table cell does when its editor
@@ -354,7 +357,7 @@ export function PickerDropdown(props: Props) {
     const [highlight, setHighlight] = useState(-1);
     const [dropPos,   setDropPos]   = useState<Position>({ top: 0, left: 0, width: 0, maxH: 320 });
 
-    const triggerRef = useRef<HTMLDivElement>(null);
+    const triggerRef = useRef<HTMLDivElement | HTMLButtonElement>(null);
     const dropRef    = useRef<HTMLDivElement>(null);
     const searchRef  = useRef<HTMLInputElement>(null);
     const listRef    = useRef<HTMLDivElement>(null);
@@ -368,7 +371,11 @@ export function PickerDropdown(props: Props) {
     }, []); // eslint-disable-line
 
     const closedBy = useRef<CloseReason>(null);
-    const close = (how: CloseReason) => { closedBy.current = how; setOpen(false); };
+    const close = (how: CloseReason) => {
+        closedBy.current = how;
+        setOpen(false);
+        if (buttonLabel && how !== 'outside') triggerRef.current?.focus();
+    };
     const wasOpen = useRef(open);
     useEffect(() => {
         if (wasOpen.current && !open) onClose?.(closedBy.current);
@@ -435,13 +442,13 @@ export function PickerDropdown(props: Props) {
     const select = (id: string) => { onChange(id); close('pick'); };
     const onListScroll = (e: React.UIEvent<HTMLDivElement>) => setScrollTop(e.currentTarget.scrollTop);
 
-    const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => handleListKey(e, {
+    const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => handleListKey(e, {
         cells, tops, highlight, setHighlight, select, listRef, setScrollTop,
     });
 
     const shared = {
         triggerRef, dropRef, searchRef, listRef, onTrigger, open, compact, c,
-        triggerColor, triggerLabel, mark, openOnDoubleClick, bare, groups, catFilter, setCatFilter, currentGroup, allLabel,
+        triggerColor, triggerLabel, buttonLabel, mark, openOnDoubleClick, bare, groups, catFilter, setCatFilter, currentGroup, allLabel,
         dropPos, query, setQuery, searchPlaceholder, emptyText,
         cells, tops, scrollTop, onListScroll, activeOf, select, highlight, onKeyDown,
     };

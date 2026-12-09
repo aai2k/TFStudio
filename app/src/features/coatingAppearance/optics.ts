@@ -3,13 +3,13 @@ import { indexAt } from '../../utils/materials/materialIndexAt.js';
 import { effectiveBackLayers } from '../../utils/physics/optimizer.js';
 import { tristimulusWeights } from '../../utils/physics/colorimetry/colorSpaces.js';
 import { xyzToLinearSRGB } from '../../utils/physics/colorimetry/srgb.js';
-import { interp } from '../../utils/physics/colorimetry/tables.js';
-import { LED_B3 } from './opticsLedB3.js';
+import { appearanceSource, appearanceWavelengths as wavelengths, type AppearanceIlluminant } from './illuminants.js';
+import { tabulateBulkTransmission, type BulkTransmission } from './bulkTransmission.js';
 import type { SavedDesign, SavedLayer } from '../../utils/io/newDesign.js';
 
-export type AppearanceIlluminant = 'D65' | 'A' | 'LED-B3';
+export type { AppearanceIlluminant } from './illuminants.js';
 export type AppearanceObserver = '2' | '10';
-export type AppearanceBody = 'transparent' | 'opaque' | 'black';
+export type AppearanceBody = 'transparent' | 'black';
 export type LinearRgb = [number, number, number];
 export type OpticalTable = { reflection: Float32Array; transmission: Float32Array };
 export type OpticalResponse = {
@@ -17,17 +17,16 @@ export type OpticalResponse = {
 };
 export type AppearanceOptics = {
     front: OpticalResponse; back: OpticalResponse; bare: OpticalResponse; extra: OpticalResponse[];
-    bulkTransmissionPerMm: LinearRgb;
+    bulkTransmission?: BulkTransmission;
     /** For this plate only, reflection is the first rear return, transmission the first transmitted beam. */
     plate?: { front: OpticalTable; back: OpticalTable };
 };
 export type AppearanceSpectrum = { mode?: string; lambda: number[]; series: {theta: number; R: number[]; T: number[]}[] };
 export const PLATE_ENGINE_MISMATCH = 'PLATE_ENGINE_MISMATCH';
+export const INVALID_ILLUMINANT_WHITE = 'INVALID_ILLUMINANT_WHITE';
 
-const wavelengths = Array.from({ length: 81 }, (_, i) => 380 + i * 5);
 const lastAngle = 89.99;
 const angles = Array.from({ length: 91 }, (_, i) => Math.min(i, lastAngle));
-const ledTable = LED_B3.map((power, i) => [wavelengths[i]!, power]);
 
 /** Linear RGB triplets at 0, 1, ..., 89 and 89.99 degrees from the local normal. */
 export function sampleOpticalTable(values: Float32Array, angleDeg: number): LinearRgb {
@@ -58,7 +57,7 @@ function plateDesign(front: SavedDesign, back: SavedDesign, thickness: number): 
     };
 }
 
-/** Each face is a coherent stack. A transparent parallel plate also supports whole-part paths. */
+/** Each face is a coherent stack. A finite parallel plate also supports whole-part paths. */
 export function buildAppearanceRequest(sample: SavedDesign, extra: readonly SavedDesign[] = [], plateThicknessMm?: number,
     body: AppearanceBody = 'transparent') {
     const substrate = sample.substrate?.material;
@@ -105,52 +104,66 @@ function weightedSum(weights: Float64Array, values: number[]) {
 
 /** Macleod, 5th ed., Eqs. 12.1 to 12.3, p. 459. Integrate ratios before display encoding. */
 export function appearanceColorimetry(source: AppearanceIlluminant, observer: AppearanceObserver) {
-    const spd = source === 'LED-B3' ? (nm: number) => interp(ledTable, nm, 1) : source;
-    const { x, y, z } = tristimulusWeights(wavelengths, observer, spd);
+    const { x, y, z } = tristimulusWeights(wavelengths, observer, appearanceSource(source));
     const integrate = (values: number[]) => ({ X: weightedSum(x, values), Y: weightedSum(y, values), Z: weightedSum(z, values) });
     const white = integrate(wavelengths.map(() => 1));
     const reference = xyzToLinearSRGB(white, white);
-    return (values: number[]): LinearRgb => {
+    if (!(white.Y > 0) || !reference.every(value => Number.isFinite(value) && value > 0)) {
+        throw new Error(INVALID_ILLUMINANT_WHITE);
+    }
+    return (values: number[], upperLimit = 1): LinearRgb => {
         if (values.length !== wavelengths.length || !values.every(Number.isFinite)) throw new Error('Invalid visible spectrum.');
         const rgb = xyzToLinearSRGB(integrate(values), white);
-        return rgb.map((v, i) => Math.max(0, Math.min(1, v / reference[i]!))) as LinearRgb;
+        return rgb.map((v, i) => Math.max(0, Math.min(upperLimit, v / reference[i]!))) as LinearRgb;
     };
 }
 
-function angleTable(spectrum: AppearanceSpectrum, color: ReturnType<typeof appearanceColorimetry>, transparent: boolean): OpticalTable {
+function angleTable(spectrum: AppearanceSpectrum, color: ReturnType<typeof appearanceColorimetry>, transparent: boolean,
+    noInternalPower?: boolean[]): OpticalTable {
     if (spectrum?.series.length !== angles.length || spectrum.lambda.length !== wavelengths.length ||
         !spectrum.lambda.every((nm, i) => nm === wavelengths[i])) throw new Error('Unexpected optical sampling grid.');
     const reflection = new Float32Array(angles.length * 3);
     const transmission = new Float32Array(reflection.length);
     spectrum.series.forEach((row, i) => {
         if (row.theta !== angles[i]) throw new Error('Unexpected optical incidence angle.');
-        reflection.set(color(row.R), i * 3);
-        if (transparent) transmission.set(color(row.T), i * 3);
+        const power = (values: number[]) => noInternalPower
+            ? color(values.map((v, j) => noInternalPower[j] ? 0 : v), Infinity) : color(values);
+        reflection.set(power(row.R), i * 3);
+        if (transparent) transmission.set(power(row.T), i * 3);
     });
     return { reflection, transmission };
 }
 
-/** Geometry uses d-line indices. General ray paths use RGB bulk transmission relative to a 1 mm path. */
+function finiteSubstrate(sample: SavedDesign, color: ReturnType<typeof appearanceColorimetry>) {
+    const id = sample.substrate!.material;
+    const material = designMaterialLookup(sample)(id);
+    const spectra = wavelengths.map(nm => material.getNK(nm));
+    const [n, k] = material.getNK(587.5618);
+    // A purely imaginary index carries no normal flux. Use a propagating
+    // wavelength for ray direction if the geometry reference lies in that band.
+    const substrateIor = n === 0 && k > 0 ? spectra.find(([index]) => index > 0)?.[0]
+        : indexAt(material, 587.5618, id);
+    const noInternalPower = spectra.map(([index, extinction]) => index === 0 && extinction > 0);
+    const bulkTransmission = tabulateBulkTransmission(wavelengths, spectra.map(([, extinction]) => extinction), color);
+    return { substrateIor, noInternalPower, bulkTransmission };
+}
+
+/** Geometry uses d-line indices. General ray paths use the bulk transmission at their actual length. */
 export function integrateAppearance(sample: SavedDesign, request: ReturnType<typeof buildAppearanceRequest>,
     spectra: AppearanceSpectrum[], source: AppearanceIlluminant, observer: AppearanceObserver): AppearanceOptics {
     const color = appearanceColorimetry(source, observer);
     const transparent = request.body === 'transparent';
     if (spectra.length !== request.payload.designs.length) throw new Error('Missing coating spectra.');
+    const substrate = transparent ? finiteSubstrate(sample, color) : undefined;
+    const internalFaces = new Set(request.faceIndices.map(i => i + 1));
     const tables = spectra.map((s, i) => {
         if (request.payload.evalModes[i] === 'platePaths' && s?.mode !== 'platePaths') {
             throw new Error(PLATE_ENGINE_MISMATCH);
         }
-        return angleTable(s, color, transparent);
+        // Reverse transmittance in an absorbing entrance medium is normalized
+        // to the incident wave alone and can exceed one (Macleod Eq. 2.83).
+        return angleTable(s, color, transparent, internalFaces.has(i) ? substrate?.noInternalPower : undefined);
     });
-    let substrateIor: number | null = null;
-    let bulkTransmissionPerMm: LinearRgb = [0, 0, 0];
-    if (transparent) {
-        const substrateId = sample.substrate!.material;
-        const substrate = designMaterialLookup(sample)(substrateId);
-        substrateIor = indexAt(substrate, 587.5618, substrateId);
-        // Macleod, 5th ed., Eq. 2.37, p. 18. One millimetre is 10^6 nm.
-        bulkTransmissionPerMm = color(wavelengths.map(nm => Math.exp(-4 * Math.PI * substrate.getNK(nm)[1] * 1e6 / nm)));
-    }
     const faces = request.faceIndices.map(i => {
         const face = request.payload.designs[i]!;
         const medium = face.incidentMedium!;
@@ -160,9 +173,9 @@ export function integrateAppearance(sample: SavedDesign, request: ReturnType<typ
             reflection: new Float32Array(outside.reflection.length),
             transmission: new Float32Array(outside.transmission.length),
         };
-        return { outsideIor, substrateIor: substrateIor ?? outsideIor, outside, inside };
+        return { outsideIor, substrateIor: substrate?.substrateIor ?? outsideIor, outside, inside };
     });
     const plate = request.plateIndex;
-    return { front: faces[0]!, back: faces[1]!, bare: faces[2]!, extra: faces.slice(3), bulkTransmissionPerMm,
+    return { front: faces[0]!, back: faces[1]!, bare: faces[2]!, extra: faces.slice(3), bulkTransmission: substrate?.bulkTransmission,
         ...(plate === null ? {} : { plate: { front: tables[plate]!, back: tables[plate + 1]! } }) };
 }

@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn the_material_list_has_the_library_under_builtin_ids() {
         let list = MaterialList::builtin();
-        assert_eq!(list.materials.len(), 23);
+        assert_eq!(list.materials.len(), Library::builtin().materials().len());
         assert_eq!(list.materials[0].id, "builtin:Air");
         assert!(list.materials.iter().all(|m| m.color.starts_with('#')));
         assert!(

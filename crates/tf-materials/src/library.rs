@@ -5,9 +5,10 @@ use serde::Deserialize;
 use std::sync::OnceLock;
 
 /// The groups of the built-in library, in the order a material list shows them.
-pub const GROUPS: [&str; 6] = [
+pub const GROUPS: [&str; 7] = [
     "Ambient",
     "Substrate",
+    "Plastic",
     "Dielectric",
     "Semiconductor",
     "Metal",

@@ -259,19 +259,21 @@ export function bandsText(entry: CoatingEntry, nm: string) {
     return `${entry.bands.map(([from, to]) => `${from}-${to}`).join(', ')} ${nm}`;
 }
 
-/**
- * Wavelength range the preview spectrum covers, in nm: the band envelope
- * widened by a margin, then pulled back to where every material of the entry
- * has data, so the plot never shows an extrapolation as if it were measured.
- */
-export function previewRange(entry: CoatingEntry) {
+/** Wavelength span requested for the preview, before checking material coverage. */
+export function requestedPreviewRange(entry: CoatingEntry) {
     if (entry.preview) return entry.preview;
     const [from, to] = entry.band as [number, number];
     const margin = (to - from) * PREVIEW_MARGIN;
-    const widened: [number, number] = [Math.max(1, from - margin), to + margin];
+    return [Math.max(1, from - margin), to + margin];
+}
+
+/** Pull back the entry's default preview to where all its materials have data. */
+export function previewRange(entry: CoatingEntry) {
+    const widened = requestedPreviewRange(entry);
+    if (entry.preview) return widened;
     const { covered } = designRangeCoverage(entryDesign(entry), widened);
     if (!covered) return widened;
-    const clamped: [number, number] = [Math.max(widened[0], covered[0]), Math.min(widened[1], covered[1])];
+    const clamped: [number, number] = [Math.max(widened[0]!, covered[0]), Math.min(widened[1]!, covered[1])];
     return clamped[1] > clamped[0] ? clamped : widened;
 }
 

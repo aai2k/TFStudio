@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useDesign } from '../../state/DesignContext.js';
 import { ActionButton, ChoiceGroup, ToggleButton } from '../../components/windows/analysis/chrome/controls.js';
 import { ControlRow } from '../../components/windows/analysis/chrome/layout.js';
@@ -9,38 +9,59 @@ import type { SavedDesign } from '../../utils/io/newDesign.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
 import { type CadModel } from './cad.js';
-import { useCoatingSources } from './coatingSourcesHook.js';
+import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { prepareFaceCoatings, cadFaceOptics, type SourceLookup } from './coatingSourcesFaces.js';
 import { useAppearanceOptics } from './opticsHook.js';
-import { PLATE_ENGINE_MISMATCH, type AppearanceBody } from './optics.js';
+import { INVALID_ILLUMINANT_WHITE, PLATE_ENGINE_MISMATCH } from './optics.js';
+import { useIlluminantImport } from './illuminantControl.js';
+import type { AppearanceIlluminant, ImportedIlluminant } from './illuminants.js';
+import type { SubstrateSelection } from './substrateMaterialPicker.js';
 import { defaultAppearanceSettings, type AppearanceScene, type AppearanceSettings } from './renderer.js';
 import { useEnvironment } from './useEnvironment.js';
+import { usePanoramaFile, type PanoramaFile } from './usePanoramaFile.js';
 import { geometryIssue } from './geometry.js';
 import { AppearanceViewport } from './appearanceViewport.js';
 import { defaultAppearanceView } from './camera.js';
 import type { OrbitAxis } from './orbit.js';
-import { BodyControls, CoatingControls, LightingControls, RenderingControls, SubstrateControls, type Illuminant, type InspectorTab, type Observer } from './appearanceInspector.js';
+import { BodyControls, CoatingControls, LightingControls, RenderingControls, SubstrateControls, type InspectorTab, type Observer } from './appearanceInspector.js';
 import { useAppearanceFiles, type BackdropPicture } from './appearanceFiles.js';
 import './coatingAppearance.css';
+
+const inspectorTabs = ['substrate', 'coatings', 'lighting', 'rendering'] as const;
+
+function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
+    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]'));
+    const current = buttons.indexOf(event.target as HTMLButtonElement);
+    if (current < 0) return;
+    const positions: Record<string, number> = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: buttons.length - 1 };
+    const next = positions[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const button = buttons[(next + buttons.length) % buttons.length]!;
+    button.focus();
+    button.click();
+}
 
 interface Session {
     settings: AppearanceSettings;
     thicknessOverride: number | null;
-    body: AppearanceBody;
-    materialOverride: string | null;
+    substrateSelection: SubstrateSelection;
     observer: Observer;
-    illuminant: Illuminant;
+    illuminant: AppearanceIlluminant;
+    importedIlluminants: readonly ImportedIlluminant[];
     cad: CadModel | null;
     face: string | null;
     assignments: Record<string, string>;
     picture: BackdropPicture | null;
+    panorama: PanoramaFile | null;
     tab: InspectorTab;
     inspectorOpen: boolean;
     orbitAxis: OrbitAxis;
 }
 const appearanceSession = createWindowSession<Session>({
-    settings: defaultAppearanceSettings, thicknessOverride: null, body: 'transparent', materialOverride: null, observer: '2', illuminant: 'LED-B3',
-    cad: null, face: null, assignments: {}, picture: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
+    settings: defaultAppearanceSettings, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
+    importedIlluminants: [],
+    cad: null, face: null, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
 }, { scope: 'design' });
 type Props = { c: Palette; t: typeof en };
 
@@ -49,16 +70,18 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const selected = useMemo(() => prepareFaceCoatings(design, getSource, state.assignments, cad),
         [design, getSource, state.assignments, cad]);
     const result = useAppearanceOptics(selected.design, state.illuminant, state.observer, selected.extras,
-        { plateThicknessMm: settings.shape === 'flat' ? settings.thicknessMm : undefined, body: state.body });
+        { plateThicknessMm: settings.shape === 'flat' ? settings.thicknessMm : undefined,
+            body: state.substrateSelection === 'black' ? 'black' : 'transparent' });
     const room = useEnvironment(settings.surround, settings.quality);
+    const environment = settings.surround === 'panorama' ? state.panorama?.map : room.image;
     const faceOptics = useMemo(() => result.optics ? cadFaceOptics(selected, result.optics) : undefined,
         [result.optics, selected]);
     const issue = geometryIssue(settings);
     const selectedFaceId = cad && state.inspectorOpen && state.tab === 'coatings' ? state.face : null;
     const scene = useMemo<AppearanceScene | null>(() => {
         if (!result.optics || issue || selected.missing) return null;
-        return { optics: result.optics, faceOptics, settings, cad, background: state.picture?.pixels, environment: room.image, selectedFaceId };
-    }, [result.optics, faceOptics, issue, selected.missing, settings, cad, state.picture, room.image, selectedFaceId]);
+        return { optics: result.optics, faceOptics, settings, cad, background: state.picture?.pixels, environment, selectedFaceId };
+    }, [result.optics, faceOptics, issue, selected.missing, settings, cad, state.picture, environment, selectedFaceId]);
     return { scene, issue, busy: result.busy, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };
 }
@@ -72,9 +95,10 @@ function useSample(design: SavedDesign, state: Session) {
     const settings = useMemo(() => ({ ...state.settings,
         thicknessMm: state.thicknessOverride ?? design.substrate?.thickness ?? state.settings.thicknessMm }),
         [state.settings, state.thicknessOverride, design.substrate?.thickness]);
-    const sample = useMemo(() => state.materialOverride ? {
-        ...design, substrate: { material: state.materialOverride, thickness: settings.thicknessMm },
-    } : design, [design, state.materialOverride, settings.thicknessMm]);
+    const selection = state.substrateSelection;
+    const sample = useMemo(() => selection && selection !== 'black' ? {
+        ...design, substrate: { material: selection.id, thickness: settings.thicknessMm },
+    } : design, [design, selection, settings.thicknessMm]);
     return { sample, settings };
 }
 
@@ -82,11 +106,21 @@ function sceneError(w: typeof en.coatingAppearance, view: ReturnType<typeof useS
     if (view.issue) return w[view.issue];
     if (view.missing) return w.unavailable;
     if (view.roomUnavailable) return w.environmentError;
+    if (view.error === INVALID_ILLUMINANT_WHITE) return w.illuminantWhiteError;
     return view.error === PLATE_ENGINE_MISMATCH ? w.plateEngineMismatch : view.error;
+}
+
+function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, needsPanorama: boolean) {
+    const w = t.coatingAppearance;
+    const error = sceneError(w, view);
+    if (!error && needsPanorama) return { scene: null, error: false, message: w.panoramaPrompt };
+    const notice = view.lowerResolution ? w.environmentReduced : view.busy ? t.analysisEvaluation.computing : null;
+    return { scene: view.scene, error: !!error, message: error || notice };
 }
 
 function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
     const w = t.coatingAppearance;
+    const inspectorId = useId();
     const [state, setField, patch] = useWindowSession(appearanceSession, design);
     const [activeBackend, setActiveBackend] = useState<'webgl2' | 'cpu' | null>(null);
     const { sample, settings } = useSample(design, state);
@@ -100,7 +134,14 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
         if (Object.values(state.assignments).some(id => id.startsWith('user/'))) loadLibrary();
     }, [state.assignments, loadLibrary]);
     const view = useScene(sample, state, settings, catalog.getSource);
-    const renderError = sceneError(w, view);
+    const illuminantImport = useIlluminantImport(source => patch(previous => ({
+        illuminant: source, importedIlluminants: [...previous.importedIlluminants.filter(file => file.name !== source.name), source],
+    })));
+    const viewport = viewportStatus(t, view, settings.surround === 'panorama' && !state.panorama);
+    const selectIlluminant = (source: AppearanceIlluminant) => {
+        illuminantImport.clear();
+        setField('illuminant', source);
+    };
     const files = useAppearanceFiles(model => {
         // Face identifiers belong to one tessellation. Keep the two analytic face choices.
         patch(previous => ({ cad: model, face: model.faces[0]!.id, tab: 'coatings',
@@ -108,6 +149,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                 .filter(([id]) => id === 'front' || id === 'back')),
             settings: { ...previous.settings, shape: 'cad', zoom: defaultAppearanceView.zoom, panX: 0, panY: 0 } }));
     }, picture => setField('picture', picture));
+    const panorama = usePanoramaFile(file => setField('panorama', file));
     const selectFace = (id: string) => patch({ face: id, tab: 'coatings', inspectorOpen: true });
     const assign = (id: string, coating: string) => setField('assignments', previous => ({ ...previous, [id]: coating }));
     const resetView = () => change(defaultAppearanceView);
@@ -126,27 +168,29 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                 onSelect={axis => setField('orbitAxis', axis as OrbitAxis)}/>
         </ControlRow>
         <div className="appearance-body">
-            <AppearanceViewport scene={view.scene} view={settings} setView={change} onFace={selectFace} axis={state.orbitAxis} onBackend={setActiveBackend}
-                label={w.preview} help={w.orbitHelp} error={!!renderError}
-                message={renderError || (view.lowerResolution && w.environmentReduced) || (view.busy ? t.analysisEvaluation.computing : null)}/>
+            <AppearanceViewport {...viewport} view={settings} setView={change} onFace={selectFace} axis={state.orbitAxis} onBackend={setActiveBackend}
+                label={w.preview} help={w.orbitHelp} words={w}/>
             {state.inspectorOpen && <aside className="appearance-inspector" aria-label={w.settings}>
-                <div className="appearance-tabs" role="group" aria-label={w.settings}>
-                    {(['substrate', 'coatings', 'lighting', 'rendering'] as const).map(id => <TabBtn key={id} c={c}
-                        compact active={state.tab === id} onClick={() => setField('tab', id)}>{w[id]}</TabBtn>)}
+                <div className="appearance-tabs" role="tablist" aria-label={w.settings} onKeyDown={navigateTabs}>
+                    {inspectorTabs.map(id => <TabBtn key={id} c={c} compact active={state.tab === id} role="tab"
+                        id={inspectorId + id} aria-controls={inspectorId} aria-selected={state.tab === id} tabIndex={state.tab === id ? 0 : -1}
+                        onClick={() => setField('tab', id)}>{w[id]}</TabBtn>)}
                 </div>
-                <div className="appearance-controls" key={state.tab}>
+                <div className="appearance-controls" id={inspectorId} role="tabpanel" aria-labelledby={inspectorId + state.tab} key={state.tab}>
                     {state.tab === 'substrate' && <SubstrateControls {...shared} cad={state.cad} files={files} units={t.units}
                         exterior={String(designMaterialName(design, design.incidentMedium || 'Air'))}>
-                        <BodyControls c={c} t={t} body={state.body} setBody={value => setField('body', value)}
-                            material={design.substrate?.material ?? 'BK7'} override={state.materialOverride}
-                            setMaterial={value => setField('materialOverride', value)}/>
+                        <BodyControls c={c} t={t} material={design.substrate?.material ?? 'BK7'} selection={state.substrateSelection}
+                            setMaterial={value => setField('substrateSelection', value)}/>
                     </SubstrateControls>}
                     {state.tab === 'coatings' && <CoatingControls c={c} t={t} cad={settings.shape === 'cad' ? state.cad : null}
-                        face={state.face} onFace={selectFace} catalog={catalog} assignments={state.assignments} assign={assign}/>}
-                    {state.tab === 'rendering' && <RenderingControls {...shared} active={view.scene && !renderError ? activeBackend : null}/>}
+                        face={state.face} onFace={selectFace} catalog={catalog} assignments={state.assignments} assign={assign}
+                        media={sample} blackBacking={state.substrateSelection === 'black'}/>}
+                    {state.tab === 'rendering' && <RenderingControls {...shared} active={viewport.scene && !viewport.error ? activeBackend : null}/>}
                     {state.tab === 'lighting' && <LightingControls {...shared} files={files} picture={state.picture?.name}
+                        panorama={panorama} panoramaName={state.panorama?.name}
                         observer={state.observer} illuminant={state.illuminant} sourceWords={t.illuminants}
-                        onObserver={value => setField('observer', value)} onIlluminant={value => setField('illuminant', value)}/>}
+                        importedIlluminants={state.importedIlluminants} illuminantImport={illuminantImport}
+                        onObserver={value => setField('observer', value)} onIlluminant={selectIlluminant}/>}
                 </div>
             </aside>}
         </div>

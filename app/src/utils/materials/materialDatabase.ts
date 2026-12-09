@@ -1,7 +1,7 @@
 /**
  * Built-in optical material database.
  *
- * Air and the Sellmeier materials are written out here. The other materials
+ * Air and the analytic substrate models are written out here. The other materials
  * come from pages of the refractiveindex.info database (CC0); their rows or
  * formula and their descriptions are generated into builtinRiiData.js by
  * tools/gen_builtin_materials.mjs.
@@ -41,10 +41,8 @@ function tabulated(data: number[][] | undefined) {
     return createTabulatedNKSampler(data)!;
 }
 
-// A formula page of the database: n from the catalog's formula `formulaNum`
-// with the page's coefficients, lam in um, and k = 0. rangeNm is the range the
-// page states.
-function pageFormula({ formulaNum, coefficients, rangeNm }: NonNullable<BuiltinRiiPage['formula']>) {
+// A transparent material with n from a catalog formula in um and k = 0.
+function transparentFormula({ formulaNum, coefficients, rangeNm }: NonNullable<BuiltinRiiPage['formula']>) {
     const fn = (lambda_nm: number): [number, number] => [evalN(formulaNum, coefficients, lambda_nm / 1000), 0];
     fn.dispersionFormula = { formulaNum, coefficients };
     return tagRange(fn, rangeNm);
@@ -52,7 +50,7 @@ function pageFormula({ formulaNum, coefficients, rangeNm }: NonNullable<BuiltinR
 
 // getNK of a material generated into builtinRiiData.js: its table, or its formula.
 function pageData({ rows, formula }: BuiltinRiiPage) {
-    return rows ? tabulated(rows) : pageFormula(formula!);
+    return rows ? tabulated(rows) : transparentFormula(formula!);
 }
 
 // ── SCHOTT N-BK7 internal transmittance → extinction coefficient k ────────────
@@ -166,6 +164,18 @@ const _materials = [
         getNK: _bk7GetNK,  // SCHOTT Sellmeier validity 0.30–2.5 µm
     },
     {
+        id: 'PMMA',
+        name: 'PMMA (Acrylic)',
+        color: '#81bab6',
+        group: 'Plastic',
+        description: 'Clear acrylic (PMMA #1). Transparent-grade approximation, k = 0.\nLanguy et al., Opt. Express 19, A280 (2011), Eq. (10) and Table 2, doi:10.1364/OE.19.00A280.',
+        getNK: transparentFormula({
+            formulaNum: 1,
+            coefficients: [2.190664, -2.330317e-3, 1.122194e-2, 4.765210e-4, -5.040529e-5, 3.423433e-6],
+            rangeNm: [380, 1600],
+        }),
+    },
+    {
         id: 'MgF2',
         name: 'MgF2',
         color: '#2c7be5',
@@ -194,8 +204,8 @@ const _materials = [
 
 export const MATERIALS = _materials;
 export const MATERIAL_MAP: Record<string, typeof _materials[number]> = Object.fromEntries(_materials.map(m => [m.id, m]));
-export const MATERIAL_GROUPS = ['Ambient', 'Substrate', 'Dielectric', 'Semiconductor', 'Metal', 'TCO'];
+export const MATERIAL_GROUPS = ['Ambient', 'Substrate', 'Plastic', 'Dielectric', 'Semiconductor', 'Metal', 'TCO'];
 export function getMaterial(id: string) { return MATERIAL_MAP[id] ?? MATERIAL_MAP['Air']!; }
 export function getNK(materialId: string, lambda_nm: number) { return getMaterial(materialId).getNK(lambda_nm); }
-export const SUBSTRATE_MATERIALS = ['BK7', 'SiO2', 'Ge', 'Si'];
+export const SUBSTRATE_MATERIALS = ['BK7', 'PMMA', 'SiO2', 'Ge', 'Si'];
 export const LAYER_MATERIALS = _materials.filter(m => m.id !== 'Air').map(m => m.id);

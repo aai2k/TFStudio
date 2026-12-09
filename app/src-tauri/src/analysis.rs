@@ -316,6 +316,28 @@ mod tests {
     }
 
     #[test]
+    fn finite_glass_and_metal_substrates_have_distinct_plate_paths() {
+        let part = |material, thickness| {
+            json!({
+                "substrate": { "material": material, "thickness": thickness },
+                "frontLayers": [{ "material": "builtin:MgF2", "thickness": 100 }],
+            })
+        };
+        let payload = json!({
+            "designs": [part("builtin:BK7", 1.0), part("builtin:Al", 1.0),
+                        part("builtin:Ge", 1.0), part("builtin:Al", 0.00002)],
+            "evalModes": ["platePaths", "platePaths", "platePaths", "platePaths"],
+            "params": { "lambdas": [400, 550, 750], "thetas": [0, 30, 75, 89.99] },
+        });
+        let result = evaluate("opticalSpectra", payload, None).unwrap();
+        let direct = |part: usize| result[part]["series"][0]["T"][1].as_f64().unwrap();
+        assert!(direct(0) > 0.80);
+        assert_eq!(direct(1), 0.0);
+        assert_eq!(direct(2), 0.0);
+        assert!(direct(3) > 0.01);
+    }
+
+    #[test]
     fn optical_spectra_accept_legacy_ids_even_on_the_ignored_coating() {
         let legacy: Value = serde_json::from_str(include_str!(
             "../../../crates/tf-design/tests/data/designs/legacy-numeric-layer-ids.tfs"

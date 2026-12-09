@@ -11,7 +11,7 @@
 import type { MouseEvent, RefObject } from "react";
 declare const React: typeof import("react");
 
-type State = { triggerRef: RefObject<HTMLDivElement | null>; compact?: boolean; open: boolean; triggerColor?: string | null; triggerLabel: string; openOnDoubleClick?: boolean; onTrigger: () => void; bare?: boolean; mark?: "focus" | "selected" | null; c: { panel: string; text: string; accent: string; border: string } };
+type State = { triggerRef: RefObject<HTMLDivElement | HTMLButtonElement | null>; compact?: boolean; open: boolean; triggerColor?: string | null; triggerLabel: string; buttonLabel?: string; openOnDoubleClick?: boolean; onTrigger: () => void; bare?: boolean; mark?: "focus" | "selected" | null; c: { panel: string; text: string; accent: string; border: string } };
 const { createElement: h } = React;
 
 /** The small colour dot beside a material's name. */
@@ -79,17 +79,22 @@ function chevronEl(open: boolean, openOnDoubleClick?: boolean) {
 }
 
 export function triggerEl(s: State) {
-    const { triggerRef, compact, open, triggerColor, triggerLabel, openOnDoubleClick } = s;
-    return h('div', {
+    const { triggerRef, compact, open, triggerColor, triggerLabel, buttonLabel } = s;
+    const openOnDoubleClick = !buttonLabel && s.openOnDoubleClick;
+    const triggerProps = buttonLabel
+        ? { type: 'button', 'aria-label': `${buttonLabel} ${triggerLabel}`, 'aria-expanded': open, onClick: s.onTrigger }
+        : triggerOpeners(s);
+    return h(buttonLabel ? 'button' : 'div', {
         ref: triggerRef,
-        ...triggerOpeners(s),
+        ...triggerProps,
         style: {
             display: 'flex', alignItems: 'center', boxSizing: 'border-box',
             flex: compact ? undefined : 1,
             width: compact ? '100%' : undefined,
             minWidth: 0,
             height: 22, ...triggerBox(s), borderRadius: 3,
-            cursor: openOnDoubleClick ? 'default' : 'pointer', userSelect: 'none', gap: 4, overflow: 'hidden'
+            cursor: openOnDoubleClick ? 'default' : 'pointer', userSelect: 'none', gap: 4, overflow: 'hidden',
+            textAlign: buttonLabel ? 'start' : undefined,
         }
     },
         triggerColor != null ? h('span', { style: dotStyle(triggerColor) }) : null,

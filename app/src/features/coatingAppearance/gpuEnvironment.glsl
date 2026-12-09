@@ -22,9 +22,21 @@ vec3 surround(vec3 origin,vec3 dir) {
         }
         w=normalize(roomOrigin+t*w);
     }
-    float offset=uSurround==1 ? .83 : .36;
-    vec2 uv=vec2(offset+atan(w.x,w.z)/6.28318530718,.5-asin(clamp(w.y,-1.,1.))/3.14159265359);
+    float offset=uSurround==1 ? .83 : uSurround==5 ? .5 : .36;
+    float longitude=(w.x==0. && w.z==0.) ? 0. : atan(w.x,w.z);
+    vec2 uv=vec2(offset+longitude/6.28318530718,.5-asin(clamp(w.y,-1.,1.))/3.14159265359);
     return textureLod(uEnvironment,uv,0.).rgb;
+}
+
+float roomExit(float origin,float direction,float extent) {
+    return direction==0. ? FAR_T : (sign(direction)*extent-origin)/direction;
+}
+
+vec4 roomBoundary(vec3 origin,vec3 direction) {
+    vec3 o=toRoom(origin), d=toRoom(direction), extent=uRadius*ROOM_HALF_SIZE;
+    float wall=min(roomExit(o.x,d.x,extent.x),roomExit(o.z,d.z,extent.z));
+    float horizontal=roomExit(o.y,d.y,extent.y);
+    return horizontal<wall ? vec4(d.y>0. ? uRoomCeiling : uRoomFloor,horizontal) : vec4(uRoomWalls,wall);
 }
 
 // Returns hit distance, diffuser coverage and emitted radiance.
@@ -50,11 +62,14 @@ vec3 panel(vec3 origin,vec3 dir) {
 }
 
 vec3 radiance(vec3 origin,vec3 dir) {
+    bool customRoom=uSurround==4;
+    vec4 room=customRoom ? roomBoundary(origin,dir) : vec4(0.,0.,0.,FAR_T);
     vec3 lamp=panel(origin,dir);
+    if (lamp.x>=room.w) lamp=vec3(room.w,0.,0.);
     vec3 background;
     if (uPictureAspect>0. && dir.z!=0.) {
         float t=(-2.2*uRadius-origin.z)/dir.z;
-        if (t>0.) {
+        if (t>0. && t<room.w) {
             vec2 uv=vec2(.5)+(origin+t*dir).xy/(5.*uRadius*vec2(uPictureAspect,-1.));
             if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
                 background=sceneTexture(uPicture,uv);
@@ -63,5 +78,5 @@ vec3 radiance(vec3 origin,vec3 dir) {
         }
     }
     if (lamp.y==1.) return vec3(lamp.z);
-    return mix(surround(origin,dir),vec3(lamp.z),lamp.y);
+    return mix(customRoom ? room.rgb : surround(origin,dir),vec3(lamp.z),lamp.y);
 }

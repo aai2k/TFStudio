@@ -1,25 +1,21 @@
 import type { Intersect, SurfaceHit } from './geometry.js';
-import { dot, reflect, refract, scale, type Vec3 } from './rays.js';
+import { angleDegrees, dot, reflect, refract, scale, type Vec3 } from './rays.js';
 import type { Radiance } from './environment.js';
 import { sampleOpticalTable, type AppearanceOptics, type OpticalResponse } from './optics.js';
+import { sampleBulkTransmission, type BulkTransmission } from './bulkTransmission.js';
 
 export interface TraceContext {
   intersect: Intersect;
   epsilon: number;
   radiance: Radiance;
   coating: (faceId: string) => OpticalResponse;
-  bulkTransmissionPerMm: Vec3;
+  bulkTransmission?: BulkTransmission;
   reflectionOnly: boolean;
   plate?: AppearanceOptics['plate'];
 }
 
 const product = (a: Vec3, b: Vec3): Vec3 => [a[0] * b[0], a[1] * b[1], a[2] * b[2]];
-const angleDegrees = (ray: Vec3, normal: Vec3) => Math.acos(Math.min(1, Math.abs(dot(ray, normal)))) * (180 / Math.PI);
 const facing = (ray: Vec3, outward: Vec3) => dot(ray, outward) <= 0 ? outward : scale(outward, -1);
-
-function attenuate(weight: Vec3, perMm: Vec3, distance: number): Vec3 {
-  return [weight[0] * perMm[0] ** distance, weight[1] * perMm[1] ** distance, weight[2] * perMm[2] ** distance];
-}
 
 interface InternalRay { origin: Vec3; direction: Vec3; weight: Vec3 }
 interface Entry { normal: Vec3; outsideIor: number; faceId: string; angle: number }
@@ -39,7 +35,7 @@ function nextCrossing(ctx: TraceContext, ray: InternalRay, encounter: number): C
   if (!hit) return null;
   const normal = facing(ray.direction, hit.normal);
   return { hit, direction: ray.direction, normal, angle: angleDegrees(ray.direction, normal), coating: ctx.coating(hit.faceId),
-    weight: attenuate(ray.weight, ctx.bulkTransmissionPerMm, hit.distance), encounter };
+    weight: product(ray.weight, sampleBulkTransmission(ctx.bulkTransmission, hit.distance)), encounter };
 }
 
 // The reciprocal ray accumulates radiance with n_eye²/n_source² when the

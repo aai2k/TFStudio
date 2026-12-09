@@ -3,6 +3,7 @@ import environment from './gpuEnvironment.glsl?raw';
 import trace from './gpuTrace.glsl?raw';
 import { gpuCadShader } from './gpuCadShader.js';
 import { highSubpixels } from './imageSampling.js';
+import { roomHalfSize } from './roomSurround.js';
 
 const vertexSource = `#version 300 es
 void main() {
@@ -20,12 +21,14 @@ uniform mat3 uCamera, uLamp;
 uniform float uAperture,uHalfThickness,uRadius,uMinT,uEyeDistance,uPixelMm;
 uniform float uLampIntensity,uLampHalfWidth,uPictureAspect,uExposure,uRowOffset;
 uniform vec2 uSize,uRim,uCurvature,uSampleTilt,uPanMm;
-uniform vec3 uBulk;
+uniform vec2 uBulkScale;
+uniform vec3 uRoomWalls,uRoomFloor,uRoomCeiling;
 uniform int uSurround,uPanelMode,uSelectedFace,uSamples,uEncounters,uPlateRow,uOutlineRays;
 uniform bool uReflectionOnly;
-uniform sampler2D uEnvironment,uPicture,uOptics;
+uniform sampler2D uEnvironment,uPicture,uOptics,uBulk;
 uniform isampler2D uFaces;
 const float FAR_T=1.e30;
+const vec3 ROOM_HALF_SIZE=vec3(${roomHalfSize.join(',')});
 struct Hit {float t; vec3 n; int face;};
 Hit miss() {return Hit(FAR_T,vec3(0.),-1);}
 const vec2 highSubpixels[${highSubpixels.length}] = vec2[${highSubpixels.length}](

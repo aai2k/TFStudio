@@ -19,7 +19,7 @@ function optics(reflectance: number, transmittance: number): AppearanceOptics {
     transmission: new Float32Array(91 * 3).fill(transmittance),
   };
   const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
-  return { front: face, back: face, bare: face, extra: [], bulkTransmissionPerMm: [1, 1, 1] };
+  return { front: face, back: face, bare: face, extra: [] };
 }
 
 function checkMirror(scene: AppearanceScene, rows: string[], left = 0, top = 0) {

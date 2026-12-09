@@ -2,8 +2,10 @@ import { at, difference, dot, unit, type Vec3 } from './rays.js';
 import { directionFrame, radians, rotationAbout } from './orbit.js';
 import { panelDistance, smoothRamp } from './studio.js';
 import { sampleRadianceMap, type RadianceMap } from './environmentMaps.js';
+import { srgbByteToLinear } from './imageSampling.js';
+import { createRoomBoundary, type RoomColors } from './roomSurround.js';
 
-export type Surround = 'room' | 'studio' | 'dark';
+export type Surround = 'room' | 'studio' | 'dark' | 'panorama' | 'customRoom';
 
 interface EnvironmentSettings {
   sampleTiltDeg: number;
@@ -12,15 +14,11 @@ interface EnvironmentSettings {
   lampSizeDeg: number;
   lampIntensity: number;
   surround: Surround;
+  roomColors: RoomColors;
 }
 
-// IEC 61966-2-1 sRGB transfer functions. Interpolate texture samples in linear light.
-const decoded = Float64Array.from({ length: 256 }, (_, i) => {
-  const s = i / 255;
-  return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
-});
 function texel(image: ImageData, u: number, v: number): Vec3 {
-  const decodeAt = (pixel: number, channel: number) => decoded[image.data[4 * pixel + channel]!]!;
+  const decodeAt = (pixel: number, channel: number) => srgbByteToLinear[image.data[4 * pixel + channel]!]!;
   const x = u * (image.width - 1), y = v * (image.height - 1);
   const left = Math.floor(x), top = Math.floor(y);
   const right = Math.min(left + 1, image.width - 1), bottom = Math.min(top + 1, image.height - 1);
@@ -44,6 +42,7 @@ function surroundSampler(settings: EnvironmentSettings, center: Vec3, radius: nu
   if (settings.surround === 'dark') return () => [.012, .012, .012];
   if (!panorama) return () => [.14, .14, .14];
   if (settings.surround === 'room') return (_, d) => panoramaSample(panorama, toRoom(d), .36);
+  if (settings.surround === 'panorama') return (_, d) => panoramaSample(panorama, toRoom(d), .5);
   // Parallax against the studio enclosure uses the actual point where a ray leaves the glass.
   return (origin, direction) => {
     const o = toRoom(difference(origin, center)), d = toRoom(direction), b = dot(o, d);
@@ -98,15 +97,20 @@ export function createEnvironment(settings: EnvironmentSettings, center: Vec3, r
   panorama?: RadianceMap | null, picture?: ImageData | null): Radiance {
   const source = areaLamp(settings, center, radius);
   const surround = surroundSampler(settings, center, radius, panorama);
+  const room = settings.surround === 'customRoom'
+    ? createRoomBoundary(settings.roomColors, center, radius, rotationAbout('x', -settings.sampleTiltDeg)) : null;
   const cardSample = picture && pictureCard(picture, center, radius);
   return (origin, direction) => {
-    const lamp = source(origin, direction);
-    const card = cardSample?.(origin, direction, lamp?.t ?? Infinity);
+    const boundary = room?.(origin, direction);
+    const limit = boundary?.distance ?? Infinity;
+    const hit = source(origin, direction);
+    const lamp = hit && hit.t < limit ? hit : null;
+    const card = cardSample?.(origin, direction, lamp?.t ?? limit);
     if (card) return card;
-    if (!lamp) return surround(origin, direction);
+    if (!lamp) return boundary?.color ?? surround(origin, direction);
     const value = lamp.peak * settings.lampIntensity;
     if (lamp.alpha === 1) return [value, value, value];
-    const background = cardSample?.(origin, direction, Infinity) ?? surround(origin, direction);
+    const background = cardSample?.(origin, direction, limit) ?? boundary?.color ?? surround(origin, direction);
     const mix = (x: number) => x + lamp.alpha * (value - x);
     return [mix(background[0]), mix(background[1]), mix(background[2])];
   };

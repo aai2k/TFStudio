@@ -28,7 +28,7 @@ export class GpuTextures {
     constructor(private gl: GL) {
         this.limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         try {
-            for (let unit = 0; unit < 4; unit++) this.textures.push(makeTexture(gl, unit, unit >= 2));
+            for (let unit = 0; unit < 5; unit++) this.textures.push(makeTexture(gl, unit, unit === 2 || unit === 3));
         } catch (error) { this.dispose(); throw error; }
     }
 
@@ -68,9 +68,10 @@ export class GpuTextures {
             previous.cad === scene.cad && previous.isCad === isCad) {
             this.bind(0);
             this.bind(1);
+            this.bind(4);
             return;
         }
-        const { front, back, bare, plate } = scene.optics;
+        const { front, back, bare, plate, bulkTransmission } = scene.optics;
         const cad = isCad && scene.cad;
         const maps = scene.faceOptics ?? {};
         const faces = cad ? cad.faces.map(f => maps[f.id] ?? bare)
@@ -108,6 +109,9 @@ export class GpuTextures {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 91, rows, 0, gl.RGBA, gl.FLOAT, values);
         this.bind(1);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, width, height, 0, gl.RED_INTEGER, gl.INT, ids);
+        const bulk = bulkTransmission?.rgb ?? new Float32Array([1, 1, 1]);
+        this.bind(4);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, bulk.length / 3, 1, 0, gl.RGB, gl.FLOAT, bulk);
         if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL coating data upload failed.');
         this.previous = { optics: scene.optics, faceOptics: scene.faceOptics, cad: scene.cad, isCad };
     }

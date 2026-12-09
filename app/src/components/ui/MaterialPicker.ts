@@ -64,7 +64,7 @@ function designRows(design: Design, query: string, designLabel: string) {
     return designEntries(design, query).map(({ id, material, status }) => ({
         id, matId: id, catalogId: DESIGN_CATALOG_ID, group: DESIGN_CATALOG_ID,
         label: material.name || id,
-        color: resolveColor(material),
+        color: resolveColor(material), family: material.group,
         badge: status === 'embedded' ? designLabel : null,
     }));
 }
@@ -84,7 +84,7 @@ export function catalogRows(design: Design, query: string, groupId: string | nul
             catalogId,
             group: catalogId,
             label: material.name || material.id,
-            color: resolveColor(material),
+            color: resolveColor(material), family: material.group,
             badge: catalogId !== 'builtin' ? catalogName : null,
         }))
         .filter(row => !foreign.has(row.id));
@@ -145,6 +145,11 @@ export function currentGroupOf(design: Design, resolvedId: string) {
 export function MaterialPicker({
     value, onChange, c, t, compact, catalogsOnly, autoOpen = false, initialQuery = '', onClose, mark, openOnDoubleClick,
 }: Props) {
+    const options = useMaterialPickerOptions(value, t, catalogsOnly);
+    return h(PickerDropdown, { ...options, onChange, c, compact, autoOpen, initialQuery, onClose, mark, openOnDoubleClick });
+}
+
+export function useMaterialPickerOptions(value: string, t: typeof en, catalogsOnly = false) {
     const mp = t.materialPicker;
     // Read directly rather than through useDesign(): the picker is also mounted
     // by windows that do not sit under a design provider.
@@ -171,15 +176,14 @@ export function MaterialPicker({
         ...(groupId === DESIGN_CATALOG_ID ? [] : catalogRows(design, query, groupId)),
     ];
 
-    return h(PickerDropdown, {
-        value: resolvedId, onChange, c, compact,
+    return {
+        value: resolvedId,
         triggerLabel: label, triggerColor: dotColor,
         groups, search, sections: true,
         currentGroup: currentGroupOf(design, resolvedId),
-        isActive: item => rowIsCurrent(item, { value, resolvedId, inCatalog }),
-        autoOpen, initialQuery, onClose, mark, openOnDoubleClick,
+        isActive: (item: PickerItem) => rowIsCurrent(item, { value, resolvedId, inCatalog }),
         searchPlaceholder: mp.searchPlaceholder,
         allLabel: mp.allCatalogs,
         emptyText: t.materialEditor.noMaterials,
-    });
+    };
 }

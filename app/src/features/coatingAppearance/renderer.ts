@@ -6,10 +6,11 @@ import { createCadIntersector } from './cadIntersection.js';
 import type { CadModel } from './cadModel.js';
 import { createEnvironment, type Surround } from './environment.js';
 import type { RadianceMap } from './environmentMaps.js';
+import { defaultRoomColors, type RoomColors } from './roomSurround.js';
 import { directionFrame } from './orbit.js';
 import { appearanceProjection, defaultAppearanceView, type AppearanceView } from './camera.js';
 import { createLensIntersector, lensRadius, type GeometrySettings, type Intersect } from './geometry.js';
-import { at, difference, dot, scale, unit, type Vec3 } from './rays.js';
+import { angleDegrees, at, difference, dot, scale, unit, type Vec3 } from './rays.js';
 import type { AppearanceOptics, OpticalResponse } from './optics.js';
 import { traceSurface, type TraceContext } from './transport.js';
 
@@ -23,6 +24,7 @@ export interface AppearanceSettings extends GeometrySettings, AppearanceView {
   lampIntensity: number;
   exposureEv: number;
   surround: Surround;
+  roomColors: RoomColors;
   reflectionOnly: boolean;
 }
 
@@ -30,7 +32,7 @@ export const defaultAppearanceSettings: AppearanceSettings = {
   quality: 'balanced', engine: 'auto',
   shape: 'flat', diameterMm: 50, thicknessMm: 3, frontRadiusMm: 90, backRadiusMm: 90,
   ...defaultAppearanceView, sampleTiltDeg: 18, lampAzimuthDeg: 16, lampElevationDeg: 29,
-  lampSizeDeg: 19, lampIntensity: 4.2, exposureEv: 0, surround: 'studio', reflectionOnly: false,
+  lampSizeDeg: 19, lampIntensity: 4.2, exposureEv: 0, surround: 'studio', roomColors: defaultRoomColors, reflectionOnly: false,
 };
 
 export interface AppearanceScene {
@@ -69,10 +71,25 @@ function camera(center: Vec3, radius: number, settings: AppearanceSettings, widt
   return { origin, ray };
 }
 
-export function pickAppearanceFace(scene: AppearanceScene, width: number, height: number, x: number, y: number): string | null {
+export interface AppearanceProbe {
+  faceId: string;
+  angleDeg: number;
+}
+
+export function createAppearancePicker(scene: AppearanceScene, width: number, height: number) {
   const { center, radius, intersect } = part(scene);
   const { origin, ray } = camera(center, radius, scene.settings, width, height);
-  return intersect(origin, ray(x, y), radius * 1e-8)?.faceId ?? null;
+  const epsilon = radius * 1e-8;
+  return (x: number, y: number): AppearanceProbe | null => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
+    const direction = ray(x, y);
+    const hit = intersect(origin, direction, epsilon);
+    return hit ? { faceId: hit.faceId, angleDeg: angleDegrees(direction, hit.normal) } : null;
+  };
+}
+
+export function pickAppearanceFace(scene: AppearanceScene, width: number, height: number, x: number, y: number): string | null {
+  return createAppearancePicker(scene, width, height)(x, y)?.faceId ?? null;
 }
 
 function faceCoating(scene: AppearanceScene, faceId: string): OpticalResponse {
@@ -90,7 +107,7 @@ export function createAppearanceSampler(scene: AppearanceScene, width: number, h
   const radiance = createEnvironment(scene.settings, center, radius, scene.environment, scene.background);
   const epsilon = radius * 1e-8;
   const ctx: TraceContext = { intersect, epsilon, radiance, coating: id => faceCoating(scene, id),
-    bulkTransmissionPerMm: scene.optics.bulkTransmissionPerMm, reflectionOnly: scene.settings.reflectionOnly,
+    bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly,
     plate: scene.settings.shape === 'flat' ? scene.optics.plate : undefined };
   const neighbors = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
   function onBoundary(x: number, y: number, id: string) {

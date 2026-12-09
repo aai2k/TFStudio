@@ -4,8 +4,8 @@ import { makeDefaultDesign, type SavedDesign } from '../../utils/io/newDesign.js
 import { makeCoatingEntry } from '../../utils/coatingLibrary/entryModel.js';
 import { initCatalogs } from '../../utils/materials/catalogManager.js';
 import { designMaterialLookup } from '../../utils/materials/designMaterials.js';
-import { coatingSources, importedCoatingSources, projectCoatingId, type CoatingSource } from './coatingSources.js';
-import { useCoatingSources } from './coatingSourcesHook.js';
+import { coatingSources, importedCoatingSources, projectCoatingId, type CoatingSource } from '../coatingChooser/coatingSources.js';
+import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { prepareFaceCoatings } from './coatingSourcesFaces.js';
 import { buildAppearanceRequest } from './optics.js';
 

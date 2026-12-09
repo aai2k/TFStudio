@@ -7,6 +7,7 @@ import { sag, surfaceRadii } from './geometry.js';
 import { directionFrame, radians } from './orbit.js';
 import { appearanceProjection } from './camera.js';
 import { highSubpixels } from './imageSampling.js';
+import { linearRoomColor } from './roomSurround.js';
 
 type GL = WebGL2RenderingContext;
 type Quality = 'draft' | 'balanced' | 'high';
@@ -23,6 +24,18 @@ interface Device {
 
 const devices = new WeakMap<HTMLCanvasElement, Device>();
 const preparing = new WeakMap<GpuProgram, Promise<boolean>>();
+const gpuHitEpsilon = 2e-6;
+
+function needsDoublePrecision(scene: AppearanceScene) {
+    const s = scene.settings;
+    if (s.shape === 'asphere') return true;
+    if (s.shape === 'cad') return false;
+    const [front, back] = surfaceRadii(s);
+    const aperture = s.diameterMm / 2;
+    const rimThickness = s.thicknessMm - sag(front, aperture) + sag(back, aperture);
+    // The nearest opposite face must be beyond the self-intersection cutoff.
+    return Math.min(s.thicknessMm, rimThickness) <= gpuHitEpsilon * sampleRadius(scene, null);
+}
 
 function device(canvas: HTMLCanvasElement): Device | null {
     const current = devices.get(canvas);
@@ -84,8 +97,7 @@ async function awaitProgram(canvas: HTMLCanvasElement, d: Device, cad: boolean, 
 export async function prepareGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene): Promise<boolean> {
     try {
         const cad = scene.settings.shape === 'cad';
-        // Even aspheres use the double-precision CPU intersection solver.
-        const d = scene.settings.shape === 'asphere' ? null : device(canvas);
+        const d = needsDoublePrecision(scene) ? null : device(canvas);
         if (!d || d.gl.isContextLost() || (cad && !scene.cad)) return false;
         const shader = getProgram(d, cad);
         if (!shader) return false;
@@ -120,7 +132,7 @@ function setupCamera(gl: GL, { location }: GpuProgram, scene: AppearanceScene, s
     gl.uniform1f(location('uPixelMm'), pixelMm);
     gl.uniform2f(location('uPanMm'), ...panMm);
     // Intersections use highp float in a part-centered frame. Skip the originating surface.
-    gl.uniform1f(location('uMinT'), radius * 2e-6);
+    gl.uniform1f(location('uMinT'), radius * gpuHitEpsilon);
     gl.uniform2f(location('uSampleTilt'), Math.cos(radians(s.sampleTiltDeg)), Math.sin(radians(s.sampleTiltDeg)));
     gl.uniform1f(location('uLampHalfWidth'), radius * 12 * Math.tan(radians(s.lampSizeDeg / 2)));
 }
@@ -138,29 +150,40 @@ function setupLens(gl: GL, { location }: GpuProgram, scene: AppearanceScene) {
 function setupTextures(d: Device, { location }: GpuProgram, scene: AppearanceScene) {
     const { gl, textures } = d;
     textures.optics(scene);
-    textures.environment(scene.settings.surround === 'dark' ? null : scene.environment);
+    const { surround } = scene.settings;
+    textures.environment(surround === 'dark' || surround === 'customRoom' ? null : scene.environment);
     textures.background(scene.background);
     gl.uniform1i(location('uOptics'), 0);
     gl.uniform1i(location('uFaces'), 1);
     gl.uniform1i(location('uEnvironment'), 2);
     gl.uniform1i(location('uPicture'), 3);
+    gl.uniform1i(location('uBulk'), 4);
+    const bulk = scene.optics.bulkTransmission;
+    gl.uniform2f(location('uBulkScale'), bulk?.ratePerMm ?? 0, bulk?.logStep ?? 1);
     gl.uniform1i(location('uPlateRow'), scene.settings.shape === 'flat' ? textures.plateRow : -1);
     gl.uniform1f(location('uPictureAspect'), scene.background ? scene.background.width / scene.background.height : 0);
 }
 
 function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, quality: Quality, cad: CadModel | null) {
     const s = scene.settings;
-    const surround = s.surround === 'dark' ? 0 : !scene.environment ? 3 : s.surround === 'studio' ? 1 : 2;
+    const missing = 3;
+    const modes = scene.environment
+        ? { dark: 0, studio: 1, room: 2, customRoom: 4, panorama: 5 }
+        : { dark: 0, studio: missing, room: missing, customRoom: 4, panorama: missing };
     const selected = scene.selectedFaceId ?? '';
     const id = cad ? cad.faces.findIndex(face => face.id === selected) : ['front', 'back', 'rim'].indexOf(selected);
-    gl.uniform1i(location('uSurround'), surround);
-    gl.uniform1i(location('uPanelMode'), { dark: 0, studio: 1, room: 2 }[s.surround]);
+    gl.uniform1i(location('uSurround'), modes[s.surround]);
+    gl.uniform1i(location('uPanelMode'), { dark: 0, studio: 1, room: 2, panorama: 2, customRoom: 2 }[s.surround]);
+    if (s.surround === 'customRoom') {
+        gl.uniform3f(location('uRoomWalls'), ...linearRoomColor(s.roomColors.walls));
+        gl.uniform3f(location('uRoomFloor'), ...linearRoomColor(s.roomColors.floor));
+        gl.uniform3f(location('uRoomCeiling'), ...linearRoomColor(s.roomColors.ceiling));
+    }
     gl.uniform1i(location('uSelectedFace'), id);
     gl.uniform1i(location('uOutlineRays'), id >= 0 ? 4 : 0);
     gl.uniform1i(location('uSamples'), { draft: 1, balanced: 2, high: highSubpixels.length }[quality]);
     gl.uniform1i(location('uEncounters'), 8);
     gl.uniform1i(location('uReflectionOnly'), s.reflectionOnly ? 1 : 0);
-    gl.uniform3fv(location('uBulk'), scene.optics.bulkTransmissionPerMm);
     gl.uniform1f(location('uLampIntensity'), s.lampIntensity);
     gl.uniform1f(location('uExposure'), 2 ** s.exposureEv);
 }
@@ -183,7 +206,7 @@ function partProgram(d: Device, cad: CadModel | null) {
 /** Draws immediately into the supplied WebGL canvas. False selects the CPU renderer. */
 export function renderGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene, quality: Quality, rows?: FrameRows): boolean {
     try {
-        const d = scene.settings.shape === 'asphere' ? null : device(canvas);
+        const d = needsDoublePrecision(scene) ? null : device(canvas);
         if (!d || d.gl.isContextLost() || !canvas.width || !canvas.height) return false;
         const { gl } = d;
         const cad = scene.settings.shape === 'cad' ? scene.cad ?? null : null;

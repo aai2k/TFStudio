@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { makeDefaultDesign } from '../../utils/io/newDesign.js';
 import { appearanceColorimetry, buildAppearanceRequest, integrateAppearance, PLATE_ENGINE_MISMATCH, sampleOpticalTable } from './optics.js';
 import { traceSurface } from './transport.js';
+import { sampleBulkTransmission, tabulateBulkTransmission } from './bulkTransmission.js';
 import type { AppearanceIlluminant, AppearanceObserver } from './optics.js';
 
 describe('angles and spectra in the coating appearance window', () => {
@@ -68,22 +69,22 @@ describe('angles and spectra in the coating appearance window', () => {
         const results = request.payload.designs.map(() => ({ lambda, series }));
         const optics = integrateAppearance(sample, request, results, 'LED-B3', '2');
         expect(optics.front.substrateIor).toBe(1.62);
-        optics.bulkTransmissionPerMm.forEach(v => expect(v).toBeCloseTo(0.5, 10));
+        sampleBulkTransmission(optics.bulkTransmission, 1).forEach(v => expect(v).toBeCloseTo(0.5, 4));
+        sampleBulkTransmission(optics.bulkTransmission, 4).forEach(v => expect(v).toBeCloseTo(0.5 ** 4, 4));
         expect(optics.plate).toBeUndefined();
     });
 
-    it.each(['opaque', 'black'] as const)('traces only the exterior reflection from a %s body', body => {
+    it('traces only the exterior reflection from the ideal absorber', () => {
         const sample = { ...makeDefaultDesign(), exitMedium: 'H2O' };
-        const request = buildAppearanceRequest(sample, [], 3, body);
+        const request = buildAppearanceRequest(sample, [], 3, 'black');
         const { designs, evalModes, params: { lambdas: lambda, thetas } } = request.payload;
-        const expectedSubstrates = body === 'black' ? ['Air', 'H2O'] : ['BK7', 'BK7'];
-        expect(designs.map(face => face.substrate!.material)).toEqual(expectedSubstrates);
+        expect(designs.map(face => face.substrate!.material)).toEqual(['Air', 'H2O']);
         expect(evalModes).toEqual(['front', 'front']);
         expect(request.plateIndex).toBeNull();
         const series = thetas.map(theta => ({ theta, R: lambda.map(() => .25), T: lambda.map(() => .70) }));
         const optics = integrateAppearance(sample, request, designs.map(() => ({ lambda, series })), 'D65', '2');
         expect(optics.plate).toBeUndefined();
-        expect(optics.bulkTransmissionPerMm).toEqual([0, 0, 0]);
+        expect(optics.bulkTransmission).toBeUndefined();
         for (const face of [optics.front, optics.back, optics.bare]) {
             expect(face.outside.transmission.every(v => v === 0)).toBe(true);
             expect(face.inside.reflection.every(v => v === 0)).toBe(true);
@@ -91,11 +92,22 @@ describe('angles and spectra in the coating appearance window', () => {
             const intersect = vi.fn(() => null);
             const radiance = traceSurface({
                 intersect, epsilon: .001, coating: () => face, radiance: () => [1, 1, 1],
-                bulkTransmissionPerMm: optics.bulkTransmissionPerMm, reflectionOnly: false,
+                reflectionOnly: false,
             }, [0, 0, -1], { point: [0, 0, 0], normal: [0, 0, 1], distance: 1, faceId: 'front' });
             expect(radiance).toEqual([.25, .25, .25]);
             expect(intersect).not.toHaveBeenCalled();
         }
+    });
+
+    it('retains the transmission of a short absorbing path and a clear band', () => {
+        const table = tabulateBulkTransmission([550, 550, 550], [1, 0.00001, 0], v => [v[0]!, v[1]!, v[2]!]);
+        expect(sampleBulkTransmission(table, 1)[0]).toBe(0);
+        const distanceMm = 1e-5;
+        const [strong, weak, clear] = sampleBulkTransmission(table, distanceMm);
+        const opticalDepth = 4 * Math.PI * 10 / 550;
+        expect(strong).toBeCloseTo(Math.exp(-opticalDepth), 4);
+        expect(weak).toBeCloseTo(Math.exp(-opticalDepth * 0.00001), 6);
+        expect(clear).toBe(1);
     });
 
     // Independent 5 nm trapezoids over the CIE tables, Bradford adaptation and

@@ -18,14 +18,20 @@ vi.mock('./cad.js', async original => ({ ...await original<typeof import('./cad.
 const sample = makeDefaultDesign('Mirror', 'appearance-test');
 const designs = { [sample.id]: sample };
 const w = en.coatingAppearance;
-const mount = () => render(
-    <WindowCopyProvider copyId="appearance-copy"><DesignProvider activeDesignId={sample.id} designs={designs}
-        getDesignState={() => ({ activeDesignId: sample.id, designs })} onDesignChange={() => {}}>
+function mount(copyId = 'appearance-copy', active = sample) {
+    const available = { ...designs, [active.id]: active };
+    return render(<WindowCopyProvider copyId={copyId}><DesignProvider activeDesignId={active.id} designs={available}
+        getDesignState={() => ({ activeDesignId: active.id, designs: available })} onDesignChange={() => {}}>
         <CoatingAppearance c={getPalette()} t={en}/>
-    </DesignProvider></WindowCopyProvider>
-);
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    </DesignProvider></WindowCopyProvider>);
+}
+const click = (name: string) => fireEvent.click(screen.queryByRole('tab', { name }) ?? screen.getByRole('button', { name }));
 const select = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+function uploadIlluminant(name: string, text: string) {
+    const file = new File([text], name);
+    Object.defineProperty(file, 'text', { value: async () => text });
+    fireEvent.change(screen.getByLabelText(w.importIlluminant), { target: { files: [file] } });
+}
 function cad(name: string): CadModel {
     return { name, positions: new Float64Array(), normals: new Float32Array(), indices: new Uint32Array(),
         bounds: { min: [0, 0, 0], max: [10, 11, 12] }, faces: [
@@ -45,6 +51,7 @@ describe('Coating Appearance window', () => {
     afterEach(() => {
         cleanup();
         releaseWindowCopy('appearance-copy');
+        releaseWindowCopy('appearance-alternate-copy');
         vi.unstubAllGlobals();
     });
 
@@ -56,11 +63,95 @@ describe('Coating Appearance window', () => {
             });
     });
 
+    it('imports and reselects light spectra and keeps them with the window copy and design', async () => {
+        const first = mount();
+        click(w.lighting);
+        uploadIlluminant('lamp.csv', '380,1\n780,2');
+        await screen.findByRole('option', { name: 'lamp.csv', selected: true });
+        select(w.observer, '10');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual([
+            expect.objectContaining({ name: 'lamp.csv', power: expect.arrayContaining([.5, 1]) }), '10',
+        ]);
+        uploadIlluminant('second.tsv', '380\t2\n780\t1');
+        await screen.findByRole('option', { name: 'second.tsv', selected: true });
+        select(w.source, 'FL11');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual(['FL11', '10']);
+        select(w.source, 'file:lamp.csv');
+        first.unmount();
+        const reopened = mount();
+        expect(screen.getByRole('option', { name: 'lamp.csv', selected: true })).toBeTruthy();
+        expect(screen.getByRole('option', { name: 'second.tsv', selected: false })).toBeTruthy();
+        reopened.unmount();
+        const otherCopy = mount('appearance-alternate-copy');
+        click(w.lighting);
+        expect(screen.queryByRole('option', { name: 'lamp.csv' })).toBeNull();
+        otherCopy.unmount();
+        mount('appearance-copy', makeDefaultDesign('Other design', 'appearance-other'));
+        click(w.lighting);
+        expect(screen.queryByRole('option', { name: 'lamp.csv' })).toBeNull();
+    });
+
+    it('preserves the displayed light source and scene when a replacement spectrum is invalid', async () => {
+        const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
+        const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
+        const optics = { front: face, back: face, bare: face, extra: [] };
+        await vi.mocked(useAppearanceOptics).withImplementation(() => ({ optics, busy: false, error: null }), async () => {
+            mount();
+            click(w.lighting);
+            const canvas = screen.getByLabelText<HTMLCanvasElement>(w.preview, { selector: 'canvas' });
+            expect(canvas.style.visibility).toBe('visible');
+            uploadIlluminant('partial.csv', '450,1\n700,2');
+            expect((await screen.findByRole('alert')).textContent).toBe(w.illuminantFileRange);
+            expect(canvas.style.visibility).toBe('visible');
+            expect((screen.getByLabelText(w.source) as HTMLSelectElement).value).toBe('LED-B3');
+            expect(screen.queryByRole('option', { name: 'partial.csv' })).toBeNull();
+            select(w.source, 'D50');
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(canvas.style.visibility).toBe('visible');
+            expect(vi.mocked(useAppearanceOptics).mock.lastCall?.[1]).toBe('D50');
+        });
+    });
+
+    it('keeps the panorama and room colors when switching surrounds', async () => {
+        mount();
+        click(w.lighting);
+        select(w.surround, 'panorama');
+        const uploadPanorama = (name: string, resolution: string) => {
+            const header = new TextEncoder().encode(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n${resolution}\n`);
+            const bytes = new Uint8Array(header.length + 8);
+            bytes.set(header);
+            const file = new File([bytes], name);
+            Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
+            fireEvent.change(screen.getByLabelText(w.choosePanorama), { target: { files: [file] } });
+        };
+        uploadPanorama('sky.hdr', '-Y 1 +X 2');
+        await screen.findByText('sky.hdr');
+        uploadPanorama('bad.hdr', '-Y 1 +X 3');
+        expect((await screen.findByRole('alert')).textContent).toBe(w.panoramaAspect);
+        expect(screen.getByText('sky.hdr')).toBeTruthy();
+        expect(screen.getByLabelText(w.chooseImage)).toBeTruthy();
+
+        select(w.surround, 'customRoom');
+        select(w.walls, '#aa3300');
+        select(w.floor, '#00ff88');
+        select(w.ceiling, '#aa55aa');
+        select(w.surround, 'panorama');
+        expect(screen.getByText('sky.hdr')).toBeTruthy();
+        click(w.clearPanorama);
+        expect(screen.queryByText('sky.hdr')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+
+        select(w.surround, 'customRoom');
+        expect(screen.getByLabelText<HTMLInputElement>(w.walls).value).toBe('#aa3300');
+        expect(screen.getByLabelText<HTMLInputElement>(w.floor).value).toBe('#00ff88');
+        expect(screen.getByLabelText<HTMLInputElement>(w.ceiling).value).toBe('#aa55aa');
+    });
+
     it('can display a lower resolution when the selected HDR map fails to load', async () => {
         const image = { width: 2, height: 1, data: new Uint32Array(2) };
         await vi.mocked(useEnvironment).withImplementation(() => ({ image, error: true }), async () => {
             mount();
-            expect(screen.getByRole('status').textContent).toBe(w.environmentReduced);
+            expect(screen.getByText(w.environmentReduced).getAttribute('role')).toBe('status');
             expect(screen.queryByRole('alert')).toBeNull();
         });
     });
@@ -93,6 +184,7 @@ describe('Coating Appearance window', () => {
         click(w.substrate);
         expect((screen.getByLabelText(w.shape) as HTMLSelectElement).value).toBe('custom');
         expect((screen.getByLabelText(w.sampleTilt) as HTMLInputElement).value).toBe('60');
+        click(w.rendering);
         expect(Number((screen.getByLabelText(w.cameraRoll) as HTMLInputElement).value)).not.toBe(0);
         click(w.resetView);
         expect((screen.getByLabelText(w.cameraRoll) as HTMLInputElement).value).toBe('0');
@@ -102,21 +194,43 @@ describe('Coating Appearance window', () => {
         await waitFor(() => expect(screen.getByLabelText(w.thickness)).toBeTruthy());
     });
 
-    it('previews gold and an ideal absorber without changing the saved substrate', async () => {
+    it('moves focus and the selected inspector panel together with the arrow keys', () => {
         mount();
-        select(w.body, 'opaque');
-        fireEvent.click(screen.getByText(/BK7/));
-        fireEvent.change(screen.getByPlaceholderText(en.materialPicker.searchPlaceholder), { target: { value: 'gold' } });
-        fireEvent.click(await screen.findByText(/Au \(Gold\)/i));
+        const tab = (name: string) => screen.getByRole('tab', { name });
+        tab(w.substrate).focus();
+        fireEvent.keyDown(tab(w.substrate), { key: 'End' });
+        expect(document.activeElement).toBe(tab(w.rendering));
+        expect(screen.getByRole('tabpanel', { name: w.rendering }).contains(screen.getByLabelText(w.cameraRoll))).toBe(true);
+        fireEvent.keyDown(tab(w.rendering), { key: 'ArrowRight' });
+        expect(document.activeElement).toBe(tab(w.substrate));
+        expect(tab(w.substrate).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('uses the material picker for finite solids and the ideal absorber without changing the design', async () => {
+        mount();
+        expect(screen.queryByText('Body model')).toBeNull();
         const opticsArgs = () => vi.mocked(useAppearanceOptics).mock.lastCall!;
+        expect(opticsArgs()[0].substrate?.material).toBe('BK7');
+        fireEvent.click(screen.getByText(/BK7/));
+        click(w.metals);
+        expect(screen.queryByText(/Germanium/)).toBeNull();
+        fireEvent.click(await screen.findByText(/Au \(Gold\)/i));
         expect(opticsArgs()[0].substrate?.material).toMatch(/(?:^|:)Au$/);
-        expect(opticsArgs()[4]?.body).toBe('opaque');
-        select(w.body, 'black');
+        expect(opticsArgs()[4]?.body).toBe('transparent');
+        fireEvent.click(screen.getByText(/Au \(Gold\)/));
+        click(w.polymers);
+        expect(screen.getByText(/EVA \(/)).toBeTruthy();
+        fireEvent.click(await screen.findByText(/PMMA \(Acrylic\)/));
+        expect(opticsArgs()[0].substrate?.material).toBe('builtin:PMMA');
+        fireEvent.click(screen.getByText(/PMMA \(Acrylic\)/));
+        fireEvent.change(screen.getByPlaceholderText(en.materialPicker.searchPlaceholder), { target: { value: 'black' } });
+        fireEvent.click(await screen.findByText(w.black));
         expect(opticsArgs()[4]?.body).toBe('black');
+        expect(opticsArgs()[0].substrate?.material).toBe('BK7');
         expect(screen.getByText(w.blackHint)).toBeTruthy();
-        select(w.body, 'transparent');
         click(w.useDesignMaterial);
         expect(opticsArgs()[0].substrate?.material).toBe('BK7');
+        expect(opticsArgs()[4]?.body).toBe('transparent');
         expect(sample.substrate.material).toBe('BK7');
     });
 

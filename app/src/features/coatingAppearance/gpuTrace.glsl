@@ -9,6 +9,13 @@ vec4 lookup(int row, float angle) {
     float t=(theta-float(i))/(i==89 ? .99 : 1.);
     return mix(texelFetch(uOptics,ivec2(i,row),0),texelFetch(uOptics,ivec2(i+1,row),0),t);
 }
+vec3 bulkTransmission(float distanceMm) {
+    int last=textureSize(uBulk,0).x-1;
+    if (last==0) return vec3(1.);
+    float position=min(float(last),log(1.+distanceMm*uBulkScale.x)/uBulkScale.y);
+    int i=min(last-1,int(floor(position)));
+    return mix(texelFetch(uBulk,ivec2(i,0),0).rgb,texelFetch(uBulk,ivec2(i+1,0),0).rgb,position-float(i));
+}
 float incidence(vec3 dir,vec3 normal) { return degrees(acos(clamp(-dot(dir,normal),0.,1.))); }
 vec3 viewRay(vec2 pixel) {
     vec2 p=(pixel-.5*uSize)*uPixelMm-uPanMm;
@@ -51,7 +58,7 @@ vec3 trace(vec2 pixel) {
         int nextRow=coatingRow(hit.face);
         vec4 ri=lookup(nextRow+2,a), ti=lookup(nextRow+3,a);
         vec3 exitRay=refract(dir,n,ri.a/ti.a);
-        weight*=pow(uBulk,vec3(hit.t));
+        weight*=bulkTransmission(hit.t);
         exact=exact && i<2 && hit.face==(i==0 ? 1-entry.face : entry.face);
         if (dot(exitRay,exitRay)>0. && (!uReflectionOnly || (i>0 && dot(exitRay,normal)>0.))) {
             vec3 path=weight*ti.rgb;

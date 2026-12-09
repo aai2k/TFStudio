@@ -2,23 +2,25 @@ import { ActionButton, rowButtonStyle, SelectField } from '../../components/wind
 import type { Palette } from '../../constants/colorPalettes.js';
 import { useId, type ReactNode } from 'react';
 import { NumberField } from '../../components/ui/numberField.js';
-import { MaterialPicker } from '../../components/ui/MaterialPicker.js';
-import type { AppearanceBody } from './optics.js';
+import { SubstrateMaterialPicker, type SubstrateSelection } from './substrateMaterialPicker.js';
 import type en from '../../constants/locales/en.js';
 import type { AppearanceSettings } from './renderer.js';
 import type { CadModel } from './cad.js';
-import type { useCoatingSources } from './coatingSourcesHook.js';
+import type { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { CoatingPicker } from './coatingPicker.js';
 import { selectedSetup, setupView, type SceneSetup } from './sceneSetup.js';
 import type { useAppearanceFiles } from './appearanceFiles.js';
+import type { usePanoramaFile } from './usePanoramaFile.js';
+import { panoramaFileTypes } from './panoramaImport.js';
 import { appearanceZoomLimits } from './camera.js';
 import { SurfaceControls } from './surfaceControls.js';
+import { IlluminantControl, type useIlluminantImport } from './illuminantControl.js';
+import type { AppearanceIlluminant, ImportedIlluminant } from './illuminants.js';
 import cadNotices from './cadNotices.txt?url';
 
 type Words = typeof en.coatingAppearance;
 type Files = ReturnType<typeof useAppearanceFiles>;
 export type InspectorTab = 'substrate' | 'coatings' | 'lighting' | 'rendering';
-export type Illuminant = 'D65' | 'A' | 'LED-B3';
 export type Observer = '2' | '10';
 type Common = { c: Palette; w: Words; settings: AppearanceSettings; change: (part: Partial<AppearanceSettings>) => void };
 type Option = { id: string; label: string };
@@ -48,18 +50,15 @@ function FileButton({ c, label, accept, onFile }: { c: Palette; label: string; a
     </label>;
 }
 
-export function BodyControls({ c, t, body, setBody, material, override, setMaterial }: {
-    c: Palette; t: typeof en; body: AppearanceBody; setBody: (body: AppearanceBody) => void;
-    material: string; override: string | null; setMaterial: (id: string | null) => void;
+export function BodyControls({ c, t, material, selection, setMaterial }: {
+    c: Palette; t: typeof en; material: string; selection: SubstrateSelection; setMaterial: (value: SubstrateSelection) => void;
 }) {
     const w = t.coatingAppearance;
     return <>
-        <Select c={c} label={w.body} value={body} onChange={value => setBody(value as AppearanceBody)}
-            options={(['transparent', 'opaque', 'black'] as const).map(id => ({ id, label: w[id] }))}/>
-        {body !== 'black' && <div className="appearance-material"><span>{w.bodyMaterial}</span>
-            <MaterialPicker c={c} t={t} value={override ?? material} onChange={setMaterial}/></div>}
-        {override && body !== 'black' && <ActionButton c={c} label={w.useDesignMaterial} onClick={() => setMaterial(null)}/>}
-        {body === 'black' && <small>{w.blackHint}</small>}
+        <div className="appearance-material"><span>{w.bodyMaterial}</span>
+            <SubstrateMaterialPicker c={c} t={t} substrate={material} selection={selection} onChange={setMaterial}/></div>
+        {selection && <ActionButton c={c} label={w.useDesignMaterial} onClick={() => setMaterial(null)}/>}
+        {selection === 'black' && <small>{w.blackHint}</small>}
     </>;
 }
 
@@ -73,11 +72,6 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
     if (cad) shapeOptions.push({ id: 'cad', label: cad.name });
     const dimensions: Numeric[] = [{ name: 'diameterMm', label: w.diameter, unit: mm, positive: true, step: 1 },
         { name: 'thicknessMm', label: w.thickness, unit: mm, positive: true, step: .1 }];
-    const camera: Numeric[] = [{ name: 'sampleTiltDeg', label: w.sampleTilt, unit: '°', min: -180, max: 180, step: 1 },
-        { name: 'yawDeg', label: w.viewYaw, unit: '°', min: -180, max: 180, step: 1 },
-        { name: 'pitchDeg', label: w.viewPitch, unit: '°', min: -89, max: 89, step: 1 },
-        { name: 'rollDeg', label: w.cameraRoll, unit: '°', min: -180, max: 180, step: 1 },
-        { name: 'zoom', label: w.zoom, ...appearanceZoomLimits, step: .1 }];
     return <>
         {children}
         {settings.shape === 'cad' && <div className="appearance-material"><span>{w.exterior}</span><strong>{exterior}</strong></div>}
@@ -92,17 +86,19 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
             : dimensions.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
         <SurfaceControls c={c} w={w} units={units} settings={settings} change={change}/>
         <hr/>
-        {camera.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
+        <NumericField c={c} spec={{ name: 'sampleTiltDeg', label: w.sampleTilt, unit: '°', min: -180, max: 180, step: 1 }} settings={settings} change={change}/>
     </>;
 }
 
-export function CoatingControls({ c, t, catalog, cad, face, onFace, assignments, assign }: {
+export function CoatingControls({ c, t, catalog, cad, face, onFace, assignments, assign, media, blackBacking }: {
     c: Palette; t: typeof en; catalog: ReturnType<typeof useCoatingSources>; cad: CadModel | null;
     face: string | null; onFace: (id: string) => void; assignments: Record<string, string>; assign: (face: string, id: string) => void;
+    media: { incidentMedium?: string; exitMedium?: string }; blackBacking: boolean;
 }) {
     const w = t.coatingAppearance;
     const picker = (id: string, label: string, fallback: string) => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
-        label={label} value={assignments[id] ?? fallback} assign={source => assign(id, source)}/>;
+        label={label} value={assignments[id] ?? fallback} assign={source => assign(id, source)}
+        destination={{ exterior: (!cad && id === 'back' ? media.exitMedium : media.incidentMedium) || 'Air', blackBacking }}/>;
     return <>
         {cad ? <>
             <small>{w.chooseFace}</small>
@@ -117,9 +113,13 @@ export function CoatingControls({ c, t, catalog, cad, face, onFace, assignments,
     </>;
 }
 
-export function LightingControls({ c, w, settings, change, observer, illuminant, onObserver, onIlluminant, files, picture, sourceWords }: Common & {
-    observer: Observer; illuminant: Illuminant; onObserver: (value: Observer) => void; onIlluminant: (value: Illuminant) => void;
+export function LightingControls({ c, w, settings, change, observer, illuminant, onObserver, onIlluminant, files, picture, sourceWords,
+    importedIlluminants, illuminantImport, panorama, panoramaName }: Common & {
+    observer: Observer; illuminant: AppearanceIlluminant; onObserver: (value: Observer) => void;
+    onIlluminant: (value: AppearanceIlluminant) => void; importedIlluminants: readonly ImportedIlluminant[];
+    illuminantImport: ReturnType<typeof useIlluminantImport>;
     files: Files; picture?: string; sourceWords: typeof en.illuminants;
+    panorama: ReturnType<typeof usePanoramaFile>; panoramaName?: string;
 }) {
     const fields: Numeric[] = [
         { name: 'lampAzimuthDeg', label: w.lampAzimuth, unit: '°', min: -180, max: 180, step: 1 },
@@ -134,18 +134,33 @@ export function LightingControls({ c, w, settings, change, observer, illuminant,
             <option value="studio">{w.studio}</option><option value="overhead" title={w.overheadTip}>{w.overheadLamp}</option>
             <option value="custom" disabled>{w.customSetup}</option>
         </select></Field>
+        <section className="appearance-group" aria-label={w.lampAndObserver}>
+            <h3>{w.lampAndObserver}</h3>
+            <IlluminantControl c={c} w={w} sourceWords={sourceWords} selected={illuminant} imported={importedIlluminants}
+                onSelect={onIlluminant}/>
+            <FileButton c={c} label={w.importIlluminant} accept=".csv,.tsv,.txt,.dat" onFile={illuminantImport.load}/>
+            {illuminantImport.status && <small role={illuminantImport.status === 'illuminantLoading' ? 'status' : 'alert'}>{w[illuminantImport.status]}</small>}
+            <Select c={c} label={w.observer} value={observer}
+                options={[{ id: '2', label: 'CIE 1931 · 2°' }, { id: '10', label: 'CIE 1964 · 10°' }]}
+                onChange={v => onObserver(v as Observer)}/>
+            {fields.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
+        </section>
+        <hr/>
         <Select c={c} label={w.surround} value={settings.surround}
-            options={(['room', 'studio', 'dark'] as const).map(id => ({ id, label: w[id] }))}
+            options={(['room', 'studio', 'dark', 'customRoom', 'panorama'] as const).map(id => ({ id, label: w[id] }))}
             onChange={surround => change({ surround: surround as AppearanceSettings['surround'] })}/>
-        <Select c={c} label={w.source} value={illuminant}
-            options={[{ id: 'LED-B3', label: 'CIE LED-B3 (' + w.neutralLed + ')' },
-                { id: 'D65', label: 'CIE D65 (' + sourceWords.d65 + ')' },
-                { id: 'A', label: 'CIE A (' + sourceWords.incandescent + ')' }]}
-            onChange={v => onIlluminant(v as Illuminant)}/>
-        <Select c={c} label={w.observer} value={observer}
-            options={[{ id: '2', label: 'CIE 1931 · 2°' }, { id: '10', label: 'CIE 1964 · 10°' }]}
-            onChange={v => onObserver(v as Observer)}/>
-        {fields.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
+        {settings.surround === 'customRoom' && (['walls', 'floor', 'ceiling'] as const).map(surface =>
+            <Field key={surface} label={w[surface]}><input type="color" value={settings.roomColors[surface]}
+                onChange={event => change({ roomColors: { ...settings.roomColors, [surface]: event.target.value } })}/></Field>)}
+        {settings.surround === 'panorama' && <>
+            <FileButton c={c} label={w.choosePanorama} accept={panoramaFileTypes} onFile={panorama.load}/>
+            {panoramaName && <small>{panoramaName}</small>}
+            {(panoramaName || panorama.loading) && <ActionButton c={c} label={w.clearPanorama} onClick={panorama.clear}/>}
+            {panorama.loading && <small role="status">{w.loadingPanorama}</small>}
+            {panorama.error && <small role="alert">{w[panorama.error]}</small>}
+            <small>{w.panoramaHint}</small>
+        </>}
+        <small>{w.surroundLightHint}</small>
         <hr/>
         <div className="appearance-picture" role="group" aria-labelledby={localId}>
             <strong id={localId}>{w.background}</strong>
@@ -158,6 +173,11 @@ export function LightingControls({ c, w, settings, change, observer, illuminant,
 }
 
 export function RenderingControls({ c, w, settings, change, active }: Common & { active: 'webgl2' | 'cpu' | null }) {
+    const camera: Numeric[] = [
+        { name: 'yawDeg', label: w.viewYaw, unit: '°', min: -180, max: 180, step: 1 },
+        { name: 'pitchDeg', label: w.viewPitch, unit: '°', min: -89, max: 89, step: 1 },
+        { name: 'rollDeg', label: w.cameraRoll, unit: '°', min: -180, max: 180, step: 1 },
+        { name: 'zoom', label: w.zoom, ...appearanceZoomLimits, step: .1 }];
     return <>
         <Select c={c} label={w.quality} value={settings.quality}
             options={(['draft','balanced','high'] as const).map(id => ({ id, label: w[id] }))}
@@ -167,5 +187,10 @@ export function RenderingControls({ c, w, settings, change, active }: Common & {
             onChange={engine => change({ engine: engine as AppearanceSettings['engine'] })}/>
         <div className="appearance-material"><span>{w.activeEngine}</span><strong>{active === 'webgl2' ? 'WebGL 2' : active === 'cpu' ? 'CPU' : '…'}</strong></div>
         <small>{w.rayNotice}</small>
+        <hr/>
+        <section className="appearance-group" aria-label={w.camera}>
+            <h3>{w.camera}</h3>
+            {camera.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
+        </section>
     </>;
 }

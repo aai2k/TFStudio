@@ -1,5 +1,11 @@
 import type { Vec3 } from './rays.js';
 
+// IEC 61966-2-1. Decode before interpolating colors in linear light.
+export const srgbByteToLinear = Float64Array.from({ length: 256 }, (_, i) => {
+  const s = i / 255;
+  return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+});
+
 function srgbByte(linear: number) {
   const v = Math.max(0, linear);
   return Math.round(255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055));

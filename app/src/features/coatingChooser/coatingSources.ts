@@ -15,6 +15,10 @@ export type CoatingSource = {
     name: string;
     side?: CoatingSide;
     folderPath?: string;
+    /** The complete source file or library record stays available to the chooser's caller. */
+    sourceDesign?: SavedDesign;
+    libraryEntry?: CoatingEntry;
+    /** The selected side in order of incidence, evaluated on the receiving substrate. */
     readonly design: SavedDesign;
 };
 export type ImportedCoatingFile = { id: string; name: string; design: SavedDesign };
@@ -99,12 +103,12 @@ export function projectCoatingId(row: ProjectCoatingRow, side: CoatingSide) {
 
 export function projectCoatingSource(sample: SavedDesign, row: ProjectCoatingRow, side: CoatingSide, from: SavedDesign) {
     const { name, folderPath } = row;
-    return option(sample, { id: projectCoatingId(row, side), kind: 'project', name, folderPath, side }, () => from);
+    return option(sample, { id: projectCoatingId(row, side), kind: 'project', name, folderPath, side, sourceDesign: from }, () => from);
 }
 
 export function importedCoatingSources(sample: SavedDesign, file: ImportedCoatingFile): CoatingSource[] {
     return (['front', 'back'] as const).map(side => option(sample, {
-        id: `file/${file.id}/${side}`, kind: 'file', name: file.name, side,
+        id: `file/${file.id}/${side}`, kind: 'file', name: file.name, side, sourceDesign: file.design,
     }, () => file.design));
 }
 
@@ -112,7 +116,7 @@ export function coatingSources(sample: SavedDesign, builtins: readonly CoatingEn
     const current = (['front', 'back', 'bare'] as const).map(kind => option(sample,
         { id: kind, kind, name: sample.name ?? '', side: kind === 'bare' ? undefined : kind }, () => sample));
     const library = (entries: readonly CoatingEntry[], kind: 'builtin' | 'user') => entries.map(entry => option(sample, {
-        id: `${kind}/${entry.id}`, kind, name: entry.name,
+        id: `${kind}/${entry.id}`, kind, name: entry.name, libraryEntry: entry,
     }, () => entryDesign(entry)));
     return [...current, ...library(builtins, 'builtin'), ...library(user, 'user'), ...files.flatMap(file => importedCoatingSources(sample, file))];
 }

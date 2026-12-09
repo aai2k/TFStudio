@@ -1,5 +1,5 @@
 import type { SavedDesign } from '../../utils/io/newDesign.js';
-import type { CoatingSource } from './coatingSources.js';
+import type { CoatingSource } from '../coatingChooser/coatingSources.js';
 import type { AppearanceOptics, OpticalResponse } from './optics.js';
 
 type PreparedCoatings = { design: SavedDesign; extras: SavedDesign[]; cadSlots: Map<string, number>; missing: boolean };

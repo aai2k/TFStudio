@@ -13,7 +13,7 @@ afterEach(() => initCatalogs());
 const source = 'user_lab:Film';
 const offset = 'trial:offset-1';
 
-it('offers absorbing built-in and user-defined substrates in the material picker', () => {
+it('offers built-in and user-defined substrates in the material picker', () => {
     const sample = { id: 'Measured', name: 'Measured substrate', formulaNum: -1, tabData: [[420, 2, 0.3], [690, 3, 0.7]] };
     initCatalogs({
         user_lab: { id: 'user_lab', name: 'Lab', source: 'user', materials: { Measured: sample } },
@@ -21,12 +21,13 @@ it('offers absorbing built-in and user-defined substrates in the material picker
     const design = makeDefaultDesign('Coating');
     for (const [query, id] of [
         ['Al', 'builtin:Al'], ['aluminum', 'builtin:Al'], ['aluminium', 'builtin:Al'],
-        ['Germanium', 'builtin:Ge'], ['Measured substrate', 'user_lab:Measured'],
+        ['Germanium', 'builtin:Ge'], ['Acrylic', 'builtin:PMMA'], ['Measured substrate', 'user_lab:Measured'],
     ] as const) {
         expect(catalogRows(design, query, null).map(row => row.id)).toContain(id);
     }
     expect(resolveDesignMaterial(design, 'builtin:Al').material.getNK(550)[1]).toBeGreaterThan(6);
     expect(resolveDesignMaterial(design, 'builtin:Ge').material.getNK(550)[1]).toBeGreaterThan(2);
+    expect(resolveDesignMaterial(design, 'builtin:PMMA').material.getNK(587.562)[0]).toBeCloseTo(1.4918, 4);
     expect(resolveDesignMaterial(design, 'user_lab:Measured').material.getNK(420)).toEqual([2, 0.3]);
 });
 

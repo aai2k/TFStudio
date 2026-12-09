@@ -30,7 +30,7 @@ const FADE = 14;
 
 // `current` marks the group the picker's value belongs to while the list is
 // unfiltered: an underline, so it is not mistaken for the active filter.
-function tabStyle(active: boolean, c: Palette, current = false) {
+function tabStyle(active: boolean, c: Palette, current = false, showFocus = false) {
     return {
         padding: '1px 7px', fontSize: 11, flexShrink: 0, whiteSpace: 'nowrap',
         border: `1px solid ${active ? c.accent : c.border}`,
@@ -38,7 +38,7 @@ function tabStyle(active: boolean, c: Palette, current = false) {
         backgroundColor: active ? c.accent + '33' : 'transparent',
         color: active || current ? c.accent : c.textDim,
         boxShadow: current && !active ? `inset 0 -2px 0 0 ${c.accent}` : 'none',
-        cursor: 'pointer', outline: 'none',
+        cursor: 'pointer', outline: showFocus ? undefined : 'none',
         fontFamily: 'system-ui, -apple-system, sans-serif'
     };
 }
@@ -118,7 +118,7 @@ export function fadeMask({ overflowing, atStart, atEnd }: Edges) {
     return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
-function arrowEl(glyph: string, disabled: boolean, onClick: () => void, c: Palette) {
+function arrowEl(glyph: string, disabled: boolean, onClick: () => void, c: Palette, showFocus: boolean) {
     return h('button', {
         onClick: disabled ? undefined : onClick,
         onMouseDown: keepSearchFocus,
@@ -127,12 +127,12 @@ function arrowEl(glyph: string, disabled: boolean, onClick: () => void, c: Palet
             width: 14, height: 17, padding: 0, fontSize: 10, lineHeight: 1,
             border: 'none', background: 'transparent',
             color: c.textDim, opacity: disabled ? 0.3 : 1,
-            cursor: disabled ? 'default' : 'pointer', outline: 'none',
+            cursor: disabled ? 'default' : 'pointer', outline: showFocus ? undefined : 'none',
         }
     }, glyph);
 }
 
-export function PickerTabs({ groups, catFilter, setCatFilter, currentGroup = null, allLabel, c }: { groups: Group[]; catFilter: string; setCatFilter: (id: string) => void; currentGroup?: string | null; allLabel: string; c: Palette }) {
+export function PickerTabs({ groups, catFilter, setCatFilter, currentGroup = null, allLabel, c, showFocus = false }: { groups: Group[]; catFilter: string; setCatFilter: (id: string) => void; currentGroup?: string | null; allLabel: string; c: Palette; showFocus?: boolean }) {
     // The tab brought into view: the filter, or the current group while the
     // list is unfiltered, so an open picker says where its value comes from.
     const markedGroup = catFilter === 'all' ? currentGroup : catFilter;
@@ -184,9 +184,10 @@ export function PickerTabs({ groups, catFilter, setCatFilter, currentGroup = nul
         h('button', {
             onClick: () => setCatFilter('all'),
             onMouseDown: keepSearchFocus,
-            style: tabStyle(catFilter === 'all', c)
+            'aria-pressed': catFilter === 'all',
+            style: tabStyle(catFilter === 'all', c, false, showFocus)
         }, allLabel),
-        edges.overflowing && arrowEl('◂', edges.atStart, () => page(-1), c),
+        edges.overflowing && arrowEl('◂', edges.atStart, () => page(-1), c, showFocus),
         h('div', {
             ref: stripRef, className: 'tabstrip-noscrollbar', onScroll: measure,
             style: {
@@ -204,9 +205,10 @@ export function PickerTabs({ groups, catFilter, setCatFilter, currentGroup = nul
                 ref: g.id === markedGroup ? activeTabRef : undefined,
                 onClick: () => setCatFilter(g.id),
                 onMouseDown: keepSearchFocus,
-                style: tabStyle(catFilter === g.id, c, g.id === currentGroup)
+                'aria-pressed': catFilter === g.id,
+                style: tabStyle(catFilter === g.id, c, g.id === currentGroup, showFocus)
             }, g.label))
         ),
-        edges.overflowing && arrowEl('▸', edges.atEnd, () => page(1), c)
+        edges.overflowing && arrowEl('▸', edges.atEnd, () => page(1), c, showFocus)
     );
 }

@@ -1,4 +1,3 @@
-import type { Surround } from './environment.js';
 import type { Vec3 } from './rays.js';
 import type { AppearanceQuality } from './renderer.js';
 
@@ -10,7 +9,7 @@ export interface RadianceMap {
   preview?: RadianceMap;
 }
 
-export type PhotographicSurround = Exclude<Surround, 'dark'>;
+export type BuiltInPanorama = 'room' | 'studio';
 
 const widths: Record<AppearanceQuality, number> = { draft: 512, balanced: 1024, high: 4096 };
 const maps = import.meta.glob<string>('./environments/*.rgb9e5', { eager: true, query: '?url', import: 'default' });
@@ -40,7 +39,7 @@ function restoreRows(pixels: Uint32Array, width: number) {
     for (let i = row + 1; i < row + width; i++) pixels[i] = pixels[i]! + pixels[i - 1]!;
 }
 
-export async function loadAppearanceEnvironment(surround: PhotographicSurround, quality: AppearanceQuality,
+export async function loadAppearanceEnvironment(surround: BuiltInPanorama, quality: AppearanceQuality,
   signal?: AbortSignal): Promise<RadianceMap> {
   const url = maps[`./environments/${surround}-${quality}.rgb9e5`];
   if (!url) throw new Error('Missing environment asset.');

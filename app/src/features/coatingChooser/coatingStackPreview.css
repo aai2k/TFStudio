@@ -1,0 +1,48 @@
+.coating-stack-preview {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-width: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.coating-stack-preview h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.coating-stack-preview-detail,
+.coating-stack-preview-status,
+.coating-stack-preview-medium,
+.coating-stack-preview thead {
+    color: var(--coating-preview-dim);
+}
+
+.coating-stack-preview-status {
+    margin: 0;
+    padding: 8px 0;
+}
+
+.coating-stack-preview-plot {
+    min-width: 0;
+    height: 190px;
+}
+
+.coating-stack-preview table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+}
+
+.coating-stack-preview :is(th, td) {
+    padding: 3px 6px;
+    border-bottom: 1px solid var(--coating-preview-border);
+    text-align: left;
+}
+
+.coating-stack-preview tr > :is(th, td):last-child:not([colspan]) {
+    text-align: right;
+    white-space: nowrap;
+}

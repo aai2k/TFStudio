@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createEnvironment } from './environment';
 import { loadAppearanceEnvironment, sampleRadianceMap } from './environmentMaps';
 import { unit } from './rays';
+import { defaultRoomColors } from './roomSurround';
 
-const studio = { surround: 'studio', sampleTiltDeg: 0, lampAzimuthDeg: 0, lampElevationDeg: 0,
+const studio = { surround: 'studio', roomColors: defaultRoomColors, sampleTiltDeg: 0, lampAzimuthDeg: 0, lampElevationDeg: 0,
   lampSizeDeg: 20, lampIntensity: 0 } as const;
 
 describe('studio enclosure', () => {

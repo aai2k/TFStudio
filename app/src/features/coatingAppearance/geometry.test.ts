@@ -3,6 +3,7 @@ import { createLensIntersector, geometryIssue, surfaceRadii } from './geometry.j
 import { refract, type Vec3 } from './rays.js';
 import { createAppearanceSampler, defaultAppearanceSettings, pickAppearanceFace, type AppearanceScene } from './renderer.js';
 import type { OpticalTable } from './optics.js';
+import { tabulateBulkTransmission } from './bulkTransmission.js';
 
 function rgbTable(reflection: Vec3, transmission: Vec3): OpticalTable {
   const values = (rgb: Vec3) => Float32Array.from({ length: 273 }, (_, i) => rgb[i % 3]!);
@@ -16,7 +17,7 @@ function clearScene(): AppearanceScene {
   const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
   return {
     settings: { ...flat, surround: 'dark', lampIntensity: 0 },
-    optics: { front: face, back: face, bare: face, bulkTransmissionPerMm: [1, 1, 1], extra: [] },
+    optics: { front: face, back: face, bare: face, extra: [] },
   };
 }
 
@@ -91,10 +92,13 @@ describe('coating transport', () => {
 
   it('attenuates the transmitted image with the actual distance inside the solid', () => {
     const scene = clearScene();
-    scene.optics.bulkTransmissionPerMm = [.9, .8, .7];
+    scene.settings.shape = 'b6';
+    const perMm = [.9, .8, .7];
+    const k = perMm.map(power => -Math.log(power) * 550 / (4 * Math.PI * 1e6));
+    scene.optics.bulkTransmission = tabulateBulkTransmission([550, 550, 550], k, v => [v[0]!, v[1]!, v[2]!]);
     const result = createAppearanceSampler(scene, 100, 100)(50, 50);
-    expect(result[0]).toBeCloseTo(.012 * .9 ** 6, 12);
-    expect(result[1]).toBeCloseTo(.012 * .8 ** 6, 12);
-    expect(result[2]).toBeCloseTo(.012 * .7 ** 6, 12);
+    expect(result[0]).toBeCloseTo(.012 * .9 ** 6, 6);
+    expect(result[1]).toBeCloseTo(.012 * .8 ** 6, 6);
+    expect(result[2]).toBeCloseTo(.012 * .7 ** 6, 6);
   });
 });

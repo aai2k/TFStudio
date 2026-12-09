@@ -24,13 +24,14 @@ struct Grid {
     k: Vec<Option<f64>>,
 }
 
-const IDS: [&str; 23] = [
+const IDS: [&str; 24] = [
     "Air",
     "H2O",
     "NOA61",
     "EVA",
     "SiO2",
     "BK7",
+    "PMMA",
     "MgF2",
     "Al2O3",
     "TiO2",
@@ -147,6 +148,17 @@ fn the_glasses_give_their_catalog_indices() {
     let n_d = |id: &str| library.get(id).unwrap().nk(587.5618).n;
     assert!((n_d("BK7") - 1.5168).abs() < 1e-4);
     assert!((n_d("SiO2") - 1.4585).abs() < 1e-4);
+}
+
+#[test]
+fn pmma_matches_the_published_solar_abbe_number() {
+    let pmma = Library::builtin().get("PMMA").unwrap();
+    let n = |lambda| pmma.nk(lambda).n;
+    let solar_abbe = (n(990.0) - 1.0) / (n(380.0) - n(1600.0));
+    // Languy et al., Eq. (14) and Table 3, PMMA #1.
+    assert!((solar_abbe - 15.561).abs() < 0.0005);
+    assert!((n(587.562) - 1.4918).abs() < 5e-5);
+    assert_eq!(pmma.nk(550.0).k, 0.0);
 }
 
 #[test]
