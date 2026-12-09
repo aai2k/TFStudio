@@ -4,7 +4,9 @@ import { tablerIcon } from '../../components/ui/tablerIcons.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
 import type { CoatingSide, CoatingSource } from './coatingSources.js';
-import { catalogPage, pageSize, type ChooserCatalog, type SourceFilter } from './chooserPage.js';
+import { pageSize, type ChooserCatalog, type SourceFilter } from './chooserPage.js';
+import { CoatingChooserLibrary } from './CoatingChooserLibrary.js';
+import { CoatingChooserProjects } from './CoatingChooserProjects.js';
 import { CoatingStackPreview, type CoatingPreviewDestination } from './coatingStackPreview.js';
 import './coatingDesignChooser.css';
 
@@ -22,31 +24,63 @@ function sourceTab(source?: CoatingSource): ChooserTab | undefined {
 }
 
 function useChooser(props: Props) {
-    const { catalog, initialId, initialTab = 'library', t } = props;
+    const { catalog, initialId, initialTab = 'library' } = props;
     const current = initialId ? catalog.getSource(initialId) : undefined;
     const [tab, setTab] = useState(initialTab);
     const [filter, setFilter] = useState<SourceFilter>(initialTab === 'library' ? 'all' : current?.kind === 'file' ? 'file' : 'project');
     const [side, setSide] = useState<CoatingSide>(current?.side ?? 'front');
     const [query, setQuery] = useState('');
-    const [page, setPage] = useState(0);
+    const [openedFile, setOpenedFile] = useState('');
     const [staged, stage] = useState(sourceTab(current) === initialTab ? initialId : undefined);
     const { loadLibrary } = catalog;
     useEffect(() => { if (tab === 'library') loadLibrary(); }, [tab, loadLibrary]);
-    const { rows, total } = useMemo(() => catalogPage(props, filter, query, page * pageSize, side),
-        [catalog.sources, catalog.projectDesigns, t, filter, query, page, side]);
     const id = tab === 'designs' && staged ? staged.slice(0, staged.lastIndexOf('/') + 1) + side : staged;
     const selection = id ? catalog.getSource(id) : undefined;
-    function changePage(next: number) { setPage(next); stage(undefined); }
-    function changeFilter(next: SourceFilter) { setFilter(next); changePage(0); }
+    function changeFilter(next: SourceFilter) { setFilter(next); stage(undefined); }
     function changeTab(next: ChooserTab) {
         if (next === tab) return;
         setTab(next); changeFilter(next === 'library' ? 'all' : 'project'); setQuery('');
     }
     function imported(source: CoatingSource) {
-        setFilter('file'); setPage(0); setQuery(''); stage(source.id);
+        setFilter('file'); setQuery(''); setOpenedFile(source.id); stage(source.id);
     }
-    return { tab, changeTab, filter, changeFilter, side, setSide, query, changeQuery(value: string) { setQuery(value); changePage(0); },
-        page, changePage, selection, rows, total, stage, imported };
+    return { tab, changeTab, filter, changeFilter, side, setSide, query, changeQuery(value: string) { setQuery(value); stage(undefined); },
+        selection, stage, imported, openedFile };
+}
+
+type ResultsProps = Pick<Props, 'c' | 't' | 'catalog'> & { model: ReturnType<typeof useChooser> };
+
+function ImportedResults({ c, t, catalog, model }: ResultsProps) {
+    const files = useMemo(() => {
+        const text = model.query.trim().toLocaleLowerCase();
+        return catalog.sources.filter(source => source.kind === 'file' && source.side === model.side &&
+            source.name.toLocaleLowerCase().includes(text));
+    }, [catalog.sources, model.query, model.side]);
+    const [page, setPage] = useState(() => Math.floor(Math.max(0, files.findIndex(file => file.id === model.selection?.id)) / pageSize));
+    const rows = files.slice(page * pageSize, (page + 1) * pageSize);
+    const total = files.length;
+    return <>
+        <div className="coating-chooser-results" aria-label={t.coatingChooser.imported}>
+            {rows.map(source => <button key={source.id.slice(0, source.id.lastIndexOf('/'))} type="button"
+                aria-pressed={model.selection?.id === source.id} onClick={() => model.stage(source.id)}>{source.name}</button>)}
+            {!rows.length && <p role="status">{t.riiDatabase.noResults}</p>}
+        </div>
+        {total > pageSize && <nav aria-label={t.coatingChooser.resultPages}>
+            <ActionButton c={c} title={t.opticalEval.measurement.previousPage} disabled={!page}
+                onClick={() => setPage(page - 1)}>{tablerIcon('chevron-left', 14)}</ActionButton>
+            <span>{page * pageSize + 1}–{Math.min((page + 1) * pageSize, total)} / {total}</span>
+            <ActionButton c={c} title={t.opticalEval.measurement.nextPage} disabled={(page + 1) * pageSize >= total}
+                onClick={() => setPage(page + 1)}>{tablerIcon('chevron-right', 14)}</ActionButton>
+        </nav>}
+    </>;
+}
+
+function ChooserResults(props: ResultsProps) {
+    const { model, c, t, catalog } = props;
+    const shared = { c, t, catalog, query: model.query, selectedId: model.selection?.id, onSelect: model.stage };
+    if (model.filter === 'project') return <CoatingChooserProjects {...shared} side={model.side}/>;
+    if (model.filter === 'file') return <ImportedResults key={JSON.stringify([model.query, model.openedFile])} {...props}/>;
+    return <CoatingChooserLibrary {...shared} filter={model.filter}/>;
 }
 
 /** Mount while open. Only Apply passes a selection to the host. A source also retains its original design or library entry. */
@@ -87,24 +121,11 @@ export function CoatingDesignChooser(props: Props) {
         </div>
         <div className="coating-chooser-panes">
             <div className="coating-chooser-list">
-                <input ref={search} type="search" aria-label={w.findSource} placeholder={w.findSource} value={model.query}
+                <input ref={search} type="search" aria-label={w.findSource} placeholder={design ? w.findSource : t.coatingLibrary.searchPlaceholder} value={model.query}
                     onChange={event => model.changeQuery(event.target.value)}/>
                 <ChoiceGroup c={c} ariaLabel={design ? w.tfsDesigns : w.library} activeId={model.filter} items={filters}
                     onSelect={id => model.changeFilter(id as SourceFilter)}/>
-                <div className="coating-chooser-results" key={model.page + model.filter + model.query} aria-label={design ? w.tfsDesigns : w.library}>
-                    {model.rows.map(row => <button key={row.id} type="button" aria-label={[row.name, row.detail].filter(Boolean).join(' ')}
-                        aria-pressed={row.id === model.selection?.id} onClick={() => model.stage(row.id)}>
-                        <span>{row.name}</span>{row.detail && <small>{row.detail}</small>}
-                    </button>)}
-                    {!model.rows.length && <p role="status">{!design && catalog.libraryLoading ? t.windowChrome.working : t.riiDatabase.noResults}</p>}
-                </div>
-                {model.total > pageSize && <nav aria-label={w.resultPages}>
-                    <ActionButton c={c} title={t.opticalEval.measurement.previousPage} disabled={!model.page}
-                        onClick={() => model.changePage(model.page - 1)}>{tablerIcon('chevron-left', 14)}</ActionButton>
-                    <span>{model.page * pageSize + 1}–{Math.min((model.page + 1) * pageSize, model.total)} / {model.total}</span>
-                    <ActionButton c={c} title={t.opticalEval.measurement.nextPage} disabled={(model.page + 1) * pageSize >= model.total}
-                        onClick={() => model.changePage(model.page + 1)}>{tablerIcon('chevron-right', 14)}</ActionButton>
-                </nav>}
+                <ChooserResults c={c} t={t} catalog={catalog} model={model}/>
             </div>
             <section className="coating-chooser-preview" aria-label={t.coatingLibrary.stackHeading}>
                 {design && <ChoiceGroup c={c} label={w.sourceSide} activeId={model.side}

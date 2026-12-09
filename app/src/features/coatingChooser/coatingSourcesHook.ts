@@ -99,5 +99,5 @@ export function useCoatingSources(sample: SavedDesign, fallbackError: string, pr
             return [];
         }
     }
-    return { sources, getSource, projectDesigns: browser.projectDesigns, importTfs, loadLibrary, libraryLoading, error: error ?? libraryError };
+    return { sources, getSource, projectBrowser: browser, importTfs, loadLibrary, libraryLoading, error: error ?? libraryError };
 }

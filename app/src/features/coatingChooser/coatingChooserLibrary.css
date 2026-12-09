@@ -1,0 +1,39 @@
+.coating-chooser-library-results { position: relative; }
+
+.coating-chooser-library-row {
+    display: block;
+    width: 100%;
+    padding: 5px 10px 6px 22px;
+    border: 0;
+    border-bottom: 1px solid var(--chooser-border);
+    border-left: 3px solid transparent;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.coating-chooser-library-row:hover {
+    background: color-mix(in srgb, var(--coating-chooser-class) 8%, transparent);
+}
+
+.coating-chooser-library-row[aria-pressed=true] {
+    border-left-color: var(--coating-chooser-class);
+    background: color-mix(in srgb, var(--coating-chooser-class) 18%, transparent);
+    font-weight: 600;
+}
+
+.coating-chooser-library-summary {
+    display: block;
+    margin-top: 2px;
+    color: var(--chooser-dim);
+    font-size: 11px;
+    font-weight: 400;
+}
+
+.coating-chooser-library-strip {
+    display: block;
+    margin-top: 4px;
+}

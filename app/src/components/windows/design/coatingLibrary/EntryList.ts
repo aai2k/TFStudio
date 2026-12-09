@@ -11,13 +11,16 @@ type Units = { nm: string };
 
 const { createElement: h } = React;
 
-function EntryRow({ entry, selected, onSelect, c, ts, units }: { entry: Entry; selected: boolean; onSelect: (id: string) => void; c: Colors; ts: Strings; units: Units }) {
-    const summary = [
+export function entrySummary(entry: Entry, ts: Strings, units: Units) {
+    return [
         ts.layersShort(entry.layers.length),
         materialLabel(entry.substrate),
         bandsText(entry, units.nm),
         angleText(entry, ts),
     ].join(' · ');
+}
+
+function EntryRow({ entry, selected, onSelect, c, ts, units }: { entry: Entry; selected: boolean; onSelect: (id: string) => void; c: Colors; ts: Strings; units: Units }) {
     const color = TYPE_COLORS[entry.type] || TYPE_COLORS.other;
     return h('div', {
         role: 'option', 'aria-selected': selected, title: entry.use,
@@ -30,26 +33,26 @@ function EntryRow({ entry, selected, onSelect, c, ts, units }: { entry: Entry; s
         },
     },
         h('div', { style: { fontSize: 12, fontWeight: selected ? 600 : 400, color: c.text } }, entry.name),
-        h('div', { style: { fontSize: 11, color: c.textDim, margin: '2px 0 4px' } }, summary),
+        h('div', { style: { fontSize: 11, color: c.textDim, margin: '2px 0 4px' } }, entrySummary(entry, ts, units)),
         h(StackStrip, { entry, c, units }));
 }
 
 // A family folder: its color, its name and how many entries it holds; click
 // to fold or unfold it.
-function GroupHeader({ type, count, collapsed, onToggle, c, ts }: { type: string; count: number; collapsed: boolean; onToggle: () => void; c: Colors; ts: Strings }) {
+export function GroupHeader({ type, count, collapsed, onToggle, c, ts }: { type: string; count: number; collapsed: boolean; onToggle: () => void; c: Colors; ts: Strings }) {
     const color = TYPE_COLORS[type] || TYPE_COLORS.other;
     return h('button', {
-        onClick: onToggle, 'aria-expanded': !collapsed,
+        type: 'button', onClick: onToggle, 'aria-expanded': !collapsed,
         style: {
             display: 'flex', alignItems: 'center', gap: 6, width: '100%', textAlign: 'left',
             padding: '5px 10px', border: 'none', borderBottom: `1px solid ${c.border}`,
             borderLeft: `3px solid ${color}`, background: c.panel, color: c.text,
-            fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer', outline: 'none',
+            fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer',
             position: 'sticky', top: 0, zIndex: 1,
         },
     },
-        h('span', { style: { fontSize: 10, color: c.textDim, width: 10 } }, collapsed ? '▸' : '▾'),
-        h('span', { style: { width: 9, height: 9, borderRadius: '50%', background: color, flexShrink: 0 } }),
+        h('span', { 'aria-hidden': true, style: { fontSize: 10, color: c.textDim, width: 10 } }, collapsed ? '▸' : '▾'),
+        h('span', { 'aria-hidden': true, style: { width: 9, height: 9, borderRadius: '50%', background: color, flexShrink: 0 } }),
         h('span', { style: { flex: 1 } }, ts.types[type]),
         h('span', { style: { fontSize: 11, fontWeight: 400, color: c.textDim } }, count));
 }

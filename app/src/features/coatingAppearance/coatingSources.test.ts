@@ -6,6 +6,7 @@ import { initCatalogs } from '../../utils/materials/catalogManager.js';
 import { designMaterialLookup } from '../../utils/materials/designMaterials.js';
 import { coatingSources, importedCoatingSources, projectCoatingId, type CoatingSource } from '../coatingChooser/coatingSources.js';
 import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
+import { projectCoatingRow } from '../coatingChooser/projectCoatingBrowser.js';
 import { prepareFaceCoatings } from './coatingSourcesFaces.js';
 import { buildAppearanceRequest } from './optics.js';
 
@@ -95,7 +96,7 @@ it('imports both file stacks into the window, preserves them across remount, and
     expect(importTfs).toHaveBeenCalledTimes(1);
 });
 
-it('pages and searches duplicate project names by their relative paths without reading unused coatings', () => {
+it('searches duplicate project names by their relative paths without reading unused coatings', () => {
     const shared = 'lab:Glass';
     const plate = { ...sample, substrate: { material: shared, thickness: 3 }, materials: { [shared]: record(1.52) } };
     const readFolders = vi.fn(() => [{ id: 'film1', name: 'Mirror' }]);
@@ -109,19 +110,18 @@ it('pages and searches duplicate project names by their relative paths without r
     ];
     const projects = { folders, designs: { film1: used, get film2() { return readUnused(); } } };
     const hook = renderHook(() => useCoatingSources(plate, 'Read failed', projects));
-    const { getSource, projectDesigns } = hook.result.current;
+    const { getSource, projectBrowser } = hook.result.current;
     expect(readFolders).not.toHaveBeenCalled();
-    const first = projectDesigns('mirror', 0, 1);
-    const next = projectDesigns(' MIRROR ', 1, 2);
-    expect(first.total).toBe(3);
-    expect(first.rows.map(row => row.folderPath)).toEqual(['Coatings/Test']);
-    expect(next.rows.map(row => row.folderPath)).toEqual(['Archive', 'Archive/Linked']);
-    expect(new Set([...first.rows, ...next.rows].map(row => row.id)).size).toBe(3);
-    expect(projectDesigns('archive/linked', 0, 5).rows).toEqual([next.rows[1]]);
+    const matchingRows = (query: string) => projectBrowser.projectFolders(query)
+        .flatMap(folder => folder.items.map(item => projectCoatingRow(folder.id, item)));
+    const matches = matchingRows(' MIRROR ');
+    expect(matches.map(row => row.folderPath)).toEqual(['Coatings/Test', 'Archive', 'Archive/Linked']);
+    expect(new Set(matches.map(row => row.id)).size).toBe(3);
+    expect(matchingRows('archive/linked')).toEqual([matches[2]]);
     expect(readFolders).toHaveBeenCalledTimes(1);
     expect(readUnused).not.toHaveBeenCalled();
 
-    const id = projectCoatingId(first.rows[0]!, 'back');
+    const id = projectCoatingId(matches[0]!, 'back');
     const source = getSource(id)!;
     expect(source).toMatchObject({ kind: 'project', side: 'back', name: 'Mirror', folderPath: 'Coatings/Test' });
     expect(getSource(id)).toBe(source);
@@ -139,7 +139,7 @@ it('resolves a project assignment from the current working copy and reports a re
     const folders = [{ id: 'Coatings', name: 'Coatings', items: [{ id: 'source', name: 'Mirror' }] }];
     const projects = { folders, designs: { source: { ...sample, frontLayers: [film('TiO2', 40)] } } };
     const hook = renderHook(({ projects }) => useCoatingSources(sample, 'Read failed', projects), { initialProps: { projects } });
-    const row = hook.result.current.projectDesigns('', 0, 1).rows[0]!;
+    const row = projectCoatingRow(folders[0]!.id, folders[0]!.items[0]!);
     const id = projectCoatingId(row, 'front');
     expect(hook.result.current.getSource(id)?.design.frontLayers[0]?.thickness).toBe(40);
     const changed = { ...projects, designs: { source: { ...sample, frontLayers: [film('TiO2', 108)] } } };

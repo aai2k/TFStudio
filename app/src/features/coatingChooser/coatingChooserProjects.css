@@ -1,0 +1,30 @@
+.coating-chooser-projects > .coating-project-folder {
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+}
+
+.coating-project-folder > .coating-project-chevron {
+    flex: 0 0 14px;
+}
+
+.coating-project-folder[aria-expanded="true"] > .coating-project-chevron {
+    rotate: 90deg;
+}
+
+.coating-chooser-projects > .coating-project-folder:disabled {
+    background: transparent;
+    color: var(--chooser-dim);
+    cursor: default;
+}
+
+.coating-project-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.coating-project-count {
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+}
