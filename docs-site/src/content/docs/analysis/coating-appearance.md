@@ -1,10 +1,10 @@
 ---
-title: Coating Appearance
+title: Appearance Simulator
 description: See the reflection and transmission of a coated plate, lens or STEP part under a movable light.
 ribbonIcon: coating-appearance
 ---
 
-Open a design and choose **Analysis → Appearance**, beside **Color**. On a curved sample, the incidence angle changes across the aperture, so the same coating can look different at the center and rim.
+Open a design and choose **Analysis → Appearance Simulator**, beside **Color**. On a curved sample, the incidence angle changes across the aperture, so the same coating can look different at the center and rim.
 
 Each design and window copy keeps its scene during the current session. Record the setup before closing TFStudio if you need to repeat a comparison.
 
@@ -42,7 +42,7 @@ Illumination comes from the external scene. Matte or rough materials require a s
 
 The illuminant supplies the reference spectrum for calculating coating colors. The lamp adds light from its position. The surround supplies directional RGB light that appears in reflections, through the sample and beyond its edges.
 
-Under **Lighting**, set the light direction and angular size to match the lamp as seen from the sample. **Light source** offers CIE D65 and D50 daylight, A incandescent, E equal energy, LED-B1, LED-B3 and LED-B5, and fluorescent FL2, FL7 and FL11. Select the CIE 1931 2° observer for a small field or CIE 1964 10° for a larger field. Appearance uses the selected observer to integrate color and adapts the source white to the display white. [CIE fluorescent lamp data](https://doi.org/10.25039/CIE.DS.ukaymjdn)
+Under **Lighting**, set the light direction and angular size to match the lamp as seen from the sample. **Light source** offers CIE D65 and D50 daylight, A incandescent, E equal energy, LED-B1, LED-B3 and LED-B5, and fluorescent FL2, FL7 and FL11. Select the CIE 1931 2° observer for a small field or CIE 1964 10° for a larger field. The simulator uses the selected observer to integrate color and adapts the source white to the display white. [CIE fluorescent lamp data](https://doi.org/10.25039/CIE.DS.ukaymjdn)
 
 To match a measured lamp, choose **Import light spectrum…** and open a two-column text file (CSV, TSV, TXT or DAT) with wavelength first and relative spectral power second. Use unquoted values separated by commas, tabs, spaces or semicolons. Wavelengths default to nm. For µm, use a heading such as `wavelength_um`. Supply distinct positive wavelengths covering 380–780 nm and finite, nonnegative powers. The renderer interpolates onto a 5 nm grid, so features narrower than that grid can be missed. The imported source is selected immediately and stays in **Light source** for this design and window session when you switch back to a CIE source. Importing the same filename again replaces its spectrum.
 

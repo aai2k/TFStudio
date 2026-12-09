@@ -158,8 +158,9 @@ export const ICONS: Record<string, ReactElement> = {
                       ]),
     'color-eval':     I([ F('M10 2a8 8 0 100 16A8 8 0 0010 2z','none'), P('M10 2a8 8 0 100 16A8 8 0 0010 2z'), P('M10 10L4.5 6.5'), P('M10 10L10 3'), P('M10 10L15.5 6.5') ]),
     'coating-appearance': I([
-        P('M3 13 C4 8 10 3 15 3 C18 3 18 6 16 9 C13 14 7 18 4 17 C2 16 2 15 3 13 Z'),
-        P('M4 17 C9 16 16 9 17 5 M6 11 L9 8', 1.2),
+        Fop('M10 2a8 8 0 1 1 0 16a8 8 0 1 1 0-16Z M5 8.5l2 1.2 3.3-4.1-2-1.1Z', .32),
+        F('M17.6 7.5a8 8 0 0 1-13.9 7.4C10.8 16.7 16 12.8 17.6 7.5Z'),
+        C(10,10,8),
     ]),
 
     // Admittance: Re/Im axes with a spiralling admittance locus (the trajectory

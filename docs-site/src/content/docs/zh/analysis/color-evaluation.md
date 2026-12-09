@@ -9,7 +9,7 @@ ribbonIcon: color-eval
 <!-- shot: color-eval | refined four-layer AR in reflection, D65 and the 2° observer, angles 0 to 60° every 10° as a path on the x, y diagram, lines under the diagram showing each angle -->
 ![颜色评价](/screenshots/color-eval-zh.png)
 
-要移动光源并观察平板或曲面透镜两个表面的反射，请打开[镀膜外观](/zh/analysis/coating-appearance/)。
+要移动光源并观察平板或曲面透镜两个表面的反射，请打开[外观模拟器](/zh/analysis/coating-appearance/)。
 
 ## 计算的量
 
