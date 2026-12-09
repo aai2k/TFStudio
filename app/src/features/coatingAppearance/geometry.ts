@@ -20,6 +20,9 @@ export interface GeometrySettings {
   backA4Mm3?: number;
   frontA6Mm5?: number;
   backA6Mm5?: number;
+  // A8 through A20 in order, in mm^(1 - order).
+  frontHigherTerms?: readonly number[];
+  backHigherTerms?: readonly number[];
 }
 
 export interface SurfaceHit {
@@ -60,7 +63,7 @@ export function geometryIssue(settings: GeometrySettings): 'size' | 'radius' | '
 }
 
 function cap(aperture: number, vertex: number, radius: number, side: 1 | -1, profile?: AsphereProfile): Intersect {
-  if (profile?.a4 || profile?.a6) return polynomialCap(aperture, vertex, side, profile);
+  if (profile?.a4 || profile?.a6 || profile?.higher) return polynomialCap(aperture, vertex, side, profile);
   const faceId = side === 1 ? 'front' : 'back';
   const apertureSquared = aperture * aperture;
   const curvature = radius === 0 ? 0 : 1 / radius;

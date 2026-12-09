@@ -45,6 +45,9 @@
 .appearance-surface { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 6px 8px 8px;
     border: 1px solid var(--ap-edge); border-radius: 3px; }
 .appearance-surface legend { padding: 0 4px; }
+.appearance-higher-terms summary { cursor: pointer; }
+.appearance-higher-terms summary:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: -2px; }
+.appearance-higher-terms > div { display: grid; gap: 7px; padding-top: 7px; }
 @container (max-width: 560px) {
     .appearance-body { flex-direction: column; }
     .appearance-viewport { margin: 6px; }

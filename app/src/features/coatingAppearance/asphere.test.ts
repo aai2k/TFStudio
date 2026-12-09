@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createLensIntersector, geometryIssue, type GeometrySettings } from './geometry.js';
+import { asphereProfiles, polynomialSlope, sagRange, slopeRange, surfaceSag } from './asphere.js';
+import { createLensIntersector, geometryIssue, lensRadius, type GeometrySettings } from './geometry.js';
 import type { Vec3 } from './rays.js';
 
 describe('even asphere geometry', () => {
   const asphere: GeometrySettings = { shape: 'asphere', diameterMm: 60, thicknessMm: 6, frontRadiusMm: 0, backRadiusMm: 0 };
 
-  it('reduces to the same cap and rim when k, A4 and A6 are zero', () => {
-    const settings = { ...asphere, frontRadiusMm: -50, backRadiusMm: 200 };
+  it('reduces to the same cap and rim when k and all polynomial terms are zero', () => {
+    const settings = { ...asphere, frontRadiusMm: -50, backRadiusMm: 200, frontHigherTerms: Array<number>(7).fill(0) };
     const curved = createLensIntersector(settings);
     const spherical = createLensIntersector({ ...settings, shape: 'custom' });
     const rays: [Vec3, Vec3][] = [[[6, 8, 100], [0, 0, -1]], [[6, 8, -100], [0, 0, 1]], [[60, 0, 8], [-1, 0, 0]]];
@@ -83,6 +84,57 @@ describe('even asphere geometry', () => {
   it('rejects interior overlap or contact even when the vertex and rim have positive thickness', () => {
     const settings = { ...asphere, diameterMm: 6, thicknessMm: 1, frontA4Mm3: .1875, frontA6Mm5: -.03125 };
     // The front sag reaches 1 mm at r = 2 mm and retreats to -7.59375 mm at the rim.
+    expect(geometryIssue(settings)).toBe('intersection');
+    expect(geometryIssue({ ...settings, thicknessMm: 1 - 1e-9 })).toBe('intersection');
+    expect(geometryIssue({ ...settings, thicknessMm: 1 + 1e-9 })).toBeNull();
+  });
+
+  it('normalizes each order and bounds mixed-sign sag and slope over the aperture', () => {
+    const terms = [2e-8, -3e-10, 4e-12, -5e-14, 6e-16, -7e-18, 8e-20];
+    const profile = asphereProfiles({ ...asphere, diameterMm: 20, frontHigherTerms: terms })![0];
+    expect(profile.higher).toEqual(terms.map((term, i) => term * 10 ** (8 + 2 * i)));
+    const lo = .25, hi = .9;
+    const [minSag, maxSag] = sagRange(profile, lo, hi);
+    const [minSlope, maxSlope] = slopeRange(profile, lo, hi);
+    for (const q of [lo, .4, .6, .8, hi]) {
+      const r = 10 * Math.sqrt(q);
+      const sag = terms.reduce((sum, term, i) => sum + term * r ** (8 + 2 * i), 0);
+      const slope = terms.reduce((sum, term, i) => sum + (4 + i) * term * r ** (6 + 2 * i) * 100, 0);
+      expect(surfaceSag(profile, q)).toBeCloseTo(sag, 12);
+      expect(polynomialSlope(profile, q)).toBeCloseTo(slope, 12);
+      expect(surfaceSag(profile, q)).toBeGreaterThanOrEqual(minSag);
+      expect(surfaceSag(profile, q)).toBeLessThanOrEqual(maxSag);
+      expect(polynomialSlope(profile, q)).toBeGreaterThanOrEqual(minSlope);
+      expect(polynomialSlope(profile, q)).toBeLessThanOrEqual(maxSlope);
+    }
+    expect(geometryIssue({ ...asphere, frontHigherTerms: [NaN] })).toBe('radius');
+  });
+
+  it('traces A20 alone on each cap and includes its sag in the rim and lens radius', () => {
+    const scale = 16 ** 20;
+    const a20 = (value: number) => [0, 0, 0, 0, 0, 0, value / scale];
+    const settings = { ...asphere, diameterMm: 32, frontHigherTerms: a20(-.5), backHigherTerms: a20(2) };
+    const intersect = createLensIntersector(settings);
+    const r = 15, f = r / 16;
+    const z = 3 + .5 * f ** 20;
+    const front = intersect([r - 6, 0, z + 8], [.6, 0, -.8], 0);
+    expect(front?.faceId).toBe('front');
+    expect(front?.distance).toBeCloseTo(10, 11);
+    const frontSlope = (-10 / 16) * f ** 19;
+    expect(front?.normal[0]).toBeCloseTo(frontSlope / Math.hypot(frontSlope, 1), 11);
+    const rear = intersect([r, 0, -20], [0, 0, 1], 0);
+    expect(rear?.faceId).toBe('back');
+    expect(rear?.point[2]).toBeCloseTo(-3 - 2 * f ** 20, 11);
+    const rearSlope = (40 / 16) * f ** 19;
+    expect(rear?.normal[0]).toBeCloseTo(-rearSlope / Math.hypot(rearSlope, 1), 11);
+    expect(intersect([20, 0, 3.25], [-1, 0, 0], 0)?.faceId).toBe('rim');
+    expect(lensRadius({ ...settings, frontHigherTerms: a20(-20) })).toBe(23);
+  });
+
+  it('checks the interior gap using higher orders on both faces', () => {
+    const settings = { ...asphere, diameterMm: 4, thicknessMm: 1,
+      frontHigherTerms: [0, 0, 0, 0, 0, 5120 / 2 ** 18], backHigherTerms: [0, 0, 0, 0, 0, 0, 9216 / 2 ** 20] };
+    // The sag difference 5120q^9 - 9216q^10 reaches 1 mm at q = 1/2.
     expect(geometryIssue(settings)).toBe('intersection');
     expect(geometryIssue({ ...settings, thicknessMm: 1 - 1e-9 })).toBe('intersection');
     expect(geometryIssue({ ...settings, thicknessMm: 1 + 1e-9 })).toBeNull();

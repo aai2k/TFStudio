@@ -1,4 +1,4 @@
-import { chordError, conicSlope, radicand, sagRange, slopeRange, surfaceSag, type AsphereProfile } from './asphere.js';
+import { chordError, conicSlope, polynomialSlope, radicand, sagRange, slopeRange, surfaceSag, type AsphereProfile } from './asphere.js';
 import type { Intersect } from './geometry.js';
 import { at, roots, type Vec3 } from './rays.js';
 
@@ -59,7 +59,7 @@ function residual(ray: Ray, profile: AsphereProfile): Residual {
     value: t => ray.z + ray.dz * t + surfaceSag(profile, radialSquare(ray, t)),
     slope: t => {
       const q = radialSquare(ray, t);
-      return ray.dz + radialSlope(ray, t) * (conicSlope(profile, q) + q * (2 * profile.a4 + 3 * profile.a6 * q));
+      return ray.dz + radialSlope(ray, t) * (conicSlope(profile, q) + polynomialSlope(profile, q));
     },
     slopes: ({ lo, hi }) => {
       const q1 = radialSquare(ray, lo), q2 = radialSquare(ray, hi);
@@ -119,7 +119,7 @@ function firstRoot(f: Residual, span: Span, [left, right]: [number, number], pre
 function surfaceNormal(point: Vec3, q: number, profile: AsphereProfile, aperture: number, side: 1 | -1): Vec3 {
   const axial = Math.sqrt(radicand(profile, q));
   // Scale by sqrt(1 - Bq) to keep the normal finite at a vertical rim.
-  const slopeXY = (profile.curvature + axial * q * (4 * profile.a4 + 6 * profile.a6 * q)) / aperture;
+  const slopeXY = (profile.curvature + 2 * axial * polynomialSlope(profile, q)) / aperture;
   const x = point[0] / aperture * slopeXY, y = point[1] / aperture * slopeXY;
   const length = Math.hypot(x, y, axial);
   return [side * x / length, side * y / length, side * axial / length];

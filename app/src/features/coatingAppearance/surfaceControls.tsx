@@ -3,6 +3,7 @@ import { SelectField } from '../../components/windows/analysis/chrome/controls.j
 import { NumberField } from '../../components/ui/numberField.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
+import { higherAsphereOrders } from './asphere.js';
 import { defaultBaseCurveD, type GeometrySettings } from './geometry.js';
 
 type Props = {
@@ -26,6 +27,23 @@ function SurfaceNumber({ c, label, unit, value, step, onChange }: {
 
 // Store only the signed radius. Selecting 1/R changes the display without rounding the radius.
 const reciprocal = (value: number) => value === 0 ? 0 : 1 / value;
+
+const glyphs = (number: number, digits: string) => String(number).replace(/\d/g, digit => digits[Number(digit)]!);
+
+function HigherTerms({ c, w, units, settings, change, face }: Props & { face: 'front' | 'back' }) {
+    const key = `${face}HigherTerms` as const;
+    const terms = settings[key];
+    const aperture = settings.diameterMm / 2;
+    return <details className="appearance-higher-terms">
+        <summary>{w.higherAsphereTerms}</summary>
+        <div>
+            {higherAsphereOrders.map((order, i) => <SurfaceNumber key={order} c={c}
+                label={`A${glyphs(order, '₀₁₂₃₄₅₆₇₈₉')}`} unit={`${units.mm}⁻${glyphs(order - 1, '⁰¹²³⁴⁵⁶⁷⁸⁹')}`}
+                value={terms?.[i] ?? 0} step={.01 / aperture ** order}
+                onChange={value => change({ [key]: higherAsphereOrders.map((_, j) => i === j ? value : terms?.[j] ?? 0) })}/>)}
+        </div>
+    </details>;
+}
 
 function FacePrescription({ c, w, units, settings, change, face }: Props & { face: 'front' | 'back' }) {
     const [mode, setMode] = useState('radius');
@@ -55,6 +73,7 @@ function FacePrescription({ c, w, units, settings, change, face }: Props & { fac
         {settings.shape === 'asphere' && coefficients.map(({ key, ...field }) =>
             <SurfaceNumber key={key} c={c} {...field} value={settings[key] ?? 0}
                 onChange={value => change({ [key]: value })}/>)}
+        {settings.shape === 'asphere' && <HigherTerms {...{ c, w, units, settings, change, face }}/>}
     </fieldset>;
 }
 

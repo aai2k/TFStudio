@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
@@ -154,6 +154,34 @@ describe('Coating Appearance window', () => {
             expect(screen.getByText(w.environmentReduced).getAttribute('role')).toBe('status');
             expect(screen.queryByRole('alert')).toBeNull();
         });
+    });
+
+    it('keeps precise higher asphere terms through collapse, shape changes and dock remount', () => {
+        const first = mount();
+        select(w.shape, 'asphere');
+        const terms = (name: string) => within(screen.getByRole('group', { name }));
+        const toggle = (name: string) => fireEvent.click(terms(name).getByText(w.higherAsphereTerms));
+        const a20 = (name: string) => terms(name).getByLabelText<HTMLInputElement>('A₂₀');
+        const enter = (field: HTMLInputElement, text: string) => {
+            fireEvent.change(field, { target: { value: text } });
+            fireEvent.keyDown(field, { key: 'Enter' });
+        };
+        toggle(w.frontFace);
+        expect(a20(w.frontFace).closest('details')?.open).toBe(true);
+        expect(document.getElementById(a20(w.frontFace).getAttribute('aria-describedby')!)?.textContent).toBe('(mm⁻¹⁹)');
+        enter(a20(w.frontFace), '-2,123456789012345e-28');
+        toggle(w.frontFace);
+        toggle(w.rearFace);
+        enter(a20(w.rearFace), '3.2e-30');
+        select(w.shape, 'custom');
+        expect(terms(w.frontFace).queryByLabelText('A₂₀')).toBeNull();
+        select(w.shape, 'asphere');
+        toggle(w.frontFace);
+        expect(a20(w.frontFace).value).toBe('-2.123456789012345e-28');
+        first.unmount();
+        mount();
+        toggle(w.rearFace);
+        expect(a20(w.rearFace).value).toBe('3.2e-30');
     });
 
     it('keeps the selected geometry, source, observer and reflection view when its dock remounts', async () => {
