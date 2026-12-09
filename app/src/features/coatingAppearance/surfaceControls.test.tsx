@@ -3,19 +3,23 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
+import { useAppearanceFiles } from './appearanceFiles.js';
+import { SubstrateControls } from './appearanceInspector.js';
 import type { GeometrySettings } from './geometry.js';
-import { SurfaceControls } from './surfaceControls.js';
+import { defaultAppearanceSettings } from './renderer.js';
 
 const w = en.coatingAppearance;
 const initial: GeometrySettings = {
     shape: 'custom', diameterMm: 50, thicknessMm: 2, frontRadiusMm: 137.93, backRadiusMm: -150,
 };
 
-function mount(shape: GeometrySettings['shape']) {
+function mount(shape: GeometrySettings['shape'], baseCurveD?: number) {
     const changes = vi.fn<(patch: Partial<GeometrySettings>) => void>();
     function Editor() {
-        const [settings, setSettings] = useState({ ...initial, shape });
-        return <SurfaceControls c={getPalette()} w={w} units={en.units} settings={settings} change={patch => {
+        const [settings, setSettings] = useState({ ...defaultAppearanceSettings, ...initial, shape, baseCurveD });
+        const files = useAppearanceFiles(() => {}, () => {});
+        return <SubstrateControls c={getPalette()} w={w} units={en.units} settings={settings} cad={null} exterior="Air"
+            files={files} children={null} change={patch => {
             changes(patch);
             setSettings(previous => ({ ...previous, ...patch }));
         }}/>;
@@ -67,7 +71,31 @@ describe('lens surface controls', () => {
         const { changes } = mount('base');
         expect(value(w.baseCurve)).toBe('6');
         enter(screen.getByLabelText(w.baseCurve), '7,375');
-        expect(changes).toHaveBeenLastCalledWith({ baseCurveD: 7.375 });
+        expect(changes).toHaveBeenLastCalledWith({ shape: 'base', baseCurveD: 7.375 });
+    });
+
+    it.each([['b6', 6], ['b8', 8]] as const)('shows legacy %s as the single ophthalmic base curve', (shape, power) => {
+        const { changes } = mount(shape, 7);
+        const picker = screen.getByLabelText<HTMLSelectElement>(w.shape);
+        expect(picker.value).toBe('base');
+        expect([...picker.options].map(option => option.value)).toEqual(['flat', 'base', 'custom', 'asphere']);
+        expect(value(w.baseCurve)).toBe(String(power));
+        expect(changes).not.toHaveBeenCalled();
+        enter(screen.getByLabelText(w.baseCurve), '7.125');
+        expect(changes).toHaveBeenLastCalledWith({ shape: 'base', baseCurveD: 7.125 });
+        fireEvent.click(screen.getByRole('button', { name: '+6 D' }));
+        expect(value(w.baseCurve)).toBe('6');
+        fireEvent.click(screen.getByRole('button', { name: '+8 D' }));
+        expect(value(w.baseCurve)).toBe('8');
+        expect(value(w.thickness)).toBe(String(initial.thicknessMm));
+    });
+
+    it('keeps the legacy power after switching to another shape and back', () => {
+        mount('b8', 7);
+        const picker = screen.getByLabelText(w.shape);
+        fireEvent.change(picker, { target: { value: 'custom' } });
+        fireEvent.change(picker, { target: { value: 'base' } });
+        expect(value(w.baseCurve)).toBe('8');
     });
 
     it('edits asphere coefficients on their own faces in scientific notation', () => {

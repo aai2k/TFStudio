@@ -5,7 +5,7 @@ export { lensRadius } from './asphere.js';
 
 export type SubstrateShape = 'flat' | 'b6' | 'b8' | 'base' | 'custom' | 'asphere' | 'cad';
 
-export const defaultBaseCurveD = 6;
+export const baseCurvePresets = [6, 8] as const;
 
 export interface GeometrySettings {
   shape: SubstrateShape;
@@ -34,11 +34,19 @@ export interface SurfaceHit {
 
 export type Intersect = (origin: Vec3, direction: Vec3, minDistanceMm: number) => SurfaceHit | null;
 
+export function baseCurvePower(settings: GeometrySettings): number | undefined {
+  switch (settings.shape) {
+    case 'base': return settings.baseCurveD ?? baseCurvePresets[0];
+    case 'b6': return baseCurvePresets[0];
+    case 'b8': return baseCurvePresets[1];
+    default: return undefined;
+  }
+}
+
 export function surfaceRadii(settings: GeometrySettings): [number, number] {
   if (settings.shape === 'custom' || settings.shape === 'asphere') return [settings.frontRadiusMm, settings.backRadiusMm];
   // Ophthalmic surface power uses the lens-clock reference index of 1.53.
-  const power = settings.shape === 'base' ? settings.baseCurveD ?? defaultBaseCurveD
-    : settings.shape === 'b6' ? defaultBaseCurveD : settings.shape === 'b8' ? 8 : 0;
+  const power = baseCurvePower(settings) ?? 0;
   const radius = power === 0 ? 0 : Number.isFinite(power) ? 530 / power : NaN;
   return [radius, radius];
 }

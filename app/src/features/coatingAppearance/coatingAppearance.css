@@ -42,6 +42,7 @@
 .appearance-file { position: relative; justify-content: center; }
 .appearance-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .appearance-picture { display: grid; gap: 7px; }
+.appearance-base-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .appearance-surface { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 6px 8px 8px;
     border: 1px solid var(--ap-edge); border-radius: 3px; }
 .appearance-surface legend { padding: 0 4px; }

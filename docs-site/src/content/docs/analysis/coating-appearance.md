@@ -14,7 +14,7 @@ Set **Rotation axis** to **Free** and drag horizontally or vertically to orbit t
 
 ## Set up the sample
 
-In **Substrate**, choose a flat plate or a round lens. Set the diameter and center thickness in millimeters. The B6 and B8 presets use the 1.53 lens-clock convention and make a meniscus with equal front and rear radii, about 88.3 mm for B6 and 66.3 mm for B8. **Ophthalmic base curve** accepts a signed value in diopters. On the 1.53 lens clock the radius in millimeters is 530 divided by that value. This preset gives both faces the same radius and keeps the center thickness. For measured geometry, enter each face's signed radius in mm or its reciprocal curvature in mm⁻¹. Zero makes a plane. On either surface, a positive radius places the center of curvature on the rear side of its vertex.
+In **Substrate**, choose a flat plate or a round lens and enter the diameter and center thickness in millimeters. **Ophthalmic base curve** accepts a signed lens-clock power in diopters. On the 1.53 calibration, the radius in millimeters equals 530 divided by that power. The +6 D and +8 D shortcuts (B6 and B8) give radii of about 88.3 and 66.3 mm. In this preset both faces have the same radius and their vertices are separated by the center thickness. To reproduce a lens with different front and rear surfaces, enter each face's signed radius in mm or reciprocal curvature in mm⁻¹. Zero makes a plane. A positive radius places the center of curvature behind that surface's vertex.
 
 **Even asphere** adds a conic constant *k* and fourth- and sixth-order sag coefficients to each face. Enter A₄ in mm⁻³ and A₆ in mm⁻⁵. The terms add A₄r⁴ and A₆r⁶ to the conic sag, where *r* is the distance from the optical axis in mm. Positive sag points toward the rear. The CPU renderer traces these surfaces. For nonrotational surfaces, import a STEP solid.
 
@@ -23,6 +23,8 @@ In **Substrate**, choose a flat plate or a round lens. Set the diameter and cent
 Point at the sample to read the viewing angle and the first surface you are looking at. The angle is measured between the line to the camera and the local surface normal, with 0° at normal view. Lamp incidence depends on the direction to the light. The readout names the front, rear, rim, or numbered STEP face. With the preview focused, press **Enter** to read the surface at its center.
 
 The sample starts with the current design's front and rear coatings. In **Coatings**, choose a bare surface to see the contribution of the polished substrate alone on that face. **Browse coating library** shows the same classes and layer strips as the Coating Library. Open a class or search by coating name, use, tag or material. **Choose TFS design** shows the folders from the Project Explorer. Search by design name or folder path, choose **Front** or **Back**, then click **Apply** to assign the previewed stack. **Open TFS file** loads a design from disk. Earlier imports are available under **Imported designs**.
+
+Choose **Bare ground-glass face** in the same list to spread both reflections and transmitted light at that surface. You can apply it to the front or rear of a plate or lens, or to an individual STEP face. The preview uses the bare interface's spectral response with a fixed angular spread for visible scatter.
 
 The preview shows layer thicknesses and the spectrum of the selected stack on the sample substrate, using the exterior medium of the face receiving the coating. With **Ideal black absorber**, it shows reflectance from the stack on an index-matched backing. Library entries open at their specified incidence angle and mark the design bands. Use **Visible at 0°** to check 380–780 nm at normal incidence. Project and imported designs show their reference wavelength and use the visible preview. The spectrum ends where the material data ends.
 
@@ -36,7 +38,7 @@ The coating and the material's optical constants determine the surface reflectio
 
 Choose **Ideal black absorber** for a perfectly absorbing backing. A bare face returns zero light. An applied coating can still produce a colored reflection.
 
-Illumination comes from the external scene. Matte or rough materials require a scattering model, and a hot body that radiates light requires an emission model.
+Illumination comes from the external scene.
 
 ## Look at a lamp reflection
 
@@ -64,7 +66,7 @@ In **Rendering**, choose **Draft** for quicker adjustments or **High** to inspec
 
 Match the part thickness, coatings on both faces and the lamp position before comparing color. Keep the lamp reflection below clipping in a photograph. A bare glass blank beside the coated part gives a reference under the same exposure and white balance. Two lamps sold as neutral white can produce different coating colors. The LED-B3 reference spectrum comes from the [CIE data set for LED lamps](https://doi.org/10.25039/CIE.DS.vgssnyfg).
 
-The window samples coating spectra from 380 to 780 nm in 5 nm steps. For a flat transmitting plate, it also evaluates direct transmission and the first rear reflection spectrally for the assigned pair of coatings. Ray directions use the refractive index at 587.6 nm. Curved surfaces and later internal reflections combine the coating responses in RGB, which can affect the tint of strongly selective coatings. A background photograph supplies color and brightness already recorded by the camera.
+The window samples coating spectra from 380 to 780 nm in 5 nm steps. For a flat transmitting plate with polished faces, it also evaluates direct transmission and the first rear reflection spectrally for the assigned pair of coatings. Ray directions use the refractive index at 587.6 nm. Curved or ground faces and later internal reflections combine the coating responses in RGB, which can affect the tint of strongly selective coatings. A background photograph supplies color and brightness already recorded by the camera.
 
 For spectral R and T at a specified angle, use [Optical Evaluation](/analysis/optical-evaluation/). To read CIE coordinates under a chosen illuminant and observer, use [Color Evaluation](/analysis/color-evaluation/).
 

@@ -13,6 +13,7 @@ import type { useAppearanceFiles } from './appearanceFiles.js';
 import type { usePanoramaFile } from './usePanoramaFile.js';
 import { panoramaFileTypes } from './panoramaImport.js';
 import { appearanceZoomLimits } from './camera.js';
+import { baseCurvePower } from './geometry.js';
 import { SurfaceControls } from './surfaceControls.js';
 import { IlluminantControl, type useIlluminantImport } from './illuminantControl.js';
 import type { AppearanceIlluminant, ImportedIlluminant } from './illuminants.js';
@@ -66,8 +67,9 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
     cad: CadModel | null; files: Files; units: typeof en.units; children: ReactNode; exterior: string;
 }) {
     const { mm } = units;
-    const shapeOptions = [{ id: 'flat', label: w.flat }, { id: 'b6', label: 'B6' },
-        { id: 'b8', label: 'B8' }, { id: 'base', label: w.ophthalmicBase },
+    const power = baseCurvePower(settings);
+    const selectedShape = power === undefined ? settings.shape : 'base';
+    const shapeOptions = [{ id: 'flat', label: w.flat }, { id: 'base', label: w.ophthalmicBase },
         { id: 'custom', label: w.custom }, { id: 'asphere', label: w.asphere }];
     if (cad) shapeOptions.push({ id: 'cad', label: cad.name });
     const dimensions: Numeric[] = [{ name: 'diameterMm', label: w.diameter, unit: mm, positive: true, step: 1 },
@@ -75,7 +77,10 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
     return <>
         {children}
         {settings.shape === 'cad' && <div className="appearance-material"><span>{w.exterior}</span><strong>{exterior}</strong></div>}
-        <Select c={c} label={w.shape} value={settings.shape} options={shapeOptions} onChange={shape => change({ shape: shape as AppearanceSettings['shape'] })}/>
+        <Select c={c} label={w.shape} value={selectedShape} options={shapeOptions} onChange={value => {
+            const shape = value as AppearanceSettings['shape'];
+            change(selectedShape === settings.shape ? { shape } : { shape, baseCurveD: power });
+        }}/>
         <FileButton c={c} label={w.importStep} accept=".step,.stp" onFile={files.loadStep}/>
         {cad && <a className="appearance-credits" href={cadNotices} target="_blank" rel="noopener noreferrer">Open CASCADE · LGPL 2.1</a>}
         {files.loadingStep && <small role="status">{w.loadingStep}</small>}
