@@ -2,15 +2,15 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, typ
 import { useWindowVisible } from '../../components/windows/windowVisibility.js';
 import { pickAppearanceFace, renderAppearance, type AppearanceScene } from './renderer.js';
 import { appearanceResolution, releaseAppearanceRenderer, type AppearanceBackend } from './presentation.js';
-import { rotateLockedView, type OrbitAxis, type ViewAngles } from './orbit.js';
+import type { OrbitAxis } from './orbit.js';
+import { keyboardViewChange, orbitAppearanceDrag, panAppearanceView, wheelZoomFactor, zoomAppearanceAt, type AppearanceView } from './camera.js';
 
-type View = ViewAngles & { zoom: number };
 interface Props {
     scene: AppearanceScene | null;
-    view: View;
+    view: AppearanceView;
     axis: OrbitAxis;
     onBackend: (value: AppearanceBackend) => void;
-    setView: (change: Partial<View>) => void;
+    setView: (change: Partial<AppearanceView>) => void;
     onFace: (id: string) => void;
     label: string;
     help: string;
@@ -21,14 +21,13 @@ interface Drag {
     pointer: number;
     x: number;
     y: number;
-    view: View;
+    view: AppearanceView;
     axis: OrbitAxis;
+    mode: 'orbit' | 'pan';
     moved: boolean;
 }
 
-const clampPitch = (pitch: number) => Math.max(-89, Math.min(89, pitch));
-const wrapAngle = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180;
-const clampZoom = (value: number) => Math.max(0.35, Math.min(3, value));
+const dragThresholdPx = 3;
 
 function useRayCanvas(scene: AppearanceScene | null, onBackend: Props['onBackend']) {
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -63,90 +62,101 @@ function useRayCanvas(scene: AppearanceScene | null, onBackend: Props['onBackend
     return { canvas, size };
 }
 
-type CanvasRef = RefObject<HTMLCanvasElement | null>;
-
-function useWheelZoom(canvas: CanvasRef, view: View, setView: Props['setView']) {
-    const setViewRef = useRef(setView);
-    const zoomRef = useRef(view.zoom);
-    setViewRef.current = setView;
-    zoomRef.current = view.zoom;
+function useWheelZoom(canvas: RefObject<HTMLCanvasElement | null>, drag: RefObject<Drag | null>, view: AppearanceView, setView: Props['setView']) {
+    const latest = useRef({ view, setView });
+    latest.current = { view, setView };
     useEffect(() => {
         const element = canvas.current;
         if (!element) return;
         function wheel(event: WheelEvent) {
             event.preventDefault();
-            const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-            const zoom = clampZoom(zoomRef.current * Math.exp(-delta * .001));
-            zoomRef.current = zoom;
-            setViewRef.current({ zoom });
+            if (drag.current) return;
+            const target = event.currentTarget as HTMLCanvasElement;
+            const bounds = canvasBounds(target);
+            if (!bounds) return;
+            const [x, y] = canvasPoint(target, bounds, event);
+            const current = latest.current.view;
+            const next = zoomAppearanceAt(current, wheelZoomFactor(event, bounds.height), x, y, target);
+            if (next.zoom === current.zoom) return;
+            latest.current.view = { ...current, ...next };
+            latest.current.setView(next);
         }
         element.addEventListener('wheel', wheel, { passive: false });
         return () => element.removeEventListener('wheel', wheel);
-    }, [canvas]);
+    }, [canvas, drag]);
 }
 
-function orbitDelta(start: Drag | null, event: PointerEvent<HTMLCanvasElement>, setView: Props['setView']) {
-    if (!start || start.pointer !== event.pointerId) return;
+function canvasBounds(target: HTMLCanvasElement) {
+    const bounds = target.getBoundingClientRect();
+    return Math.min(bounds.width, bounds.height, target.width, target.height) > 0 ? bounds : null;
+}
+
+function dragView(start: Drag | null, event: PointerEvent<HTMLCanvasElement>, setView: Props['setView']) {
+    if (start?.pointer !== event.pointerId) return;
     const dx = event.clientX - start.x, dy = event.clientY - start.y;
-    if (!start.moved && Math.hypot(dx, dy) < 3) return;
+    if (!start.moved && Math.hypot(dx, dy) < dragThresholdPx) return;
     start.moved = true;
-    if (start.axis === 'free') {
-        setView({ yawDeg: wrapAngle(start.view.yawDeg + dx * .45), pitchDeg: clampPitch(start.view.pitchDeg + dy * .45) });
+    if (start.mode === 'pan') {
+        const target = event.currentTarget;
+        const bounds = canvasBounds(target);
+        if (bounds) setView(panAppearanceView(start.view, dx * target.width / bounds.width, dy * target.height / bounds.height, target));
     } else {
-        const angle = start.axis === 'x' ? dy : dx;
-        setView(rotateLockedView(start.view, start.axis, angle * .45));
+        setView(orbitAppearanceDrag(start.view, start.axis, dx, dy));
     }
+}
+
+function canvasPoint(target: HTMLCanvasElement, bounds: DOMRect, event: { clientX: number; clientY: number }) {
+    return [(event.clientX - bounds.left) * target.width / bounds.width,
+        (event.clientY - bounds.top) * target.height / bounds.height] as const;
 }
 
 function pickFace(event: PointerEvent<HTMLCanvasElement>, scene: Props['scene'], onFace: Props['onFace']) {
     if (scene?.settings.shape !== 'cad') return;
-    const target = event.currentTarget, bounds = target.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) * target.width / bounds.width;
-    const y = (event.clientY - bounds.top) * target.height / bounds.height;
+    const target = event.currentTarget, bounds = canvasBounds(target);
+    if (!bounds) return;
+    const [x, y] = canvasPoint(target, bounds, event);
     const face = pickAppearanceFace(scene, target.width, target.height, x, y);
     if (face) onFace(face);
 }
 
-function keyboardView(event: KeyboardEvent, view: View, axis: OrbitAxis, setView: Props['setView']) {
-    const delta = event.shiftKey ? 15 : 5;
-    const axisSteps: Record<string, number> = { ArrowRight: delta, ArrowUp: delta, ArrowLeft: -delta, ArrowDown: -delta };
-    if (axis !== 'free' && axisSteps[event.key]) {
-        event.preventDefault();
-        setView(rotateLockedView(view, axis, axisSteps[event.key]!));
-        return;
-    }
-    const keys: Record<string, Partial<View>> = {
-        ArrowLeft: { yawDeg: wrapAngle(view.yawDeg - delta) },
-        ArrowRight: { yawDeg: wrapAngle(view.yawDeg + delta) },
-        ArrowUp: { pitchDeg: clampPitch(view.pitchDeg + delta) },
-        ArrowDown: { pitchDeg: clampPitch(view.pitchDeg - delta) },
-        '+': { zoom: clampZoom(view.zoom * 1.15) }, '-': { zoom: clampZoom(view.zoom / 1.15) },
-    };
-    if (keys[event.key]) { event.preventDefault(); setView(keys[event.key]!); }
+function keyboardView(event: KeyboardEvent<HTMLCanvasElement>, view: AppearanceView, axis: OrbitAxis, setView: Props['setView']) {
+    const bounds = event.ctrlKey ? canvasBounds(event.currentTarget) : null;
+    const change = keyboardViewChange(view, axis, event, bounds);
+    if (!change) return;
+    event.preventDefault();
+    setView(change);
 }
 
 export function AppearanceViewport({ scene, view, axis, setView, onFace, onBackend, label, help, message, error }: Props) {
     const { canvas, size } = useRayCanvas(scene, onBackend);
     const drag = useRef<Drag | null>(null);
-    useWheelZoom(canvas, view, setView);
+    useWheelZoom(canvas, drag, view, setView);
     function start(event: PointerEvent<HTMLCanvasElement>) {
-        if (event.button !== 0 || !event.isPrimary) return;
-        event.currentTarget.focus();
+        if (!event.isPrimary || (event.button !== 0 && event.button !== 1)) return;
+        event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
+        const mode = event.button === 1 || event.shiftKey ? 'pan' : 'orbit';
         drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY,
-            view, axis, moved: false };
+            view, axis, mode, moved: false };
+    }
+    function clear(event: PointerEvent<HTMLCanvasElement>) {
+        if (drag.current?.pointer === event.pointerId) drag.current = null;
     }
     function end(event: PointerEvent<HTMLCanvasElement>) {
-        if (drag.current?.pointer !== event.pointerId) return;
-        if (!drag.current.moved) pickFace(event, scene, onFace);
-        drag.current = null;
+        const active = drag.current;
+        if (active?.pointer !== event.pointerId) return;
+        clear(event);
+        if (active.mode === 'orbit' && !active.moved && Math.hypot(event.clientX - active.x, event.clientY - active.y) < dragThresholdPx) {
+            pickFace(event, scene, onFace);
+        }
     }
 
     return <div className="appearance-viewport">
         <canvas aria-label={label} title={help} tabIndex={0} ref={canvas}
             width={size.width} height={size.height} style={{ visibility: scene && !error ? 'visible' : 'hidden' }}
-            onPointerDown={start} onPointerMove={e => orbitDelta(drag.current, e, setView)} onPointerUp={end}
-            onLostPointerCapture={() => { drag.current = null; }}
+            onPointerDown={start} onPointerMove={e => dragView(drag.current, e, setView)} onPointerUp={end}
+            onPointerCancel={clear} onLostPointerCapture={clear}
             onKeyDown={event => keyboardView(event, view, axis, setView)}/>
         {message && <div className="appearance-notice" role={error ? 'alert' : 'status'}>{message}</div>}
     </div>;

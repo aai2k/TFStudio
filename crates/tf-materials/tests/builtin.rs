@@ -1,4 +1,4 @@
-//! The built-in library: its 22 materials, their names, colours and groups, and n
+//! The built-in library: its materials, their names, colours and groups, and n
 //! and k of each against the JavaScript's `getNK` on a grid that runs from 100 nm to
 //! 50 um, through every table knot and the middle and quarter points of each piece.
 
@@ -24,7 +24,7 @@ struct Grid {
     k: Vec<Option<f64>>,
 }
 
-const IDS: [&str; 22] = [
+const IDS: [&str; 23] = [
     "Air",
     "H2O",
     "NOA61",
@@ -43,6 +43,7 @@ const IDS: [&str; 22] = [
     "ZnSe",
     "Si",
     "Ge",
+    "Al",
     "Au",
     "Ag",
     "Cr",
@@ -50,7 +51,7 @@ const IDS: [&str; 22] = [
 ];
 
 #[test]
-fn the_library_holds_the_22_materials_in_order() {
+fn the_library_holds_the_materials_in_order() {
     let library = Library::builtin();
     let ids: Vec<&str> = library.materials().iter().map(|m| m.id()).collect();
     assert_eq!(ids, IDS);
@@ -163,7 +164,7 @@ fn a_metal_absorbs_and_a_glass_does_not() {
 fn the_embedded_file_is_a_valid_catalog() {
     let text = include_str!("../data/builtin.json");
     let library = Library::from_json(text).unwrap();
-    assert_eq!(library.materials().len(), 22);
+    assert_eq!(library.materials().len(), IDS.len());
     assert!(Library::from_json("{").is_err());
     assert!(Library::from_json(r#"{"materials":[{"id":"x","formulaNum":14}]}"#).is_err());
 }

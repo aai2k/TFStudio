@@ -5,11 +5,13 @@ import { linkGpuProgram, validateProgram, type GpuProgram } from './gpuProgram.j
 import { GpuTextures } from './gpuTextures.js';
 import { sag, surfaceRadii } from './geometry.js';
 import { directionFrame, radians } from './orbit.js';
-import { getStudioMap } from './studio.js';
+import { appearanceProjection } from './camera.js';
+import { highSubpixels } from './imageSampling.js';
 
 type GL = WebGL2RenderingContext;
 type Quality = 'draft' | 'balanced' | 'high';
 type Size = { width: number; height: number };
+type FrameRows = { top: number; imageHeight: number };
 interface Device {
     gl: GL;
     textures: GpuTextures;
@@ -82,7 +84,8 @@ async function awaitProgram(canvas: HTMLCanvasElement, d: Device, cad: boolean, 
 export async function prepareGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene): Promise<boolean> {
     try {
         const cad = scene.settings.shape === 'cad';
-        const d = device(canvas);
+        // Even aspheres use the double-precision CPU intersection solver.
+        const d = scene.settings.shape === 'asphere' ? null : device(canvas);
         if (!d || d.gl.isContextLost() || (cad && !scene.cad)) return false;
         const shader = getProgram(d, cad);
         if (!shader) return false;
@@ -108,12 +111,14 @@ function basis(az: number, el: number, tilt: number, roll = 0) {
 
 function setupCamera(gl: GL, { location }: GpuProgram, scene: AppearanceScene, size: Size, radius: number) {
     const s = scene.settings;
+    const { distance, pixelMm, panMm } = appearanceProjection(s, radius, size);
     gl.uniformMatrix3fv(location('uCamera'), false, basis(s.yawDeg, s.pitchDeg, s.sampleTiltDeg, s.rollDeg));
     gl.uniformMatrix3fv(location('uLamp'), false, basis(s.lampAzimuthDeg, s.lampElevationDeg, s.sampleTiltDeg));
     gl.uniform2f(location('uSize'), size.width, size.height);
     gl.uniform1f(location('uRadius'), radius);
-    gl.uniform1f(location('uEyeDistance'), 3.6 * radius);
-    gl.uniform1f(location('uPixelMm'), 2.7 * radius / (Math.min(size.width, size.height) * s.zoom));
+    gl.uniform1f(location('uEyeDistance'), distance);
+    gl.uniform1f(location('uPixelMm'), pixelMm);
+    gl.uniform2f(location('uPanMm'), ...panMm);
     // Intersections use highp float in a part-centered frame. Skip the originating surface.
     gl.uniform1f(location('uMinT'), radius * 2e-6);
     gl.uniform2f(location('uSampleTilt'), Math.cos(radians(s.sampleTiltDeg)), Math.sin(radians(s.sampleTiltDeg)));
@@ -133,28 +138,26 @@ function setupLens(gl: GL, { location }: GpuProgram, scene: AppearanceScene) {
 function setupTextures(d: Device, { location }: GpuProgram, scene: AppearanceScene) {
     const { gl, textures } = d;
     textures.optics(scene);
-    textures.image(2, scene.environment);
-    textures.image(3, scene.background);
-    textures.image(4, scene.settings.surround === 'studio' || (scene.settings.surround === 'room' && !scene.environment) ? getStudioMap() : null, true);
+    textures.environment(scene.settings.surround === 'dark' ? null : scene.environment);
+    textures.background(scene.background);
     gl.uniform1i(location('uOptics'), 0);
     gl.uniform1i(location('uFaces'), 1);
-    gl.uniform1i(location('uRoom'), 2);
+    gl.uniform1i(location('uEnvironment'), 2);
     gl.uniform1i(location('uPicture'), 3);
-    gl.uniform1i(location('uStudio'), 4);
     gl.uniform1i(location('uPlateRow'), scene.settings.shape === 'flat' ? textures.plateRow : -1);
     gl.uniform1f(location('uPictureAspect'), scene.background ? scene.background.width / scene.background.height : 0);
 }
 
 function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, quality: Quality, cad: CadModel | null) {
     const s = scene.settings;
-    const surround = s.surround === 'dark' ? 0 : s.surround === 'room' && scene.environment ? 2 : 1;
+    const surround = s.surround === 'dark' ? 0 : !scene.environment ? 3 : s.surround === 'studio' ? 1 : 2;
     const selected = scene.selectedFaceId ?? '';
     const id = cad ? cad.faces.findIndex(face => face.id === selected) : ['front', 'back', 'rim'].indexOf(selected);
     gl.uniform1i(location('uSurround'), surround);
     gl.uniform1i(location('uPanelMode'), { dark: 0, studio: 1, room: 2 }[s.surround]);
     gl.uniform1i(location('uSelectedFace'), id);
     gl.uniform1i(location('uOutlineRays'), id >= 0 ? 4 : 0);
-    gl.uniform1i(location('uSamples'), { draft: 1, balanced: 2, high: 4 }[quality]);
+    gl.uniform1i(location('uSamples'), { draft: 1, balanced: 2, high: highSubpixels.length }[quality]);
     gl.uniform1i(location('uEncounters'), 8);
     gl.uniform1i(location('uReflectionOnly'), s.reflectionOnly ? 1 : 0);
     gl.uniform3fv(location('uBulk'), scene.optics.bulkTransmissionPerMm);
@@ -178,16 +181,19 @@ function partProgram(d: Device, cad: CadModel | null) {
 }
 
 /** Draws immediately into the supplied WebGL canvas. False selects the CPU renderer. */
-export function renderGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene, quality: Quality): boolean {
+export function renderGpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene, quality: Quality, rows?: FrameRows): boolean {
     try {
-        const d = device(canvas);
+        const d = scene.settings.shape === 'asphere' ? null : device(canvas);
         if (!d || d.gl.isContextLost() || !canvas.width || !canvas.height) return false;
         const { gl } = d;
         const cad = scene.settings.shape === 'cad' ? scene.cad ?? null : null;
         if (!cad && scene.settings.shape === 'cad') return false;
         const shader = partProgram(d, cad);
         if (!shader) return false;
-        setupCamera(gl, shader, scene, canvas, sampleRadius(scene, cad));
+        const height = rows?.imageHeight ?? canvas.height;
+        setupCamera(gl, shader, scene, { width: canvas.width, height }, sampleRadius(scene, cad));
+        // The destination is top-down, while fragment coordinates start at the bottom of the band.
+        gl.uniform1f(shader.location('uRowOffset'), rows ? height - rows.top - canvas.height : 0);
         setupLens(gl, shader, scene);
         setupTextures(d, shader, scene);
         setupScene(gl, shader, scene, quality, cad);

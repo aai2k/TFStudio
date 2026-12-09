@@ -2,6 +2,7 @@ import analytic from './gpuAnalytic.glsl?raw';
 import environment from './gpuEnvironment.glsl?raw';
 import trace from './gpuTrace.glsl?raw';
 import { gpuCadShader } from './gpuCadShader.js';
+import { highSubpixels } from './imageSampling.js';
 
 const vertexSource = `#version 300 es
 void main() {
@@ -17,16 +18,19 @@ precision highp isampler2D;
 out vec4 fragColor;
 uniform mat3 uCamera, uLamp;
 uniform float uAperture,uHalfThickness,uRadius,uMinT,uEyeDistance,uPixelMm;
-uniform float uLampIntensity,uLampHalfWidth,uPictureAspect,uExposure;
-uniform vec2 uSize,uRim,uCurvature,uSampleTilt;
+uniform float uLampIntensity,uLampHalfWidth,uPictureAspect,uExposure,uRowOffset;
+uniform vec2 uSize,uRim,uCurvature,uSampleTilt,uPanMm;
 uniform vec3 uBulk;
 uniform int uSurround,uPanelMode,uSelectedFace,uSamples,uEncounters,uPlateRow,uOutlineRays;
 uniform bool uReflectionOnly;
-uniform sampler2D uRoom,uPicture,uStudio,uOptics;
+uniform sampler2D uEnvironment,uPicture,uOptics;
 uniform isampler2D uFaces;
 const float FAR_T=1.e30;
 struct Hit {float t; vec3 n; int face;};
 Hit miss() {return Hit(FAR_T,vec3(0.),-1);}
+const vec2 highSubpixels[${highSubpixels.length}] = vec2[${highSubpixels.length}](
+    ${highSubpixels.map(([x, y]) => `vec2(${x - .5},${.5 - y})`).join(',')}
+);
 `;
 
 const cadPart = `

@@ -47,11 +47,40 @@ it('cancels the expensive settled draw while moving and reuses the GPU context',
   presentScene(screen, scene, cpu, status);
   await nextFrame();
   await vi.advanceTimersByTimeAsync(80);
-  expect(gpu.renderGpuAppearance.mock.calls.map(args => args[2])).toEqual(['draft', 'draft', 'high']);
+  expect(gpu.renderGpuAppearance.mock.calls.map(args => args[2])).toEqual(['draft', 'draft', 'balanced', 'high']);
   expect(gpu.renderGpuAppearance.mock.calls.every(args => args[0] === surface)).toBe(true);
   expect(cpu).not.toHaveBeenCalled();
   releaseAppearanceRenderer(screen);
   expect(gpu.disposeGpuAppearance).toHaveBeenCalledWith(surface);
+});
+
+it('fills the final image in bounded bands and cancels pending rows on a view change', async () => {
+  const screen = document.createElement('canvas');
+  screen.width = 1000;
+  screen.height = 200;
+  const bands: { top: number; height: number }[] = [];
+  gpu.renderGpuAppearance.mockImplementation((canvas: HTMLCanvasElement, _scene, quality, rows) => {
+    if (quality === 'high') {
+      expect(canvas.width).toBe(screen.width);
+      expect(rows.imageHeight).toBe(screen.height);
+      bands.push({ top: rows.top, height: canvas.height });
+    }
+    return true;
+  });
+  const cpu = vi.fn(() => vi.fn());
+  presentScene(screen, scene, cpu);
+  await nextFrame();
+  await vi.advanceTimersByTimeAsync(76);
+  expect(bands).toEqual([{ top: 0, height: 65 }]);
+  presentScene(screen, scene, cpu);
+  await nextFrame();
+  await vi.advanceTimersByTimeAsync(85);
+  expect(bands).toEqual([
+    { top: 0, height: 65 }, { top: 0, height: 65 }, { top: 65, height: 65 },
+    { top: 130, height: 65 }, { top: 195, height: 5 },
+  ]);
+  expect(cpu).not.toHaveBeenCalled();
+  releaseAppearanceRenderer(screen);
 });
 
 it('falls back on context loss, restores GPU drawing and releases the active CPU job', async () => {

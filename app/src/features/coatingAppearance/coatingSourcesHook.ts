@@ -6,30 +6,54 @@ import { listUserCoatings, USER_COATINGS_CHANGED } from '../../utils/coatingLibr
 import { useCatalogRevision } from '../../utils/materials/useCatalogRevision.js';
 import { createWindowSession, useWindowSession } from '../../components/windows/windowSession.js';
 import { coatingSources, importedCoatingSources, type ImportedCoatingFile } from './coatingSources.js';
+import { projectCoatingBrowser, projectCoatingLookup, type CoatingProjects } from './projectCoatingBrowser.js';
 
 declare const React: typeof import('react');
 type FileResult = { success: boolean; canceled?: boolean; error?: string; fileName?: string; design?: SavedDesign };
 type Host = Window & { electronAPI?: { importTfs?: () => Promise<FileResult> } };
 const importedSession = createWindowSession({ files: [] as ImportedCoatingFile[] }, { scope: 'design' });
 
-function useUserCoatings(reportError: (message: string) => void, fallbackError: string) {
+async function readUserCoatings(fallbackError: string) {
+    try {
+        return { entries: await listUserCoatings() };
+    } catch (reason) {
+        return { error: reason instanceof Error ? reason.message : fallbackError };
+    }
+}
+
+function useUserCoatings(fallbackError: string) {
     const [entries, setEntries] = React.useState<CoatingEntry[]>([]);
+    const [libraryLoading, setLoading] = React.useState(false);
+    const [libraryError, setLibraryError] = React.useState<string | null>(null);
+    const [attempt, requestLoad] = React.useState(0);
+    const status = React.useRef<'idle' | 'pending' | 'ready' | 'error'>('idle');
+    const loadLibrary = React.useCallback(() => {
+        if (status.current === 'pending' || status.current === 'ready') return;
+        status.current = 'pending';
+        setLoading(true);
+        requestLoad(value => value + 1);
+    }, []);
+
     React.useEffect(() => {
+        if (!attempt) return;
         let version = 0;
         const refresh = async () => {
             const request = ++version;
-            try {
-                const loaded = await listUserCoatings();
-                if (request === version) setEntries(loaded);
-            } catch (reason) {
-                if (request === version) reportError(reason instanceof Error ? reason.message : fallbackError);
-            }
+            status.current = 'pending';
+            setLoading(true);
+            setLibraryError(null);
+            const result = await readUserCoatings(fallbackError);
+            if (request !== version) return;
+            status.current = result.entries ? 'ready' : 'error';
+            setLibraryError(result.error ?? null);
+            if (result.entries) setEntries(result.entries);
+            setLoading(false);
         };
         void refresh();
         window.addEventListener(USER_COATINGS_CHANGED, refresh);
         return () => { version++; window.removeEventListener(USER_COATINGS_CHANGED, refresh); };
-    }, [reportError, fallbackError]);
-    return entries;
+    }, [attempt, fallbackError]);
+    return { entries, loadLibrary, libraryLoading, libraryError };
 }
 
 async function pickCoatingFile(fallbackError: string): Promise<ImportedCoatingFile | null> {
@@ -40,10 +64,10 @@ async function pickCoatingFile(fallbackError: string): Promise<ImportedCoatingFi
     return { id: crypto.randomUUID(), name, design: result.design };
 }
 
-export function useCoatingSources(sample: SavedDesign, fallbackError: string) {
+export function useCoatingSources(sample: SavedDesign, fallbackError: string, projects?: CoatingProjects) {
     const [imports, setImportField] = useWindowSession(importedSession, sample);
     const [error, setError] = React.useState<string | null>(null);
-    const userEntries = useUserCoatings(setError, fallbackError);
+    const { entries, libraryLoading, libraryError, loadLibrary } = useUserCoatings(fallbackError);
     const revision = useCatalogRevision();
     const pending = React.useRef(0);
 
@@ -51,8 +75,16 @@ export function useCoatingSources(sample: SavedDesign, fallbackError: string) {
         setError(null);
         return () => { pending.current++; };
     }, [sample.id]);
-    const sources = React.useMemo(() => coatingSources(sample, BUILTIN_COATINGS, userEntries, imports.files),
-        [sample, userEntries, imports.files, revision]);
+    const sources = React.useMemo(() => coatingSources(sample, BUILTIN_COATINGS, entries, imports.files),
+        [sample, entries, imports.files, revision]);
+    const sourcesById = React.useMemo(() => new Map(sources.map(source => [source.id, source])), [sources]);
+    const folders = projects?.folders ?? null;
+    const designs = projects?.designs;
+    const browser = React.useMemo(() => projectCoatingBrowser(folders), [folders]);
+    const findProjectCoating = React.useMemo(() => projectCoatingLookup(sample, designs, browser),
+        [sample, designs, browser, revision]);
+    const getSource = React.useCallback((id: string) => sourcesById.get(id) ?? findProjectCoating(id),
+        [sourcesById, findProjectCoating]);
     async function importTfs() {
         const request = ++pending.current;
         setError(null);
@@ -67,5 +99,5 @@ export function useCoatingSources(sample: SavedDesign, fallbackError: string) {
             return [];
         }
     }
-    return { sources, importTfs, error };
+    return { sources, getSource, projectDesigns: browser.projectDesigns, importTfs, loadLibrary, libraryLoading, error: error ?? libraryError };
 }

@@ -1,25 +1,52 @@
-import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { createEnvironment } from './environment';
+import { loadAppearanceEnvironment, sampleRadianceMap } from './environmentMaps';
 import { unit } from './rays';
-import { getStudioMap, studioChannel } from './studio';
 
 const studio = { surround: 'studio', sampleTiltDeg: 0, lampAzimuthDeg: 0, lampElevationDeg: 0,
   lampSizeDeg: 20, lampIntensity: 0 } as const;
 
 describe('studio enclosure', () => {
-  it('retains the range between the negative fill and the measured diffusers', () => {
-    const map = getStudioMap();
-    let min = 255, max = 0;
-    for (let i = 0; i < map.data.length; i += 4) {
-      min = Math.min(min, map.data[i]!);
-      max = Math.max(max, map.data[i]!);
+  it('packs the photographic presets at each advertised resolution and retains HDR lighting', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async path => {
+      const archive = readFileSync(join(import.meta.dirname, 'environments', basename(String(path))));
+      return new Response(new Uint8Array(archive));
+    });
+    try {
+      for (const surround of ['studio', 'room'] as const) {
+        for (const [quality, width] of [['draft', 512], ['balanced', 1024], ['high', 4096]] as const) {
+          const map = await loadAppearanceEnvironment(surround, quality);
+          expect([map.width, map.height]).toEqual([width, width / 2]);
+          let min = Infinity, max = 0;
+          for (let y = .005; y < 1; y += .01) {
+            for (let x = .005; x < 1; x += .01) {
+              const [red, green, blue] = sampleRadianceMap(map, x, y);
+              min = Math.min(min, red);
+              max = Math.max(max, red);
+              if (surround === 'studio' && (red !== green || red !== blue)) throw new Error('Studio radiance must be neutral.');
+            }
+          }
+          expect(min).toBeLessThan(.02);
+          expect(max).toBeGreaterThan(3);
+        }
+      }
+    } finally { fetch.mockRestore(); }
+  });
+
+  it('decodes shared exponents before filtering and blends over the panorama seam', () => {
+    const map = { width: 2, height: 1, data: Uint32Array.of((16 << 27) | 256, (18 << 27) | 256) };
+    expect(sampleRadianceMap(map, .25, .5)).toEqual([1, 0, 0]);
+    expect(sampleRadianceMap(map, .75, .5)).toEqual([4, 0, 0]);
+    for (const u of [0, .5, 1]) {
+      expect(sampleRadianceMap(map, u, .5)).toEqual([2.5, 0, 0]);
     }
-    expect(studioChannel[min]).toBeLessThan(.02);
-    expect(studioChannel[max]).toBeGreaterThan(10);
   });
 
   it('samples the same place on the tabletop from different ray heights', () => {
-    const sample = createEnvironment(studio, [0, 0, 0], 1);
+    const panorama = { width: 2, height: 2, data: Uint32Array.of(0, 0, (16 << 27) | 256, (18 << 27) | 256) };
+    const sample = createEnvironment(studio, [0, 0, 0], 1, panorama);
     const central = sample([0, 0, 0], [0, -1, 0]);
     expect(sample([0, .4, 0], [0, -1, 0])).toEqual(central);
     expect(sample([2, 0, 0], [0, -1, 0])).not.toEqual(central);

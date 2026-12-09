@@ -8,7 +8,7 @@ ribbonIcon: material-editor
 
 | 目录 | 来源 | 可编辑 |
 |---|---|---|
-| **内置** | 22 种常用光学材料。 | 只读 |
+| **内置** | 常用光学材料，包括铝和锗。 | 只读 |
 | **AGF** | 数据文件夹 `Materials\agf` 子文件夹中的 Zemax `.agf` 文件。 | 通过文件 |
 | **用户** | 你创建的材料和目录。 | 是 |
 | **RefractiveIndex** | 从 refractiveindex.info 导入的材料。 | 是 |

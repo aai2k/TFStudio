@@ -1,6 +1,6 @@
 import type { AppearanceScene } from './renderer.js';
 import type { OpticalResponse } from './optics.js';
-import { studioChannel, type RadianceMap } from './studio.js';
+import type { RadianceMap } from './environmentMaps.js';
 
 type GL = WebGL2RenderingContext;
 
@@ -12,14 +12,15 @@ function makeTexture(gl: GL, unit: number, linear: boolean) {
     const filter = linear ? gl.LINEAR : gl.NEAREST;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, unit === 2 ? gl.REPEAT : gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;
 }
 
 export class GpuTextures {
     private readonly textures: WebGLTexture[] = [];
-    private readonly images = new Map<number, RadianceMap | null>();
+    private panorama?: RadianceMap | null;
+    private picture?: ImageData | null;
     private readonly limit: number;
     private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad'> & { isCad: boolean };
     plateRow = -1;
@@ -27,7 +28,7 @@ export class GpuTextures {
     constructor(private gl: GL) {
         this.limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         try {
-            for (let unit = 0; unit < 5; unit++) this.textures.push(makeTexture(gl, unit, unit >= 2));
+            for (let unit = 0; unit < 4; unit++) this.textures.push(makeTexture(gl, unit, unit >= 2));
         } catch (error) { this.dispose(); throw error; }
     }
 
@@ -36,21 +37,28 @@ export class GpuTextures {
         this.gl.bindTexture(this.gl.TEXTURE_2D, this.textures[unit]!);
     }
 
-    image(unit: number, image?: RadianceMap | null, studio = false) {
+    environment(image: RadianceMap | null = null) {
         const gl = this.gl;
-        this.bind(unit);
-        if (this.images.get(unit) === (image ?? null)) return;
+        this.bind(2);
+        if (this.panorama === image) return;
+        const map = image && image.width > this.limit ? image.preview : image;
+        if (image && !map) throw new RangeError('Environment exceeds the WebGL texture size.');
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB9_E5, map?.width ?? 1, map?.height ?? 1, 0,
+            gl.RGB, gl.UNSIGNED_INT_5_9_9_9_REV, map?.data ?? new Uint32Array(1));
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL environment upload failed.');
+        this.panorama = image;
+    }
+
+    background(image: ImageData | null = null) {
+        const gl = this.gl;
+        this.bind(3);
+        if (this.picture === image) return;
         const w = image?.width ?? 1, h = image?.height ?? 1;
         if (Math.max(w, h) > this.limit) throw new RangeError('Image exceeds the WebGL texture size.');
-        if (studio && image) {
-            const radiance = Float32Array.from(image.data, value => studioChannel[value]!);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.FLOAT, radiance);
-        } else {
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0,
-                gl.RGBA, gl.UNSIGNED_BYTE, image?.data ?? new Uint8Array(4));
-        }
-        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL image upload failed.');
-        this.images.set(unit, image ?? null);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0,
+            gl.RGBA, gl.UNSIGNED_BYTE, image?.data ?? new Uint8Array(4));
+        if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL background upload failed.');
+        this.picture = image;
     }
 
     optics(scene: AppearanceScene) {
@@ -106,7 +114,8 @@ export class GpuTextures {
 
     dispose() {
         for (const texture of this.textures) this.gl.deleteTexture(texture);
-        this.images.clear();
+        this.panorama = undefined;
+        this.picture = undefined;
         this.previous = undefined;
     }
 }

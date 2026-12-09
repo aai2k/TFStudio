@@ -8,7 +8,7 @@ The Material Editor holds every source of refractive index TFStudio knows. Each 
 
 | Catalog | Source | Editable |
 |---|---|---|
-| **Built-in** | 22 common optical materials. | Read-only |
+| **Built-in** | Common optical materials, including aluminum and germanium. | Read-only |
 | **AGF** | Zemax `.agf` files in the data folder's `Materials\agf` subfolder. | Through the file |
 | **User** | Materials and catalogs you create. | Yes |
 | **RefractiveIndex** | Materials imported from refractiveindex.info. | Yes |

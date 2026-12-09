@@ -8,11 +8,14 @@ import type en from '../../constants/locales/en.js';
 import type { AppearanceSettings } from './renderer.js';
 import type { CadModel } from './cad.js';
 import type { useCoatingSources } from './coatingSourcesHook.js';
+import { CoatingPicker } from './coatingPicker.js';
+import { selectedSetup, setupView, type SceneSetup } from './sceneSetup.js';
 import type { useAppearanceFiles } from './appearanceFiles.js';
+import { appearanceZoomLimits } from './camera.js';
+import { SurfaceControls } from './surfaceControls.js';
 import cadNotices from './cadNotices.txt?url';
 
 type Words = typeof en.coatingAppearance;
-type Sources = ReturnType<typeof useCoatingSources>['sources'];
 type Files = ReturnType<typeof useAppearanceFiles>;
 export type InspectorTab = 'substrate' | 'coatings' | 'lighting' | 'rendering';
 export type Illuminant = 'D65' | 'A' | 'LED-B3';
@@ -60,21 +63,21 @@ export function BodyControls({ c, t, body, setBody, material, override, setMater
     </>;
 }
 
-export function SubstrateControls({ c, w, settings, change, cad, files, mm, children, exterior }: Common & {
-    cad: CadModel | null; files: Files; mm: string; children: ReactNode; exterior: string;
+export function SubstrateControls({ c, w, settings, change, cad, files, units, children, exterior }: Common & {
+    cad: CadModel | null; files: Files; units: typeof en.units; children: ReactNode; exterior: string;
 }) {
+    const { mm } = units;
     const shapeOptions = [{ id: 'flat', label: w.flat }, { id: 'b6', label: 'B6' },
-        { id: 'b8', label: 'B8' }, { id: 'custom', label: w.custom }];
+        { id: 'b8', label: 'B8' }, { id: 'base', label: w.ophthalmicBase },
+        { id: 'custom', label: w.custom }, { id: 'asphere', label: w.asphere }];
     if (cad) shapeOptions.push({ id: 'cad', label: cad.name });
     const dimensions: Numeric[] = [{ name: 'diameterMm', label: w.diameter, unit: mm, positive: true, step: 1 },
         { name: 'thicknessMm', label: w.thickness, unit: mm, positive: true, step: .1 }];
-    if (settings.shape === 'custom') dimensions.push({ name: 'frontRadiusMm', label: w.frontRadius, unit: mm, step: 1 },
-        { name: 'backRadiusMm', label: w.backRadius, unit: mm, step: 1 });
     const camera: Numeric[] = [{ name: 'sampleTiltDeg', label: w.sampleTilt, unit: '°', min: -180, max: 180, step: 1 },
         { name: 'yawDeg', label: w.viewYaw, unit: '°', min: -180, max: 180, step: 1 },
         { name: 'pitchDeg', label: w.viewPitch, unit: '°', min: -89, max: 89, step: 1 },
         { name: 'rollDeg', label: w.cameraRoll, unit: '°', min: -180, max: 180, step: 1 },
-        { name: 'zoom', label: w.zoom, min: .35, max: 3, step: .1 }];
+        { name: 'zoom', label: w.zoom, ...appearanceZoomLimits, step: .1 }];
     return <>
         {children}
         {settings.shape === 'cad' && <div className="appearance-material"><span>{w.exterior}</span><strong>{exterior}</strong></div>}
@@ -87,53 +90,30 @@ export function SubstrateControls({ c, w, settings, change, cad, files, mm, chil
             ? <div className="appearance-material"><span>{w.dimensions}</span>
                 <span>{cad.bounds.max.map((v, i) => Number((v - cad.bounds.min[i]!).toPrecision(4))).join(' × ')} {mm}</span></div>
             : dimensions.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
-        {settings.shape === 'custom' && <small>{w.radiusHint}</small>}
-        {(settings.shape === 'b6' || settings.shape === 'b8') && <small>{w.baseCurveHint}</small>}
+        <SurfaceControls c={c} w={w} units={units} settings={settings} change={change}/>
         <hr/>
         {camera.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
     </>;
 }
 
-type SourcesProps = { w: Words; sources: Sources; assignments: Record<string, string>; assign: (face: string, coating: string) => void };
-function StackSelect({ w, sources, assignments, assign, label, face, fallback }: SourcesProps & { label: string; face: string; fallback: string }) {
-    const value = assignments[face] ?? fallback;
-    const kinds = { current: w.activeDesign, library: w.library, file: w.imported };
-    const groups: Record<keyof typeof kinds, Option[]> = { current: [], library: [], file: [] };
-    for (const source of sources) {
-        const { kind, id } = source;
-        if (kind === 'front' || kind === 'back' || kind === 'bare') {
-            groups.current.push({ id, label: { front: w.frontStack, back: w.backStack, bare: w.bare }[kind] });
-        } else if (kind === 'file') {
-            groups.file.push({ id, label: source.name + ' · ' + (source.side === 'back' ? w.rearFace : w.frontFace) });
-        } else {
-            groups.library.push({ id, label: source.name });
-        }
-    }
-    return <Field label={label}><select aria-label={label} value={value}
-        onChange={event => assign(face, event.target.value)}>
-        {!sources.some(s => s.id === value) && <option value={value} disabled>{w.unavailable}</option>}
-        {Object.entries(groups).filter(([,opts]) => opts.length).map(([group, opts]) =>
-            <optgroup key={group} label={kinds[group as keyof typeof kinds]}>
-                {opts.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
-            </optgroup>)}
-    </select></Field>;
-}
-export function CoatingControls(props: SourcesProps & { c: Palette; cad: CadModel | null; face: string | null;
-    onFace: (id: string) => void; load: () => void; error: string | null }) {
-    const { c, w, cad, face, onFace, load, error } = props;
+export function CoatingControls({ c, t, catalog, cad, face, onFace, assignments, assign }: {
+    c: Palette; t: typeof en; catalog: ReturnType<typeof useCoatingSources>; cad: CadModel | null;
+    face: string | null; onFace: (id: string) => void; assignments: Record<string, string>; assign: (face: string, id: string) => void;
+}) {
+    const w = t.coatingAppearance;
+    const picker = (id: string, label: string, fallback: string) => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
+        label={label} value={assignments[id] ?? fallback} assign={source => assign(id, source)}/>;
     return <>
         {cad ? <>
             <small>{w.chooseFace}</small>
             <Select c={c} label={w.cadFace} options={cad.faces.map((f, index) => ({ id: f.id,
                 label: w.face + ' ' + (index + 1) + (f.partName ? ' · ' + f.partName : '') }))}
                 value={face ?? ''} onChange={onFace}/>
-            {face && <StackSelect {...props} label={w.coating} face={face} fallback="bare"/>}
+            {face && picker(face, w.coating, 'bare')}
         </> : <>
-            <StackSelect {...props} label={w.frontFace} face="front" fallback="front"/>
-            <StackSelect {...props} label={w.rearFace} face="back" fallback="back"/>
+            {picker('front', w.frontFace, 'front')}
+            {picker('back', w.rearFace, 'back')}
         </>}
-        <ActionButton c={c} onClick={load} label={w.importTfs}/>
-        {error && <small role="alert">{error}</small>}
     </>;
 }
 
@@ -150,12 +130,13 @@ export function LightingControls({ c, w, settings, change, observer, illuminant,
     ];
     const localId = useId();
     return <>
+        <Field label={w.sceneSetup}><select aria-label={w.sceneSetup} value={selectedSetup(settings)} onChange={event => change(setupView(event.target.value as SceneSetup))}>
+            <option value="studio">{w.studio}</option><option value="overhead" title={w.overheadTip}>{w.overheadLamp}</option>
+            <option value="custom" disabled>{w.customSetup}</option>
+        </select></Field>
         <Select c={c} label={w.surround} value={settings.surround}
             options={(['room', 'studio', 'dark'] as const).map(id => ({ id, label: w[id] }))}
             onChange={surround => change({ surround: surround as AppearanceSettings['surround'] })}/>
-        <ActionButton c={c} label={w.overheadLamp} title={w.overheadTip} onClick={() => change({
-            sampleTiltDeg: 60, yawDeg: 0, pitchDeg: 40, rollDeg: 0, lampAzimuthDeg: 0, lampElevationDeg: 80, surround: 'room',
-        })}/>
         <Select c={c} label={w.source} value={illuminant}
             options={[{ id: 'LED-B3', label: 'CIE LED-B3 (' + w.neutralLed + ')' },
                 { id: 'D65', label: 'CIE D65 (' + sourceWords.d65 + ')' },

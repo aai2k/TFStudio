@@ -11,7 +11,7 @@ vec4 lookup(int row, float angle) {
 }
 float incidence(vec3 dir,vec3 normal) { return degrees(acos(clamp(-dot(dir,normal),0.,1.))); }
 vec3 viewRay(vec2 pixel) {
-    vec2 p=(pixel-.5*uSize)*uPixelMm;
+    vec2 p=(pixel-.5*uSize)*uPixelMm-uPanMm;
     return normalize(uCamera*vec3(p,-uEyeDistance));
 }
 
@@ -72,11 +72,11 @@ vec3 displayRgb(vec3 linear) {
 vec2 subpixel(int i) {
     if (uSamples==1) return vec2(0.);
     if (uSamples==2) return i==0 ? vec2(-.25,.25) : vec2(.25,-.25);
-    const vec2 offsets[4]=vec2[4](vec2(-.375,-.125),vec2(.125,-.375),vec2(.375,.125),vec2(-.125,.375));
-    return offsets[i];
+    return highSubpixels[i];
 }
 void main() {
     vec3 sum=vec3(0.);
-    for (int i=0;i<uSamples;++i) sum+=trace(gl_FragCoord.xy+subpixel(i));
+    vec2 pixel=gl_FragCoord.xy+vec2(0.,uRowOffset);
+    for (int i=0;i<uSamples;++i) sum+=trace(pixel+subpixel(i));
     fragColor=vec4(displayRgb(sum/float(uSamples)),1.);
 }

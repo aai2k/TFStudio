@@ -9,11 +9,10 @@ import { CoatingAppearance } from './CoatingAppearance.js';
 import { CadImportError, importStep, type CadModel } from './cad.js';
 import { useAppearanceOptics } from './opticsHook.js';
 import { PLATE_ENGINE_MISMATCH } from './optics.js';
+import { useEnvironment } from './useEnvironment.js';
 
 vi.mock('./opticsHook.js', () => ({ useAppearanceOptics: vi.fn(() => ({ optics: null, busy: true, error: null })) }));
-vi.mock('./environment.js', async original => ({
-    ...await original<typeof import('./environment.js')>(), loadAppearanceRoom: () => new Promise(() => {}),
-}));
+vi.mock('./useEnvironment.js', () => ({ useEnvironment: vi.fn(() => ({ image: null, error: false })) }));
 vi.mock('./cad.js', async original => ({ ...await original<typeof import('./cad.js')>(), importStep: vi.fn() }));
 
 const sample = makeDefaultDesign('Mirror', 'appearance-test');
@@ -57,6 +56,15 @@ describe('Coating Appearance window', () => {
             });
     });
 
+    it('can display a lower resolution when the selected HDR map fails to load', async () => {
+        const image = { width: 2, height: 1, data: new Uint32Array(2) };
+        await vi.mocked(useEnvironment).withImplementation(() => ({ image, error: true }), async () => {
+            mount();
+            expect(screen.getByRole('status').textContent).toBe(w.environmentReduced);
+            expect(screen.queryByRole('alert')).toBeNull();
+        });
+    });
+
     it('keeps the selected geometry, source, observer and reflection view when its dock remounts', async () => {
         const first = mount();
         select(w.shape, 'custom');
@@ -65,7 +73,8 @@ describe('Coating Appearance window', () => {
         click(w.lighting);
         select(w.observer, '10');
         select(w.source, 'A');
-        click(w.overheadLamp);
+        select(w.sceneSetup, 'overhead');
+        expect((screen.getByLabelText(w.sceneSetup) as HTMLSelectElement).value).toBe('overhead');
         expect((screen.getByLabelText(w.lampElevation) as HTMLInputElement).value).toBe('80');
         expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual(['A', '10']);
         click('Z');
@@ -87,6 +96,9 @@ describe('Coating Appearance window', () => {
         expect(Number((screen.getByLabelText(w.cameraRoll) as HTMLInputElement).value)).not.toBe(0);
         click(w.resetView);
         expect((screen.getByLabelText(w.cameraRoll) as HTMLInputElement).value).toBe('0');
+        click(w.lighting);
+        expect((screen.getByLabelText(w.sceneSetup) as HTMLSelectElement).value).toBe('custom');
+        click(w.substrate);
         await waitFor(() => expect(screen.getByLabelText(w.thickness)).toBeTruthy());
     });
 

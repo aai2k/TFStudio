@@ -57,15 +57,18 @@ export function releaseAppearanceRenderer(canvas: HTMLCanvasElement) {
   targets.delete(canvas);
 }
 
-function gpuFrame(target: GpuTarget, screen: HTMLCanvasElement, scene: AppearanceScene, quality: AppearanceQuality, scale: number) {
-  const width = Math.max(1, Math.round(screen.width * scale)), height = Math.max(1, Math.round(screen.height * scale));
+function gpuFrame(target: GpuTarget, screen: HTMLCanvasElement, scene: AppearanceScene, quality: AppearanceQuality,
+  { scale = 1, rows }: { scale?: number; rows?: { top: number; height: number } }) {
+  const width = Math.max(1, Math.round(screen.width * scale));
+  const height = rows?.height ?? Math.max(1, Math.round(screen.height * scale));
   if (target.canvas.width !== width) target.canvas.width = width;
   if (target.canvas.height !== height) target.canvas.height = height;
   const context = screen.getContext('2d', { alpha: false });
   if (!context || target.lost || !target.api) return false;
   try {
-    if (!target.api.renderGpuAppearance(target.canvas, scene, quality)) return false;
-    context.drawImage(target.canvas, 0, 0, screen.width, screen.height);
+    if (!target.api.renderGpuAppearance(target.canvas, scene, quality, rows && { top: rows.top, imageHeight: screen.height })) return false;
+    if (rows) context.drawImage(target.canvas, 0, rows.top);
+    else context.drawImage(target.canvas, 0, 0, screen.width, screen.height);
     return true;
   } catch {
     // GPU memory pressure or a reset during upload can invalidate this draw.
@@ -76,7 +79,29 @@ function gpuFrame(target: GpuTarget, screen: HTMLCanvasElement, scene: Appearanc
 function previewFrame(target: GpuTarget, canvas: HTMLCanvasElement, scene: AppearanceScene) {
   if (target.lost || scene.settings.engine === 'cpu' || !target.api) return false;
   const coarse = Math.min(1, 420 / Math.max(canvas.width, canvas.height));
-  return gpuFrame(target, canvas, scene, 'draft', scene.settings.quality === 'draft' ? 1 : coarse);
+  return gpuFrame(target, canvas, scene, 'draft', { scale: scene.settings.quality === 'draft' ? 1 : coarse });
+}
+
+function settledGpuFrame(target: GpuTarget, canvas: HTMLCanvasElement, scene: AppearanceScene,
+  requestFrame: (draw: () => void) => void, fallback: () => void) {
+  const high = scene.settings.quality === 'high';
+  const { width, height } = canvas;
+  const scale = high ? Math.min(1, resolution.balanced.longSide / Math.max(width, height)) : 1;
+  if (!gpuFrame(target, canvas, scene, 'balanced', { scale })) { fallback(); return; }
+  if (!high) return;
+  // CAD rays can cross many triangles. Limit both the rays and the temporary
+  // drawing buffer per frame so a new view can replace this job quickly.
+  const pixels = scene.settings.shape === 'cad' ? 16_384 : 65_536;
+  const count = Math.max(1, Math.floor(pixels / width));
+  let top = 0;
+  function refine() {
+    if (canvas.width !== width || canvas.height !== height) return;
+    const rowCount = Math.min(count, height - top);
+    if (!gpuFrame(target, canvas, scene, 'high', { rows: { top, height: rowCount } })) { fallback(); return; }
+    top += rowCount;
+    if (top < height) requestFrame(refine);
+  }
+  requestFrame(refine);
 }
 
 async function prepareBackend(target: GpuTarget, scene: AppearanceScene, current: () => boolean) {
@@ -107,8 +132,8 @@ export function presentScene(canvas: HTMLCanvasElement, scene: AppearanceScene, 
     onBackend?.('cpu');
     stopCpu = cpu();
   }
-  function fullFrame() {
-    if (!gpuFrame(target, canvas, scene, scene.settings.quality, 1)) fallback();
+  function requestFrame(draw: () => void) {
+    frame = requestAnimationFrame(draw);
   }
   function render() {
     if (!previewFrame(target, canvas, scene)) { fallback(); return; }
@@ -117,7 +142,9 @@ export function presentScene(canvas: HTMLCanvasElement, scene: AppearanceScene, 
     onBackend?.('webgl2');
     if (scene.settings.quality !== 'draft') {
       // Dragging replaces this job before the expensive full-resolution draw.
-      idle = window.setTimeout(() => { frame = requestAnimationFrame(fullFrame); }, 75);
+      idle = window.setTimeout(() => {
+        requestFrame(() => settledGpuFrame(target, canvas, scene, requestFrame, fallback));
+      }, 75);
     }
   }
   function prepare() {

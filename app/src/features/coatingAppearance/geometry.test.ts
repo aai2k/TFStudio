@@ -24,6 +24,9 @@ describe('optical substrate geometry', () => {
   it('uses the 1.53 lens-clock convention on both faces', () => {
     expect(surfaceRadii({ ...flat, shape: 'b6' })).toEqual([530 / 6, 530 / 6]);
     expect(surfaceRadii({ ...flat, shape: 'b8' })).toEqual([66.25, 66.25]);
+    expect(surfaceRadii({ ...flat, shape: 'base', baseCurveD: -5.3 })).toEqual([-100, -100]);
+    expect(surfaceRadii({ ...flat, shape: 'base', baseCurveD: 0 })).toEqual([0, 0]);
+    expect(geometryIssue({ ...flat, shape: 'base', baseCurveD: Infinity })).toBe('radius');
   });
 
   it('keeps only the spherical cap at the signed radius and closes the polished edge', () => {

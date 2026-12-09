@@ -108,6 +108,7 @@ const RII_MATERIALS = [
     { id: 'ZnSe',  name: 'ZnSe',                  color: '#f58231', group: 'Dielectric' },
     { id: 'Si',    name: 'Si (Silicon)',          color: '#c0392b', group: 'Semiconductor' },
     { id: 'Ge',    name: 'Ge (Germanium)',        color: '#8e1f1f', group: 'Semiconductor' },
+    { id: 'Al',    name: 'Al (Aluminum)',         color: '#aeb8bf', group: 'Metal' },
     { id: 'Au',    name: 'Au (Gold)',             color: '#ffb300', group: 'Metal' },
     { id: 'Ag',    name: 'Ag (Silver)',           color: '#8fa3b0', group: 'Metal' },
     { id: 'Cr',    name: 'Cr (Chromium)',         color: '#5c6b7a', group: 'Metal' },

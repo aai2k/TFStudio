@@ -241,6 +241,16 @@ fn an_interface_reflects_as_fresnel_says() {
 }
 
 #[test]
+fn bare_builtin_aluminum_matches_the_published_reflectance() {
+    let part = design("builtin:Al", 1.0, &[], &[]);
+    // Rakić (1995), Table 2, doi:10.1364/AO.34.004755, at 2.2 eV.
+    let result = at(&part, 563.57, 0.0, EvalMode::Front);
+    for side in [&result.s, &result.p] {
+        assert!((side.reflectance[0] - 0.91472).abs() < 5e-6);
+    }
+}
+
+#[test]
 fn a_quarter_wave_film_reflects_by_its_admittance() {
     // At a quarter wave the characteristic matrix (Macleod 5th ed., Eq. 2.111) takes
     // the substrate's admittance ns to n1^2 / ns, and the reflectance follows from the

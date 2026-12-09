@@ -1,7 +1,7 @@
 import { at, difference, dot, unit, type Vec3 } from './rays.js';
 import { directionFrame, radians, rotationAbout } from './orbit.js';
-
-import { getStudioMap, panelDistance, smoothRamp, studioChannel, type RadianceMap } from './studio.js';
+import { panelDistance, smoothRamp } from './studio.js';
+import { sampleRadianceMap, type RadianceMap } from './environmentMaps.js';
 
 export type Surround = 'room' | 'studio' | 'dark';
 
@@ -19,8 +19,8 @@ const decoded = Float64Array.from({ length: 256 }, (_, i) => {
   const s = i / 255;
   return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
 });
-function texel(image: RadianceMap, u: number, v: number, transfer = decoded): Vec3 {
-  const decodeAt = (pixel: number, channel: number) => transfer[image.data[4 * pixel + channel]!]!;
+function texel(image: ImageData, u: number, v: number): Vec3 {
+  const decodeAt = (pixel: number, channel: number) => decoded[image.data[4 * pixel + channel]!]!;
   const x = u * (image.width - 1), y = v * (image.height - 1);
   const left = Math.floor(x), top = Math.floor(y);
   const right = Math.min(left + 1, image.width - 1), bottom = Math.min(top + 1, image.height - 1);
@@ -31,26 +31,26 @@ function texel(image: RadianceMap, u: number, v: number, transfer = decoded): Ve
   return [channel(0), channel(1), channel(2)];
 }
 
-function panoramaSample(image: RadianceMap, direction: Vec3, offset: number, transfer = decoded): Vec3 {
+function panoramaSample(image: RadianceMap, direction: Vec3, offset: number): Vec3 {
   const u = (1 + offset + Math.atan2(direction[0], direction[2]) / (Math.PI * 2)) % 1;
   const v = .5 - Math.asin(Math.max(-1, Math.min(1, direction[1]))) / Math.PI;
-  return texel(image, u, v, transfer);
+  return sampleRadianceMap(image, u, v);
 }
 
 export type Radiance = (origin: Vec3, direction: Vec3) => Vec3;
 
-function surroundSampler(settings: EnvironmentSettings, center: Vec3, radius: number, panorama?: ImageData | null): Radiance {
+function surroundSampler(settings: EnvironmentSettings, center: Vec3, radius: number, panorama?: RadianceMap | null): Radiance {
   const toRoom = rotationAbout('x', -settings.sampleTiltDeg);
   if (settings.surround === 'dark') return () => [.012, .012, .012];
-  if (settings.surround === 'room' && panorama) return (_, d) => panoramaSample(panorama, toRoom(d), .23);
-  const studio = getStudioMap();
+  if (!panorama) return () => [.14, .14, .14];
+  if (settings.surround === 'room') return (_, d) => panoramaSample(panorama, toRoom(d), .36);
   // Parallax against the studio enclosure uses the actual point where a ray leaves the glass.
   return (origin, direction) => {
     const o = toRoom(difference(origin, center)), d = toRoom(direction), b = dot(o, d);
     let t = -b + Math.sqrt(Math.max(0, b * b - dot(o, o) + 100 * radius * radius));
     const floorT = d[1] < -1e-8 ? (-1.08 * radius - o[1]) / d[1] : Infinity;
     if (floorT > 0) t = Math.min(t, floorT);
-    return panoramaSample(studio, unit(at(o, d, t)), .5, studioChannel);
+    return panoramaSample(panorama, unit(at(o, d, t)), .83);
   };
 }
 
@@ -95,7 +95,7 @@ function pictureCard(picture: ImageData, center: Vec3, radius: number) {
 }
 
 export function createEnvironment(settings: EnvironmentSettings, center: Vec3, radius: number,
-  panorama?: ImageData | null, picture?: ImageData | null): Radiance {
+  panorama?: RadianceMap | null, picture?: ImageData | null): Radiance {
   const source = areaLamp(settings, center, radius);
   const surround = surroundSampler(settings, center, radius, panorama);
   const cardSample = picture && pictureCard(picture, center, radius);
@@ -110,23 +110,4 @@ export function createEnvironment(settings: EnvironmentSettings, center: Vec3, r
     const mix = (x: number) => x + lamp.alpha * (value - x);
     return [mix(background[0]), mix(background[1]), mix(background[2])];
   };
-}
-
-let room: Promise<ImageData> | undefined;
-
-// Small Empty Room 2, Sergej Majboroda, CC0. https://polyhaven.com/a/small_empty_room_2
-export function loadAppearanceRoom(): Promise<ImageData> {
-  room ??= (async () => {
-    const image = new Image();
-    image.src = new URL('./room.jpg', import.meta.url).href;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Canvas 2D unavailable');
-    ctx.drawImage(image, 0, 0);
-    return ctx.getImageData(0, 0, canvas.width, canvas.height);
-  })().catch(error => { room = undefined; throw error; });
-  return room;
 }

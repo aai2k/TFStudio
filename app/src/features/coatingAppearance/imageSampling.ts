@@ -42,26 +42,39 @@ export function markRowEdges(image: ImageData, mask: Uint8Array, row: number) {
   }
 }
 
-// Eight equal-area strata along both axes, with a fixed permutation for
-// deterministic coverage as the camera moves.
-const subpixels = [3, 0, 6, 2, 7, 5, 1, 4].map((y, x) => [(x + .5) / 8, (y + .5) / 8] as const);
 const fourSubpixels = [[.125, .375], [.375, .875], [.625, .125], [.875, .625]] as const;
 
-export function smoothRowEdges(image: ImageData, mask: Uint8Array, row: number, sample: Sampler,
-  settings: { exposure: number; samples: 4 | 8 }) {
-  const offsets = settings.samples === 4 ? fourSubpixels : subpixels;
+// One ray per cell in a 4 x 4 grid, with 16 equally spaced strata on each axis.
+export const highSubpixels = [13, 2, 7, 11, 15, 3, 9, 5, 14, 1, 8, 4, 12, 0, 6, 10]
+  .map((y, x) => [(x + .5) / 16, (y + .5) / 16] as const);
+
+function averagePixel(x: number, y: number, sample: Sampler, offsets: readonly (readonly [number, number])[]): Vec3 {
+  const sum: Vec3 = [0, 0, 0];
+  for (const [dx, dy] of offsets) {
+    const color = sample(x + dx, y + dy);
+    sum[0] += color[0];
+    sum[1] += color[1];
+    sum[2] += color[2];
+  }
+  const n = offsets.length;
+  return [sum[0] / n, sum[1] / n, sum[2] / n];
+}
+
+export function smoothRowEdges(image: ImageData, mask: Uint8Array, row: number, sample: Sampler, exposure: number) {
   const offset = row * image.width;
   for (let x = 0; x < image.width; x++) {
     if (!mask[offset + x]) continue;
-    const sum: Vec3 = [0, 0, 0];
-    for (const [dx, dy] of offsets) {
-      const color = sample(x + dx, row + dy);
-      sum[0] += color[0];
-      sum[1] += color[1];
-      sum[2] += color[2];
-    }
-    const n = offsets.length;
-    const rgb = encodeAppearancePixel([sum[0] / n, sum[1] / n, sum[2] / n], settings.exposure);
+    const rgb = encodeAppearancePixel(averagePixel(x, row, sample, fourSubpixels), exposure);
     image.data.set(rgb, (offset + x) * 4);
+  }
+}
+
+export function sampleHighRow(image: ImageData, row: number, [start, end]: readonly [number, number], sample: Sampler, exposure: number) {
+  let offset = (row * image.width + start) * 4;
+  for (let x = start; x < end; x++) {
+    const rgb = encodeAppearancePixel(averagePixel(x, row, sample, highSubpixels), exposure);
+    image.data.set(rgb, offset);
+    image.data[offset + 3] = 255;
+    offset += 4;
   }
 }

@@ -12,11 +12,11 @@ import type { ReactNode } from 'react';
 declare const React: typeof import('react');
 const { createElement: h } = React;
 
-export function TabBtn({ active, onClick, c, title, tour, children }: { active: boolean; onClick: () => void; c: { accent: string; text: string; textDim: string }; title?: string; tour?: string; children?: ReactNode }) {
+export function TabBtn({ active, onClick, c, title, tour, compact, children }: { active: boolean; onClick: () => void; c: { accent: string; text: string; textDim: string }; title?: string; tour?: string; compact?: boolean; children?: ReactNode }) {
     return h('button', {
         type: 'button', onClick, 'aria-pressed': active, title, 'data-tour': tour,
         style: {
-            height: 28, padding: '0 12px', border: 'none', borderRadius: 5,
+            height: 28, padding: compact ? '0 6px' : '0 12px', border: 'none', borderRadius: 5,
             borderBottom: `2px solid ${active ? c.accent : 'transparent'}`,
             outline: 'none', cursor: 'pointer', background: active ? c.accent + '20' : 'transparent',
             color: active ? c.text : c.textDim, fontSize: 11, fontWeight: active ? 600 : 500,

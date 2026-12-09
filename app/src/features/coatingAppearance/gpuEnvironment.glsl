@@ -1,6 +1,6 @@
 vec3 sceneTexture(sampler2D image, vec2 uv) {
     vec2 size=vec2(textureSize(image,0));
-    // sRGB and logarithmic studio texels are decoded before hardware filtering.
+    // The picture card uses sRGB texels with linear filtering.
     return textureLod(image,(.5+uv*(size-1.))/size,0.).rgb;
 }
 
@@ -10,19 +10,21 @@ vec3 toRoom(vec3 d) {
 
 vec3 surround(vec3 origin,vec3 dir) {
     if (uSurround==0) return vec3(.012);
+    if (uSurround==3) return vec3(.14);
     vec3 w=toRoom(dir);
-    if (uSurround==2) {
-        return sceneTexture(uRoom,vec2(fract(1.23+atan(w.x,w.z)/6.28318530718),.5-asin(clamp(w.y,-1.,1.))/3.14159265359));
+    if (uSurround==1) {
+        float b=dot(origin,dir);
+        float t=-b+sqrt(max(0.,b*b-dot(origin,origin)+100.*uRadius*uRadius));
+        vec3 roomOrigin=toRoom(origin);
+        if (w.y < -1.e-8) {
+            float table=(-1.08*uRadius-roomOrigin.y)/w.y;
+            if (table>0.) t=min(t,table);
+        }
+        w=normalize(roomOrigin+t*w);
     }
-    float b=dot(origin,dir);
-    float t=-b+sqrt(max(0.,b*b-dot(origin,origin)+100.*uRadius*uRadius));
-    vec3 roomOrigin=toRoom(origin);
-    if (w.y < -1.e-8) {
-        float table=(-1.08*uRadius-roomOrigin.y)/w.y;
-        if (table>0.) t=min(t,table);
-    }
-    w=normalize(roomOrigin+t*w);
-    return sceneTexture(uStudio,vec2(fract(.5+atan(w.x,w.z)/6.28318530718),.5-asin(clamp(w.y,-1.,1.))/3.14159265359));
+    float offset=uSurround==1 ? .83 : .36;
+    vec2 uv=vec2(offset+atan(w.x,w.z)/6.28318530718,.5-asin(clamp(w.y,-1.,1.))/3.14159265359);
+    return textureLod(uEnvironment,uv,0.).rgb;
 }
 
 // Returns hit distance, diffuser coverage and emitted radiance.

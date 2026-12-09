@@ -5,20 +5,21 @@ import { getCatalog } from '../../utils/materials/catalogManager.js';
 import { designMaterialIds, isBuiltinId, savedMaterialIds, savedMaterialRecord } from '../../utils/materials/designMaterials.js';
 import { parseThermalId, thermalMaterialId } from '../../utils/environments/temperatureModel.js';
 
-type Side = 'front' | 'back';
+export type CoatingSide = 'front' | 'back';
 type StackDesign = NonNullable<Parameters<typeof savedMaterialRecord>[0]> & {
     frontLayers: SavedLayer[]; backLayers: SavedLayer[]; surfaceMode?: string;
 };
 export type CoatingSource = {
     id: string;
-    kind: 'front' | 'back' | 'bare' | 'builtin' | 'user' | 'file';
+    kind: 'front' | 'back' | 'bare' | 'builtin' | 'user' | 'file' | 'project';
     name: string;
-    side?: Side;
+    side?: CoatingSide;
+    folderPath?: string;
     readonly design: SavedDesign;
 };
 export type ImportedCoatingFile = { id: string; name: string; design: SavedDesign };
 
-function exteriorLayers(design: StackDesign, side: Side): SavedLayer[] {
+function exteriorLayers(design: StackDesign, side: CoatingSide): SavedLayer[] {
     if (side === 'front' || design.surfaceMode === 'symmetric') return design.frontLayers;
     return [...design.backLayers].reverse();
 }
@@ -69,7 +70,7 @@ function transferredStack(sample: SavedDesign, from: StackDesign, layers: SavedL
     return { frontLayers: layers.map(layer => transferLayer(layer, rename)), materials };
 }
 
-function surfaceDesign(sample: SavedDesign, source: StackDesign, side: Side, id: string): SavedDesign {
+function surfaceDesign(sample: SavedDesign, source: StackDesign, side: CoatingSide, id: string): SavedDesign {
     const layers = id === 'bare' ? [] : exteriorLayers(source, side);
     const stack = source === sample ? { frontLayers: layers, materials: sample.materials } : transferredStack(sample, source, layers, id);
     return {
@@ -88,6 +89,17 @@ function surfaceDesign(sample: SavedDesign, source: StackDesign, side: Side, id:
 function option(sample: SavedDesign, fields: Omit<CoatingSource, 'design'>, source: () => StackDesign): CoatingSource {
     let computed: SavedDesign;
     return { ...fields, get design() { return computed ??= surfaceDesign(sample, source(), fields.side ?? 'front', fields.id); } };
+}
+
+export type ProjectCoatingRow = { id: string; name: string; folderPath: string };
+
+export function projectCoatingId(row: ProjectCoatingRow, side: CoatingSide) {
+    return `${row.id}/${side}`;
+}
+
+export function projectCoatingSource(sample: SavedDesign, row: ProjectCoatingRow, side: CoatingSide, from: SavedDesign) {
+    const { name, folderPath } = row;
+    return option(sample, { id: projectCoatingId(row, side), kind: 'project', name, folderPath, side }, () => from);
 }
 
 export function importedCoatingSources(sample: SavedDesign, file: ImportedCoatingFile): CoatingSource[] {

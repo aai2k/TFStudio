@@ -1,25 +1,22 @@
-import { markRowEdges, sampleRow, smoothRowEdges, type Sampler } from './imageSampling.js';
+import { markRowEdges, sampleHighRow, sampleRow, smoothRowEdges, type Sampler } from './imageSampling.js';
 import { presentScene, type AppearanceBackend, type AppearanceQuality } from './presentation.js';
 export { appearanceResolution, releaseAppearanceRenderer, type AppearanceBackend, type AppearanceQuality } from './presentation.js';
 export { encodeAppearancePixel } from './imageSampling.js';
 import { createCadIntersector } from './cadIntersection.js';
 import type { CadModel } from './cadModel.js';
 import { createEnvironment, type Surround } from './environment.js';
+import type { RadianceMap } from './environmentMaps.js';
 import { directionFrame } from './orbit.js';
-import { createLensIntersector, type GeometrySettings, type Intersect } from './geometry.js';
+import { appearanceProjection, defaultAppearanceView, type AppearanceView } from './camera.js';
+import { createLensIntersector, lensRadius, type GeometrySettings, type Intersect } from './geometry.js';
 import { at, difference, dot, scale, unit, type Vec3 } from './rays.js';
 import type { AppearanceOptics, OpticalResponse } from './optics.js';
 import { traceSurface, type TraceContext } from './transport.js';
 
-export { loadAppearanceRoom } from './environment.js';
-export interface AppearanceSettings extends GeometrySettings {
+export interface AppearanceSettings extends GeometrySettings, AppearanceView {
   quality: AppearanceQuality;
   engine: 'auto' | 'cpu';
   sampleTiltDeg: number;
-  yawDeg: number;
-  pitchDeg: number;
-  rollDeg: number;
-  zoom: number;
   lampAzimuthDeg: number;
   lampElevationDeg: number;
   lampSizeDeg: number;
@@ -32,7 +29,7 @@ export interface AppearanceSettings extends GeometrySettings {
 export const defaultAppearanceSettings: AppearanceSettings = {
   quality: 'balanced', engine: 'auto',
   shape: 'flat', diameterMm: 50, thicknessMm: 3, frontRadiusMm: 90, backRadiusMm: 90,
-  sampleTiltDeg: 18, yawDeg: -30, pitchDeg: 14, rollDeg: 0, zoom: 1.04, lampAzimuthDeg: 16, lampElevationDeg: 29,
+  ...defaultAppearanceView, sampleTiltDeg: 18, lampAzimuthDeg: 16, lampElevationDeg: 29,
   lampSizeDeg: 19, lampIntensity: 4.2, exposureEv: 0, surround: 'studio', reflectionOnly: false,
 };
 
@@ -42,7 +39,7 @@ export interface AppearanceScene {
   cad?: CadModel | null;
   faceOptics?: Readonly<Record<string, OpticalResponse>>;
   background?: ImageData | null;
-  environment?: ImageData | null;
+  environment?: RadianceMap | null;
   selectedFaceId?: string | null;
 }
 
@@ -55,18 +52,19 @@ function part(scene: AppearanceScene): { center: Vec3; radius: number; intersect
     const diagonal = difference(cad.bounds.max, cad.bounds.min);
     return { center: at(cad.bounds.min, diagonal, .5), radius: Math.sqrt(dot(diagonal, diagonal)) / 2, intersect };
   }
-  return { center: [0, 0, 0], radius: .5 * Math.max(settings.diameterMm, settings.thicknessMm),
+  return { center: [0, 0, 0], radius: lensRadius(settings),
     intersect: settings.shape === 'cad' ? () => null : createLensIntersector(settings) };
 }
 
 function camera(center: Vec3, radius: number, settings: AppearanceSettings, width: number, height: number) {
   const basis = directionFrame(settings.yawDeg, settings.pitchDeg, settings.sampleTiltDeg, settings.rollDeg);
-  const distance = 3.6 * radius;
-  const pixelMm = 2.7 * radius / (Math.min(width, height) * settings.zoom);
+  const { distance, pixelMm, panMm } = appearanceProjection(settings, radius, { width, height });
   const origin = at(center, basis.forward, distance);
   const axis = scale(basis.forward, -distance);
   function ray(x: number, y: number) {
-    return unit(at(at(axis, basis.right, (x - width / 2) * pixelMm), basis.up, (height / 2 - y) * pixelMm));
+    const rightMm = (x - width / 2) * pixelMm - panMm[0];
+    const upMm = (height / 2 - y) * pixelMm - panMm[1];
+    return unit(at(at(axis, basis.right, rightMm), basis.up, upMm));
   }
   return { origin, ray };
 }
@@ -121,13 +119,19 @@ function quickFrame(target: CanvasRenderingContext2D, width: number, height: num
   target.drawImage(canvas, 0, 0, width, height);
 }
 
-function renderRows(ctx: CanvasRenderingContext2D, image: ImageData, draw: (row: number) => void, done?: () => void) {
-  let row = 0;
+function renderRows(ctx: CanvasRenderingContext2D, image: ImageData,
+  draw: (row: number, start: number, end: number) => void, done?: () => void, columnsPerBatch = image.width) {
+  let row = 0, column = 0;
   function refine() {
-    const end = performance.now() + 8;
+    const deadline = performance.now() + 8;
     const first = row;
-    do { draw(row++); } while (row < image.height && performance.now() < end);
-    ctx.putImageData(image, 0, 0, 0, first, image.width, row - first);
+    do {
+      const end = Math.min(image.width, column + columnsPerBatch);
+      draw(row, column, end);
+      column = end;
+      if (column === image.width) { row++; column = 0; }
+    } while (row < image.height && performance.now() < deadline);
+    if (row > first) ctx.putImageData(image, 0, 0, 0, first, image.width, row - first);
     if (row < image.height) handle = requestAnimationFrame(refine);
     else done?.();
   }
@@ -144,13 +148,16 @@ function renderCpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene):
   const handle = requestAnimationFrame(() => {
     quickFrame(ctx, width, height, sample, exposure);
     const frame = ctx.createImageData(width, height);
-    const mask = quality === 'draft' ? undefined : new Uint8Array(width * height);
-    const aa = { exposure, samples: quality === 'high' ? 8 as const : 4 as const };
+    const mask = quality === 'balanced' ? new Uint8Array(width * height) : undefined;
     stop = renderRows(ctx, frame, row => {
       sampleRow(frame, row, [1, 1], sample, exposure);
       if (mask) markRowEdges(frame, mask, row);
     }, () => {
-      if (mask) stop = renderRows(ctx, frame, row => smoothRowEdges(frame, mask, row, sample, aa));
+      if (mask) stop = renderRows(ctx, frame, row => smoothRowEdges(frame, mask, row, sample, exposure));
+      if (quality === 'high') {
+        // Yield inside long rows when ray tracing at full resolution.
+        stop = renderRows(ctx, frame, (row, start, end) => sampleHighRow(frame, row, [start, end], sample, exposure), undefined, 64);
+      }
     });
   });
   let stop = () => cancelAnimationFrame(handle);

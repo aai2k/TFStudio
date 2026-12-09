@@ -4,7 +4,7 @@ import { makeDefaultDesign, type SavedDesign } from '../../utils/io/newDesign.js
 import { makeCoatingEntry } from '../../utils/coatingLibrary/entryModel.js';
 import { initCatalogs } from '../../utils/materials/catalogManager.js';
 import { designMaterialLookup } from '../../utils/materials/designMaterials.js';
-import { coatingSources, importedCoatingSources } from './coatingSources.js';
+import { coatingSources, importedCoatingSources, projectCoatingId, type CoatingSource } from './coatingSources.js';
 import { useCoatingSources } from './coatingSourcesHook.js';
 import { prepareFaceCoatings } from './coatingSourcesFaces.js';
 import { buildAppearanceRequest } from './optics.js';
@@ -13,6 +13,7 @@ const film = (material: string, thickness: number) => ({ material, thickness });
 const record = (n: number) => ({ id: 'Glass', name: 'Glass', formulaNum: -1, tabData: [[400, n, 0], [800, n, 0]] });
 const sample: SavedDesign = { ...makeDefaultDesign('Sample', 'sample'), incidentMedium: 'Air', exitMedium: 'Water',
     frontLayers: [film('TiO2', 53), film('MgF2', 98)], backLayers: [film('SiO2', 68), film('Ta2O5', 50)] };
+const findSource = (sources: CoatingSource[]) => (id: string) => sources.find(source => source.id === id);
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); initCatalogs({}); });
 
@@ -64,25 +65,88 @@ it('imports both file stacks into the window, preserves them across remount, and
     const active = makeDefaultDesign('Reference plate', 'local-plate');
     const other = makeDefaultDesign('Separate sample', 'local-other');
     const importTfs = vi.fn().mockResolvedValue({ success: true, fileName: 'External mirror', design: sample });
-    vi.stubGlobal('electronAPI', { importTfs, listCoatings: vi.fn().mockResolvedValue({ success: true, presets: [
+    const listCoatings = vi.fn().mockResolvedValue({ success: true, presets: [
         { name: 'Silver', record: { name: 'Silver', layers: [film('Ag', 80)] } },
-    ] }) });
+    ] });
+    vi.stubGlobal('electronAPI', { importTfs, listCoatings });
     const mount = () => renderHook(({ design }) => useCoatingSources(design, 'Read failed'), { initialProps: { design: active } });
     const first = mount();
-    await waitFor(() => expect(first.result.current.sources.some(s => s.kind === 'user' && s.name === 'Silver')).toBe(true));
     await act(async () => { await first.result.current.importTfs(); });
+    expect(listCoatings).not.toHaveBeenCalled();
+    act(() => {
+        first.result.current.loadLibrary();
+        first.result.current.loadLibrary();
+    });
+    expect(first.result.current.libraryLoading).toBe(true);
+    await waitFor(() => expect(first.result.current.sources.some(s => s.kind === 'user' && s.name === 'Silver')).toBe(true));
+    expect(first.result.current.libraryLoading).toBe(false);
+    expect(listCoatings).toHaveBeenCalledTimes(1);
     const imported = first.result.current.sources.filter(s => s.kind === 'file');
     expect(imported.map(s => s.side)).toEqual(['front', 'back']);
     expect(imported.map(s => s.name)).toEqual(['External mirror', 'External mirror']);
     first.unmount();
     const second = mount();
-    await waitFor(() => expect(second.result.current.sources.some(s => s.kind === 'user')).toBe(true));
+    expect(second.result.current.sources.some(s => s.kind === 'user')).toBe(false);
     expect(second.result.current.sources.filter(s => s.kind === 'file').map(s => s.id)).toEqual(imported.map(s => s.id));
     second.rerender({ design: other });
     expect(second.result.current.sources.some(s => s.kind === 'file')).toBe(false);
     second.rerender({ design: active });
     expect(second.result.current.sources.filter(s => s.kind === 'file')).toHaveLength(2);
     expect(importTfs).toHaveBeenCalledTimes(1);
+});
+
+it('pages and searches duplicate project names by their relative paths without reading unused coatings', () => {
+    const shared = 'lab:Glass';
+    const plate = { ...sample, substrate: { material: shared, thickness: 3 }, materials: { [shared]: record(1.52) } };
+    const readFolders = vi.fn(() => [{ id: 'film1', name: 'Mirror' }]);
+    const readLayers = vi.fn(() => [film(shared, 63), film('TiO2', 32)]);
+    const readUnused = vi.fn(() => sample);
+    const used = { ...sample, materials: { [shared]: record(1.87) }, get backLayers() { return readLayers(); } };
+    const folders = [
+        { id: 'Coatings/Test', get items() { return readFolders(); } },
+        { id: 'Archive', items: [{ id: 'film2', name: 'Mirror' }] },
+        { id: 'Archive/Linked', items: [{ id: 'film1', name: 'Mirror' }] },
+    ];
+    const projects = { folders, designs: { film1: used, get film2() { return readUnused(); } } };
+    const hook = renderHook(() => useCoatingSources(plate, 'Read failed', projects));
+    const { getSource, projectDesigns } = hook.result.current;
+    expect(readFolders).not.toHaveBeenCalled();
+    const first = projectDesigns('mirror', 0, 1);
+    const next = projectDesigns(' MIRROR ', 1, 2);
+    expect(first.total).toBe(3);
+    expect(first.rows.map(row => row.folderPath)).toEqual(['Coatings/Test']);
+    expect(next.rows.map(row => row.folderPath)).toEqual(['Archive', 'Archive/Linked']);
+    expect(new Set([...first.rows, ...next.rows].map(row => row.id)).size).toBe(3);
+    expect(projectDesigns('archive/linked', 0, 5).rows).toEqual([next.rows[1]]);
+    expect(readFolders).toHaveBeenCalledTimes(1);
+    expect(readUnused).not.toHaveBeenCalled();
+
+    const id = projectCoatingId(first.rows[0]!, 'back');
+    const source = getSource(id)!;
+    expect(source).toMatchObject({ kind: 'project', side: 'back', name: 'Mirror', folderPath: 'Coatings/Test' });
+    expect(getSource(id)).toBe(source);
+    expect(readLayers).not.toHaveBeenCalled();
+    const { design } = source;
+    const lookup = designMaterialLookup(design);
+    expect(design.frontLayers.map(layer => layer.thickness)).toEqual([32, 63]);
+    expect(lookup(design.frontLayers[1]!.material).getNK(550)[0]).toBeCloseTo(1.87);
+    expect(lookup(design.substrate!.material).getNK(550)[0]).toBeCloseTo(1.52);
+    expect(readLayers).toHaveBeenCalledTimes(1);
+    expect(readUnused).not.toHaveBeenCalled();
+});
+
+it('resolves a project assignment from the current working copy and reports a removed row', () => {
+    const folders = [{ id: 'Coatings', name: 'Coatings', items: [{ id: 'source', name: 'Mirror' }] }];
+    const projects = { folders, designs: { source: { ...sample, frontLayers: [film('TiO2', 40)] } } };
+    const hook = renderHook(({ projects }) => useCoatingSources(sample, 'Read failed', projects), { initialProps: { projects } });
+    const row = hook.result.current.projectDesigns('', 0, 1).rows[0]!;
+    const id = projectCoatingId(row, 'front');
+    expect(hook.result.current.getSource(id)?.design.frontLayers[0]?.thickness).toBe(40);
+    const changed = { ...projects, designs: { source: { ...sample, frontLayers: [film('TiO2', 108)] } } };
+    hook.rerender({ projects: changed });
+    expect(hook.result.current.getSource(id)?.design.frontLayers[0]?.thickness).toBe(108);
+    hook.rerender({ projects: { ...changed, folders: [] } });
+    expect(hook.result.current.getSource(id)).toBeUndefined();
 });
 
 it('leaves the selected sources available on picker cancellation and reports an invalid design', async () => {
@@ -100,7 +164,7 @@ it('leaves the selected sources available on picker cancellation and reports an 
 
 it('evaluates a transferred back recipe and a bare rear in the media of the receiving analytical faces', () => {
     const plate = { ...sample, exitMedium: 'SiO2' };
-    const prepared = prepareFaceCoatings(plate, coatingSources(plate, [], [], []), { front: 'back', back: 'bare' }, null);
+    const prepared = prepareFaceCoatings(plate, findSource(coatingSources(plate, [], [], [])), { front: 'back', back: 'bare' }, null);
     expect(prepared.missing).toBe(false);
     const request = buildAppearanceRequest(prepared.design, prepared.extras, 3);
     const evaluated = request.payload.designs;
@@ -117,7 +181,7 @@ it('combines two files with the same film id and different optical constants on 
     const files = [1.71, 2.03].map((n, i) => ({ id: String(i), name: 'Film', design: { ...sample,
         materials: { [shared]: record(n) }, frontLayers: [film(shared, 80)] } }));
     const sources = coatingSources(sample, [], [], files);
-    const prepared = prepareFaceCoatings(sample, sources, { front: 'file/0/front', back: 'file/1/front' }, null);
+    const prepared = prepareFaceCoatings(sample, findSource(sources), { front: 'file/0/front', back: 'file/1/front' }, null);
     const lookup = designMaterialLookup(prepared.design);
     expect(lookup(prepared.design.frontLayers[0]!.material).getNK(550)[0]).toBeCloseTo(1.71);
     expect(lookup(prepared.design.backLayers[0]!.material).getNK(550)[0]).toBeCloseTo(2.03);
@@ -126,7 +190,7 @@ it('combines two files with the same film id and different optical constants on 
 it('uses the sample incident medium around a CAD solid and shares one response for faces with the same coating', () => {
     const plate = { ...sample, exitMedium: 'SiO2' };
     const cad = { faces: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
-    const prepared = prepareFaceCoatings(plate, coatingSources(plate, [], [], []), { a: 'back', b: 'back' }, cad);
+    const prepared = prepareFaceCoatings(plate, findSource(coatingSources(plate, [], [], [])), { a: 'back', b: 'back' }, cad);
     expect(prepared.missing).toBe(false);
     expect(prepared.extras).toHaveLength(1);
     expect([...prepared.cadSlots]).toEqual([['a', 0], ['b', 0]]);
@@ -135,5 +199,5 @@ it('uses the sample incident medium around a CAD solid and shares one response f
     expect(extra.incidentMedium).toBe('Air');
     expect(extra.frontLayers.map(l => l.material)).toEqual(['Ta2O5', 'SiO2']);
     expect(request.payload.designs[request.faceIndices[1]!]!.incidentMedium).toBe('Air');
-    expect(prepareFaceCoatings(plate, [], { b: 'deleted-source' }, cad).missing).toBe(true);
+    expect(prepareFaceCoatings(plate, () => undefined, { b: 'deleted-source' }, cad).missing).toBe(true);
 });
