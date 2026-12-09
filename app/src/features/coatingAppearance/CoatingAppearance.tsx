@@ -22,6 +22,7 @@ import { usePanoramaFile, type PanoramaFile } from './usePanoramaFile.js';
 import { geometryIssue } from './geometry.js';
 import { AppearanceViewport } from './appearanceViewport.js';
 import { defaultAppearanceView } from './camera.js';
+import { switchSetup, type ScenePose, type SceneSetup } from './sceneSetup.js';
 import type { OrbitAxis } from './orbit.js';
 import { BodyControls, CoatingControls, LightingControls, RenderingControls, SubstrateControls, type InspectorTab, type Observer } from './appearanceInspector.js';
 import { useAppearanceFiles, type BackdropPicture } from './appearanceFiles.js';
@@ -44,6 +45,7 @@ function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
 
 interface Session {
     settings: AppearanceSettings;
+    customPose: ScenePose | null;
     thicknessOverride: number | null;
     substrateSelection: SubstrateSelection;
     observer: Observer;
@@ -59,7 +61,7 @@ interface Session {
     orbitAxis: OrbitAxis;
 }
 const appearanceSession = createWindowSession<Session>({
-    settings: defaultAppearanceSettings, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
+    settings: defaultAppearanceSettings, customPose: null, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
     importedIlluminants: [],
     cad: null, face: null, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
 }, { scope: 'design' });
@@ -154,6 +156,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
     const assign = (id: string, coating: string) => setField('assignments', previous => ({ ...previous, [id]: coating }));
     const resetView = () => change(defaultAppearanceView);
     const shared = { c, w, settings, change };
+    const chooseSetup = (id: SceneSetup) => patch(previous => switchSetup(id, previous.settings, previous.customPose));
     return <section className="coating-appearance" style={paletteStyle(c)}>
         <ControlRow c={c} trailing={<>
             <ActionButton c={c} label={w.resetView} onClick={resetView}/>
@@ -186,7 +189,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                         face={state.face} onFace={selectFace} catalog={catalog} assignments={state.assignments} assign={assign}
                         media={sample} blackBacking={state.substrateSelection === 'black'}/>}
                     {state.tab === 'rendering' && <RenderingControls {...shared} active={viewport.scene && !viewport.error ? activeBackend : null}/>}
-                    {state.tab === 'lighting' && <LightingControls {...shared} files={files} picture={state.picture?.name}
+                    {state.tab === 'lighting' && <LightingControls {...shared} chooseSetup={chooseSetup} files={files} picture={state.picture?.name}
                         panorama={panorama} panoramaName={state.panorama?.name}
                         observer={state.observer} illuminant={state.illuminant} sourceWords={t.illuminants}
                         importedIlluminants={state.importedIlluminants} illuminantImport={illuminantImport}

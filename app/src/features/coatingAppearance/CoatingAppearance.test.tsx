@@ -147,6 +147,30 @@ describe('Coating Appearance window', () => {
         expect(screen.getByLabelText<HTMLInputElement>(w.ceiling).value).toBe('#aa55aa');
     });
 
+    it('opens the editable custom room and restores the last custom pose after trying presets', () => {
+        const first = mount();
+        click(w.lighting);
+        const setup = () => screen.getByLabelText<HTMLSelectElement>(w.sceneSetup);
+        expect(setup().selectedOptions[0]?.value).toBe('studio');
+        expect(screen.getByRole<HTMLOptionElement>('option', { name: w.customSetup }).disabled).toBe(false);
+        select(w.sceneSetup, 'custom');
+        expect(setup().value).toBe('custom');
+        expect(screen.getByLabelText<HTMLSelectElement>(w.surround).value).toBe('customRoom');
+        select(w.walls, '#aa4433');
+        fireEvent.change(screen.getByLabelText(w.lampElevation), { target: { value: '59' } });
+        fireEvent.blur(screen.getByLabelText(w.lampElevation));
+        select(w.sceneSetup, 'overhead');
+        expect(screen.getByLabelText<HTMLInputElement>(w.lampElevation).value).toBe('80');
+        expect(screen.queryByLabelText(w.walls)).toBeNull();
+        select(w.sceneSetup, 'studio');
+        first.unmount();
+        mount();
+        select(w.sceneSetup, 'custom');
+        expect(setup().value).toBe('custom');
+        expect(screen.getByLabelText<HTMLInputElement>(w.walls).value).toBe('#aa4433');
+        expect(screen.getByLabelText<HTMLInputElement>(w.lampElevation).value).toBe('59');
+    });
+
     it('can display a lower resolution when the selected HDR map fails to load', async () => {
         const image = { width: 2, height: 1, data: new Uint32Array(2) };
         await vi.mocked(useEnvironment).withImplementation(() => ({ image, error: true }), async () => {

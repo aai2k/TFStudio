@@ -50,6 +50,8 @@ To match a measured lamp, choose **Import light spectrum…** and open a two-col
 
 Under **Scene setup**, choose **Overhead lamp** to set up a room with the lamp at 80° elevation and the camera at 40° elevation in the same vertical plane. It tilts the sample by 60°, halfway between those directions. A flat face then reflects the lamp toward the camera at a nominal incidence angle of 20°.
 
+Choose **Custom** to start with an editable room at the current viewing angle. Set the wall, floor and ceiling colors or choose another surround. After trying a preset, select **Custom** again to return to your last surround, sample tilt, camera and lamp position in this window.
+
 Under **Lighting → Surround**, choose **Panorama** and import a 2:1 equirectangular image up to 4096 × 2048 pixels and 40 MiB. The image wraps around the sample and appears in reflections, through the glass and beyond its edges. **Picture behind glass** puts a flat image behind the sample. Both images can be used in the same scene.
 
 Radiance RGBE `.hdr` preserves brightness above white. The preview treats its stored values as linear RGB with sRGB primaries and does not apply the file’s calibration metadata. Very bright captures are scaled together to fit the texture range. PNG, JPEG and WebP are decoded to linear light from their display colors, so a clipped light in a photograph stays clipped.

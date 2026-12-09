@@ -8,7 +8,7 @@ import type { AppearanceSettings } from './renderer.js';
 import type { CadModel } from './cad.js';
 import type { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { CoatingPicker } from './coatingPicker.js';
-import { selectedSetup, setupView, type SceneSetup } from './sceneSetup.js';
+import { selectedSetup, type SceneSetup } from './sceneSetup.js';
 import type { useAppearanceFiles } from './appearanceFiles.js';
 import type { usePanoramaFile } from './usePanoramaFile.js';
 import { panoramaFileTypes } from './panoramaImport.js';
@@ -118,13 +118,14 @@ export function CoatingControls({ c, t, catalog, cad, face, onFace, assignments,
     </>;
 }
 
-export function LightingControls({ c, w, settings, change, observer, illuminant, onObserver, onIlluminant, files, picture, sourceWords,
+export function LightingControls({ c, w, settings, change, chooseSetup, observer, illuminant, onObserver, onIlluminant, files, picture, sourceWords,
     importedIlluminants, illuminantImport, panorama, panoramaName }: Common & {
     observer: Observer; illuminant: AppearanceIlluminant; onObserver: (value: Observer) => void;
     onIlluminant: (value: AppearanceIlluminant) => void; importedIlluminants: readonly ImportedIlluminant[];
     illuminantImport: ReturnType<typeof useIlluminantImport>;
     files: Files; picture?: string; sourceWords: typeof en.illuminants;
     panorama: ReturnType<typeof usePanoramaFile>; panoramaName?: string;
+    chooseSetup: (id: SceneSetup) => void;
 }) {
     const fields: Numeric[] = [
         { name: 'lampAzimuthDeg', label: w.lampAzimuth, unit: '°', min: -180, max: 180, step: 1 },
@@ -135,22 +136,10 @@ export function LightingControls({ c, w, settings, change, observer, illuminant,
     ];
     const localId = useId();
     return <>
-        <Field label={w.sceneSetup}><select aria-label={w.sceneSetup} value={selectedSetup(settings)} onChange={event => change(setupView(event.target.value as SceneSetup))}>
+        <Field label={w.sceneSetup}><select aria-label={w.sceneSetup} value={selectedSetup(settings)} onChange={event => chooseSetup(event.target.value as SceneSetup)}>
             <option value="studio">{w.studio}</option><option value="overhead" title={w.overheadTip}>{w.overheadLamp}</option>
-            <option value="custom" disabled>{w.customSetup}</option>
+            <option value="custom">{w.customSetup}</option>
         </select></Field>
-        <section className="appearance-group" aria-label={w.lampAndObserver}>
-            <h3>{w.lampAndObserver}</h3>
-            <IlluminantControl c={c} w={w} sourceWords={sourceWords} selected={illuminant} imported={importedIlluminants}
-                onSelect={onIlluminant}/>
-            <FileButton c={c} label={w.importIlluminant} accept=".csv,.tsv,.txt,.dat" onFile={illuminantImport.load}/>
-            {illuminantImport.status && <small role={illuminantImport.status === 'illuminantLoading' ? 'status' : 'alert'}>{w[illuminantImport.status]}</small>}
-            <Select c={c} label={w.observer} value={observer}
-                options={[{ id: '2', label: 'CIE 1931 · 2°' }, { id: '10', label: 'CIE 1964 · 10°' }]}
-                onChange={v => onObserver(v as Observer)}/>
-            {fields.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
-        </section>
-        <hr/>
         <Select c={c} label={w.surround} value={settings.surround}
             options={(['room', 'studio', 'dark', 'customRoom', 'panorama'] as const).map(id => ({ id, label: w[id] }))}
             onChange={surround => change({ surround: surround as AppearanceSettings['surround'] })}/>
@@ -166,6 +155,18 @@ export function LightingControls({ c, w, settings, change, observer, illuminant,
             <small>{w.panoramaHint}</small>
         </>}
         <small>{w.surroundLightHint}</small>
+        <hr/>
+        <section className="appearance-group" aria-label={w.lampAndObserver}>
+            <h3>{w.lampAndObserver}</h3>
+            <IlluminantControl c={c} w={w} sourceWords={sourceWords} selected={illuminant} imported={importedIlluminants}
+                onSelect={onIlluminant}/>
+            <FileButton c={c} label={w.importIlluminant} accept=".csv,.tsv,.txt,.dat" onFile={illuminantImport.load}/>
+            {illuminantImport.status && <small role={illuminantImport.status === 'illuminantLoading' ? 'status' : 'alert'}>{w[illuminantImport.status]}</small>}
+            <Select c={c} label={w.observer} value={observer}
+                options={[{ id: '2', label: 'CIE 1931 · 2°' }, { id: '10', label: 'CIE 1964 · 10°' }]}
+                onChange={v => onObserver(v as Observer)}/>
+            {fields.map(spec => <NumericField c={c} key={spec.name} spec={spec} settings={settings} change={change}/>)}
+        </section>
         <hr/>
         <div className="appearance-picture" role="group" aria-labelledby={localId}>
             <strong id={localId}>{w.background}</strong>
