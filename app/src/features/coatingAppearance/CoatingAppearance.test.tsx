@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
 import { DesignProvider } from '../../state/DesignContext.js';
@@ -10,10 +10,13 @@ import { CadImportError, importStep, type CadModel } from './cad.js';
 import { useAppearanceOptics } from './opticsHook.js';
 import { PLATE_ENGINE_MISMATCH } from './optics.js';
 import { useEnvironment } from './useEnvironment.js';
+import { createAppearancePicker, renderAppearance } from './renderer.js';
 
 vi.mock('./opticsHook.js', () => ({ useAppearanceOptics: vi.fn(() => ({ optics: null, busy: true, error: null })) }));
 vi.mock('./useEnvironment.js', () => ({ useEnvironment: vi.fn(() => ({ image: null, error: false })) }));
 vi.mock('./cad.js', async original => ({ ...await original<typeof import('./cad.js')>(), importStep: vi.fn() }));
+vi.mock('./renderer.js', async original => ({ ...await original<typeof import('./renderer.js')>(),
+    createAppearancePicker: vi.fn(), renderAppearance: vi.fn() }));
 
 const sample = makeDefaultDesign('Mirror', 'appearance-test');
 const designs = { [sample.id]: sample };
@@ -37,6 +40,7 @@ function cad(name: string): CadModel {
         bounds: { min: [0, 0, 0], max: [10, 11, 12] }, faces: [
             { id: '0:0', number: 1, start: 0, count: 3, partName: 'Plate' },
             { id: '0:1', number: 2, start: 3, count: 3, partName: 'Plate' },
+            { id: '1:0', number: 1, start: 6, count: 3, partName: 'Open CASCADE STEP translator 7.7 1' },
         ] };
 }
 function upload(filename: string) {
@@ -44,6 +48,11 @@ function upload(filename: string) {
 }
 
 describe('Coating Appearance window', () => {
+    beforeAll(() => {
+        if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+        if (!HTMLDialogElement.prototype.close) HTMLDialogElement.prototype.close = function () { this.open = false; };
+    });
+
     beforeEach(() => {
         vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
         vi.clearAllMocks();
@@ -52,6 +61,7 @@ describe('Coating Appearance window', () => {
         cleanup();
         releaseWindowCopy('appearance-copy');
         releaseWindowCopy('appearance-alternate-copy');
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });
 
@@ -299,21 +309,98 @@ describe('Coating Appearance window', () => {
         expect(sample.substrate.material).toBe('BK7');
     });
 
+    it('shows each STEP assignment and edits one face at a time through the coating picker', async () => {
+        const fileName = 'Laser-line filter with a long design name.tfs';
+        vi.stubGlobal('electronAPI', { importTfs: async () => ({ success: true, fileName, design: sample }) });
+        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        mount();
+        upload('faces.step');
+        const list = within(await screen.findByRole('listbox', { name: w.stepFaces }));
+        const rows = () => list.getAllByRole('option');
+        expect(rows().map(row => row.textContent)).toEqual([
+            `Face 1 · Plate${w.bare}`, `Face 2 · Plate${w.bare}`, `Face 3${w.bare}`,
+        ]);
+        select(w.faceCoating(1), 'ground');
+        fireEvent.click(rows()[1]!);
+        select(w.faceCoating(2), 'designs');
+        const chooser = within(screen.getByRole('dialog'));
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingChooser.openTfs }));
+        await chooser.findByRole('button', { name: fileName });
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingLibrary.sideBack }));
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingLibrary.apply }));
+        const externalCoating = `${fileName} · ${w.rearFace}`;
+        expect(rows().map(row => row.textContent)).toEqual([
+            `Face 1 · Plate${w.groundGlass}`, `Face 2 · Plate${externalCoating}`, `Face 3${w.bare}`,
+        ]);
+        expect(within(rows()[1]!).getByTitle(externalCoating)).toBeTruthy();
+        fireEvent.click(rows()[0]!);
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('ground');
+    });
+
+    it('synchronizes clicked and keyboard-selected STEP rows with the preview highlight', async () => {
+        const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
+        const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
+        const optics = { front: face, back: face, bare: face, extra: [] };
+        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        vi.mocked(createAppearancePicker).mockReturnValue(() => ({ faceId: '1:0', angleDeg: 0 }));
+        vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+        await vi.mocked(useAppearanceOptics).withImplementation(() => ({ optics, busy: false, error: null }), async () => {
+            mount();
+            upload('faces.step');
+            const list = await screen.findByRole('listbox', { name: w.stepFaces });
+            const rows = within(list).getAllByRole('option');
+            const selectedInPreview = () => vi.mocked(renderAppearance).mock.lastCall?.[1].selectedFaceId;
+            expect(selectedInPreview()).toBe('0:0');
+            fireEvent.click(rows[1]!);
+            expect(document.activeElement).toBe(list);
+            expect(selectedInPreview()).toBe('0:1');
+            fireEvent.keyDown(list, { key: 'Home' });
+            expect(rows[0]!.getAttribute('aria-selected')).toBe('true');
+            expect(selectedInPreview()).toBe('0:0');
+
+            const scroll = vi.fn();
+            rows[2]!.scrollIntoView = scroll;
+            const canvas = screen.getByLabelText<HTMLCanvasElement>(w.preview, { selector: 'canvas' });
+            canvas.setPointerCapture = vi.fn();
+            const point = { pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 150 };
+            fireEvent.pointerDown(canvas, point);
+            fireEvent.pointerUp(canvas, point);
+            expect(rows[2]!.getAttribute('aria-selected')).toBe('true');
+            expect(list.getAttribute('aria-activedescendant')).toBe(rows[2]!.id);
+            expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+            expect(document.activeElement).toBe(canvas);
+            expect(selectedInPreview()).toBe('1:0');
+            fireEvent.pointerDown(canvas, point);
+            fireEvent.pointerUp(canvas, point);
+            expect(scroll).toHaveBeenCalledTimes(2);
+
+            const highlight = screen.getByRole<HTMLInputElement>('checkbox', { name: w.highlightFace });
+            expect(highlight.checked).toBe(true);
+            fireEvent.click(highlight);
+            expect(selectedInPreview()).toBeNull();
+            expect(rows[2]!.getAttribute('aria-selected')).toBe('true');
+            fireEvent.click(highlight);
+            expect(selectedInPreview()).toBe('1:0');
+            click(w.substrate);
+            expect(selectedInPreview()).toBeNull();
+        });
+    });
+
     it('retains the current STEP model on failure and clears its face assignments on replacement', async () => {
         vi.mocked(importStep).mockResolvedValueOnce(cad('first.step'))
             .mockRejectedValueOnce(new CadImportError('invalidStep')).mockResolvedValueOnce(cad('second.stp'));
         mount();
         upload('first.step');
-        await screen.findByLabelText(w.cadFace);
-        select(w.coating, 'front');
-        expect((screen.getByLabelText(w.coating) as HTMLSelectElement).value).toBe('front');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        select(w.faceCoating(1), 'front');
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('front');
         click(w.substrate);
         upload('bad.stp');
         await screen.findByText(w.invalidStep);
         expect((screen.getByLabelText(w.shape) as HTMLSelectElement).selectedOptions[0]?.text).toBe('first.step');
         upload('second.stp');
-        await screen.findByLabelText(w.cadFace);
-        expect((screen.getByLabelText(w.coating) as HTMLSelectElement).value).toBe('bare');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('bare');
         click(w.substrate);
         expect((screen.getByLabelText(w.shape) as HTMLSelectElement).selectedOptions[0]?.text).toBe('second.stp');
     });

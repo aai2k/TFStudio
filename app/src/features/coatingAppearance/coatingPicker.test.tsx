@@ -35,7 +35,7 @@ function mount(sources: CoatingSource[] = [], useControls = false) {
         importTfs: vi.fn(async () => { sources.push(...files); return files; }),
         projectBrowser, libraryLoading: false, error: null };
     const props = { t: en, c: getPalette(), catalog, assign };
-    render(useControls ? <CoatingControls {...props} cad={null} face={null} onFace={vi.fn()} assignments={{}}
+    render(useControls ? <CoatingControls {...props} cad={null} assignments={{}}
         media={{ incidentMedium: 'Air', exitMedium: 'H2O' }} blackBacking/>
         : <CoatingPicker {...props} label={w.rearFace} value="bare"/>);
     const trigger = screen.getByLabelText(w.rearFace) as HTMLSelectElement;

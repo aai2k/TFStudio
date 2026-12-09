@@ -42,6 +42,21 @@
 .appearance-file { position: relative; justify-content: center; }
 .appearance-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .appearance-picture { display: grid; gap: 7px; }
+.appearance-face-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.appearance-face-heading h3 { margin: 0; font-size: 12px; font-weight: 600; }
+.appearance-controls > .appearance-face-list { flex-shrink: 1; min-height: 84px; max-height: 340px; overflow-y: auto;
+    scrollbar-width: thin; border: 1px solid var(--ap-edge); border-radius: 3px; background: var(--ap-field); }
+.appearance-face-list:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: -2px; }
+.appearance-face-option { display: grid; padding: 5px 8px; line-height: 1.35; cursor: pointer;
+    border-bottom: 1px solid var(--ap-edge); content-visibility: auto; contain-intrinsic-block-size: auto 31px; }
+.appearance-face-option:last-child { border-bottom: 0; }
+.appearance-face-option > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.appearance-face-option > span + span { font-size: 11px; color: var(--ap-dim); }
+.appearance-face-option:hover { background: color-mix(in srgb, var(--ap-accent) 8%, var(--ap-field)); }
+.appearance-face-option[aria-selected=true] { box-shadow: inset 3px 0 var(--ap-accent);
+    background: color-mix(in srgb, var(--ap-accent) 16%, var(--ap-field)); }
+.appearance-face-option[aria-selected=true] > span:first-child { font-weight: 600; }
+.appearance-face-assignment > .appearance-field { grid-template-columns: 1fr; gap: 4px; }
 .appearance-base-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .appearance-surface { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 6px 8px 8px;
     border: 1px solid var(--ap-edge); border-radius: 3px; }

@@ -28,7 +28,9 @@ Choose **Bare ground-glass face** in the same list to spread both reflections an
 
 The preview shows layer thicknesses and the spectrum of the selected stack on the sample substrate, using the exterior medium of the face receiving the coating. With **Ideal black absorber**, it shows reflectance from the stack on an index-matched backing. Library entries open at their specified incidence angle and mark the design bands. Use **Visible at 0°** to check 380–780 nm at normal incidence. Project and imported designs show their reference wavelength and use the visible preview. The spectrum ends where the material data ends.
 
-For a shaped window, import a local `.step` or `.stp` file from **Substrate**. Use a closed solid for a transmission preview so a ray can meet both an entry face and an exit face. Once a ray leaves the solid, it samples the surroundings directly. Paths that strike a second part or return to an exterior concave face need further tracing. The imported part starts with all faces bare. Click a face, or choose it by number in **Coatings**, then assign its stack. Face selections belong to the imported part.
+For a shaped window, import a local `.step` or `.stp` file from **Substrate**. Use a closed solid for a transmission preview so a ray can meet both an entry face and an exit face. Once a ray leaves the solid, it samples the surroundings directly. Paths that strike a second part or return to an exterior concave face need further tracing.
+
+In **Coatings**, the **STEP faces** list shows the coating or finish on every face. The imported part starts with all faces bare and polished. Click a face in the preview to bring its row into view, or select a row in the list. With the list focused, use the Up and Down arrow keys to select a face. Change the selected face's assignment below the list. Clear **Highlight selected face** to inspect the coating color without the selection overlay. Assignments belong to the imported part.
 
 ## Choose the solid material
 

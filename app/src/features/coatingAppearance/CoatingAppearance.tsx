@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useDesign } from '../../state/DesignContext.js';
 import { ActionButton, ChoiceGroup, ToggleButton } from '../../components/windows/analysis/chrome/controls.js';
 import { ControlRow } from '../../components/windows/analysis/chrome/layout.js';
@@ -53,6 +53,7 @@ interface Session {
     importedIlluminants: readonly ImportedIlluminant[];
     cad: CadModel | null;
     face: string | null;
+    highlightFace: boolean;
     assignments: Record<string, string>;
     picture: BackdropPicture | null;
     panorama: PanoramaFile | null;
@@ -63,7 +64,7 @@ interface Session {
 const appearanceSession = createWindowSession<Session>({
     settings: defaultAppearanceSettings, customPose: null, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
     importedIlluminants: [],
-    cad: null, face: null, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
+    cad: null, face: null, highlightFace: true, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
 }, { scope: 'design' });
 type Props = { c: Palette; t: typeof en };
 
@@ -79,7 +80,7 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const faceOptics = useMemo(() => result.optics ? cadFaceOptics(selected, result.optics) : undefined,
         [result.optics, selected]);
     const issue = geometryIssue(settings);
-    const selectedFaceId = cad && state.inspectorOpen && state.tab === 'coatings' ? state.face : null;
+    const selectedFaceId = cad && state.highlightFace && state.inspectorOpen && state.tab === 'coatings' ? state.face : null;
     const scene = useMemo<AppearanceScene | null>(() => {
         if (!result.optics || issue || selected.missing) return null;
         return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, settings, cad,
@@ -126,6 +127,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
     const inspectorId = useId();
     const [state, setField, patch] = useWindowSession(appearanceSession, design);
     const [activeBackend, setActiveBackend] = useState<'webgl2' | 'cpu' | null>(null);
+    const [facePickCount, setFacePickCount] = useState(0);
     const { sample, settings } = useSample(design, state);
     const change = (changes: Partial<AppearanceSettings>) => patch(previous => ({
         settings: { ...previous.settings, ...changes },
@@ -153,11 +155,15 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
             settings: { ...previous.settings, shape: 'cad', zoom: defaultAppearanceView.zoom, panX: 0, panY: 0 } }));
     }, picture => setField('picture', picture));
     const panorama = usePanoramaFile(file => setField('panorama', file));
-    const selectFace = (id: string) => patch({ face: id, tab: 'coatings', inspectorOpen: true });
+    const selectFace = useCallback((id: string) => patch({ face: id, tab: 'coatings', inspectorOpen: true }), [patch]);
+    const pickFace = (id: string) => {
+        selectFace(id);
+        setFacePickCount(count => count + 1);
+    };
     const assign = (id: string, coating: string) => setField('assignments', previous => ({ ...previous, [id]: coating }));
     const resetView = () => change(defaultAppearanceView);
-    const shared = { c, w, settings, change };
     const chooseSetup = (id: SceneSetup) => patch(previous => switchSetup(id, previous.settings, previous.customPose));
+    const shared = { c, w, settings, change };
     return <section className="coating-appearance" style={paletteStyle(c)}>
         <ControlRow c={c} trailing={<>
             <ActionButton c={c} label={w.resetView} onClick={resetView}/>
@@ -172,7 +178,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                 onSelect={axis => setField('orbitAxis', axis as OrbitAxis)}/>
         </ControlRow>
         <div className="appearance-body">
-            <AppearanceViewport {...viewport} view={settings} setView={change} onFace={selectFace} axis={state.orbitAxis} onBackend={setActiveBackend}
+            <AppearanceViewport {...viewport} view={settings} setView={change} onFace={pickFace} axis={state.orbitAxis} onBackend={setActiveBackend}
                 label={w.preview} help={w.orbitHelp} words={w}/>
             {state.inspectorOpen && <aside className="appearance-inspector" aria-label={w.settings}>
                 <div className="appearance-tabs" role="tablist" aria-label={w.settings} onKeyDown={navigateTabs}>
@@ -186,8 +192,10 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                         <BodyControls c={c} t={t} material={design.substrate?.material ?? 'BK7'} selection={state.substrateSelection}
                             setMaterial={value => setField('substrateSelection', value)}/>
                     </SubstrateControls>}
-                    {state.tab === 'coatings' && <CoatingControls c={c} t={t} cad={settings.shape === 'cad' ? state.cad : null}
-                        face={state.face} onFace={selectFace} catalog={catalog} assignments={state.assignments} assign={assign}
+                    {state.tab === 'coatings' && <CoatingControls c={c} t={t} cad={settings.shape === 'cad' && state.cad ? {
+                        model: state.cad, face: state.face, onFace: selectFace, pickCount: facePickCount, highlighted: state.highlightFace,
+                        setHighlighted: value => setField('highlightFace', value),
+                    } : null} catalog={catalog} assignments={state.assignments} assign={assign}
                         media={sample} blackBacking={state.substrateSelection === 'black'}/>}
                     {state.tab === 'rendering' && <RenderingControls {...shared} active={viewport.scene && !viewport.error ? activeBackend : null}/>}
                     {state.tab === 'lighting' && <LightingControls {...shared} chooseSetup={chooseSetup} files={files} picture={state.picture?.name}

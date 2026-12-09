@@ -87,10 +87,11 @@ vec3 traceInternal(vec3 origin,vec3 dir,vec3 weight,Hit entry,vec3 normal,float 
     return result;
 }
 
-vec3 trace(vec2 pixel) {
+vec3 trace(vec2 pixel,out bool selected) {
+    selected=false;
     vec3 eye=uCamera[2]*uEyeDistance, dir=viewRay(pixel);
     Hit entry=miss();
-    const vec2 neighbors[4]=vec2[4](vec2(1.,0.),vec2(-1.,0.),vec2(0.,1.),vec2(0.,-1.));
+    const vec2 neighbors[4]=vec2[4](vec2(2.,0.),vec2(-2.,0.),vec2(0.,2.),vec2(0.,-2.));
     // Keep a single traversal call site for the eye and outline probes. This also
     // avoids drivers compiling four separate copies of the STEP BVH traversal.
     for (int i=0;i<=uOutlineRays;i++) {
@@ -100,8 +101,9 @@ vec3 trace(vec2 pixel) {
             entry=hit;
             if (entry.face<0) return radiance(eye,dir);
             if (entry.face!=uSelectedFace) break;
-        } else if (hit.face!=entry.face) return vec3(.06,.63,1.);
+        } else if (hit.face!=entry.face) return FACE_COLOR/uExposure;
     }
+    selected=entry.face==uSelectedFace;
     vec3 origin=eye+dir*entry.t;
     vec3 normal=faceforward(entry.n,dir,entry.n);
     float angle=incidence(dir,normal);
@@ -142,6 +144,11 @@ vec2 subpixel(int i) {
 void main() {
     vec3 sum=vec3(0.);
     vec2 pixel=gl_FragCoord.xy+vec2(0.,uRowOffset);
-    for (int i=0;i<uSamples;++i) sum+=trace(pixel+subpixel(i));
+    for (int i=0;i<uSamples;++i) {
+        bool selected;
+        vec3 color=trace(pixel+subpixel(i),selected);
+        float white=max(1./uExposure,max(color.r,max(color.g,color.b)));
+        sum+=selected ? mix(max(vec3(0.),color),FACE_COLOR*white,FACE_OPACITY) : color;
+    }
     fragColor=vec4(displayRgb(sum/float(uSamples)),1.);
 }

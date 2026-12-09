@@ -63,6 +63,16 @@ function movedScene(view: Partial<AppearanceView>): AppearanceScene {
     return { ...scene, settings: { ...scene.settings, ...view } };
 }
 
+it('tints the selected STEP face while preserving the appearance of other faces', () => {
+    const sample = createAppearanceSampler(scene, width, height);
+    const selected = createAppearanceSampler({ ...scene, selectedFaceId: '0:0' }, width, height);
+    const highlighted = selected(166, 180);
+    expect(highlighted[2]).toBeGreaterThan(highlighted[0]);
+    expect(highlighted).not.toEqual(sample(166, 180));
+    expect(selected(308, 180)).toEqual(sample(308, 180));
+    expect(selected(0, 0)).toEqual(sample(0, 0));
+});
+
 it.each([['0:0', 166], ['0:1', 308]])('keeps CAD face %s under its cursor after panning and zooming', (id, x) => {
     const y = 180, dx = 27, dy = -35;
     const pick = (s: AppearanceScene, offsetX: number, offsetY: number) =>
