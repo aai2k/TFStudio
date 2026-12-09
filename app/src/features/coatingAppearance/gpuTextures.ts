@@ -1,8 +1,12 @@
 import type { AppearanceScene } from './renderer.js';
 import type { OpticalResponse } from './optics.js';
 import type { RadianceMap } from './environmentMaps.js';
+import { groundPicture } from './groundPicture.js';
+import { groundPower } from './groundGlass.js';
+import type { Vec3 } from './rays.js';
 
 type GL = WebGL2RenderingContext;
+export const groundPictureUnit = 7; // Units 5 and 6 are reserved for the CAD mesh.
 
 function makeTexture(gl: GL, unit: number, linear: boolean) {
     const texture = gl.createTexture();
@@ -17,10 +21,44 @@ function makeTexture(gl: GL, unit: number, linear: boolean) {
     return texture;
 }
 
+function opticalRows(coatings: OpticalResponse[], plate: AppearanceScene['optics']['plate'],
+    hasGround: boolean, rows: number) {
+    const width = hasGround ? 92 : 91;
+    const values = new Float32Array(width * 4 * rows);
+    let offset = 0;
+    function append(rgb: Float32Array, index: number, diffuse?: Vec3) {
+        for (let j = 0; j < rgb.length; j += 3) {
+            values[offset++] = rgb[j]!;
+            values[offset++] = rgb[j + 1]!;
+            values[offset++] = rgb[j + 2]!;
+            values[offset++] = index;
+        }
+        if (diffuse) {
+            values.set(diffuse, offset);
+            values[offset + 3] = index;
+            offset += 4;
+        }
+    }
+    for (const coating of coatings) {
+        const outside = hasGround ? groundPower(coating.outside) : undefined;
+        const inside = hasGround ? groundPower(coating.inside) : undefined;
+        append(coating.outside.reflection, coating.outsideIor, outside?.reflection);
+        append(coating.outside.transmission, coating.substrateIor, outside?.transmission);
+        append(coating.inside.reflection, coating.substrateIor, inside?.reflection);
+        append(coating.inside.transmission, coating.outsideIor, inside?.transmission);
+    }
+    if (plate) {
+        append(plate.front.reflection, 0); append(plate.front.transmission, 0);
+        append(plate.back.reflection, 0); append(plate.back.transmission, 0);
+    }
+    return { width, values };
+}
+
 export class GpuTextures {
     private readonly textures: WebGLTexture[] = [];
     private panorama?: RadianceMap | null;
     private picture?: ImageData | null;
+    private diffusePicture?: ImageData | null;
     private readonly limit: number;
     private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad' | 'groundFaces'> & { isCad: boolean };
     plateRow = -1;
@@ -29,6 +67,7 @@ export class GpuTextures {
         this.limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
         try {
             for (let unit = 0; unit < 5; unit++) this.textures.push(makeTexture(gl, unit, unit === 2 || unit === 3));
+            this.textures[groundPictureUnit] = makeTexture(gl, groundPictureUnit, true);
         } catch (error) { this.dispose(); throw error; }
     }
 
@@ -49,16 +88,29 @@ export class GpuTextures {
         this.panorama = image;
     }
 
-    background(image: ImageData | null = null) {
+    private uploadPicture(image: ImageData | null) {
         const gl = this.gl;
-        this.bind(3);
-        if (this.picture === image) return;
         const w = image?.width ?? 1, h = image?.height ?? 1;
         if (Math.max(w, h) > this.limit) throw new RangeError('Image exceeds the WebGL texture size.');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, w, h, 0,
             gl.RGBA, gl.UNSIGNED_BYTE, image?.data ?? new Uint8Array(4));
         if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL background upload failed.');
-        this.picture = image;
+    }
+
+    background(image: ImageData | null = null, diffuse = false) {
+        this.bind(3);
+        if (this.picture !== image) {
+            this.uploadPicture(image);
+            this.picture = image;
+        }
+        if (diffuse) {
+            this.bind(groundPictureUnit);
+            const filtered = image && groundPicture(image);
+            if (this.diffusePicture !== filtered) {
+                this.uploadPicture(filtered);
+                this.diffusePicture = filtered;
+            }
+        }
     }
 
     optics(scene: AppearanceScene) {
@@ -82,26 +134,7 @@ export class GpuTextures {
         this.plateRow = plate ? 4 * coatings.length : -1;
         const rows = 4 * (coatings.length + (plate ? 1 : 0));
         if (rows > this.limit || faces.length > this.limit ** 2) throw new RangeError('Optical table exceeds the WebGL texture size.');
-        const values = new Float32Array(91 * 4 * rows);
-        let offset = 0;
-        function append(rgb: Float32Array, index: number) {
-            for (let j = 0; j < rgb.length; j += 3) {
-                values[offset++] = rgb[j]!;
-                values[offset++] = rgb[j + 1]!;
-                values[offset++] = rgb[j + 2]!;
-                values[offset++] = index;
-            }
-        }
-        for (const coating of coatings) {
-            append(coating.outside.reflection, coating.outsideIor);
-            append(coating.outside.transmission, coating.substrateIor);
-            append(coating.inside.reflection, coating.substrateIor);
-            append(coating.inside.transmission, coating.outsideIor);
-        }
-        if (plate) {
-            append(plate.front.reflection, 0); append(plate.front.transmission, 0);
-            append(plate.back.reflection, 0); append(plate.back.transmission, 0);
-        }
+        const { width: opticsWidth, values } = opticalRows(coatings, plate, !!scene.groundFaces?.size, rows);
         const indices = new Map<OpticalResponse, number>(coatings.map((c, i) => [c, i]));
         const width = Math.min(this.limit, faces.length), height = Math.ceil(faces.length / width);
         const ids = new Int32Array(width * height);
@@ -109,7 +142,7 @@ export class GpuTextures {
         faces.forEach((face, i) => { ids[i] = 4 * indices.get(face)! + Number(scene.groundFaces?.has(faceIds[i]!) ?? false); });
         const gl = this.gl;
         this.bind(0);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 91, rows, 0, gl.RGBA, gl.FLOAT, values);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, opticsWidth, rows, 0, gl.RGBA, gl.FLOAT, values);
         this.bind(1);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32I, width, height, 0, gl.RED_INTEGER, gl.INT, ids);
         const bulk = bulkTransmission?.rgb ?? new Float32Array([1, 1, 1]);
@@ -120,9 +153,10 @@ export class GpuTextures {
     }
 
     dispose() {
-        for (const texture of this.textures) this.gl.deleteTexture(texture);
+        this.textures.forEach(texture => this.gl.deleteTexture(texture));
         this.panorama = undefined;
         this.picture = undefined;
+        this.diffusePicture = undefined;
         this.previous = undefined;
     }
 }

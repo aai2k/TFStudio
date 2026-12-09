@@ -6,7 +6,8 @@ import { gpuCadShader } from './gpuCadShader.js';
 import type { GpuShaderKind } from './gpuGeometry.js';
 import { highSubpixels } from './imageSampling.js';
 import { roomHalfSize } from './roomSurround.js';
-import { groundOffsets, groundSampleCount } from './groundGlass.js';
+import { groundGrainMm, groundGrainSlope, groundOffsets, groundSampleCount, groundSampleFootprint } from './groundGlass.js';
+import { pictureDistanceInRadii, pictureHeightInRadii } from './groundPicture.js';
 
 const vertexSource = `#version 300 es
 void main() {
@@ -31,6 +32,7 @@ uniform bool uReflectionOnly;
 uniform sampler2D uEnvironment,uPicture,uOptics,uBulk;
 uniform isampler2D uFaces;
 const float FAR_T=1.e30;
+const float PICTURE_DISTANCE=${pictureDistanceInRadii.toFixed(2)}, PICTURE_HEIGHT=${pictureHeightInRadii.toFixed(2)};
 const vec3 ROOM_HALF_SIZE=vec3(${roomHalfSize.join(',')});
 struct Hit {float t; vec3 n; int face;};
 Hit miss() {return Hit(FAR_T,vec3(0.),-1);}
@@ -41,7 +43,10 @@ const vec2 highSubpixels[${highSubpixels.length}] = vec2[${highSubpixels.length}
 
 const groundSource = `#define GROUND_GLASS
 const int GROUND_SAMPLES=${groundSampleCount};
+const float GROUND_FOOTPRINT=${groundSampleFootprint};
+const float GROUND_GRAIN_MM=${groundGrainMm}, GROUND_GRAIN_SLOPE=${groundGrainSlope};
 uniform int uGroundSamples;
+uniform sampler2D uGroundPicture;
 const vec2 groundOffsets[GROUND_SAMPLES] = vec2[GROUND_SAMPLES](
     ${groundOffsets.map(([x, y]) => `vec2(${x.toFixed(9)},${y.toFixed(9)})`).join(',')}
 );
@@ -83,7 +88,7 @@ export function linkGpuProgram(gl: WebGL2RenderingContext, kind: GpuShaderKind, 
     const shaders: WebGLShader[] = [];
     try {
         shaders.push(compile(gl, gl.VERTEX_SHADER, vertexSource));
-        const fragment = [declarations, geometrySource[kind], environment, ground ? groundSource : '', trace].join('\n');
+        const fragment = [declarations, geometrySource[kind], ground ? groundSource : '', environment, trace].join('\n');
         shaders.push(compile(gl, gl.FRAGMENT_SHADER, fragment));
         for (const shader of shaders) gl.attachShader(program, shader);
         gl.linkProgram(program);

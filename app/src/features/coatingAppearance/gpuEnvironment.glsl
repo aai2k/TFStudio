@@ -40,7 +40,7 @@ vec4 roomBoundary(vec3 origin,vec3 direction) {
 }
 
 // Returns hit distance, diffuser coverage and emitted radiance.
-vec3 panel(vec3 origin,vec3 dir) {
+vec3 panel(vec3 origin,vec3 dir,bool diffuse) {
     float distance=uRadius*12., incidence=dot(dir,uLamp[2]);
     vec3 noHit=vec3(FAR_T,0.,0.);
     if (incidence<=0. || uLampIntensity<=0.) return noHit;
@@ -49,10 +49,20 @@ vec3 panel(vec3 origin,vec3 dir) {
     if (t<=0.) return noHit;
     vec3 p=delta+t*dir;
     vec2 xy=vec2(dot(p,uLamp[0]),dot(p,uLamp[1]))/uLampHalfWidth;
-    if (uPanelMode==0) return max(abs(xy.x),abs(xy.y))<=1. ? vec3(t,1.,uLampIntensity) : noHit;
+    if (uPanelMode==0 && !diffuse) return max(abs(xy.x),abs(xy.y))<=1. ? vec3(t,1.,uLampIntensity) : noHit;
     bool studio=uPanelMode==1;
     if (studio) xy=mat2(.93969262,-.34202014,.34202014,.93969262)*xy;
     vec2 extent=studio ? vec2(.55,1.45) : vec2(1.);
+#ifdef GROUND_GLASS
+    if (diffuse) {
+        float footprint=GROUND_FOOTPRINT*(t/uLampHalfWidth)/incidence;
+        vec2 overlap=max(vec2(0.),min(extent,xy+footprint)-max(-extent,xy-footprint))/(2.*footprint);
+        vec2 uv=clamp(xy/extent,-1.,1.);
+        float peak=uPanelMode==0 ? 1. : .70+.30*exp(-dot(uv,uv));
+        float coverage=overlap.x*overlap.y;
+        return coverage>0. ? vec3(t,coverage,uLampIntensity*peak) : noHit;
+    }
+#endif
     float edgeR=studio ? .12 : .06;
     vec2 q=abs(xy)-extent+edgeR;
     float sd=length(max(q,0.))+min(max(q.x,q.y),0.)-edgeR;
@@ -61,18 +71,22 @@ vec3 panel(vec3 origin,vec3 dir) {
     return coverage>0. ? vec3(t,coverage,uLampIntensity*(.70+.30*exp(-dot(uv,uv)))) : noHit;
 }
 
-vec3 radiance(vec3 origin,vec3 dir) {
+vec3 radiance(vec3 origin,vec3 dir,bool diffuse) {
     bool customRoom=uSurround==4;
     vec4 room=customRoom ? roomBoundary(origin,dir) : vec4(0.,0.,0.,FAR_T);
-    vec3 lamp=panel(origin,dir);
+    vec3 lamp=panel(origin,dir,diffuse);
     if (lamp.x>=room.w) lamp=vec3(room.w,0.,0.);
     vec3 background;
     if (uPictureAspect>0. && dir.z!=0.) {
-        float t=(-2.2*uRadius-origin.z)/dir.z;
+        float t=(-PICTURE_DISTANCE*uRadius-origin.z)/dir.z;
         if (t>0. && t<room.w) {
-            vec2 uv=vec2(.5)+(origin+t*dir).xy/(5.*uRadius*vec2(uPictureAspect,-1.));
+            vec2 uv=vec2(.5)+(origin+t*dir).xy/(PICTURE_HEIGHT*uRadius*vec2(uPictureAspect,-1.));
             if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
+#ifdef GROUND_GLASS
+                background=diffuse ? textureLod(uGroundPicture,uv,0.).rgb : sceneTexture(uPicture,uv);
+#else
                 background=sceneTexture(uPicture,uv);
+#endif
                 return t<lamp.x ? background : mix(background,vec3(lamp.z),lamp.y);
             }
         }

@@ -1,25 +1,22 @@
 import { at, difference, dot, unit, type Vec3 } from './rays.js';
-import { directionFrame, radians, rotationAbout } from './orbit.js';
-import { panelDistance, smoothRamp } from './studio.js';
+import { rotationAbout } from './orbit.js';
+import { areaLamp, type LampSettings } from './studio.js';
 import { sampleRadianceMap, type RadianceMap } from './environmentMaps.js';
 import { srgbByteToLinear } from './imageSampling.js';
 import { createRoomBoundary, type RoomColors } from './roomSurround.js';
+import { groundPicture, pictureDistanceInRadii, pictureHeightInRadii } from './groundPicture.js';
 
-export type Surround = 'room' | 'studio' | 'dark' | 'panorama' | 'customRoom';
+export type { Surround } from './studio.js';
 
-interface EnvironmentSettings {
-  sampleTiltDeg: number;
-  lampAzimuthDeg: number;
-  lampElevationDeg: number;
-  lampSizeDeg: number;
-  lampIntensity: number;
-  surround: Surround;
+interface EnvironmentSettings extends LampSettings {
   roomColors: RoomColors;
 }
 
-function texel(image: ImageData, u: number, v: number): Vec3 {
+function texel(image: ImageData, u: number, v: number, diffuse: boolean): Vec3 {
   const decodeAt = (pixel: number, channel: number) => srgbByteToLinear[image.data[4 * pixel + channel]!]!;
-  const x = u * (image.width - 1), y = v * (image.height - 1);
+  const coordinate = (value: number, size: number) => diffuse
+    ? Math.max(0, Math.min(size - 1, value * size - .5)) : value * (size - 1);
+  const x = coordinate(u, image.width), y = coordinate(v, image.height);
   const left = Math.floor(x), top = Math.floor(y);
   const right = Math.min(left + 1, image.width - 1), bottom = Math.min(top + 1, image.height - 1);
   const dx = x - left, dy = y - top;
@@ -35,7 +32,7 @@ function panoramaSample(image: RadianceMap, direction: Vec3, offset: number): Ve
   return sampleRadianceMap(image, u, v);
 }
 
-export type Radiance = (origin: Vec3, direction: Vec3) => Vec3;
+export type Radiance = (origin: Vec3, direction: Vec3, diffuse?: boolean) => Vec3;
 
 function surroundSampler(settings: EnvironmentSettings, center: Vec3, radius: number, panorama?: RadianceMap | null): Radiance {
   const toRoom = rotationAbout('x', -settings.sampleTiltDeg);
@@ -53,43 +50,16 @@ function surroundSampler(settings: EnvironmentSettings, center: Vec3, radius: nu
   };
 }
 
-function diffuser(x: number, y: number, studio: boolean) {
-  const u = studio ? .93969262 * x + .34202014 * y : x;
-  const v = studio ? -.34202014 * x + .93969262 * y : y;
-  const w = studio ? .55 : 1, h = studio ? 1.45 : 1;
-  const sd = panelDistance(u, v, w, h, studio ? .12 : .06);
-  return { alpha: 1 - smoothRamp(studio ? -.15 : -.08, 0, sd),
-    peak: .70 + .30 * Math.exp(-((u / w) ** 2 + (v / h) ** 2)) };
-}
-
-function areaLamp(settings: EnvironmentSettings, center: Vec3, radius: number) {
-  const lamp = directionFrame(settings.lampAzimuthDeg, settings.lampElevationDeg, settings.sampleTiltDeg);
-  const distance = radius * 12;
-  const lampCenter = at(center, lamp.forward, distance);
-  const halfWidth = distance * Math.tan(radians(settings.lampSizeDeg / 2));
-  return (origin: Vec3, direction: Vec3) => {
-    const incidence = dot(direction, lamp.forward);
-    if (incidence <= 0 || settings.lampIntensity <= 0) return null;
-    const relative = difference(origin, lampCenter);
-    const t = -dot(relative, lamp.forward) / incidence;
-    if (t <= 0) return null;
-    const p = at(relative, direction, t);
-    const x = dot(p, lamp.right) / halfWidth, y = dot(p, lamp.up) / halfWidth;
-    if (settings.surround === 'dark') return Math.abs(x) <= 1 && Math.abs(y) <= 1 ? { t, alpha: 1, peak: 1 } : null;
-    if (Math.abs(x) > 2 || Math.abs(y) > 2) return null;
-    const mask = diffuser(x, y, settings.surround === 'studio');
-    return mask.alpha > 0 ? { t, ...mask } : null;
-  };
-}
-
 function pictureCard(picture: ImageData, center: Vec3, radius: number) {
-  const h = 5 * radius, w = h * picture.width / picture.height;
-  return (origin: Vec3, direction: Vec3, lampDistance: number) => {
-    const t = (center[2] - 2.2 * radius - origin[2]) / direction[2];
+  const h = pictureHeightInRadii * radius, w = h * picture.width / picture.height;
+  let filteredPicture: ImageData | undefined;
+  return (origin: Vec3, direction: Vec3, lampDistance: number, diffuse: boolean) => {
+    const t = (center[2] - pictureDistanceInRadii * radius - origin[2]) / direction[2];
     if (!(t > 0 && t < lampDistance)) return null;
     const p = at(origin, direction, t);
     const u = .5 + (p[0] - center[0]) / w, v = .5 - (p[1] - center[1]) / h;
-    return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? texel(picture, u, v) : null;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return null;
+    return texel(diffuse ? (filteredPicture ??= groundPicture(picture)) : picture, u, v, diffuse);
   };
 }
 
@@ -100,17 +70,17 @@ export function createEnvironment(settings: EnvironmentSettings, center: Vec3, r
   const room = settings.surround === 'customRoom'
     ? createRoomBoundary(settings.roomColors, center, radius, rotationAbout('x', -settings.sampleTiltDeg)) : null;
   const cardSample = picture && pictureCard(picture, center, radius);
-  return (origin, direction) => {
+  return (origin, direction, diffuse = false) => {
     const boundary = room?.(origin, direction);
     const limit = boundary?.distance ?? Infinity;
-    const hit = source(origin, direction);
+    const hit = source(origin, direction, diffuse);
     const lamp = hit && hit.t < limit ? hit : null;
-    const card = cardSample?.(origin, direction, lamp?.t ?? limit);
+    const card = cardSample?.(origin, direction, lamp?.t ?? limit, diffuse);
     if (card) return card;
     if (!lamp) return boundary?.color ?? surround(origin, direction);
     const value = lamp.peak * settings.lampIntensity;
     if (lamp.alpha === 1) return [value, value, value];
-    const background = cardSample?.(origin, direction, limit) ?? boundary?.color ?? surround(origin, direction);
+    const background = cardSample?.(origin, direction, limit, diffuse) ?? boundary?.color ?? surround(origin, direction);
     const mix = (x: number) => x + lamp.alpha * (value - x);
     return [mix(background[0]), mix(background[1]), mix(background[2])];
   };

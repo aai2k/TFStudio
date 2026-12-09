@@ -108,7 +108,7 @@ export function createAppearanceSampler(scene: AppearanceScene, width: number, h
   const epsilon = radius * 1e-8;
   const groundFaces = scene.groundFaces?.size ? scene.groundFaces : undefined;
   const ctx: TraceContext = { intersect, epsilon, radiance, coating: id => faceCoating(scene, id),
-    bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly, groundFaces,
+    bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly, groundFaces, partCenter: center,
     plate: scene.settings.shape === 'flat' && !groundFaces ? scene.optics.plate : undefined };
   return (x: number, y: number): Vec3 => {
     const direction = ray(x, y);
