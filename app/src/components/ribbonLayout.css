@@ -44,3 +44,19 @@
     outline: 1px solid currentColor !important;
     outline-offset: -1px;
 }
+
+.tf-ribbon-command[data-icon-style="colorful"]:enabled:hover > span:first-child {
+    filter: brightness(1.25);
+}
+
+.tf-ribbon-command:disabled {
+    opacity: 0.4;
+}
+
+.tf-ribbon-command[data-icon-style="multicolor"]:disabled {
+    opacity: 0.6;
+}
+
+.tf-ribbon-command:disabled .tf-multicolor-icon {
+    filter: grayscale(1);
+}

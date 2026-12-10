@@ -1,0 +1,75 @@
+import { createElement as h, useState } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { getPalette } from '../constants/colorPalettes.ts';
+import { getLocale } from '../constants/locales/index.js';
+import { iconColorForTool, makeTabs, Toolbar, toolIcon } from './Toolbar.js';
+import { AppearancePane } from './dialogs/settings/AppearancePane.js';
+import { TabIcon } from './docking/TabGroup.js';
+
+const c = getPalette('Light');
+const t = getLocale('en');
+
+afterEach(cleanup);
+
+it('supplies individually painted artwork for every ribbon command, including both environment arrows', () => {
+    const commands = makeTabs(t, { number: 2, count: 3 }).flatMap(tab => tab.groups.flatMap(group => group.items));
+    expect(commands.map(command => command.id)).toEqual(expect.arrayContaining(['environment-previous', 'environment-next']));
+    const { container } = render(h('div', null, ...commands.map(({ id }) =>
+        h('span', { key: id, 'data-tool': id }, toolIcon(id, 'multicolor', true)))));
+    for (const cell of container.querySelectorAll('[data-tool]')) {
+        const svg = cell.querySelector('svg.tf-multicolor-icon');
+        expect(svg, cell.getAttribute('data-tool')!).toBeTruthy();
+        const paints = Array.from(svg!.querySelectorAll('[stroke], [fill]'), part =>
+            part.getAttribute('stroke') || part.getAttribute('fill'));
+        expect(new Set(paints).size).toBeGreaterThan(1);
+    }
+    const pillars = container.querySelectorAll('[data-tool="layer-thicknesses"] path[fill]');
+    expect(new Set(Array.from(pillars, pillar => pillar.getAttribute('fill'))).size).toBe(4);
+});
+
+it('keeps gradient references local to each full-size and docking icon', () => {
+    const { container } = render(h('div', null, ...['color-eval', 'coating-appearance'].flatMap(id =>
+        [toolIcon(id, 'multicolor', true), h(TabIcon, { toolId: id, ribbonStyle: 'multicolor', light: false })])));
+    const seen = new Set<string>();
+    for (const svg of container.querySelectorAll('svg')) {
+        const local = Array.from(svg.querySelectorAll('defs [id]'), gradient => gradient.id);
+        expect(local.length).toBeGreaterThan(0);
+        for (const id of local) {
+            expect(seen.has(id)).toBe(false);
+            expect(svg.querySelector(`[fill="url(#${id})"]`)).toBeTruthy();
+            seen.add(id);
+        }
+    }
+    expect(container.querySelectorAll('svg[height="14"]')).toHaveLength(2);
+});
+
+function StylePicker() {
+    const [ribbonStyle, setRibbonStyle] = useState('minimalist');
+    return h('div', null,
+        h(AppearancePane, { c, t, theme: 'Light', setTheme: () => {}, ribbonStyle, setRibbonStyle }),
+        h(Toolbar, { c, t, ribbonStyle, onToolAction: () => {}, onMenuAction: () => {} }));
+}
+
+it('switches the same command and its search result between the three styles', () => {
+    const { container } = render(h(StylePicker));
+    const picker = screen.getByRole('combobox', { name: t.settings.ribbonStyle });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: t.toolbar.buttons['new-design'] } });
+    const buttonIcon = () => container.querySelector('[data-tour="ribbon-button-new-design"] svg')!;
+    expect(buttonIcon().classList.contains('tf-multicolor-icon')).toBe(false);
+    fireEvent.change(picker, { target: { value: 'multicolor' } });
+    expect(buttonIcon().classList.contains('tf-multicolor-icon')).toBe(true);
+    expect(container.querySelector('.tf-ribbon-tabs .tf-multicolor-icon')).toBeTruthy();
+    fireEvent.change(picker, { target: { value: 'colorful' } });
+    expect(container.querySelector('.tf-multicolor-icon')).toBeNull();
+    expect((buttonIcon().parentElement as HTMLElement).style.color).toBe(
+        CSSColor(iconColorForTool('new-design', 'colorful')!));
+    fireEvent.change(picker, { target: { value: 'minimalist' } });
+    expect((buttonIcon().parentElement as HTMLElement).style.color).toBe('inherit');
+});
+
+function CSSColor(value: string) {
+    const style = document.createElement('span').style;
+    style.color = value;
+    return style.color;
+}

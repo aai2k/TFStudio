@@ -5,7 +5,7 @@
 
 import { UpdateBadge } from './ui/UpdateBadge.js';
 import { useUpdate } from './ui/UpdateContext.js';
-import { ICONS } from './Toolbar.js';
+import { toolIcon } from './Toolbar.js';
 import { DEFAULT_QUICK_ACCESS } from './dialogs/settings/QuickAccessPane.js';
 import { tablerIcon } from './ui/tablerIcons.js';
 import type { ReactNode } from 'react';
@@ -18,7 +18,7 @@ type Colors = Settings['c'];
 type Host = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'onWindowMaximized' | 'onWindowUnmaximized' | 'windowControl'>> };
 const host = window as Host;
 
-function QuickBtn({ id, title, c, onClick, icon = ICONS[id] }: { id: string; title?: string; c: Colors; onClick: () => void; icon?: ReactNode }) {
+function QuickBtn({ title, c, onClick, icon }: { title?: string; c: Colors; onClick: () => void; icon: ReactNode }) {
   const [hov, setHov] = React.useState(false);
   return React.createElement('button', {
     onClick, title,
@@ -35,7 +35,7 @@ function QuickBtn({ id, title, c, onClick, icon = ICONS[id] }: { id: string; tit
   }, icon);
 }
 
-export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAccess, onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction?: (id: string) => void; quickAccess: string[]; onRefreshAll?: () => void }) {
+export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAccess, ribbonStyle = 'minimalist', onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction?: (id: string) => void; quickAccess: string[]; ribbonStyle?: string; onRefreshAll?: () => void }) {
   // Which tools sit here is a preference; the shipped list stands until the user
   // changes it. An empty list is a choice and is left empty.
   const quickTools = Array.isArray(quickAccess) ? quickAccess : DEFAULT_QUICK_ACCESS;
@@ -89,7 +89,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
         style: { display: 'flex', alignItems: 'center', WebkitAppRegion: 'no-drag' }
       },
         React.createElement(QuickBtn, {
-          id: 'refresh-all', c, title: t?.titleBar?.refreshAll,
+          c, title: t?.titleBar?.refreshAll,
           icon: tablerIcon('refresh', 15), onClick: onRefreshAll,
         }),
         onToolAction && quickTools.length > 0 && React.createElement('div', {
@@ -100,7 +100,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
         style: { display: 'flex', alignItems: 'center', gap: 1, WebkitAppRegion: 'no-drag' }
       },
         quickTools.map(id => React.createElement(QuickBtn, {
-          key: id, id, c,
+          key: id, c, icon: toolIcon(id, ribbonStyle, c.light),
           title: (t?.toolbar?.tooltips as Record<string, string>)?.[id],
           onClick: () => onToolAction?.(id)
         }))

@@ -4,7 +4,7 @@
 // The list is kept in the portable preferences file rather than settings.json,
 // so a reinstall does not take a customised title bar with it.
 
-import { ICONS, iconColorForTool, makeTabs } from '../../Toolbar.js';
+import { toolIcon, iconColorForTool, makeTabs } from '../../Toolbar.js';
 import { Row, buttonStyle, selectStyle } from './ui.js';
 import { tablerIcon } from '../../ui/tablerIcons.js';
 import type { Colors } from './ui.js';
@@ -12,7 +12,7 @@ import type en from '../../../constants/locales/en.js';
 
 declare const React: typeof import('react');
 type Candidate = { id: string; label: string; title?: string; tabLabel: string };
-type Props = { quickAccess?: string[] | null; setQuickAccess: (ids: string[]) => void; c: Colors; t: typeof en };
+type Props = { quickAccess?: string[] | null; setQuickAccess: (ids: string[]) => void; ribbonStyle?: string; c: Colors & { light: boolean }; t: typeof en };
 const { createElement: h, useMemo, useState } = React;
 
 export const DEFAULT_QUICK_ACCESS = ['new-design', 'open-project', 'save', 'undo', 'redo'];
@@ -41,11 +41,7 @@ export function resolveQuickAccess(saved: string[] | null | undefined, candidate
     return list.filter(id => known.has(id));
 }
 
-const iconOf = (id: string) => h('span', {
-    style: { display: 'flex', flexShrink: 0, width: 20, height: 20, color: iconColorForTool(id) || 'inherit' },
-}, (ICONS as Record<string, import('react').ReactNode>)[id] || null);
-
-function ChosenRow({ entry, index, count, c, t, onMove, onRemove }: { entry: Candidate; index: number; count: number; c: Colors; t: typeof en; onMove: (index: number, step: number) => void; onRemove: (id: string) => void }) {
+function ChosenRow({ entry, index, count, c, t, ribbonStyle, onMove, onRemove }: { entry: Candidate; index: number; count: number; c: Props['c']; t: typeof en; ribbonStyle: string; onMove: (index: number, step: number) => void; onRemove: (id: string) => void }) {
     // Stretched to the row, so the icon-only remove button is as tall as the
     // arrow buttons beside it, whose height comes from their text line.
     const smallBtn = (label: import('react').ReactNode, title: string, disabled: boolean, onClick: () => void) => h('button', {
@@ -66,7 +62,8 @@ function ChosenRow({ entry, index, count, c, t, onMove, onRemove }: { entry: Can
         },
     },
         h('span', { style: { width: '18px', color: c.textDim, fontSize: '11px', flexShrink: 0 } }, index + 1),
-        iconOf(entry.id),
+        h('span', { style: { display: 'flex', flexShrink: 0, width: 20, height: 20, color: iconColorForTool(entry.id) || 'inherit' } },
+            toolIcon(entry.id, ribbonStyle, c.light)),
         h('span', { style: { flex: 1, minWidth: 0, fontSize: '12.5px', color: c.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
             entry.label),
         h('span', { style: { fontSize: '11px', color: c.textDim, flexShrink: 0 } }, entry.tabLabel),
@@ -76,7 +73,7 @@ function ChosenRow({ entry, index, count, c, t, onMove, onRemove }: { entry: Can
     );
 }
 
-export const QuickAccessPane = ({ quickAccess, setQuickAccess, c, t }: Props) => {
+export const QuickAccessPane = ({ quickAccess, setQuickAccess, ribbonStyle = 'colorful', c, t }: Props) => {
     const candidates = useMemo(() => quickAccessCandidates(t), [t]);
     const chosenIds = resolveQuickAccess(quickAccess, candidates);
     const byId = useMemo(() => new Map(candidates.map(entry => [entry.id, entry])), [candidates]);
@@ -111,7 +108,7 @@ export const QuickAccessPane = ({ quickAccess, setQuickAccess, c, t }: Props) =>
                     }, t.settings.quickAccessEmpty)
                     : chosen.map((entry, index) => h(ChosenRow, {
                         key: entry.id,
-                        entry, index, count: chosen.length, c, t,
+                        entry, index, count: chosen.length, c, t, ribbonStyle,
                         onMove: move,
                         onRemove: (id) => setQuickAccess(chosenIds.filter(x => x !== id)),
                     }))

@@ -4,7 +4,7 @@ import type { DockGroup, DockTab as Tab } from './treeUtils.js';
 declare const React: typeof import('react');
 const { createElement: h, useState, useRef, useCallback, useEffect } = React;
 import { HelpButton } from '../ui/HelpButton.js';
-import { ICONS, iconColorForTool } from '../Toolbar.js';
+import { toolIcon, iconColorForTool } from '../Toolbar.js';
 import { attachTabWheelScroll } from './tabWheel.js';
 import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
@@ -12,19 +12,16 @@ import { useWindowProgressTitle } from '../windows/windowProgress.js';
 import type { WindowProgressWords } from '../windows/windowProgress.js';
 import { WindowVisibilityProvider } from '../windows/windowVisibility.js';
 
-// Mini tool icon for a docking tab. Scaled to 14px to sit beside
-// the tab title. In colorful mode it wears the tool's group hue; otherwise it
-// inherits the surrounding text color. Returns null for tools with no icon.
-export function TabIcon({ toolId, colorful, dim }: { toolId: string; colorful: boolean; dim?: boolean }) {
-  const icon = (ICONS as Record<string, ReactNode>)[toolId];
+export function TabIcon({ toolId, ribbonStyle, light, dim }: { toolId: string; ribbonStyle: string; light: boolean; dim?: boolean }) {
+  const icon = toolIcon(toolId, ribbonStyle, light, 14);
   if (!icon) return null;
-  const tint = colorful ? iconColorForTool(toolId) : null;
+  const tint = iconColorForTool(toolId, ribbonStyle);
   return h('span', {
     style: {
-      display: 'flex', flexShrink: 0, width: 14, height: 14, overflow: 'hidden',
-      color: tint || 'inherit', opacity: tint ? (dim ? 0.85 : 1) : (dim ? 0.7 : 0.9)
+      display: 'flex', flexShrink: 0, height: 14, color: tint || 'inherit',
+      opacity: ribbonStyle === 'minimalist' ? (dim ? 0.7 : 0.9) : (dim ? 0.85 : 1),
     }
-  }, h('span', { style: { display: 'flex', flexShrink: 0, transform: 'scale(0.7)', transformOrigin: 'top left' } }, icon));
+  }, icon);
 }
 
 /** Ellipsize only the name. The counter keeps its width in tabs, menus and floating headers. */
@@ -74,7 +71,6 @@ type Props = { node: DockGroup; c: Palette; dragActive: boolean; dragSrcGroupId?
   helpAnchorFor?: (id: string) => string; locale: string;
   t: { docking?: { allTabs?: string; close?: string }; windowTitles?: Record<string, string>; windowChrome: ChromeWords }; ribbonStyle?: string };
 export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, runsInBackground, helpAnchorFor, locale, t, ribbonStyle = 'colorful' }: Props) {
-  const colorful = ribbonStyle !== 'minimalist';
   const [hovZone,     setHovZone]     = useState<string | null>(null);
   const [insertAtIdx, setInsertAtIdx] = useState(-1);  // insertion cursor for same-group reorder
   const [overflowing, setOverflowing] = useState(false);  // tabs exceed the strip width
@@ -227,7 +223,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
             displayTitle: titleFor(tab),
             words: t.windowChrome,
             isActive: idx === node.activeTab,
-            c, colorful,
+            c, ribbonStyle,
             showInsertBefore: isSameGroupDrag && insertAtIdx === idx,
             showInsertAfter:  isSameGroupDrag && insertAtIdx === node.tabs.length && idx === node.tabs.length - 1,
             accentColor: c.accent,
@@ -286,7 +282,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
               onMouseEnter: (e) => { if (idx !== node.activeTab) e.currentTarget.style.background = c.hover; },
               onMouseLeave: (e) => { if (idx !== node.activeTab) e.currentTarget.style.background = 'transparent'; }
             },
-              h(TabIcon, { toolId: tab.toolId, colorful, dim: idx !== node.activeTab }),
+              h(TabIcon, { toolId: tab.toolId, ribbonStyle, light: c.light, dim: idx !== node.activeTab }),
               h(OverflowTabTitle, { tab, title: titleFor(tab), words: t.windowChrome }),
               h('span', {
                 onClick: (e) => { e.stopPropagation(); onTabClose(tab.id); },
@@ -418,7 +414,7 @@ function OverflowTabTitle({ tab, title, words }: { tab: Tab; title: string; word
     h(WindowTitle, { title, progress: progress.short }));
 }
 
-function DockTab({ tab, idx, isActive, c, colorful, displayTitle, words, showInsertBefore, showInsertAfter, accentColor, onClick, onClose, onDragStart }: { tab: Tab; idx: number; isActive: boolean; c: Palette; colorful: boolean; displayTitle: string; words: ChromeWords; showInsertBefore: boolean; showInsertAfter: boolean; accentColor?: string; onClick: () => void; onClose: () => void; onDragStart: (event: MouseEvent) => void }) {
+function DockTab({ tab, idx, isActive, c, ribbonStyle, displayTitle, words, showInsertBefore, showInsertAfter, accentColor, onClick, onClose, onDragStart }: { tab: Tab; idx: number; isActive: boolean; c: Palette; ribbonStyle: string; displayTitle: string; words: ChromeWords; showInsertBefore: boolean; showInsertAfter: boolean; accentColor?: string; onClick: () => void; onClose: () => void; onDragStart: (event: MouseEvent) => void }) {
   const [hov,      setHov]      = useState(false);
   const pendingDragRef = useRef<(() => void) | null>(null);
   const progress = useWindowProgressTitle(tab.id, displayTitle, words);
@@ -479,7 +475,7 @@ function DockTab({ tab, idx, isActive, c, colorful, displayTitle, words, showIns
     }
   },
     insertLine,
-    h(TabIcon, { toolId: tab.toolId, colorful, dim: !isActive }),
+    h(TabIcon, { toolId: tab.toolId, ribbonStyle, light: c.light, dim: !isActive }),
     h(WindowTitle, { title: displayTitle, progress: progress.short }),
     h(TabClose, { c, title: words.close, visible: hov || isActive, onClose }),
   );

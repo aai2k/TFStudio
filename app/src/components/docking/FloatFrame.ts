@@ -82,7 +82,6 @@ export function FloatFrame({
 }: { c: Palette; t: Words; toolId: string; title: string; progress?: { short: string; description: string }; locale: string; ribbonStyle?: string; win: FloatWindow | null;
     helpAnchor?: string | null; onDock: () => void; onClose: () => void; onDragOver?: (point: Point) => void;
     onDrop?: (point: Point) => void; children?: ReactNode }) {
-    const colorful = ribbonStyle !== 'minimalist';
     const dk = (t && t.docking) || {};
     const [isMaximized, setIsMaximized] = useState(false);
 
@@ -171,7 +170,7 @@ export function FloatFrame({
                     padding: '0 12px', minWidth: 0, color: c.text,
                 }
             },
-                h(TabIcon, { toolId, colorful }),
+                h(TabIcon, { toolId, ribbonStyle, light: c.light }),
                 h(WindowTitle, { title, progress: progress?.short ?? '' })
             ),
 

@@ -53,11 +53,13 @@ export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, r
     h(Row, { c, label: t.settings.ribbonStyle, hint: t.settings.ribbonStyleHint },
       h('select', {
         value: ribbonStyle || 'colorful',
+        'aria-label': t.settings.ribbonStyle,
         onChange: (e: import('react').ChangeEvent<HTMLSelectElement>) => setRibbonStyle && setRibbonStyle(e.target.value),
         style: selectStyle(c),
       },
         h('option', { value: 'colorful' }, t.settings.ribbonColorful),
-        h('option', { value: 'minimalist' }, t.settings.ribbonMinimalist)
+        h('option', { value: 'minimalist' }, t.settings.ribbonMinimalist),
+        h('option', { value: 'multicolor' }, t.settings.ribbonMulticolor)
       )
     )
   );

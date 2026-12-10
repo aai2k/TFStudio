@@ -94,8 +94,7 @@ export function useAppSettings(setMessageNotification: (notice: { type: string; 
     const [customThemes,   setCustomThemes]   = useState(() => cachedAppearance().customThemes || {});
     // The third argument is the snapshot a server render of the shell reads.
     const locale = useSyncExternalStore(subscribeLocale, getCurrentLocale, getCurrentLocale);
-    // Ribbon appearance: 'minimalist' (default) keeps ribbon + docking-tab icons
-    // monochrome; 'colorful' tints them by group hue.
+    // Keep the first-launch style monochrome until the user chooses another.
     const [ribbonStyle,    setRibbonStyle]    = useState(
         () => cachedAppearance().ribbonStyle || 'minimalist');
     const [ribbonLayout, setRibbonLayout] = useState(() => readRibbonLayout(cachedAppearance().ribbonLayout));

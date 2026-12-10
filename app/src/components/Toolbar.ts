@@ -1,11 +1,12 @@
 import { useRibbonFit, type RibbonLayout } from './ribbonLayout.js';
 import './ribbonLayout.css';
 import APP_ICON from '../constants/icon.js';
+import { multicolorIcon } from './multicolorIcons.js';
 import { useUpdate } from './ui/UpdateContext.js';
 import { settingsCategoryIds } from './dialogs/settings/categories.js';
 import { environmentGroup, useRibbonEnvironment } from './ribbonEnvironments.js';
 import { isToolAvailable } from './toolAvailability.js';
-import type { CSSProperties, ReactNode, ReactElement, MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
+import type { CSSProperties, ReactNode, ReactElement, SVGProps, MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { useAppSettings } from '../hooks/useAppSettings.js';
 import type { electronApi } from '../backend/electronApi.js';
 
@@ -43,7 +44,7 @@ const L   = (x1: number, y1: number, x2: number, y2: number, w?: number) => h('l
 const C   = (cx: number, cy: number, r: number, sw?: number) => h('circle', { cx, cy, r, stroke: 'currentColor', strokeWidth: sw || 1.4, fill: 'none' });
 const Cf  = (cx: number, cy: number, r: number) => h('circle', { cx, cy, r, fill: 'currentColor' });
 
-export const ICONS: Record<string, ReactElement> = {
+export const ICONS: Record<string, ReactElement<SVGProps<SVGSVGElement>>> = {
     'new-design':     I([ R(3,2,11,14,1), P('M10 2v4h4'), L(6,9,12,9), L(6,12,12,12) ]),
     'open-project':   I([ P('M3 8h14l-1.5 8H4.5L3 8z'), P('M3 8V6a1 1 0 011-1h4l2 2h5a1 1 0 011 1v0') ]),
     // Import designs: the open folder with an arrow coming in from the top right.
@@ -484,9 +485,16 @@ const TOOL_GROUP: Record<string, keyof typeof GROUP_COLORS> = {
     'about': 'information', 'check-updates': 'information',
 };
 
-// Signature color for a tool's family, or null if unknown. Returning null when
-// not in colorful mode is the caller's responsibility.
-export const iconColorForTool = (id: string) => { const group = TOOL_GROUP[id]; return group ? GROUP_COLORS[group] : null; };
+export function iconColorForTool(id: string, ribbonStyle = 'colorful') {
+    const group = TOOL_GROUP[id];
+    return group && ribbonStyle === 'colorful' ? GROUP_COLORS[group] : null;
+}
+
+export function toolIcon(id: string, ribbonStyle: string, light: boolean, size = 20) {
+    const icon = ribbonStyle === 'multicolor' ? multicolorIcon(id, light) : ICONS[id];
+    if (!icon || size === 20) return icon;
+    return React.cloneElement(icon, { width: Number(icon.props.width) * size / 20, height: size });
+}
 
 // ── Ribbon tabs (locale-driven) ───────────────────────────────────────────────
 //
@@ -608,14 +616,13 @@ function runMenuAction(action: string, onMenuAction: (action: string) => void) {
 
 // ── Ribbon button ─────────────────────────────────────────────────────────────
 
-function RibbonBtn({ id, label, title, active, disabled, c, onClick, iconColor }: { id: string; label: string; title: string; active: boolean; disabled: boolean; c: Colors; onClick: () => void; iconColor: string | null }) {
+function RibbonBtn({ id, label, title, active, disabled, c, onClick, ribbonStyle }: { id: string; label: string; title: string; active: boolean; disabled: boolean; c: Colors; onClick: () => void; ribbonStyle: string }) {
     const [hov, setHov] = useState(false);
-    const icon = ICONS[id];
-    // In colorful mode the icon wears its family hue (label keeps the button's
-    // text/accent color). Disabled icons fall back to the dim text color.
-    const iconTint = iconColor ? (disabled ? c.textDim : iconColor) : null;
+    const icon = toolIcon(id, ribbonStyle, c.light);
+    const iconTint = disabled ? c.textDim : iconColorForTool(id, ribbonStyle);
     return h('button', {
         className: 'tf-ribbon-command',
+        'data-icon-style': ribbonStyle,
         title: title || label,
         disabled: !!disabled,
         onClick,
@@ -633,7 +640,6 @@ function RibbonBtn({ id, label, title, active, disabled, c, onClick, iconColor }
             fontSize: 10, fontFamily: 'system-ui, -apple-system, sans-serif',
             lineHeight: 1,
             outline: 'none', flexShrink: 0,
-            opacity: disabled ? 0.4 : 1,
             transition: 'background-color 0.1s'
         }
     },
@@ -641,7 +647,6 @@ function RibbonBtn({ id, label, title, active, disabled, c, onClick, iconColor }
             style: {
                 display: 'flex',
                 color: iconTint || 'inherit',
-                filter: hov && iconTint ? 'brightness(1.25)' : 'none',
                 transition: 'color 0.1s, filter 0.1s'
             }
         }, icon || h('div', { style: { width: 20, height: 20 } })),
@@ -814,7 +819,7 @@ export function searchRibbon(tabs: RibbonTab[], query: string) {
     return hits.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label)).slice(0, 8);
 }
 
-function RibbonSearch({ c, t, tabs, onPick }: { c: Colors; t: Locale; tabs: RibbonTab[]; onPick: (hit: SearchHit) => void }) {
+function RibbonSearch({ c, t, tabs, ribbonStyle, onPick }: { c: Colors; t: Locale; tabs: RibbonTab[]; ribbonStyle: string; onPick: (hit: SearchHit) => void }) {
     const [query, setQuery] = useState('');
     const [open, setOpen] = useState(false);
     const [cursor, setCursor] = useState(0);
@@ -917,8 +922,8 @@ function RibbonSearch({ c, t, tabs, onPick }: { c: Colors; t: Locale; tabs: Ribb
                     fontFamily: 'system-ui, -apple-system, sans-serif',
                 }
             },
-                h('span', { style: { display: 'flex', flexShrink: 0, color: iconColorForTool(hit.id) || 'inherit' } },
-                    ICONS[hit.id] || h('div', { style: { width: 20, height: 20 } })),
+                h('span', { style: { display: 'flex', flexShrink: 0, width: 20, color: iconColorForTool(hit.id) || 'inherit' } },
+                    toolIcon(hit.id, ribbonStyle, c.light)),
                 h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, hit.label),
                 h('span', { style: { color: c.textDim, fontSize: 10.5, flexShrink: 0 } }, hit.tabLabel)
             )
@@ -970,7 +975,6 @@ const readCollapsed = () => {
 export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = 'colorful', ribbonLayout = 'classic', gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; ribbonLayout?: RibbonLayout; gamesUnlocked?: boolean }) {
     const ribbonEnvironment = useRibbonEnvironment();
     const tabs = makeTabs(t, ribbonEnvironment.environment);
-    const colorful = ribbonStyle !== 'minimalist';
 
     const [activeTab, setActiveTab] = useState(readTab);
     const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -1019,7 +1023,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
     const renderCommand = (b: RibbonItem) => h(RibbonBtn, {
         key: b.id, id: b.id, label: b.label, title: b.title,
         active: false, disabled: b.disabled, c,
-        iconColor: colorful ? iconColorForTool(b.id) : null,
+        ribbonStyle,
         onClick: () => (b.action ? runAction(b.action) : onToolAction(b.id)),
     });
 
@@ -1063,7 +1067,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
             h('div', { style: { flex: 1, minWidth: 8 } }),
 
             h(RibbonSearch, {
-                c, t, tabs,
+                c, t, tabs, ribbonStyle,
                 // Run the tool, and move to its tab so the button it came from
                 // is where the eye lands next.
                 onPick: (hit) => {
