@@ -15,7 +15,7 @@ type Colors = Settings['c'];
 type Locale = Settings['t'];
 type RibbonItem = { id: string; label: string; title: string; action?: string; disabled: boolean };
 type CommandStack = { stack: 'always' | 'overflow'; items: RibbonItem[] };
-type RibbonGroupModel = { key: string; label: string; items: RibbonItem[]; columns?: (RibbonItem | CommandStack)[] };
+type RibbonGroupModel = { key: string; label: string; items: RibbonItem[]; columns: (RibbonItem | CommandStack)[] };
 type RibbonTab = { key: string; label: string; groups: RibbonGroupModel[] };
 type SearchHit = RibbonItem & { rank: number; tabKey: string; tabLabel: string };
 type MenuItem = { type?: 'sep'; label?: string; action?: string; shortcut?: string; children?: MenuItem[] };
@@ -996,7 +996,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
 
     const tab = tabs.find(x => x.key === activeTab) || tabs[0]!;
 
-    const barRef = useRibbonFit(ribbonLayout, tab.key, collapsed, t, ribbonEnvironment.environment?.count);
+    const barRef = useRibbonFit(ribbonLayout, tab.key, collapsed, t);
 
     // Checking for updates is the ribbon's own business: the shared check is
     // already in context here, so the menu runs it rather than routing an action
@@ -1110,7 +1110,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                     c,
                     isLast: gi === tab.groups.length - 1,
                 },
-                    (group.columns ?? group.items).map(column => 'stack' in column
+                    group.columns.map(column => 'stack' in column
                         ? h('div', { key: column.items[0]!.id, 'data-command-stack': column.stack }, column.items.map(renderCommand))
                         : renderCommand(column))
                 )

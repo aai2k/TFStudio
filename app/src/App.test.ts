@@ -106,6 +106,8 @@ describe("the copied shell with a mocked backend", () => {
     });
     const button = (id: string) => document.querySelector(`[data-tour="ribbon-button-${id}"]`) as HTMLButtonElement;
     await waitFor(() => expect(button("design-editor")).toBeTruthy());
+    expect(button("environment-previous").disabled).toBe(true);
+    expect(button("environment-next").disabled).toBe(true);
     expect(button("design-editor").disabled).toBe(false);
     expect(button("material-editor").disabled).toBe(false);
     const notCopied = Object.entries(WINDOW_REGISTRY).find(([id, entry]) => !("component" in entry) && button(id))?.[0];

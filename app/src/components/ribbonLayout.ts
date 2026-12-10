@@ -22,7 +22,7 @@ function fitRibbon(bar: HTMLElement) {
     }
 }
 
-export function useRibbonFit(layout: RibbonLayout, tab: string, collapsed: boolean, t: typeof en, environmentCount?: number) {
+export function useRibbonFit(layout: RibbonLayout, tab: string, collapsed: boolean, t: typeof en) {
     const ref = React.useRef<HTMLDivElement>(null);
     React.useLayoutEffect(() => {
         const bar = ref.current;
@@ -36,6 +36,6 @@ export function useRibbonFit(layout: RibbonLayout, tab: string, collapsed: boole
             document.fonts?.removeEventListener('loadingdone', fit);
             for (const column of bar.querySelectorAll('[data-stacked]')) column.removeAttribute('data-stacked');
         };
-    }, [layout, tab, collapsed, t, environmentCount]);
+    }, [layout, tab, collapsed, t]);
     return ref;
 }

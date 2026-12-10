@@ -1,31 +1,21 @@
-/**
- * The Environment group of the Setup ribbon: the Environments button, and on
- * a design with more than one environment Previous and Next, which step the
- * current environment (windows/design/environments/currentEnvironment.js).
- */
 import { DesignContext } from '../state/DesignContext.js';
-import { hasEnvironments } from '../utils/environments/environments.js';
 import { useCurrentEnvironment } from './windows/design/environments/currentEnvironment.js';
 declare const React: typeof import('react');
 
-/**
- * The group as makeTabs lays it out. `environment` is `{ number, count }`,
- * the current environment's place, on a design with more than one, and null
- * otherwise; with it the group holds Previous and Next as well, each off at
- * its end of the list, and its caption names the current environment. `btn`
- * is makeTabs' button builder.
- */
+/** Navigation stays visible at the ends of the list and when the design has only its base environment. */
 export function environmentGroup<T extends object>(tb: { groups: { environments: string }; environmentCaption: (number: number, count: number) => string }, btn: (id: string, action?: string) => T, environment: { number: number; count: number } | null | undefined) {
-    if (!environment) return { key: 'environments', label: tb.groups.environments, items: [btn('environments')] };
-    const { number, count } = environment;
+    const { number, count } = environment ?? { number: 1, count: 1 };
+    const manage = btn('environments');
+    const arrows = [
+        { ...btn('environment-previous', 'environment-previous'), disabled: number <= 1 },
+        { ...btn('environment-next', 'environment-next'), disabled: number >= count },
+    ];
     return {
         key: 'environments',
-        label: tb.environmentCaption(number, count),
-        items: [
-            btn('environments'),
-            { ...btn('environment-previous', 'environment-previous'), disabled: number === 1 },
-            { ...btn('environment-next', 'environment-next'), disabled: number === count },
-        ],
+        label: count > 1 ? tb.environmentCaption(number, count) : tb.groups.environments,
+        // Search and Quick Access only list navigation when there are alternatives.
+        items: count > 1 ? [manage, ...arrows] : [manage],
+        columns: [manage, { stack: 'always' as const, items: arrows }],
     };
 }
 
@@ -39,7 +29,7 @@ export function useRibbonEnvironment() {
     const design = React.useContext(DesignContext)?.design;
     const current = useCurrentEnvironment(design);
     return {
-        environment: hasEnvironments(design) ? { number: current.number, count: current.count } : null,
+        environment: { number: current.number, count: current.count },
         actions: {
             'environment-previous': () => current.step(-1),
             'environment-next': () => current.step(1),
