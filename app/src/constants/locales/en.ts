@@ -373,7 +373,7 @@ export default {
     ribbonColorful: 'Colorful (one color per tool group)',
     ribbonMinimalist: 'Minimalist (monochrome)',
     ribbonMulticolor: 'Multicolor (individually colored details)',
-    ribbonStyleHint: 'Applies to the ribbon, quick access, and tool tabs.',
+    ribbonStyleHint: 'Applies to the ribbon and tool tabs.',
     language: 'Language',
     updateCheck: 'Check for updates on startup',
     updateCheckHint: 'Ask GitHub once at startup whether a newer release exists and show a notice if so. Nothing is downloaded or installed automatically.',

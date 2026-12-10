@@ -374,7 +374,7 @@ const locale: LocaleShape<typeof en> = {
     ribbonColorful: '彩色（按工具组着色）',
     ribbonMinimalist: '极简（单色）',
     ribbonMulticolor: '多色（图标细节分别着色）',
-    ribbonStyleHint: '应用于功能区、快速访问工具栏和工具选项卡。',
+    ribbonStyleHint: '应用于功能区和工具选项卡。',
     language: '语言',
     updateCheck: '启动时检查更新',
     updateCheckHint: '启动时向 GitHub 询问一次是否有新版本，若有则显示提示。不会自动下载或安装任何内容。',

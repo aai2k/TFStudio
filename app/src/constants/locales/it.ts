@@ -375,7 +375,7 @@ const locale: LocaleShape<typeof en> = {
     ribbonColorful: 'A colori (un colore per gruppo)',
     ribbonMinimalist: 'Minimale (monocromatico)',
     ribbonMulticolor: 'Multicolore (dettagli di colori diversi)',
-    ribbonStyleHint: 'Si applica alla barra multifunzione, alla barra di accesso rapido e alle schede degli strumenti.',
+    ribbonStyleHint: 'Si applica alla barra multifunzione e alle schede degli strumenti.',
     language: 'Lingua',
     updateCheck: "Controlla gli aggiornamenti all'avvio",
     updateCheckHint: "Chiede a GitHub una volta all'avvio se esiste una release più recente e in tal caso mostra un avviso. Nulla viene scaricato o installato automaticamente.",

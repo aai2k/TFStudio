@@ -5,7 +5,7 @@
 
 import { UpdateBadge } from './ui/UpdateBadge.js';
 import { useUpdate } from './ui/UpdateContext.js';
-import { toolIcon } from './Toolbar.js';
+import { ICONS } from './Toolbar.js';
 import { DEFAULT_QUICK_ACCESS } from './dialogs/settings/QuickAccessPane.js';
 import { tablerIcon } from './ui/tablerIcons.js';
 import type { ReactNode } from 'react';
@@ -35,7 +35,7 @@ function QuickBtn({ title, c, onClick, icon }: { title?: string; c: Colors; onCl
   }, icon);
 }
 
-export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAccess, ribbonStyle = 'minimalist', onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction?: (id: string) => void; quickAccess: string[]; ribbonStyle?: string; onRefreshAll?: () => void }) {
+export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAccess, onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction?: (id: string) => void; quickAccess: string[]; onRefreshAll?: () => void }) {
   // Which tools sit here is a preference; the shipped list stands until the user
   // changes it. An empty list is a choice and is left empty.
   const quickTools = Array.isArray(quickAccess) ? quickAccess : DEFAULT_QUICK_ACCESS;
@@ -100,7 +100,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
         style: { display: 'flex', alignItems: 'center', gap: 1, WebkitAppRegion: 'no-drag' }
       },
         quickTools.map(id => React.createElement(QuickBtn, {
-          key: id, c, icon: toolIcon(id, ribbonStyle, c.light),
+          key: id, c, icon: ICONS[id],
           title: (t?.toolbar?.tooltips as Record<string, string>)?.[id],
           onClick: () => onToolAction?.(id)
         }))
