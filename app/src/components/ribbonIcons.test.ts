@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { getPalette } from '../constants/colorPalettes.ts';
 import { getLocale } from '../constants/locales/index.js';
-import { iconColorForTool, makeTabs, Toolbar, toolIcon } from './Toolbar.js';
+import { toolIcon } from './ribbonIcons.js';
+import { iconColorForTool, makeTabs, Toolbar } from './Toolbar.js';
 import { AppearancePane } from './dialogs/settings/AppearancePane.js';
 import { TabIcon } from './docking/TabGroup.js';
 
@@ -31,6 +32,23 @@ it('supplies individually painted artwork for every ribbon command, including bo
     }
     const pillars = container.querySelectorAll('[data-tool="layer-thicknesses"] path[fill]');
     expect(new Set(Array.from(pillars, pillar => pillar.getAttribute('fill'))).size).toBe(4);
+});
+
+it('uses the same drawing for every command in Minimalist, Colorful and Multicolor', () => {
+    const commands = makeTabs(t, { number: 2, count: 3 }).flatMap(tab => tab.groups.flatMap(group => group.items));
+    const { container } = render(h('div', null, ...commands.map(({ id }) =>
+        h('div', { key: id, 'data-tool': id }, ...['minimalist', 'colorful', 'multicolor'].map(style =>
+            toolIcon(id, style, true))))));
+    const geometry = (svg: SVGElement) => [...svg.querySelectorAll('path, circle, rect, line, polygon')].map(part =>
+        [part.tagName, ...['d', 'cx', 'cy', 'r', 'x', 'y', 'width', 'height', 'x1', 'x2', 'y1', 'y2',
+            'points', 'stroke-width', 'transform'].map(name => part.getAttribute(name))]);
+    for (const cell of container.querySelectorAll('[data-tool]')) {
+        const [minimalist, colorful, multicolor] = cell.querySelectorAll('svg');
+        const reference = geometry(multicolor!);
+        expect(reference.length, cell.getAttribute('data-tool')!).toBeGreaterThan(0);
+        expect(geometry(minimalist!)).toEqual(reference);
+        expect(geometry(colorful!)).toEqual(reference);
+    }
 });
 
 it('keeps gradient references local to each full-size and docking icon', () => {

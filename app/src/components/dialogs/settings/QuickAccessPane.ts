@@ -4,7 +4,8 @@
 // The list is kept in the portable preferences file rather than settings.json,
 // so a reinstall does not take a customised title bar with it.
 
-import { ICONS, makeTabs } from '../../Toolbar.js';
+import { toolIcon } from '../../ribbonIcons.js';
+import { makeTabs } from '../../Toolbar.js';
 import { Row, buttonStyle, selectStyle } from './ui.js';
 import { tablerIcon } from '../../ui/tablerIcons.js';
 import type { Colors } from './ui.js';
@@ -63,7 +64,7 @@ function ChosenRow({ entry, index, count, c, t, onMove, onRemove }: { entry: Can
     },
         h('span', { style: { width: '18px', color: c.textDim, fontSize: '11px', flexShrink: 0 } }, index + 1),
         h('span', { style: { display: 'flex', flexShrink: 0, width: 20, height: 20, color: c.text } },
-            ICONS[entry.id]),
+            toolIcon(entry.id)),
         h('span', { style: { flex: 1, minWidth: 0, fontSize: '12.5px', color: c.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
             entry.label),
         h('span', { style: { fontSize: '11px', color: c.textDim, flexShrink: 0 } }, entry.tabLabel),

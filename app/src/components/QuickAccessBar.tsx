@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ICONS, useRibbonCommands, type RibbonItem } from './Toolbar.js';
+import { toolIcon } from './ribbonIcons.js';
+import { useRibbonCommands, type RibbonItem } from './Toolbar.js';
 import { observeResize } from './ui/observeResize.js';
 import { tablerIcon } from './ui/tablerIcons.js';
 import type en from '../constants/locales/en.js';
@@ -47,7 +48,7 @@ function Overflow({ items, run, label }: {
                     details.current!.open = false;
                     trigger.current?.focus();
                     run(item);
-                }}>{ICONS[item.id]}<span>{item.label}</span></button>)}
+                }}>{toolIcon(item.id)}<span>{item.label}</span></button>)}
         </div>
     </details>;
 }
@@ -68,7 +69,7 @@ export function QuickAccessBar({ ids, t, onToolAction, onMenuAction }: Props) {
     const count = pinned.length <= slots ? pinned.length : Math.max(0, slots - 1);
     return <div ref={row} className="tf-quick-access" style={{ gridAutoColumns: slotWidth - 1 }}>
         {pinned.slice(0, count).map(item => <button key={item.id} title={item.title || item.label}
-            disabled={item.disabled} onClick={() => runCommand(item)}>{ICONS[item.id]}</button>)}
+            disabled={item.disabled} onClick={() => runCommand(item)}>{toolIcon(item.id)}</button>)}
         {count < pinned.length && <Overflow items={pinned.slice(count)} run={runCommand} label={t.titleBar.moreCommands} />}
     </div>;
 }

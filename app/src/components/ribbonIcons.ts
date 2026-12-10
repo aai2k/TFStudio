@@ -12,6 +12,16 @@ const darkInks: typeof lightInks = {
     '--icon-violet': '#c69bff', '--icon-coral': '#ff829c', '--icon-amber': '#ffb42c',
     '--icon-green': '#62d59d', '--icon-knockout': '#30353a',
 };
+// In the one-ink styles the parent supplies the foreground, including the
+// family tint in Colorful. Tonal steps keep adjoining fills distinguishable.
+const paper = 'var(--tf-panel, Canvas)';
+const midtone = `color-mix(in srgb, currentColor 67%, ${paper})`;
+const monoInks = {
+    '--icon-ink': 'currentColor', '--icon-blue': 'currentColor', '--icon-red': midtone,
+    '--icon-teal': 'currentColor', '--icon-violet': 'currentColor', '--icon-coral': midtone,
+    '--icon-amber': 'currentColor', '--icon-green': midtone, '--icon-knockout': paper,
+    '--mono-paper': paper, '--mono-middle': midtone, '--mono-solid': 'currentColor',
+};
 const ink = 'var(--icon-ink)', blue = 'var(--icon-blue)', teal = 'var(--icon-teal)';
 const violet = 'var(--icon-violet)', coral = 'var(--icon-coral)', amber = 'var(--icon-amber)', green = 'var(--icon-green)';
 const knockout = 'var(--icon-knockout)';
@@ -28,8 +38,8 @@ const folderFront = fill('M2 8h16l-2 8H4a1.1 1.1 0 0 1-1.1-.9z', teal);
 const folderEdge = line('M2 8h16l-2 8H4a1.1 1.1 0 0 1-1.1-.9z', ink, 1.15);
 const disk = [
     fill('M3 2.5h11.3L17.5 6v10.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Z', blue),
-    fill('M5 2.5h7v4.7H5z', '#d2ecff'), fill('M9.8 2.5h1.6v3.4H9.8z', '#41607c'),
-    fill('M5 10h9.5v7.5H5z', '#f0f3f6'),
+    fill('M5 2.5h7v4.7H5z', 'var(--mono-paper, #d2ecff)'), fill('M9.8 2.5h1.6v3.4H9.8z', 'var(--mono-solid, #41607c)'),
+    fill('M5 10h9.5v7.5H5z', 'var(--mono-paper, #f0f3f6)'),
 ];
 const sheet = [
     fill('M4 2h7.7L16 6.4V18H4z', ink, .08),
@@ -53,12 +63,12 @@ function Chromaticity() {
     return h('g', null,
         h('defs', null,
             h('linearGradient', { id: id + 'xy' },
-                h('stop', { stopColor: '#5952dc' }), h('stop', { offset: '.3', stopColor: '#3885d4' }),
-                h('stop', { offset: '.6', stopColor: '#f3bd55' }), h('stop', { offset: '1', stopColor: '#ef5943' })),
+                h('stop', { stopColor: 'var(--mono-solid, #5952dc)' }), h('stop', { offset: '.3', stopColor: 'var(--mono-middle, #3885d4)' }),
+                h('stop', { offset: '.6', stopColor: 'var(--mono-middle, #f3bd55)' }), h('stop', { offset: '1', stopColor: 'var(--mono-solid, #ef5943)' })),
             h('linearGradient', { id: id + 'green', x1: '0%', y1: '25%', x2: '0%', y2: '90%' },
-                h('stop', { stopColor: '#4cc583' }), h('stop', { offset: '1', stopColor: '#4cc583', stopOpacity: 0 }))),
+                h('stop', { stopColor: 'var(--mono-middle, #4cc583)' }), h('stop', { offset: '1', stopColor: 'var(--mono-middle, #4cc583)', stopOpacity: 0 }))),
         line('M1.5 2.2v16.3h17', ink, 1.15), fill(locus, `url(#${id}xy)`), fill(locus, `url(#${id}green)`), line(locus, ink, .9),
-        dot(9.8, 10.9, 1.65, '#fff'), dot(9.8, 10.9, .92, '#24394f'));
+        dot(9.8, 10.9, 1.65, 'var(--mono-paper, #fff)'), dot(9.8, 10.9, .92, 'var(--mono-solid, #24394f)'));
 }
 
 function CoatedLens() {
@@ -66,20 +76,20 @@ function CoatedLens() {
     return h('g', null,
         h('defs', null,
             h('radialGradient', { id, cx: '29%', cy: '22%', r: '84%' },
-                h('stop', { stopColor: '#e8ffff' }), h('stop', { offset: '.27', stopColor: '#82ded5' }),
-                h('stop', { offset: '.58', stopColor: '#318aaf' }), h('stop', { offset: '.83', stopColor: '#4f52a5' }),
-                h('stop', { offset: '1', stopColor: '#9e77c0' }))),
+                h('stop', { stopColor: 'var(--mono-paper, #e8ffff)' }), h('stop', { offset: '.27', stopColor: 'var(--mono-middle, #82ded5)' }),
+                h('stop', { offset: '.58', stopColor: 'var(--mono-middle, #318aaf)' }), h('stop', { offset: '.83', stopColor: 'var(--mono-solid, #4f52a5)' }),
+                h('stop', { offset: '1', stopColor: 'var(--mono-middle, #9e77c0)' }))),
         dot(10, 10, 8, `url(#${id})`), ring(10, 10, 8, ink, 1.2),
-        line('M5.1 8.2a5.7 5.7 0 0 1 4-4.1', '#fff', 1.55),
-        line('M10.8 15.8a6.6 6.6 0 0 0 4.6-3.1', '#b6b9f4', 1.05));
+        line('M5.1 8.2a5.7 5.7 0 0 1 4-4.1', 'var(--mono-paper, #fff)', 1.55),
+        line('M10.8 15.8a6.6 6.6 0 0 0 4.6-3.1', 'var(--mono-middle, #b6b9f4)', 1.05));
 }
 
 const artwork: Record<string, ReactElement[]> = {
     'new-design': [...sheet, line('M6.4 8.8h5.3', blue, 1.3), line('M9.6 10.8v4.7m-2.35-2.35h4.7', teal, 1.75)],
     'open-project': [folderBack, folderFront, folderEdge],
     'import-designs': [folderBack, folderFront, folderEdge, line('M15.3 1.8v6.8m-2.7-2.7 2.7 2.7L18 5.9', teal, 2)],
-    'save': [...disk, line('M7 12.6h5.3m-5.3 2.6h3.2', '#497393', 1.2)],
-    'save-as': [...disk, line('M9.7 11.3v4.9m-2.45-2.45h4.9', '#087967', 1.9)],
+    'save': [...disk, line('M7 12.6h5.3m-5.3 2.6h3.2', 'var(--mono-solid, #497393)', 1.2)],
+    'save-as': [...disk, line('M9.7 11.3v4.9m-2.45-2.45h4.9', 'var(--mono-solid, #087967)', 1.9)],
     'undo': [line('M7.3 4 3.2 8.1l4.1 4.1M3.3 8.1H12a4.5 4.5 0 0 1 0 9H9', 'currentColor', 1.8)],
     'redo': [line('m12.7 4 4.1 4.1-4.1 4.1m4-4.1H8a4.5 4.5 0 0 0 0 9h3', 'currentColor', 1.8)],
     'history': [ring(10, 10, 7.5, ink, 1.55), line('M10 5.7v4.5l3 2', teal, 1.8)],
@@ -144,10 +154,10 @@ const artwork: Record<string, ReactElement[]> = {
         line('M2.3 7h3.8v5h3.9V7h4v5h3.7', ink, 1.5),
     ],
     'layer-thicknesses': [
-        fill('M2.4 9h3v7.8h-3z', '#00a5c8'),
-        fill('M6.4 3.4h3v13.4h-3z', '#e8a600'),
-        fill('M10.3 12h3v4.8h-3z', '#2fa84f'),
-        fill('M14.3 6.4h3v10.4h-3z', '#d6289b'),
+        fill('M2.4 9h3v7.8h-3z', 'var(--mono-middle, #00a5c8)'),
+        fill('M6.4 3.4h3v13.4h-3z', 'var(--mono-solid, #e8a600)'),
+        fill('M10.3 12h3v4.8h-3z', 'var(--mono-middle, #2fa84f)'),
+        fill('M14.3 6.4h3v10.4h-3z', 'var(--mono-solid, #d6289b)'),
         line('M2 17.2h16', ink, 1.2),
     ],
     'plot-engine': [axes, line('m4.2 13.2 4.2-4.9 3.2 2.3 4.5-6', teal, 1.8), dot(8.4,8.3,1.55,violet), dot(11.6,10.6,1.55,violet), dot(16.1,4.6,1.55,violet)],
@@ -187,7 +197,7 @@ const artwork: Record<string, ReactElement[]> = {
     ],
     'refinement': [
         fill('M8.2 2 10.1 8.1 15.8 10.4 10.1 12.6 8.2 18.6 6.2 12.6 .8 10.4 6.2 8.1Z', amber),
-        fill('M8.2 5.2 8.2 10.4 3.7 10.4 6.9 9.1Z', '#ffcc52'),
+        fill('M8.2 5.2 8.2 10.4 3.7 10.4 6.9 9.1Z', 'var(--mono-paper, #ffcc52)'),
         fill('M15.9 1.1 16.9 4.1 19.7 5.1 16.9 6.2 15.9 9.1 14.9 6.2 12.1 5.1 14.9 4.1Z', violet),
     ],
     'variator': [line('M2.6 4.7h14.8M2.6 10h14.8M2.6 15.3h14.8', ink, 1.35), dot(6,4.7,2.1,teal), dot(13,10,2.1,violet), dot(8.7,15.3,2.1,teal)],
@@ -269,13 +279,16 @@ const artwork: Record<string, ReactElement[]> = {
     'check-updates': [line('M16.8 10.3a7 7 0 1 1-2.2-5.4l1.5 1.3m.1-3.8v3.9h-3.8', blue, 1.7), line('M9.9 6.7v6.2m-2.6-2.6 2.6 2.6 2.6-2.6', green, 1.65)],
 };
 
-export function multicolorIcon(id: string, light: boolean) {
+export function toolIcon(id: string, ribbonStyle = 'minimalist', light = true, size = 20) {
     const parts = artwork[id];
     if (!parts) return null;
     const width = id === 'stack-formula' ? 28 : 20;
+    const multicolor = ribbonStyle === 'multicolor';
+    const palette = multicolor ? (light ? lightInks : darkInks) : monoInks;
     return h('svg', {
-        className: 'tf-multicolor-icon', 'aria-hidden': true, width, height: 20, viewBox: `0 0 ${width} 20`,
+        className: multicolor ? 'tf-multicolor-icon' : undefined,
+        'aria-hidden': true, width: width * size / 20, height: size, viewBox: `0 0 ${width} 20`,
         fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round',
-        style: { display: 'block', flexShrink: 0, ...(light ? lightInks : darkInks) } as CSSProperties,
+        style: { display: 'block', flexShrink: 0, ...palette } as CSSProperties,
     }, ...parts);
 }
