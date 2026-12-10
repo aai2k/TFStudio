@@ -71,7 +71,7 @@ fn close_optional(a: Option<[f64; 2]>, b: Option<[f64; 2]>) -> bool {
 fn the_range_of_each_built_in_material_matches() {
     let file: File = data("range.json");
     let library = Library::builtin();
-    assert_eq!(file.library.len(), 22);
+    assert_eq!(file.library.len(), library.materials().len());
     for expected in &file.library {
         let got = library.get(&expected.id).unwrap().range_nm();
         assert!(

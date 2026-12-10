@@ -9,6 +9,7 @@ import type { EChartsType } from 'echarts';
 import type { makeCoatingEntry } from '../../../../utils/coatingLibrary/entryModel.js';
 declare const React: typeof import('react');
 type Entry = ReturnType<typeof makeCoatingEntry>;
+export type PreviewPlotSpec = Pick<Entry, 'aoi' | 'bands' | 'polarization'> & { reflectionOnly?: boolean };
 type Spectrum = { lambda: number[]; T: number[]; R: number[]; A: number[]; Ts: number[]; Tp: number[]; Rs: number[]; Rp: number[] };
 type Colors = { text: string; textDim: string; border: string; panel: string };
 type Strings = { band: string; pols: Record<string, string>; previewAt: (angle: number, pol: string) => string; noPreview: string };
@@ -30,12 +31,16 @@ const OBLIQUE_CURVES: [keyof Omit<Spectrum, 'lambda'>, string, string, string][]
     ['Rp', 'Rp', '#ef5350', 'dashed'],
 ];
 
-/** ECharts option for a coating's spectrum at its own angle, the design bands marked and the angle stated. */
-export function buildPreviewOption(spectrum: Spectrum, entry: Entry, c: Colors, ts: Strings, lambdaAxis: string) {
-    const curves = entry.aoi > 0 ? OBLIQUE_CURVES : NORMAL_CURVES;
+export function previewCurves({ aoi, reflectionOnly }: PreviewPlotSpec) {
+    const curves = aoi > 0 ? OBLIQUE_CURVES : NORMAL_CURVES;
+    return reflectionOnly ? curves.filter(([key]) => key.startsWith('R')) : curves;
+}
+
+/** ECharts option for a coating's spectrum, the design bands marked and the angle stated. */
+export function buildPreviewOption(spectrum: Spectrum, entry: PreviewPlotSpec, c: Colors, ts: Strings, lambdaAxis: string) {
     const series = [
         ...dimmedBandSeries((entry.bands as [number, number][]).map(([x0, x1], i) => ({ x0, x1, label: i === 0 ? ts.band : '' })), c),
-        ...curves.map(([key, name, color, dash]) => lineSeries({
+        ...previewCurves(entry).map(([key, name, color, dash]) => lineSeries({
             x: spectrum.lambda, y: spectrum[key].map(value => value * 100), name, color, width: 1.6, dash,
         })),
     ];

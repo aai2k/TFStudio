@@ -34,12 +34,12 @@ export function StackStrip({ entry, c, units, height = 6 }: { entry: Entry; c: {
     // Recoloured when a catalog holding one of the materials changes.
     const catalogRevision = useCatalogRevision();
     const colors = useMemo(() => entryMaterialColors(entry), [entry, catalogRevision]);
-    return h('div', {
+    return h('span', {
         style: {
             display: 'flex', height, width: '100%', borderRadius: 2, overflow: 'hidden',
             background: c.border,
         },
-    }, (entry.layers as Layer[]).map((layer, i) => h('div', {
+    }, (entry.layers as Layer[]).map((layer, i) => h('span', {
         key: i,
         title: `${i + 1}: ${materialLabel(layer.material)} ${layer.thickness.toFixed(1)} ${units.nm}`,
         style: {

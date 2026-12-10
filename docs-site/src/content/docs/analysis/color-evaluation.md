@@ -9,6 +9,8 @@ Color Evaluation turns a coating's spectrum into the color the eye sees: the tin
 <!-- shot: color-eval | refined four-layer AR in reflection, D65 and the 2° observer, angles 0 to 60° every 10° as a path on the x, y diagram, lines under the diagram showing each angle -->
 ![Color Evaluation](/screenshots/color-eval.png)
 
+To see the reflections from both faces on a flat plate or a curved lens under a movable lamp, open [Appearance Simulator](/analysis/coating-appearance/).
+
 ## Computed quantities
 
 Every value comes from three numbers, X, Y and Z: the light reaching the eye weighted by the observer's three color-matching functions. Two spectra with the same X, Y and Z look the same color under that illuminant, however different their curves. Hover a value in the window for what it is.

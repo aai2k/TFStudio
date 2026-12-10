@@ -8,11 +8,13 @@ The Material Editor holds every source of refractive index TFStudio knows. Each 
 
 | Catalog | Source | Editable |
 |---|---|---|
-| **Built-in** | 22 common optical materials. | Read-only |
+| **Built-in** | Common optical materials, including aluminum, germanium, and PMMA (acrylic). | Read-only |
 | **AGF** | Zemax `.agf` files in the data folder's `Materials\agf` subfolder. | Through the file |
 | **User** | Materials and catalogs you create. | Yes |
 | **RefractiveIndex** | Materials imported from refractiveindex.info. | Yes |
 | **This design** | The open design's materials; one that came inside a design file and that no catalog here holds is listed only here. | Read-only, **Copy to my catalog…** |
+
+Built-in PMMA models clear acrylic from 380 to 1600 nm using the [published PMMA #1 dispersion fit](https://doi.org/10.1364/OE.19.00A280). The model sets $k = 0$. Use measured data from your grade to model bulk absorption.
 
 <!-- shot: material-editor | silver on its n & k page: the n and k chart over the data table -->
 ![Material Editor](/screenshots/material-editor.png)

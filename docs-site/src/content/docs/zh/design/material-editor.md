@@ -8,11 +8,13 @@ ribbonIcon: material-editor
 
 | 目录 | 来源 | 可编辑 |
 |---|---|---|
-| **内置** | 22 种常用光学材料。 | 只读 |
+| **内置** | 常用光学材料，包括铝、锗和 PMMA（亚克力）。 | 只读 |
 | **AGF** | 数据文件夹 `Materials\agf` 子文件夹中的 Zemax `.agf` 文件。 | 通过文件 |
 | **用户** | 你创建的材料和目录。 | 是 |
 | **RefractiveIndex** | 从 refractiveindex.info 导入的材料。 | 是 |
 | **此设计** | 打开的设计所用的材料；随设计文件带来、而本机没有任何目录包含的材料只列在这里。 | 只读，**复制到我的目录…** |
+
+内置 PMMA 采用透明亚克力的[已发表 PMMA #1 色散拟合](https://doi.org/10.1364/OE.19.00A280)，适用范围为 380–1600 nm。模型取 $k = 0$。计算体吸收时，请使用实际牌号的测量数据。
 
 <!-- shot: material-editor | silver on its n & k page: the n and k chart over the data table -->
 ![材料编辑器](/screenshots/material-editor-zh.png)

@@ -104,6 +104,7 @@ export default defineConfig({
             { label: 'Optical Evaluation', translations: { 'zh-CN': '光学评价' },   slug: 'analysis/optical-evaluation' },
             { label: 'Wavelength vs Angle', translations: { 'zh-CN': '波长与角度' }, slug: 'analysis/wavelength-angle-map' },
             { label: 'Color Evaluation',   translations: { 'zh-CN': '颜色评价' },   slug: 'analysis/color-evaluation' },
+            { label: 'Appearance Simulator', translations: { 'zh-CN': '外观模拟器' },   slug: 'analysis/coating-appearance' },
             { label: 'Admittance Diagram', translations: { 'zh-CN': '导纳图' },     slug: 'analysis/admittance' },
             { label: 'Electric Field',     translations: { 'zh-CN': '电场' },       slug: 'analysis/efield' },
             { label: 'Ellipsometry',       translations: { 'zh-CN': '椭偏仪' },     slug: 'analysis/ellipsometry' },

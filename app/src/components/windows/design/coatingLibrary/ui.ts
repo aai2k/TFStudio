@@ -14,35 +14,6 @@ export function inputStyle(c: Pick<Colors, 'bg' | 'text' | 'border'>, width?: nu
     };
 }
 
-export function buttonStyle(c: Colors, { primary = false, disabled = false, danger = false }: { primary?: boolean; disabled?: boolean; danger?: boolean } = {}): CSSProperties {
-    return {
-        background: primary ? c.accent : c.bg,
-        color: primary ? '#fff' : danger ? c.error : c.text,
-        border: `1px solid ${primary ? c.accent : c.border}`,
-        borderRadius: 3, fontSize: 11, padding: '4px 12px', fontFamily: 'inherit',
-        cursor: disabled ? 'default' : 'pointer', outline: 'none',
-        opacity: disabled ? 0.45 : 1,
-    };
-}
-
-/** Two or three mutually exclusive choices, drawn as one control. */
-export function Segmented<T extends string>({ value, options, onChange, c, disabled }: { value: T; options: readonly (readonly [T, ReactNode])[]; onChange: (value: T) => void; c: Colors; disabled?: boolean }) {
-    return h('div', {
-        style: {
-            display: 'inline-flex', border: `1px solid ${c.border}`, borderRadius: 3,
-            overflow: 'hidden', opacity: disabled ? 0.5 : 1,
-        },
-    }, options.map(([key, label], i) => h('button', {
-        key, disabled, onClick: () => onChange(key), 'aria-pressed': value === key,
-        style: {
-            padding: '3px 10px', fontSize: 11, fontFamily: 'inherit', cursor: disabled ? 'default' : 'pointer',
-            border: 'none', borderLeft: i ? `1px solid ${c.border}` : 'none',
-            background: value === key ? c.accent : c.bg,
-            color: value === key ? '#fff' : c.text, outline: 'none',
-        },
-    }, label)));
-}
-
 export function SectionTitle({ c, children }: { c: Pick<Colors, 'textDim'>; children?: ReactNode }) {
     return h('div', {
         style: {
@@ -101,9 +72,8 @@ export function Chip({ label, color, active = false, onClick, title, c }: { labe
         display: 'inline-block', fontSize: 11, fontFamily: 'inherit', lineHeight: '16px',
         padding: '0 8px', borderRadius: 9, whiteSpace: 'nowrap',
         border: `1px solid ${color}`,
-        background: active ? color : alpha(color, 0.14),
-        color: active ? '#fff' : c.text,
-        cursor: onClick ? 'pointer' : 'default', outline: 'none',
+        background: alpha(color, active ? 0.3 : 0.12), color: c.text, fontWeight: active ? 600 : 400,
+        cursor: onClick ? 'pointer' : 'default',
     };
     return onClick
         ? h('button', { onClick, title, 'aria-pressed': active, style }, label)

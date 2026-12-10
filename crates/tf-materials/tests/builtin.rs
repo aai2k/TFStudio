@@ -1,4 +1,4 @@
-//! The built-in library: its 22 materials, their names, colours and groups, and n
+//! The built-in library: its materials, their names, colours and groups, and n
 //! and k of each against the JavaScript's `getNK` on a grid that runs from 100 nm to
 //! 50 um, through every table knot and the middle and quarter points of each piece.
 
@@ -24,13 +24,14 @@ struct Grid {
     k: Vec<Option<f64>>,
 }
 
-const IDS: [&str; 22] = [
+const IDS: [&str; 24] = [
     "Air",
     "H2O",
     "NOA61",
     "EVA",
     "SiO2",
     "BK7",
+    "PMMA",
     "MgF2",
     "Al2O3",
     "TiO2",
@@ -43,6 +44,7 @@ const IDS: [&str; 22] = [
     "ZnSe",
     "Si",
     "Ge",
+    "Al",
     "Au",
     "Ag",
     "Cr",
@@ -50,7 +52,7 @@ const IDS: [&str; 22] = [
 ];
 
 #[test]
-fn the_library_holds_the_22_materials_in_order() {
+fn the_library_holds_the_materials_in_order() {
     let library = Library::builtin();
     let ids: Vec<&str> = library.materials().iter().map(|m| m.id()).collect();
     assert_eq!(ids, IDS);
@@ -149,6 +151,17 @@ fn the_glasses_give_their_catalog_indices() {
 }
 
 #[test]
+fn pmma_matches_the_published_solar_abbe_number() {
+    let pmma = Library::builtin().get("PMMA").unwrap();
+    let n = |lambda| pmma.nk(lambda).n;
+    let solar_abbe = (n(990.0) - 1.0) / (n(380.0) - n(1600.0));
+    // Languy et al., Eq. (14) and Table 3, PMMA #1.
+    assert!((solar_abbe - 15.561).abs() < 0.0005);
+    assert!((n(587.562) - 1.4918).abs() < 5e-5);
+    assert_eq!(pmma.nk(550.0).k, 0.0);
+}
+
+#[test]
 fn a_metal_absorbs_and_a_glass_does_not() {
     let library = Library::builtin();
     assert!(library.get("Ag").unwrap().nk(550.0).k > 1.0);
@@ -163,7 +176,7 @@ fn a_metal_absorbs_and_a_glass_does_not() {
 fn the_embedded_file_is_a_valid_catalog() {
     let text = include_str!("../data/builtin.json");
     let library = Library::from_json(text).unwrap();
-    assert_eq!(library.materials().len(), 22);
+    assert_eq!(library.materials().len(), IDS.len());
     assert!(Library::from_json("{").is_err());
     assert!(Library::from_json(r#"{"materials":[{"id":"x","formulaNum":14}]}"#).is_err());
 }

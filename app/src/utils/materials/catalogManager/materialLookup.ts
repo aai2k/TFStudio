@@ -82,7 +82,9 @@ function scoreMaterialMatch(mat: CatalogMaterial | null | undefined, matKey: str
     if (!mat) return null;
     const id   = (mat.id   || matKey || '').toLowerCase();
     const name = (mat.name || matKey || '').toLowerCase();
-    const nameMatch = name.includes(q);
+    const nameMatch = name.includes(q)
+        || name.replaceAll('aluminum', 'aluminium').includes(q)
+        || name.replaceAll('aluminium', 'aluminum').includes(q);
     const idMatch = id.includes(q);
     if (q && !nameMatch && !idMatch) return null;
     return q ? (id.startsWith(q) ? 0 : nameMatch ? 1 : 2) : 3;

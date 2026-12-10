@@ -1,0 +1,457 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getPalette } from '../../constants/colorPalettes.js';
+import en from '../../constants/locales/en.js';
+import { DesignProvider } from '../../state/DesignContext.js';
+import { WindowCopyProvider, releaseWindowCopy } from '../../components/windows/windowSession.js';
+import { makeDefaultDesign } from '../../utils/io/newDesign.js';
+import { CoatingAppearance } from './CoatingAppearance.js';
+import { CadImportError, importStep, type CadModel } from './cad.js';
+import { useAppearanceOptics } from './opticsHook.js';
+import { PLATE_ENGINE_MISMATCH } from './optics.js';
+import { useEnvironment } from './useEnvironment.js';
+import { createAppearancePicker, renderAppearance } from './renderer.js';
+import { CadSelectionOverlay } from './cadSelectionOverlay.js';
+
+vi.mock('./opticsHook.js', () => ({ useAppearanceOptics: vi.fn(() => ({ optics: null, busy: true, error: null })) }));
+vi.mock('./cadSelectionOverlay.js', () => ({ CadSelectionOverlay: vi.fn(() => null) }));
+vi.mock('./useEnvironment.js', () => ({ useEnvironment: vi.fn(() => ({ image: null, error: false })) }));
+vi.mock('./cad.js', async original => ({ ...await original<typeof import('./cad.js')>(), importStep: vi.fn() }));
+vi.mock('./renderer.js', async original => ({ ...await original<typeof import('./renderer.js')>(),
+    createAppearancePicker: vi.fn(), renderAppearance: vi.fn() }));
+
+const sample = makeDefaultDesign('Mirror', 'appearance-test');
+const designs = { [sample.id]: sample };
+const w = en.coatingAppearance;
+function mount(copyId = 'appearance-copy', active = sample) {
+    const available = { ...designs, [active.id]: active };
+    return render(<WindowCopyProvider copyId={copyId}><DesignProvider activeDesignId={active.id} designs={available}
+        getDesignState={() => ({ activeDesignId: active.id, designs: available })} onDesignChange={() => {}}>
+        <CoatingAppearance c={getPalette()} t={en}/>
+    </DesignProvider></WindowCopyProvider>);
+}
+const click = (name: string) => fireEvent.click(screen.queryByRole('tab', { name }) ?? screen.getByRole('button', { name }));
+const select = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
+function uploadIlluminant(name: string, text: string) {
+    const file = new File([text], name);
+    Object.defineProperty(file, 'text', { value: async () => text });
+    fireEvent.change(screen.getByLabelText(w.importIlluminant), { target: { files: [file] } });
+}
+function cad(name: string): CadModel {
+    return { name, positions: new Float64Array(), normals: new Float32Array(), indices: new Uint32Array(),
+        bounds: { min: [0, 0, 0], max: [10, 11, 12] }, faces: [
+            { id: '0:0', number: 1, start: 0, count: 3, partName: 'Plate' },
+            { id: '0:1', number: 2, start: 3, count: 3, partName: 'Plate' },
+            { id: '1:0', number: 1, start: 6, count: 3, partName: 'Open CASCADE STEP translator 7.7 1' },
+        ] };
+}
+function upload(filename: string) {
+    fireEvent.change(screen.getByLabelText(w.importStep), { target: { files: [new File([''], filename)] } });
+}
+
+describe('Coating Appearance window', () => {
+    beforeAll(() => {
+        if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+        if (!HTMLDialogElement.prototype.close) HTMLDialogElement.prototype.close = function () { this.open = false; };
+    });
+
+    beforeEach(() => {
+        vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.clearAllMocks();
+    });
+    afterEach(() => {
+        cleanup();
+        releaseWindowCopy('appearance-copy');
+        releaseWindowCopy('appearance-alternate-copy');
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('explains how to load a matching engine when a flat plate response is incompatible', async () => {
+        await vi.mocked(useAppearanceOptics).withImplementation(
+            () => ({ optics: null, busy: false, error: PLATE_ENGINE_MISMATCH }), async () => {
+                mount();
+                expect((await screen.findByRole('alert')).textContent).toBe(w.plateEngineMismatch);
+            });
+    });
+
+    it('traces a ground rear face as bare and restores the flat-plate shortcut for a polished rear', () => {
+        mount();
+        click(w.coatings);
+        const request = () => vi.mocked(useAppearanceOptics).mock.lastCall!;
+        expect(request()[4]?.plateThicknessMm).toBeDefined();
+        select(w.rearFace, 'ground');
+        expect(screen.getByRole('option', { name: w.groundGlass, selected: true })).toBeTruthy();
+        expect(request()[0].backLayers).toEqual([]);
+        expect(request()[4]?.plateThicknessMm).toBeUndefined();
+        select(w.rearFace, 'bare');
+        expect(request()[4]?.plateThicknessMm).toBeDefined();
+    });
+
+    it('imports and reselects light spectra and keeps them with the window copy and design', async () => {
+        const first = mount();
+        click(w.lighting);
+        uploadIlluminant('lamp.csv', '380,1\n780,2');
+        await screen.findByRole('option', { name: 'lamp.csv', selected: true });
+        select(w.observer, '10');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual([
+            expect.objectContaining({ name: 'lamp.csv', power: expect.arrayContaining([.5, 1]) }), '10',
+        ]);
+        uploadIlluminant('second.tsv', '380\t2\n780\t1');
+        await screen.findByRole('option', { name: 'second.tsv', selected: true });
+        select(w.source, 'FL11');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual(['FL11', '10']);
+        select(w.source, 'file:lamp.csv');
+        first.unmount();
+        const reopened = mount();
+        expect(screen.getByRole('option', { name: 'lamp.csv', selected: true })).toBeTruthy();
+        expect(screen.getByRole('option', { name: 'second.tsv', selected: false })).toBeTruthy();
+        reopened.unmount();
+        const otherCopy = mount('appearance-alternate-copy');
+        click(w.lighting);
+        expect(screen.queryByRole('option', { name: 'lamp.csv' })).toBeNull();
+        otherCopy.unmount();
+        mount('appearance-copy', makeDefaultDesign('Other design', 'appearance-other'));
+        click(w.lighting);
+        expect(screen.queryByRole('option', { name: 'lamp.csv' })).toBeNull();
+    });
+
+    it('preserves the displayed light source and scene when a replacement spectrum is invalid', async () => {
+        const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
+        const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
+        const optics = { front: face, back: face, bare: face, extra: [] };
+        await vi.mocked(useAppearanceOptics).withImplementation(() => ({ optics, busy: false, error: null }), async () => {
+            mount();
+            click(w.lighting);
+            const canvas = screen.getByLabelText<HTMLCanvasElement>(w.preview, { selector: 'canvas' });
+            expect(canvas.style.visibility).toBe('visible');
+            uploadIlluminant('partial.csv', '450,1\n700,2');
+            expect((await screen.findByRole('alert')).textContent).toBe(w.illuminantFileRange);
+            expect(canvas.style.visibility).toBe('visible');
+            expect((screen.getByLabelText(w.source) as HTMLSelectElement).value).toBe('LED-B3');
+            expect(screen.queryByRole('option', { name: 'partial.csv' })).toBeNull();
+            select(w.source, 'D50');
+            expect(screen.queryByRole('alert')).toBeNull();
+            expect(canvas.style.visibility).toBe('visible');
+            expect(vi.mocked(useAppearanceOptics).mock.lastCall?.[1]).toBe('D50');
+        });
+    });
+
+    it('keeps the panorama and room colors when switching surrounds', async () => {
+        mount();
+        click(w.lighting);
+        select(w.surround, 'panorama');
+        const uploadPanorama = (name: string, resolution: string) => {
+            const header = new TextEncoder().encode(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n${resolution}\n`);
+            const bytes = new Uint8Array(header.length + 8);
+            bytes.set(header);
+            const file = new File([bytes], name);
+            Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
+            fireEvent.change(screen.getByLabelText(w.choosePanorama), { target: { files: [file] } });
+        };
+        uploadPanorama('sky.hdr', '-Y 1 +X 2');
+        await screen.findByText('sky.hdr');
+        uploadPanorama('bad.hdr', '-Y 1 +X 3');
+        expect((await screen.findByRole('alert')).textContent).toBe(w.panoramaAspect);
+        expect(screen.getByText('sky.hdr')).toBeTruthy();
+        expect(screen.getByLabelText(w.chooseImage)).toBeTruthy();
+
+        select(w.surround, 'customRoom');
+        select(w.walls, '#aa3300');
+        select(w.floor, '#00ff88');
+        select(w.ceiling, '#aa55aa');
+        select(w.surround, 'panorama');
+        expect(screen.getByText('sky.hdr')).toBeTruthy();
+        click(w.clearPanorama);
+        expect(screen.queryByText('sky.hdr')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+
+        select(w.surround, 'customRoom');
+        expect(screen.getByLabelText<HTMLInputElement>(w.walls).value).toBe('#aa3300');
+        expect(screen.getByLabelText<HTMLInputElement>(w.floor).value).toBe('#00ff88');
+        expect(screen.getByLabelText<HTMLInputElement>(w.ceiling).value).toBe('#aa55aa');
+    });
+
+    it('opens the editable custom room and restores the last custom pose after trying presets', () => {
+        const first = mount();
+        click(w.lighting);
+        const setup = () => screen.getByLabelText<HTMLSelectElement>(w.sceneSetup);
+        expect(setup().selectedOptions[0]?.value).toBe('studio');
+        expect(screen.getByRole<HTMLOptionElement>('option', { name: w.customSetup }).disabled).toBe(false);
+        select(w.sceneSetup, 'custom');
+        expect(setup().value).toBe('custom');
+        expect(screen.getByLabelText<HTMLSelectElement>(w.surround).value).toBe('customRoom');
+        select(w.walls, '#aa4433');
+        fireEvent.change(screen.getByLabelText(w.lampElevation), { target: { value: '59' } });
+        fireEvent.blur(screen.getByLabelText(w.lampElevation));
+        select(w.sceneSetup, 'overhead');
+        expect(screen.getByLabelText<HTMLInputElement>(w.lampElevation).value).toBe('80');
+        expect(screen.queryByLabelText(w.walls)).toBeNull();
+        select(w.sceneSetup, 'studio');
+        first.unmount();
+        mount();
+        select(w.sceneSetup, 'custom');
+        expect(setup().value).toBe('custom');
+        expect(screen.getByLabelText<HTMLInputElement>(w.walls).value).toBe('#aa4433');
+        expect(screen.getByLabelText<HTMLInputElement>(w.lampElevation).value).toBe('59');
+    });
+
+    it('can display a lower resolution when the selected HDR map fails to load', async () => {
+        const image = { width: 2, height: 1, data: new Uint32Array(2) };
+        await vi.mocked(useEnvironment).withImplementation(() => ({ image, error: true }), async () => {
+            mount();
+            expect(screen.getByText(w.environmentReduced).getAttribute('role')).toBe('status');
+            expect(screen.queryByRole('alert')).toBeNull();
+        });
+    });
+
+    it('keeps precise higher asphere terms through collapse, shape changes and dock remount', () => {
+        const first = mount();
+        select(w.shape, 'asphere');
+        const terms = (name: string) => within(screen.getByRole('group', { name }));
+        const toggle = (name: string) => fireEvent.click(terms(name).getByText(w.higherAsphereTerms));
+        const a20 = (name: string) => terms(name).getByLabelText<HTMLInputElement>('A₂₀');
+        const enter = (field: HTMLInputElement, text: string) => {
+            fireEvent.change(field, { target: { value: text } });
+            fireEvent.keyDown(field, { key: 'Enter' });
+        };
+        toggle(w.frontFace);
+        expect(a20(w.frontFace).closest('details')?.open).toBe(true);
+        expect(document.getElementById(a20(w.frontFace).getAttribute('aria-describedby')!)?.textContent).toBe('(mm⁻¹⁹)');
+        enter(a20(w.frontFace), '-2,123456789012345e-28');
+        toggle(w.frontFace);
+        toggle(w.rearFace);
+        enter(a20(w.rearFace), '3.2e-30');
+        select(w.shape, 'custom');
+        expect(terms(w.frontFace).queryByLabelText('A₂₀')).toBeNull();
+        select(w.shape, 'asphere');
+        toggle(w.frontFace);
+        expect(a20(w.frontFace).value).toBe('-2.123456789012345e-28');
+        first.unmount();
+        mount();
+        toggle(w.rearFace);
+        expect(a20(w.rearFace).value).toBe('3.2e-30');
+    });
+
+    it('keeps the selected geometry, source, observer and reflection view when its dock remounts', async () => {
+        const first = mount();
+        select(w.shape, 'custom');
+        expect(screen.getByLabelText(w.frontRadius)).toBeTruthy();
+        click(w.reflectionOnly);
+        click(w.lighting);
+        select(w.observer, '10');
+        select(w.source, 'A');
+        select(w.sceneSetup, 'overhead');
+        expect((screen.getByLabelText(w.sceneSetup) as HTMLSelectElement).value).toBe('overhead');
+        expect((screen.getByLabelText(w.lampElevation) as HTMLInputElement).value).toBe('80');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual(['A', '10']);
+        click('Z');
+        fireEvent.keyDown(screen.getByLabelText(w.preview, { selector: 'canvas' }), { key: 'ArrowRight' });
+        click(w.rendering);
+        select(w.quality, 'high');
+        select(w.engine, 'cpu');
+        first.unmount();
+        mount();
+        expect((screen.getByLabelText(w.quality) as HTMLSelectElement).value).toBe('high');
+        expect((screen.getByLabelText(w.engine) as HTMLSelectElement).value).toBe('cpu');
+        expect(screen.getByRole('button', { name: 'Z' }).getAttribute('aria-pressed')).toBe('true');
+        click(w.lighting);
+        expect((screen.getByLabelText(w.observer) as HTMLSelectElement).value).toBe('10');
+        expect(screen.getByRole('button', { name: w.reflectionOnly }).getAttribute('aria-pressed')).toBe('true');
+        click(w.substrate);
+        expect((screen.getByLabelText(w.shape) as HTMLSelectElement).value).toBe('custom');
+        expect((screen.getByLabelText(w.sampleTilt) as HTMLInputElement).value).toBe('60');
+        click(w.rendering);
+        expect(Number((screen.getByLabelText(w.cameraRoll) as HTMLInputElement).value)).not.toBe(0);
+        click(w.resetView);
+        expect((screen.getByLabelText(w.cameraRoll) as HTMLInputElement).value).toBe('0');
+        click(w.lighting);
+        expect((screen.getByLabelText(w.sceneSetup) as HTMLSelectElement).value).toBe('custom');
+        click(w.substrate);
+        await waitFor(() => expect(screen.getByLabelText(w.thickness)).toBeTruthy());
+    });
+
+    it('moves focus and the selected inspector panel together with the arrow keys', () => {
+        mount();
+        const tab = (name: string) => screen.getByRole('tab', { name });
+        tab(w.substrate).focus();
+        fireEvent.keyDown(tab(w.substrate), { key: 'End' });
+        expect(document.activeElement).toBe(tab(w.rendering));
+        expect(screen.getByRole('tabpanel', { name: w.rendering }).contains(screen.getByLabelText(w.cameraRoll))).toBe(true);
+        fireEvent.keyDown(tab(w.rendering), { key: 'ArrowRight' });
+        expect(document.activeElement).toBe(tab(w.substrate));
+        expect(tab(w.substrate).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('uses the material picker for finite solids and the ideal absorber without changing the design', async () => {
+        mount();
+        expect(screen.queryByText('Body model')).toBeNull();
+        const opticsArgs = () => vi.mocked(useAppearanceOptics).mock.lastCall!;
+        expect(opticsArgs()[0].substrate?.material).toBe('BK7');
+        fireEvent.click(screen.getByText(/BK7/));
+        click(w.metals);
+        expect(screen.queryByText(/Germanium/)).toBeNull();
+        fireEvent.click(await screen.findByText(/Au \(Gold\)/i));
+        expect(opticsArgs()[0].substrate?.material).toMatch(/(?:^|:)Au$/);
+        expect(opticsArgs()[4]?.body).toBe('transparent');
+        fireEvent.click(screen.getByText(/Au \(Gold\)/));
+        click(w.polymers);
+        expect(screen.getByText(/EVA \(/)).toBeTruthy();
+        fireEvent.click(await screen.findByText(/PMMA \(Acrylic\)/));
+        expect(opticsArgs()[0].substrate?.material).toBe('builtin:PMMA');
+        fireEvent.click(screen.getByText(/PMMA \(Acrylic\)/));
+        fireEvent.change(screen.getByPlaceholderText(en.materialPicker.searchPlaceholder), { target: { value: 'black' } });
+        fireEvent.click(await screen.findByText(w.black));
+        expect(opticsArgs()[4]?.body).toBe('black');
+        expect(opticsArgs()[0].substrate?.material).toBe('BK7');
+        expect(screen.getByText(w.blackHint)).toBeTruthy();
+        click(w.useDesignMaterial);
+        expect(opticsArgs()[0].substrate?.material).toBe('BK7');
+        expect(opticsArgs()[4]?.body).toBe('transparent');
+        expect(sample.substrate.material).toBe('BK7');
+    });
+
+    it('shows each STEP assignment and edits one face at a time through the coating picker', async () => {
+        const fileName = 'Laser-line filter with a long design name.tfs';
+        vi.stubGlobal('electronAPI', { importTfs: async () => ({ success: true, fileName, design: sample }) });
+        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        mount();
+        upload('faces.step');
+        const list = within(await screen.findByRole('listbox', { name: w.stepFaces }));
+        const rows = () => list.getAllByRole('option');
+        expect(rows().map(row => row.textContent)).toEqual([
+            `Face 1 · Plate${w.bare}`, `Face 2 · Plate${w.bare}`, `Face 3${w.bare}`,
+        ]);
+        select(w.faceCoating(1), 'ground');
+        fireEvent.click(rows()[1]!);
+        select(w.faceCoating(2), 'designs');
+        const chooser = within(screen.getByRole('dialog'));
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingChooser.openTfs }));
+        await chooser.findByRole('button', { name: fileName });
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingLibrary.sideBack }));
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingLibrary.apply }));
+        const externalCoating = `${fileName} · ${w.rearFace}`;
+        expect(rows().map(row => row.textContent)).toEqual([
+            `Face 1 · Plate${w.groundGlass}`, `Face 2 · Plate${externalCoating}`, `Face 3${w.bare}`,
+        ]);
+        expect(within(rows()[1]!).getByTitle(externalCoating)).toBeTruthy();
+        fireEvent.click(rows()[0]!);
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('ground');
+    });
+
+    it('bulk assigns mixed faces by checkbox, range and Select all, and preserves assignments on clear or cancel', async () => {
+        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        const fileName = 'Batch mirror.tfs';
+        vi.stubGlobal('electronAPI', { importTfs: async () => ({ success: true, fileName, design: sample }) });
+        mount();
+        upload('faces.step');
+        const list = await screen.findByRole('listbox', { name: w.stepFaces });
+        const rows = within(list).getAllByRole('option');
+        const count = () => within(list).queryAllByRole('option', { selected: true }).length;
+        const picker = (n: number) => screen.getByLabelText<HTMLSelectElement>(w.facesCoating(n));
+        select(w.faceCoating(1), 'ground');
+        fireEvent.click(rows[2]!.querySelector('.appearance-face-check')!);
+        expect(count()).toBe(2);
+        expect(picker(2).selectedOptions[0]!.text).toBe(w.mixedCoatings);
+        select(w.facesCoating(2), 'designs');
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en.riiDatabase.cancel }));
+        expect(picker(2).value).toBe('');
+        select(w.facesCoating(2), 'designs');
+        const chooser = within(screen.getByRole('dialog'));
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingChooser.openTfs }));
+        await chooser.findByRole('button', { name: fileName });
+        fireEvent.click(chooser.getByRole('button', { name: en.coatingLibrary.apply }));
+        expect(rows[0]!.textContent).toContain(fileName);
+        expect(rows[1]!.textContent).toContain(w.bare);
+        expect(rows[2]!.textContent).toContain(fileName);
+        expect(picker(2).value).not.toBe('');
+
+        fireEvent.click(rows[0]!);
+        fireEvent.click(rows[2]!, { shiftKey: true });
+        expect(count()).toBe(3);
+        fireEvent.keyDown(list, { key: 'ArrowUp', shiftKey: true });
+        expect(count()).toBe(2);
+        click(w.allFaces);
+        select(w.facesCoating(3), 'ground');
+        click(w.clearFaces);
+        expect(count()).toBe(0);
+        expect(screen.queryByRole('combobox')).toBeNull();
+        expect(rows.every(row => row.textContent?.includes(w.groundGlass))).toBe(true);
+    });
+
+    it('synchronizes the STEP overlay, including deselection, without restarting the optical render', async () => {
+        const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
+        const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
+        const optics = { front: face, back: face, bare: face, extra: [] };
+        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        vi.mocked(createAppearancePicker).mockReturnValue(() => ({ faceId: '1:0', angleDeg: 0 }));
+        vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
+        await vi.mocked(useAppearanceOptics).withImplementation(() => ({ optics, busy: false, error: null }), async () => {
+            mount();
+            upload('faces.step');
+            const list = await screen.findByRole('listbox', { name: w.stepFaces });
+            const rows = within(list).getAllByRole('option');
+            const selectedInPreview = () => Array.from(vi.mocked(CadSelectionOverlay).mock.lastCall![0].selected);
+            expect(selectedInPreview()).toEqual(['0:0']);
+            const draws = vi.mocked(renderAppearance).mock.calls.length;
+            expect(draws).toBeGreaterThan(0);
+            fireEvent.click(rows[1]!);
+            expect(document.activeElement).toBe(list);
+            expect(selectedInPreview()).toEqual(['0:1']);
+            fireEvent.click(rows[2]!, { ctrlKey: true });
+            expect(selectedInPreview()).toEqual(['0:1', '1:0']);
+            fireEvent.keyDown(list, { key: 'Home' });
+            expect(rows[0]!.getAttribute('aria-selected')).toBe('true');
+            expect(selectedInPreview()).toEqual(['0:0']);
+
+            const scroll = vi.fn();
+            rows[2]!.scrollIntoView = scroll;
+            const canvas = screen.getByLabelText<HTMLCanvasElement>(w.preview, { selector: 'canvas' });
+            canvas.setPointerCapture = vi.fn();
+            const point = { pointerId: 1, isPrimary: true, button: 0, clientX: 200, clientY: 150 };
+            fireEvent.pointerDown(canvas, point);
+            fireEvent.pointerUp(canvas, point);
+            expect(rows[2]!.getAttribute('aria-selected')).toBe('true');
+            expect(list.getAttribute('aria-activedescendant')).toBe(rows[2]!.id);
+            expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+            expect(document.activeElement).toBe(canvas);
+            expect(selectedInPreview()).toEqual(['1:0']);
+            fireEvent.pointerDown(canvas, point);
+            fireEvent.pointerUp(canvas, point);
+            expect(scroll).toHaveBeenCalledTimes(2);
+            expect(selectedInPreview()).toEqual([]);
+            expect(screen.queryByLabelText(w.faceCoating(3))).toBeNull();
+            fireEvent.keyDown(list, { key: ' ' });
+
+            const highlight = screen.getByRole<HTMLInputElement>('checkbox', { name: w.highlightFace });
+            expect(highlight.checked).toBe(true);
+            fireEvent.click(highlight);
+            expect(selectedInPreview()).toEqual([]);
+            expect(rows[2]!.getAttribute('aria-selected')).toBe('true');
+            fireEvent.click(highlight);
+            expect(selectedInPreview()).toEqual(['1:0']);
+            click(w.substrate);
+            expect(selectedInPreview()).toEqual([]);
+            expect(vi.mocked(renderAppearance).mock.calls.length).toBe(draws);
+        });
+    });
+
+    it('retains the current STEP model on failure and clears its face assignments on replacement', async () => {
+        vi.mocked(importStep).mockResolvedValueOnce(cad('first.step'))
+            .mockRejectedValueOnce(new CadImportError('invalidStep')).mockResolvedValueOnce(cad('second.stp'));
+        mount();
+        upload('first.step');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        select(w.faceCoating(1), 'front');
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('front');
+        click(w.substrate);
+        upload('bad.stp');
+        await screen.findByText(w.invalidStep);
+        expect((screen.getByLabelText(w.shape) as HTMLSelectElement).selectedOptions[0]?.text).toBe('first.step');
+        upload('second.stp');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('bare');
+        click(w.substrate);
+        expect((screen.getByLabelText(w.shape) as HTMLSelectElement).selectedOptions[0]?.text).toBe('second.stp');
+    });
+});

@@ -17,62 +17,67 @@ import {
     COATING_TAGS, COATING_TAG_GROUPS, COATING_TYPES, tagGroupOf,
 } from '../../../../utils/coatingLibrary/entryModel.js';
 import { materialLabel } from '../../../../utils/materials/catalogManager.js';
+import { ActionButton, ChoiceGroup, FieldLabel, SelectField, SolidButton, WashButton, rowButtonStyle, valueOptions } from '../../analysis/chrome/controls.js';
+import { ControlRow, ModeRow } from '../../analysis/chrome/layout.js';
 import { EntryList } from './EntryList.js';
 import { EntryDetail } from './EntryDetail.js';
 import { SaveCoatingDialog } from './SaveCoatingDialog.js';
 import { ShareDialog } from './ShareDialog.js';
 import { useCoatingLibrary } from './useCoatingLibrary.js';
-import { Chip, FONT, Segmented, TAG_GROUP_COLORS, buttonStyle, inputStyle } from './ui.js';
+import { Chip, FONT, TAG_GROUP_COLORS, inputStyle } from './ui.js';
 
 const { createElement: h, useState } = React;
 
-const barStyle = (c: Palette, edge: 'borderTop' | 'borderBottom'): CSSProperties => ({
-    display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0,
-    padding: '6px 10px', background: c.panel, [edge]: `1px solid ${c.border}`,
+const toolbarInputStyle = (c: Palette): CSSProperties => ({
+    ...inputStyle(c), background: c.field, height: 24, padding: '0 5px',
 });
 
-// `saveOff` is why saving the current coating is off, or null while it is on.
-function FilterBar({ session, setField, entries, visible, substrates, saveOff, onSave, onShare, c, ts }: Common & { entries: Library['entries']; visible: Library['visible']; substrates: string[]; saveOff: string | null; onSave: () => void; onShare: () => void }) {
-    const label = (text: ReactNode) => h('span', { style: { fontSize: 11, color: c.textDim } }, text);
-    return h('div', { style: barStyle(c, 'borderBottom') },
-        h(Segmented, {
-            value: session.source, c,
-            onChange: value => { setField('source', value as 'builtin' | 'user'); setField('selectedId', null); },
-            options: [['builtin', ts.sourceBuiltin], ['user', ts.sourceUser]],
+function SourceBar({ session, setField, saveOff, onSave, onShare, c, ts }: Common & { saveOff: string | null; onSave: () => void; onShare: () => void }) {
+    return h(ControlRow, { c },
+        h(ChoiceGroup, {
+            c, ariaLabel: ts.sourceHeading, activeId: session.source,
+            onSelect: value => { setField('source', value as 'builtin' | 'user'); setField('selectedId', null); },
+            items: [{ id: 'builtin', label: ts.sourceBuiltin }, { id: 'user', label: ts.sourceUser }],
         }),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, marginLeft: 'auto', maxWidth: '100%' } },
+            h(ActionButton, { c, label: ts.saveCurrent, onClick: onSave, disabled: !!saveOff, title: saveOff || ts.saveCurrentTip }),
+            h(ActionButton, { c, label: ts.share.button, onClick: onShare, title: ts.share.buttonTip })));
+}
+
+function FilterField({ label, c, children }: { label: string; c: Palette; children?: ReactNode }) {
+    return h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+        h(FieldLabel, { c }, label), children);
+}
+
+function FilterBar({ session, setField, shown, total, substrates, c, ts }: Common & { shown: number; total: number; substrates: string[] }) {
+    const typeOptions = [{ id: '', label: ts.allTypes }, ...valueOptions(COATING_TYPES, type => (ts.types as Record<string, string>)[type])];
+    const substrateOptions = [{ id: '', label: ts.anySubstrate }, ...valueOptions(substrates, materialLabel)];
+    const fieldStyle = toolbarInputStyle(c);
+    return h(ModeRow, { c },
         h('input', {
-            value: session.query, placeholder: ts.searchPlaceholder,
+            type: 'search', value: session.query, placeholder: ts.searchPlaceholder,
+            'aria-label': ts.searchPlaceholder, title: ts.searchPlaceholder,
             onChange: (event: ChangeEvent<HTMLInputElement>) => setField('query', event.target.value),
-            style: inputStyle(c, 190),
+            style: { ...fieldStyle, width: 220, maxWidth: '100%' },
         }),
-        h('select', {
-            value: session.type, onChange: (event: ChangeEvent<HTMLSelectElement>) => setField('type', event.target.value), style: inputStyle(c, 150),
-        },
-            h('option', { value: '' }, ts.allTypes),
-            COATING_TYPES.map(type => h('option', { key: type, value: type }, (ts.types as Record<string, string>)[type]))),
-        h('select', {
-            value: session.substrate, onChange: (event: ChangeEvent<HTMLSelectElement>) => setField('substrate', event.target.value),
-            style: inputStyle(c, 130),
-        },
-            h('option', { value: '' }, ts.anySubstrate),
-            substrates.map(id => h('option', { key: id, value: id }, materialLabel(id)))),
-        label(ts.lambdaLabel),
-        h('input', {
-            value: session.lambda, title: ts.lambdaTip, inputMode: 'decimal',
-            onChange: (event: ChangeEvent<HTMLInputElement>) => setField('lambda', event.target.value), style: inputStyle(c, 64),
-        }),
-        label(ts.maxLayersLabel),
-        h('input', {
-            value: session.maxLayers, inputMode: 'numeric',
-            onChange: (event: ChangeEvent<HTMLInputElement>) => setField('maxLayers', event.target.value), style: inputStyle(c, 50),
-        }),
-        label(ts.count(visible.length, entries.length)),
-        h('span', { style: { flex: 1 } }),
-        h('button', {
-            onClick: onSave, disabled: !!saveOff, title: saveOff || ts.saveCurrentTip,
-            style: buttonStyle(c, { disabled: !!saveOff }),
-        }, ts.saveCurrent),
-        h('button', { onClick: onShare, title: ts.share.buttonTip, style: buttonStyle(c) }, ts.share.button));
+        h(FilterField, { c, label: ts.saveDialog.type },
+            h(SelectField, { c, value: session.type, onChange: value => setField('type', value), options: typeOptions, width: 152 })),
+        h(FilterField, { c, label: ts.substrate },
+            h(SelectField, { c, value: session.substrate, onChange: value => setField('substrate', value), options: substrateOptions, width: 130 })),
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, maxWidth: '100%' } },
+            h(FilterField, { c, label: ts.lambdaLabel },
+                h('input', {
+                    value: session.lambda, title: ts.lambdaTip, inputMode: 'decimal',
+                    onChange: (event: ChangeEvent<HTMLInputElement>) => setField('lambda', event.target.value),
+                    style: { ...fieldStyle, width: 64, textAlign: 'right' },
+                })),
+            h(FilterField, { c, label: ts.maxLayersLabel },
+                h('input', {
+                    value: session.maxLayers, inputMode: 'numeric',
+                    onChange: (event: ChangeEvent<HTMLInputElement>) => setField('maxLayers', event.target.value),
+                    style: { ...fieldStyle, width: 50, textAlign: 'right' },
+                }))),
+        h('div', { style: { marginLeft: 'auto' } }, h(FieldLabel, { c }, ts.count(shown, total))));
 }
 
 function tagChip(tag: string, count: number | null, active: boolean, toggleTag: (tag: string) => void, c: Palette) {
@@ -98,13 +103,12 @@ function TagBar({ session, setField, tags, toggleTag, c, ts }: Common & { tags: 
     return h('div', { style: { flexShrink: 0, borderBottom: `1px solid ${c.border}`, background: c.bg } },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', padding: '4px 10px' } },
             h('button', {
+                type: 'button',
                 onClick: () => setField('tagsOpen', !open), 'aria-expanded': open,
-                style: { ...buttonStyle(c), padding: '1px 8px' },
+                style: rowButtonStyle(c, { active: open }),
             }, `${open ? '▾' : '▸'} ${open ? ts.hideTags : ts.showTags}`),
             chosen.map(tag => tagChip(tag, countOf(tag), true, toggleTag, c)),
-            chosen.length > 0 && h('button', {
-                onClick: () => setField('tags', []), style: { ...buttonStyle(c), padding: '1px 8px' },
-            }, ts.clearTags)),
+            chosen.length > 0 && h(ActionButton, { c, label: ts.clearTags, onClick: () => setField('tags', []) })),
         open && h('div', { style: { padding: '0 10px 6px', maxHeight: 160, overflow: 'auto' } },
             groups.map(({ group, items }) => h('div', {
                 key: group, style: { display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', padding: '2px 0' },
@@ -114,32 +118,27 @@ function TagBar({ session, setField, tags, toggleTag, c, ts }: Common & { tags: 
 }
 
 function ApplyBar({ session, setField, selected, hasActiveDesign, onApply, onDelete, message, c, ts }: Common & { selected: Library['selected']; hasActiveDesign: boolean; onApply: () => void; onDelete: () => void; message: string }) {
-    const canApply = !!selected;
-    // With no design selected there is nothing to apply the coating to.
-    const noDesign = hasActiveDesign === false;
-    return h('div', { style: barStyle(c, 'borderTop') },
-        h('span', { style: { fontSize: 11, color: c.textDim } }, ts.applyHeading),
-        h(Segmented, {
-            value: session.applySide, c, disabled: !canApply,
-            onChange: value => setField('applySide', value as 'front' | 'back'),
-            options: [['front', ts.sideFront], ['back', ts.sideBack]],
+    const disabled = !selected;
+    return h(ControlRow, { c, footer: true },
+        h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 } },
+            h(FieldLabel, { c }, ts.applyHeading),
+            h(ChoiceGroup, {
+                c, ariaLabel: ts.applyHeading, activeId: session.applySide,
+                onSelect: value => setField('applySide', value as 'front' | 'back'),
+                items: [{ id: 'front', label: ts.sideFront, disabled }, { id: 'back', label: ts.sideBack, disabled }],
+            })),
+        h(SelectField, {
+            c, value: session.applyMode, disabled, width: 170,
+            onChange: value => setField('applyMode', value as 'replace' | 'append'),
+            options: [{ id: 'replace', label: ts.modeReplace }, { id: 'append', label: ts.modeAppend }],
         }),
-        h('select', {
-            value: session.applyMode, disabled: !canApply,
-            onChange: (event: ChangeEvent<HTMLSelectElement>) => setField('applyMode', event.target.value as 'replace' | 'append'), style: inputStyle(c, 170),
-        },
-            h('option', { value: 'replace' }, ts.modeReplace),
-            h('option', { value: 'append' }, ts.modeAppend)),
-        h('button', {
-            onClick: onApply, disabled: !canApply || noDesign, title: noDesign ? ts.applyNoDesign : undefined,
-            style: buttonStyle(c, { primary: true, disabled: !canApply || noDesign }),
-        }, ts.apply),
-        session.source === 'user' && h('button', {
-            onClick: onDelete, disabled: !canApply,
-            style: buttonStyle(c, { danger: true, disabled: !canApply }),
-        }, ts.delete),
+        h(SolidButton, {
+            c, color: c.accent, label: ts.apply, onClick: onApply, disabled: disabled || !hasActiveDesign,
+            title: hasActiveDesign ? undefined : ts.applyNoDesign,
+        }),
+        session.source === 'user' && h(WashButton, { c, color: c.error, label: ts.delete, onClick: onDelete, disabled }),
         message && h('span', {
-            role: 'status', style: { fontSize: 11, color: c.textDim, fontStyle: 'italic', marginLeft: 'auto' },
+            role: 'status', style: { fontSize: 11, color: c.textDim, fontStyle: 'italic', marginLeft: 'auto', overflowWrap: 'anywhere' },
         }, message));
 }
 
@@ -158,19 +157,23 @@ export function CoatingLibrary({ c, t }: { c: Palette; t: typeof en }) {
 
     return h('div', {
         style: {
-            display: 'flex', flexDirection: 'column', height: '100%', minWidth: 520,
+            display: 'flex', flexDirection: 'column', height: '100%', minWidth: 0,
             background: c.bg, color: c.text, fontFamily: FONT, overflow: 'hidden',
         },
     },
-        h(FilterBar, {
-            session, setField, entries, visible, substrates,
-            // The current coating is a side of the open design; with none open
-            // there is only the placeholder, which nobody opened.
+        h(SourceBar, {
+            session, setField,
             saveOff: hasActiveDesign === false ? t.windowChrome.noDesign : null,
             onSave: () => setSaving(true), onShare: () => setSharing(true), c, ts,
         }),
+        h(FilterBar, { session, setField, shown: visible.length, total: entries.length, substrates, c, ts }),
         h(TagBar, { session, setField, tags, toggleTag, c, ts }),
-        h('div', { style: { display: 'flex', flex: 1, minHeight: 0 } },
+        h('div', {
+            style: {
+                display: 'grid', gridTemplateColumns: 'clamp(220px, 50%, 300px) minmax(0, 1fr)',
+                gridTemplateRows: 'minmax(0, 1fr)', flex: 1, minHeight: 0,
+            },
+        },
             h(EntryList, {
                 entries: visible, selectedId: session.selectedId,
                 onSelect: id => { setField('selectedId', id); setMessage(''); },

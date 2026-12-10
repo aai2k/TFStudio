@@ -1,6 +1,15 @@
 type Entry = { name: string; use: string; type: string; tags: string[]; substrate: string; bands: number[][]; layers: { material: string }[] };
 type Criteria = { query?: string; type?: string; tags?: string[]; substrate?: string; lambda?: number | string | null; maxLayers?: number | string | null };
 
+/** Match a trimmed, lowercase query against stored library metadata. */
+export function matchesEntryQuery(entry: Entry, query: string) {
+    const haystack = [
+        entry.name, entry.use, entry.type, ...entry.tags, entry.substrate,
+        ...entry.layers.map(layer => layer.material),
+    ].join(' ').toLowerCase();
+    return haystack.includes(query);
+}
+
 /**
  * Narrowing the library list. Works on what an entry stores, so filtering a
  * list of any length costs no spectrum evaluation.
@@ -29,14 +38,7 @@ export function filterEntries<T extends Entry>(entries: T[], {
         if (!wanted.every(tag => entry.tags.includes(tag))) return false;
         if (lambda != null && Number.isFinite(lam) && !entry.bands.some(([from, to]) => lam >= from! && lam <= to!)) return false;
         if (maxLayers != null && Number.isFinite(max) && max > 0 && entry.layers.length > max) return false;
-        if (q) {
-            const haystack = [
-                entry.name, entry.use, entry.type, ...entry.tags, entry.substrate,
-                ...entry.layers.map(layer => layer.material),
-            ].join(' ').toLowerCase();
-            if (!haystack.includes(q)) return false;
-        }
-        return true;
+        return !q || matchesEntryQuery(entry, q);
     });
 }
 
