@@ -629,6 +629,7 @@ const locale: LocaleShape<typeof en> = {
     },
   },
   titleBar: {
+    moreCommands: 'Ещё команды',
     refreshAll: 'Обновить всё: заново прочитать папки проектов и материалов и пересчитать все открытые окна',
   },
   update: {

@@ -1,0 +1,61 @@
+.tf-quick-access {
+    min-width: 0;
+    flex: 1;
+    display: grid;
+    grid-auto-flow: column;
+    justify-content: start;
+    align-items: center;
+    gap: 1px;
+}
+
+.tf-quick-access details { position: relative; }
+
+.tf-quick-access :is(button, summary) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    box-sizing: border-box;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    color: var(--tf-text);
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+}
+.tf-quick-access summary { list-style: none; }
+.tf-quick-access summary::-webkit-details-marker { display: none; }
+.tf-quick-access :is(button:enabled, summary):hover,
+.tf-quick-access details[open] > summary { background: var(--tf-hover); }
+.tf-quick-access :is(button, summary):focus-visible { outline: 1px solid var(--tf-accent); outline-offset: -1px; }
+.tf-quick-access button:disabled { opacity: .45; cursor: default; }
+
+.tf-shortcut-list {
+    position: absolute;
+    top: calc(100% + 3px);
+    left: 0;
+    z-index: 1001;
+    width: min(230px, 48vw);
+    max-height: calc(100vh - 45px);
+    overflow: auto;
+    box-sizing: border-box;
+    padding: 4px;
+    background: var(--tf-panel);
+    border: 1px solid var(--tf-border);
+    border-radius: 5px;
+    box-shadow: 0 4px 14px #0003;
+    -webkit-app-region: no-drag;
+}
+.tf-shortcut-list button {
+    justify-content: start;
+    width: 100%;
+    height: auto;
+    min-height: 28px;
+    gap: 8px;
+    padding: 3px 6px;
+    text-align: start;
+    font-size: 12px;
+}
+.tf-shortcut-list svg { flex: 0 0 18px; height: 18px; }

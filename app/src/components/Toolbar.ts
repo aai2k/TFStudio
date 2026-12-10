@@ -14,7 +14,7 @@ declare const React: typeof import('react');
 type Settings = ReturnType<typeof useAppSettings>;
 type Colors = Settings['c'];
 type Locale = Settings['t'];
-type RibbonItem = { id: string; label: string; title: string; action?: string; disabled: boolean };
+export type RibbonItem = { id: string; label: string; title: string; action?: string; disabled: boolean };
 type CommandStack = { stack: 'always' | 'overflow'; items: RibbonItem[] };
 type RibbonGroupModel = { key: string; label: string; items: RibbonItem[]; columns: (RibbonItem | CommandStack)[] };
 type RibbonTab = { key: string; label: string; groups: RibbonGroupModel[] };
@@ -973,9 +973,22 @@ const readCollapsed = () => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (_) { return false; }
 };
 
-export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = 'colorful', ribbonLayout = 'classic', gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; ribbonLayout?: RibbonLayout; gamesUnlocked?: boolean }) {
+export function useRibbonCommands(t: Locale, onToolAction: (id: string) => void, onMenuAction: (id: string) => void) {
     const ribbonEnvironment = useRibbonEnvironment();
     const tabs = makeTabs(t, ribbonEnvironment.environment);
+    const update = useUpdate();
+    const ribbonActions: Record<string, () => void> = { 'check-updates': () => update?.onBadgeClick?.(), ...ribbonEnvironment.actions };
+    const runAction = (action: string) => {
+        const ribbonAction = ribbonActions[action];
+        if (ribbonAction) { ribbonAction(); return; }
+        runMenuAction(action, onMenuAction);
+    };
+    const runCommand = (item: RibbonItem) => item.action ? runAction(item.action) : onToolAction(item.id);
+    return { tabs, runAction, runCommand };
+}
+
+export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = 'colorful', ribbonLayout = 'classic', gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; ribbonLayout?: RibbonLayout; gamesUnlocked?: boolean }) {
+    const { tabs, runAction, runCommand } = useRibbonCommands(t, onToolAction, onMenuAction);
 
     const [activeTab, setActiveTab] = useState(readTab);
     const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -1003,17 +1016,6 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
 
     const barRef = useRibbonFit(ribbonLayout, tab.key, collapsed, t);
 
-    // Checking for updates is the ribbon's own business: the shared check is
-    // already in context here, so the menu runs it rather than routing an action
-    // out to the renderer and back.
-    const update = useUpdate();
-    const ribbonActions: Record<string, () => void> = { 'check-updates': () => update?.onBadgeClick?.(), ...ribbonEnvironment.actions };
-    const runAction = (action: string) => {
-        const ribbonAction = ribbonActions[action];
-        if (ribbonAction) { ribbonAction(); return; }
-        runMenuAction(action, onMenuAction);
-    };
-
     const chevron = h('svg', { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none' },
         h('path', {
             d: collapsed ? 'M2.5 4.5L6 8l3.5-3.5' : 'M2.5 7.5L6 4l3.5 3.5',
@@ -1025,7 +1027,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
         key: b.id, id: b.id, label: b.label, title: b.title,
         active: false, disabled: b.disabled, c,
         ribbonStyle,
-        onClick: () => (b.action ? runAction(b.action) : onToolAction(b.id)),
+        onClick: () => runCommand(b),
     });
 
     return h('div', { style: { display: 'flex', flexDirection: 'column', flexShrink: 0 } },
@@ -1074,7 +1076,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                 onPick: (hit) => {
                     setActiveTab(hit.tabKey);
                     setCollapsed(false);
-                    if (hit.action) runAction(hit.action); else onToolAction(hit.id);
+                    runCommand(hit);
                 },
             }),
 

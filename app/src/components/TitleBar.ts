@@ -5,7 +5,7 @@
 
 import { UpdateBadge } from './ui/UpdateBadge.js';
 import { useUpdate } from './ui/UpdateContext.js';
-import { ICONS } from './Toolbar.js';
+import { QuickAccessBar } from './QuickAccessBar.js';
 import { DEFAULT_QUICK_ACCESS } from './dialogs/settings/QuickAccessPane.js';
 import { tablerIcon } from './ui/tablerIcons.js';
 import type { ReactNode } from 'react';
@@ -35,7 +35,7 @@ function QuickBtn({ title, c, onClick, icon }: { title?: string; c: Colors; onCl
   }, icon);
 }
 
-export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAccess, onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction?: (id: string) => void; quickAccess: string[]; onRefreshAll?: () => void }) {
+export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, onMenuAction, quickAccess, onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction: (id: string) => void; onMenuAction: (id: string) => void; quickAccess: string[]; onRefreshAll?: () => void }) {
   // Which tools sit here is a preference; the shipped list stands until the user
   // changes it. An empty list is a choice and is left empty.
   const quickTools = Array.isArray(quickAccess) ? quickAccess : DEFAULT_QUICK_ACCESS;
@@ -69,9 +69,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
   return React.createElement('div', {
     style: {
       position: 'relative',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'space-between',
+      display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(138px, 1fr)', alignItems: 'center',
       height: '32px',
       backgroundColor: c.bg,
       borderBottom: `1px solid ${c.border}`,
@@ -83,7 +81,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
     // whatever quick access holds, then quick access, then the update
     // indicator, which takes no room at all while there is nothing to report.
     React.createElement('div', {
-      style: { height: '100%', display: 'flex', alignItems: 'center', gap: 1, paddingLeft: 6 }
+      style: { height: '100%', minWidth: 0, display: 'flex', alignItems: 'center', gap: 1, paddingLeft: 6, paddingRight: 4 }
     },
       onRefreshAll && React.createElement('div', {
         style: { display: 'flex', alignItems: 'center', WebkitAppRegion: 'no-drag' }
@@ -92,19 +90,11 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
           c, title: t?.titleBar?.refreshAll,
           icon: tablerIcon('refresh', 15), onClick: onRefreshAll,
         }),
-        onToolAction && quickTools.length > 0 && React.createElement('div', {
+        quickTools.length > 0 && React.createElement('div', {
           style: { width: 1, height: 16, margin: '0 4px', backgroundColor: c.border }
         })
       ),
-      onToolAction && React.createElement('div', {
-        style: { display: 'flex', alignItems: 'center', gap: 1, WebkitAppRegion: 'no-drag' }
-      },
-        quickTools.map(id => React.createElement(QuickBtn, {
-          key: id, c, icon: ICONS[id],
-          title: (t?.toolbar?.tooltips as Record<string, string>)?.[id],
-          onClick: () => onToolAction?.(id)
-        }))
-      ),
+      React.createElement(QuickAccessBar, { ids: quickTools, t, onToolAction, onMenuAction }),
       t && update && React.createElement(UpdateBadge, {
         c, t,
         status: update.status,
@@ -113,11 +103,9 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
       })
     ),
 
-    // Center - Title. Positioned independently of the side blocks so it stays
-    // centred in the window however wide they grow.
     React.createElement('div', {
       style: {
-        position: 'absolute', left: '50%', transform: 'translateX(-50%)',
+        maxWidth: 'min(50vw, max(0px, calc(100vw - 276px)))', minWidth: 0, overflow: 'hidden',
         pointerEvents: 'none',
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0,
         fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -128,9 +116,9 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
         style: { fontSize: '11px', fontWeight: '400', color: c.textDim, letterSpacing: '0.08em', textTransform: 'uppercase' }
       }, 'TFStudio'),
       activeDesign && React.createElement('div', {
-        style: { fontSize: '12px', fontWeight: '600', color: c.text, display: 'flex', alignItems: 'center', gap: 3 }
+        style: { fontSize: '12px', fontWeight: '600', color: c.text, display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 3 }
       },
-        activeDesign.name,
+        React.createElement('span', { title: activeDesign.name, style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, activeDesign.name),
         isDirty && React.createElement('span', { style: { color: c.accent, fontSize: 14, lineHeight: 1 } }, '●')
       )
     ),
@@ -139,7 +127,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, quickAcces
     React.createElement('div', {
       style: {
         display: 'flex',
-        height: '100%',
+        height: '100%', justifySelf: 'end',
         WebkitAppRegion: 'no-drag'
       }
     },

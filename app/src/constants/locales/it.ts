@@ -632,6 +632,7 @@ const locale: LocaleShape<typeof en> = {
     },
   },
   titleBar: {
+    moreCommands: 'Altri comandi',
     refreshAll: 'Aggiorna tutto: rilegge le cartelle dei design e dei materiali e ricalcola tutte le finestre aperte',
   },
   update: {

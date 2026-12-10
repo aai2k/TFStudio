@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { WINDOW_REGISTRY } from "./components/docking/windowRegistry.js";
@@ -70,8 +70,9 @@ describe("the copied shell with a mocked backend", () => {
     });
     await waitFor(() => expect(screen.getByText("Fixtures")).toBeTruthy());
     expect(screen.getByText("AR")).toBeTruthy();
-    expect(screen.getByText("New")).toBeTruthy();
-    expect(screen.getByText("Preferences")).toBeTruthy();
+    const ribbon = within(document.querySelector<HTMLElement>(".tf-ribbon")!);
+    expect(ribbon.getByRole("button", { name: "New" })).toBeTruthy();
+    expect(ribbon.getByRole("button", { name: "Preferences" })).toBeTruthy();
     const bridge = (globalThis as unknown as { electronAPI: ReturnType<typeof installBridge> }).electronAPI;
     expect(bridge.loadFolders).toHaveBeenCalled();
     expect(bridge.loadSettings).toHaveBeenCalled();

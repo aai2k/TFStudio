@@ -633,6 +633,7 @@ export default {
     },
   },
   titleBar: {
+    moreCommands: 'More commands',
     refreshAll: 'Refresh all: read the project and material folders again and recompute every open window',
   },
   update: {

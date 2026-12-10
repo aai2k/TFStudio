@@ -629,6 +629,7 @@ const locale: LocaleShape<typeof en> = {
     },
   },
   titleBar: {
+    moreCommands: '更多命令',
     refreshAll: '全部刷新：重新读取项目和材料文件夹，并重新计算所有打开的窗口',
   },
   update: {
