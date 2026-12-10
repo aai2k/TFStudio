@@ -156,7 +156,8 @@ export const ICONS: Record<string, ReactElement> = {
                           P('M4 5.5 C8 5.5 12 14.5 16.5 14.5',1.7),
                           P('M4 14.5 C8 14.5 12 5.5 16.5 5.5',1.7),
                       ]),
-    'color-eval':     I([ F('M10 2a8 8 0 100 16A8 8 0 0010 2z','none'), P('M10 2a8 8 0 100 16A8 8 0 0010 2z'), P('M10 10L4.5 6.5'), P('M10 10L10 3'), P('M10 10L15.5 6.5') ]),
+    // CIE xy chromaticity diagram with a coating sample.
+    'color-eval':     I([ P('M2 2v16h16', 1.2), P('M5.2 14.8C4 11 4.8 3.2 7.5 2.8c2.2-.3 3.7 5.2 9.5 8.6z', 1.5), Cf(8.7, 10.1, 1.25) ]),
     'coating-appearance': I([
         Fop('M10 2a8 8 0 1 1 0 16a8 8 0 1 1 0-16Z M5 8.5l2 1.2 3.3-4.1-2-1.1Z', .32),
         F('M17.6 7.5a8 8 0 0 1-13.9 7.4C10.8 16.7 16 12.8 17.6 7.5Z'),
