@@ -15,8 +15,8 @@ afterEach(cleanup);
 
 it('supplies individually painted artwork for every ribbon command, including both environment arrows', () => {
     const commands = makeTabs(t, { number: 2, count: 3 }).flatMap(tab => tab.groups.flatMap(group => group.items));
-    const directional = ['undo', 'redo', 'environment-previous', 'environment-next'];
-    expect(commands.map(command => command.id)).toEqual(expect.arrayContaining(directional));
+    const monochrome = ['undo', 'redo', 'environment-previous', 'environment-next', 'preferences', 'history'];
+    expect(commands.map(command => command.id)).toEqual(expect.arrayContaining(monochrome));
     const { container } = render(h('div', null, ...commands.map(({ id }) =>
         h('span', { key: id, 'data-tool': id }, toolIcon(id, 'multicolor', true)))));
     for (const cell of container.querySelectorAll('[data-tool]')) {
@@ -24,7 +24,7 @@ it('supplies individually painted artwork for every ribbon command, including bo
         expect(svg, cell.getAttribute('data-tool')!).toBeTruthy();
         const paints = Array.from(svg!.querySelectorAll('[stroke], [fill]'), part =>
             part.getAttribute('stroke') || part.getAttribute('fill'));
-        if (directional.includes(cell.getAttribute('data-tool')!)) {
+        if (monochrome.includes(cell.getAttribute('data-tool')!)) {
             expect(new Set(paints)).toEqual(new Set(['currentColor']));
         } else {
             expect(new Set(paints).size).toBeGreaterThan(1);
