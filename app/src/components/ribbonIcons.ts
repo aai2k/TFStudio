@@ -33,9 +33,9 @@ const ring = (cx: number, cy: number, r: number, stroke: string, strokeWidth = 1
     h('circle', { cx, cy, r, stroke, strokeWidth });
 
 const axes = line('M2.5 2.5v15h15', ink, 1.2);
-const folderBack = fill('M2 5a1.5 1.5 0 0 1 1.5-1.5h4L10 6h6v5H2z', ink);
-const folderFront = fill('M2 8h16l-2 8H4a1.1 1.1 0 0 1-1.1-.9z', teal);
-const folderEdge = line('M2 8h16l-2 8H4a1.1 1.1 0 0 1-1.1-.9z', ink, 1.15);
+const folderBack = fill('M2 5a1.5 1.5 0 0 1 1.5-1.5h4L10 6h6v5H2z', amber);
+const folderFront = fill('M2 8h16l-2 8H4a1.1 1.1 0 0 1-1.1-.9z', 'var(--mono-middle, #e7a641)');
+const folderEdge = line('M2 8h16l-2 8H4a1.1 1.1 0 0 1-1.1-.9z', amber, 1.15);
 const disk = [
     fill('M3 2.5h11.3L17.5 6v10.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1Z', blue),
     fill('M5 2.5h7v4.7H5z', 'var(--mono-paper, #d2ecff)'), fill('M9.8 2.5h1.6v3.4H9.8z', 'var(--mono-solid, #41607c)'),
