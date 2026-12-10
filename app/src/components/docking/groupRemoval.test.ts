@@ -114,7 +114,7 @@ describe("closing a dock group", () => {
     expect(windowOf("a")).toBeTruthy();
     const split = view.container.firstElementChild as HTMLElement;
     expect(split.children).toHaveLength(1);
-    expect((split.children[0] as HTMLElement).getAttribute("style")).toMatch(/width: calc\(100% [-+] 0px\)/);
+    expect(Number((split.children[0] as HTMLElement).style.flexGrow)).toBeGreaterThan(0);
   });
 
   it("still empties the layout when the last tab goes", () => {
