@@ -3,14 +3,14 @@ import { createElement as h, useId, type CSSProperties, type ReactElement } from
 // Separate inks for light and dark surfaces. The SVG carries its palette into
 // detached tool windows, whose document does not inherit the main window's CSS.
 const lightInks = {
-    '--icon-ink': '#544f49', '--icon-blue': '#296baa', '--icon-teal': '#087e70',
-    '--icon-violet': '#94528f', '--icon-coral': '#bd4c39', '--icon-amber': '#a8650c',
-    '--icon-green': '#447c39', '--icon-knockout': '#ffffff',
+    '--icon-ink': '#504a46', '--icon-blue': '#185bc9', '--icon-red': '#d32138', '--icon-teal': '#008778',
+    '--icon-violet': '#9434ae', '--icon-coral': '#c6462e', '--icon-amber': '#b66600',
+    '--icon-green': '#258238', '--icon-knockout': '#ffffff',
 };
 const darkInks: typeof lightInks = {
-    '--icon-ink': '#cfc6ba', '--icon-blue': '#84bae5', '--icon-teal': '#5bcdaa',
-    '--icon-violet': '#daa6d2', '--icon-coral': '#ffa084', '--icon-amber': '#efbd62',
-    '--icon-green': '#a6d88c', '--icon-knockout': '#302d29',
+    '--icon-ink': '#cfc6ba', '--icon-blue': '#438aff', '--icon-red': '#ff4858', '--icon-teal': '#2dceb2',
+    '--icon-violet': '#d787ef', '--icon-coral': '#ff805b', '--icon-amber': '#ffb42c',
+    '--icon-green': '#6ace6a', '--icon-knockout': '#302d29',
 };
 const ink = 'var(--icon-ink)', blue = 'var(--icon-blue)', teal = 'var(--icon-teal)';
 const violet = 'var(--icon-violet)', coral = 'var(--icon-coral)', amber = 'var(--icon-amber)', green = 'var(--icon-green)';
@@ -119,7 +119,7 @@ const artwork: Record<string, ReactElement[]> = {
     'environment-previous': [fill('M9.5 3.4 2.8 10l6.7 6.6z', green), line('M10.2 10h6.7', ink, 2)],
     'environment-next': [fill('M10.5 3.4 17.2 10l-6.7 6.6z', green), line('M3.1 10h6.7', ink, 2)],
 
-    'optical-eval': [axes, line('M4.6 4.9c6.1 0 6 9.2 12.8 9.2', coral, 1.95), line('M4.6 14.1c6.1 0 6-9.2 12.8-9.2', blue, 1.95)],
+    'optical-eval': [axes, line('M4.6 4.9c6.1 0 6 9.2 12.8 9.2', 'var(--icon-red)', 2.1), line('M4.6 14.1c6.1 0 6-9.2 12.8-9.2', blue, 2.1)],
     'color-eval': [h(Chromaticity)],
     'coating-appearance': [h(CoatedLens)],
     'wavelength-angle-map': [
@@ -158,7 +158,7 @@ const artwork: Record<string, ReactElement[]> = {
         line('M2 16c3.8 0 5.2-12.5 8-12.5S14.2 16 18 16', violet, 1.4),
         line('m4.8 15 2.1-3.4 1.4 3.4 1.7-7.4 1.7 7.4 1.4-3.4 2.1 3.4', teal, 1.5),
     ],
-    'material-dispersion': [axes, line('M4.3 4.4c1.5 6.3 4.7 8.3 13 9.3', blue, 1.95), line('M4.4 10.4c2.8 3.2 7.9 4.4 12.8 4.7', amber, 1.45)],
+    'material-dispersion': [axes, line('M4.3 4.4c1.5 6.3 4.7 8.3 13 9.3', blue, 1.95)],
     'ellipsometry': [line('M2 10h16m-8-7v14', ink, 1.05), line('M4.1 13c-1.8-3.2 9.7-11 11.8-6s-9.7 11-11.8 6z', violet, 1.8), dot(14.2,6.1,1.4,teal)],
     'error-analysis': [
         fill('M2 7q4-5.5 8-1t8-.6v7.8q-4 5.1-8 .6t-8 1z', blue, .21),
@@ -187,8 +187,9 @@ const artwork: Record<string, ReactElement[]> = {
         line('M2.7 11.6h14.6m-9.6-4.1v9.2', ink, 1.05), line('M10 9.4h4.8', teal, 1.6), line('M10 14.2h3', amber, 1.6),
     ],
     'refinement': [
-        line('M10 2v3m0 10v3M2 10h3m10 0h3m-12.4-4.4 1.5 1.5m5.8 5.8 1.5 1.5m-8.8 0 1.5-1.5m5.8-5.8 1.5-1.5', amber, 1.7),
-        ring(10,10,3.8,violet,1.8), dot(10,10,1.6,teal),
+        fill('M8.2 2 10.1 8.1 15.8 10.4 10.1 12.6 8.2 18.6 6.2 12.6 .8 10.4 6.2 8.1Z', amber),
+        fill('M8.2 5.2 8.2 10.4 3.7 10.4 6.9 9.1Z', '#ffcc52'),
+        fill('M15.9 1.1 16.9 4.1 19.7 5.1 16.9 6.2 15.9 9.1 14.9 6.2 12.1 5.1 14.9 4.1Z', violet),
     ],
     'variator': [line('M2.6 4.7h14.8M2.6 10h14.8M2.6 15.3h14.8', ink, 1.35), dot(6,4.7,2.1,teal), dot(13,10,2.1,violet), dot(8.7,15.3,2.1,amber)],
     'needle': [...needle(10), line('M3 17.9h14', violet, 1.95)],
