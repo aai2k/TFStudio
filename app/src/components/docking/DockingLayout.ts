@@ -1,3 +1,4 @@
+import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import { setSizes, tabsIn, adoptTabIds } from './treeUtils.js';
 import { SplitPane } from './SplitPane.js';
 import { TabGroup } from './TabGroup.js';
@@ -92,7 +93,7 @@ export function renderNode(node: DockNode | null, ctx: Context): ReactElement | 
 
 // ── DockingLayout ─────────────────────────────────────────────────────────────
 
-export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layoutRequest, t, setInputDialog, locale, ribbonStyle = 'colorful', onCreateProject, onCreateDesign }: { c: Palette; theme: string; toolRequests?: { toolId: string; region?: string; focusExisting?: boolean }[]; onWindowListChange?: (ids: string[]) => void; layoutRequest?: LayoutRequest | null; t: Context['t'] & FloatProps['t'] & NonNullable<Parameters<typeof EmptyWorkspace>[0]['t']>; setInputDialog?: ToolProps['setInputDialog']; locale: string; ribbonStyle?: string; onCreateProject?: () => void; onCreateDesign?: ToolProps['onCreateDesign'] }) {
+export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layoutRequest, t, setInputDialog, locale, ribbonStyle = ribbonDefaults.style, onCreateProject, onCreateDesign }: { c: Palette; theme: string; toolRequests?: { toolId: string; region?: string; focusExisting?: boolean }[]; onWindowListChange?: (ids: string[]) => void; layoutRequest?: LayoutRequest | null; t: Context['t'] & FloatProps['t'] & NonNullable<Parameters<typeof EmptyWorkspace>[0]['t']>; setInputDialog?: ToolProps['setInputDialog']; locale: string; ribbonStyle?: string; onCreateProject?: () => void; onCreateDesign?: ToolProps['onCreateDesign'] }) {
   const { design, updateDesign, hasActiveDesign } = useDesign();
   const missingMaterialIds = useUnresolvedMaterials(design);
   const [dragActive, setDragActive]   = useState(false);

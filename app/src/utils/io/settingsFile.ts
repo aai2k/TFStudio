@@ -6,7 +6,7 @@
  * it waits for a block that never arrives.
  */
 
-import { readRibbonLayout, pruneBuiltInThemeNames, migrateThemeName, saveAppearance } from '../theme/appearance.ts';
+import { readRibbonLayout, readRibbonStyle, pruneBuiltInThemeNames, migrateThemeName, saveAppearance } from '../theme/appearance.ts';
 import type { PaletteSeed } from '../../constants/colorPalettes.js';
 import type { AnalysisOverrides } from '../analysisSettings.js';
 
@@ -19,7 +19,7 @@ type Host = Window & { electronAPI?: Bridge };
 
 /**
  * The saved settings, normalized, or null when there are none to apply.
- * `theme`, `locale`, `ribbonStyle` and `skippedVersion` are null when the file
+ * `theme`, `locale` and `skippedVersion` are null when the file
  * does not name them, which leaves the value the app started with in place.
  * The update check is opt-out: a missing setting reads as on. `liveBridge`,
  * whether the live link listens for programs from the start, is opt-in: only
@@ -47,7 +47,7 @@ export async function readAppSettings() {
         // twin by the same name — nothing else to do.
         theme:       settings.theme ? migrateThemeName(settings.theme) : null,
         locale:      settings.locale || null,
-        ribbonStyle: settings.ribbonStyle || null,
+        ribbonStyle: readRibbonStyle(settings.ribbonStyle),
         ribbonLayout: readRibbonLayout(settings.ribbonLayout),
         updateCheckEnabled: settings.updateCheckEnabled !== false,
         liveBridge:         settings.liveBridge === true,

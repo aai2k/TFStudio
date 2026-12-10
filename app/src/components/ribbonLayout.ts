@@ -1,5 +1,5 @@
 import { ribbonLayouts, type RibbonLayout } from '../utils/theme/appearance.js';
-export { readRibbonLayout, type RibbonLayout } from '../utils/theme/appearance.js';
+export { readRibbonLayout, ribbonDefaults, type RibbonLayout } from '../utils/theme/appearance.js';
 import type en from '../constants/locales/en.js';
 import { observeResize } from './ui/observeResize.js';
 

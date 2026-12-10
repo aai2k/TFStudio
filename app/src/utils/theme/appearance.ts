@@ -11,8 +11,13 @@ import { getPaletteNames, registerCustomThemes, isBuiltInName, type Palette, typ
 
 export const ribbonLayouts = ['classic', 'grouped'] as const;
 export type RibbonLayout = typeof ribbonLayouts[number];
+export const ribbonDefaults = { layout: 'grouped', style: 'multicolor' } as const;
+
+export const readRibbonStyle = (value: unknown): string =>
+    value === 'minimalist' || value === 'colorful' ? value : ribbonDefaults.style;
+
 export const readRibbonLayout = (value: unknown): RibbonLayout =>
-    value === 'grouped' || value === 'stacked' || value === 'adaptive' ? 'grouped' : 'classic';
+    value === 'classic' ? value : ribbonDefaults.layout;
 
 interface Appearance {
     theme?: string;

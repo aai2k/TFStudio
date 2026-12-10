@@ -1,3 +1,4 @@
+import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import type { MouseEvent as ReactMouseEvent, MutableRefObject, ReactNode } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
 import type { DockGroup, DockTab as Tab } from './treeUtils.js';
@@ -71,7 +72,7 @@ type Props = { node: DockGroup; c: Palette; dragActive: boolean; dragSrcGroupId?
   renderContent: (tab: Tab) => ReactNode; runsInBackground: (toolId: string) => boolean;
   helpAnchorFor?: (id: string) => string; locale: string;
   t: { docking?: { allTabs?: string; close?: string }; windowTitles?: Record<string, string>; windowChrome: ChromeWords }; ribbonStyle?: string };
-export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, runsInBackground, helpAnchorFor, locale, t, ribbonStyle = 'colorful' }: Props) {
+export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, runsInBackground, helpAnchorFor, locale, t, ribbonStyle = ribbonDefaults.style }: Props) {
   const [hovZone,     setHovZone]     = useState<string | null>(null);
   const [insertAtIdx, setInsertAtIdx] = useState(-1);  // insertion cursor for same-group reorder
   const [overflowing, setOverflowing] = useState(false);  // tabs exceed the strip width

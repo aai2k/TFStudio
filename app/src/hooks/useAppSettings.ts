@@ -15,7 +15,7 @@ import { getPalette, registerCustomThemes } from '../constants/colorPalettes.ts'
 import { getLocale, getCurrentLocale, setCurrentLocale, subscribeLocale } from '../constants/locales/index.js';
 import { parseVscodeTheme } from '../utils/theme/vscodeTheme.ts';
 import {
-    cachedAppearance, initialTheme, applyPaletteVariables, uniqueThemeName, readRibbonLayout, type RibbonLayout,
+    cachedAppearance, initialTheme, applyPaletteVariables, uniqueThemeName, readRibbonLayout, readRibbonStyle, type RibbonLayout,
 } from '../utils/theme/appearance.ts';
 import { createSettingsWriter, readAppSettings, readPreferences } from '../utils/io/settingsFile.js';
 import { setToolState, toolState, patchToolState } from '../utils/misc/toolState.ts';
@@ -26,7 +26,7 @@ import type { AnalysisOverrides } from '../utils/analysisSettings.js';
 import type { electronApi } from '../backend/electronApi.js';
 declare const React: typeof import('react');
 type Themes = Record<string, PaletteSeed>;
-type Loaded = { customThemes: Themes | null; theme: string | null | undefined; locale: string | null; ribbonStyle: string | null; ribbonLayout: RibbonLayout;
+type Loaded = { customThemes: Themes | null; theme: string | null | undefined; locale: string | null; ribbonStyle: string; ribbonLayout: RibbonLayout;
     updateCheckEnabled: boolean; skippedVersion: string | null; liveBridge: boolean; pythonPath: string };
 type Setters = { customThemes: Dispatch<SetStateAction<Themes>>; theme: Dispatch<SetStateAction<string>>;
     locale: (locale: string) => void; ribbonStyle: Dispatch<SetStateAction<string>>; ribbonLayout: Dispatch<SetStateAction<RibbonLayout>>;
@@ -50,7 +50,7 @@ function applyLoadedSettings(loaded: Loaded | null, set: Setters) {
     if (loaded.theme)       set.theme(loaded.theme);
     if (loaded.locale)      set.locale(loaded.locale);
     set.ribbonLayout(loaded.ribbonLayout);
-    if (loaded.ribbonStyle) set.ribbonStyle(loaded.ribbonStyle);
+    set.ribbonStyle(loaded.ribbonStyle);
     set.updateCheckEnabled(loaded.updateCheckEnabled);
     if (loaded.skippedVersion !== null) set.skippedVersion(loaded.skippedVersion);
     set.liveBridge(loaded.liveBridge);
@@ -94,9 +94,8 @@ export function useAppSettings(setMessageNotification: (notice: { type: string; 
     const [customThemes,   setCustomThemes]   = useState(() => cachedAppearance().customThemes || {});
     // The third argument is the snapshot a server render of the shell reads.
     const locale = useSyncExternalStore(subscribeLocale, getCurrentLocale, getCurrentLocale);
-    // Keep the first-launch style monochrome until the user chooses another.
     const [ribbonStyle,    setRibbonStyle]    = useState(
-        () => cachedAppearance().ribbonStyle || 'minimalist');
+        () => readRibbonStyle(cachedAppearance().ribbonStyle));
     const [ribbonLayout, setRibbonLayout] = useState(() => readRibbonLayout(cachedAppearance().ribbonLayout));
     // Update check. On by default (opt-out): the request is an unauthenticated
     // GET to a public API that sends no identifiers and stores nothing, and the

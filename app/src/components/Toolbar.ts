@@ -1,4 +1,4 @@
-import { useRibbonFit, type RibbonLayout } from './ribbonLayout.js';
+import { useRibbonFit, ribbonDefaults, type RibbonLayout } from './ribbonLayout.js';
 import './ribbonLayout.css';
 import APP_ICON from '../constants/icon.js';
 import { toolIcon } from './ribbonIcons.js';
@@ -68,7 +68,7 @@ const TOOL_GROUP: Record<string, keyof typeof GROUP_COLORS> = {
     'about': 'information', 'check-updates': 'information',
 };
 
-export function iconColorForTool(id: string, ribbonStyle = 'colorful') {
+export function iconColorForTool(id: string, ribbonStyle: string) {
     const group = TOOL_GROUP[id];
     return group && ribbonStyle === 'colorful' ? GROUP_COLORS[group] : null;
 }
@@ -565,7 +565,7 @@ export function useRibbonCommands(t: Locale, onToolAction: (id: string) => void,
     return { tabs, runAction, runCommand };
 }
 
-export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = 'colorful', ribbonLayout = 'classic', gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; ribbonLayout?: RibbonLayout; gamesUnlocked?: boolean }) {
+export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = ribbonDefaults.style, ribbonLayout = ribbonDefaults.layout, gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; ribbonLayout?: RibbonLayout; gamesUnlocked?: boolean }) {
     const { tabs, runAction, runCommand } = useRibbonCommands(t, onToolAction, onMenuAction);
 
     const [activeTab, setActiveTab] = useState(readTab);

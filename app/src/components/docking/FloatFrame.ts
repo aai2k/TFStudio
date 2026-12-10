@@ -12,6 +12,7 @@
 // can show drop targets during the move. On Wayland, Tauri hands the title drag
 // to the compositor and the Dock button returns the tool to the layout.
 
+import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import { HelpButton } from '../ui/HelpButton.js';
 import { TabIcon, WindowTitle } from './TabGroup.js';
 
@@ -77,7 +78,7 @@ export function dragOrigin(grab: Point, event: { screenX: number; screenY: numbe
 }
 
 export function FloatFrame({
-    c, t, toolId, title, progress, locale, ribbonStyle = 'colorful', win,
+    c, t, toolId, title, progress, locale, ribbonStyle = ribbonDefaults.style, win,
     helpAnchor, onDock, onClose, onDragOver, onDrop, children,
 }: { c: Palette; t: Words; toolId: string; title: string; progress?: { short: string; description: string }; locale: string; ribbonStyle?: string; win: FloatWindow | null;
     helpAnchor?: string | null; onDock: () => void; onClose: () => void; onDragOver?: (point: Point) => void;

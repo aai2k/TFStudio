@@ -1,5 +1,5 @@
 // Preferences → Appearance: colour theme (built-in + imported) and ribbon style.
-import { readRibbonLayout, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../../ribbonLayout.js';
+import { readRibbonLayout, ribbonDefaults, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../../ribbonLayout.js';
 import { getPaletteNames } from '../../../constants/colorPalettes.ts';
 import { Row, selectStyle, buttonStyle } from './ui.js';
 import type { Colors } from './ui.js';
@@ -13,7 +13,7 @@ const ImportIcon = () =>
     h('path', { d: 'M8 2v8M5 7l3 3 3-3', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
     h('path', { d: 'M3 13h10', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }));
 
-export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, ribbonLayout = 'classic', setRibbonLayout, customThemes = {}, onImportTheme, onDeleteTheme, c, t }: { theme: string; setTheme: (theme: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; ribbonStyle?: string; setRibbonStyle?: (style: string) => void; customThemes?: Record<string, unknown>; onImportTheme?: () => void; onDeleteTheme?: (theme: string) => void; c: Colors & { error: string }; t: typeof en }) => {
+export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, ribbonLayout = ribbonDefaults.layout, setRibbonLayout, customThemes = {}, onImportTheme, onDeleteTheme, c, t }: { theme: string; setTheme: (theme: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; ribbonStyle?: string; setRibbonStyle?: (style: string) => void; customThemes?: Record<string, unknown>; onImportTheme?: () => void; onDeleteTheme?: (theme: string) => void; c: Colors & { error: string }; t: typeof en }) => {
   const customNames = Object.keys(customThemes);
   const builtinNames = getPaletteNames().filter((n) => !customThemes[n]);
   const isCustomTheme = !!customThemes[theme];
@@ -52,7 +52,7 @@ export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, r
     ),
     h(Row, { c, label: t.settings.ribbonStyle, hint: t.settings.ribbonStyleHint },
       h('select', {
-        value: ribbonStyle || 'colorful',
+        value: ribbonStyle ?? ribbonDefaults.style,
         'aria-label': t.settings.ribbonStyle,
         onChange: (e: import('react').ChangeEvent<HTMLSelectElement>) => setRibbonStyle && setRibbonStyle(e.target.value),
         style: selectStyle(c),

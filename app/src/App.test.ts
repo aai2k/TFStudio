@@ -82,11 +82,11 @@ describe("the copied shell with a mocked backend", () => {
     const bridge = installBridge();
     await act(async () => { render((await import("react")).createElement(App)); });
     const ribbon = document.querySelector(".tf-ribbon")!;
-    expect(ribbon.getAttribute("data-layout")).toBe("classic");
-    fireEvent.click(screen.getByRole("button", { name: "Preferences" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Ribbon layout" }), { target: { value: "grouped" } });
     expect(ribbon.getAttribute("data-layout")).toBe("grouped");
-    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "grouped" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preferences" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Ribbon layout" }), { target: { value: "classic" } });
+    expect(ribbon.getAttribute("data-layout")).toBe("classic");
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "classic" }));
   });
 
   it("applies the Welcome ribbon style immediately and saves it independently of layout", async () => {
@@ -97,8 +97,23 @@ describe("the copied shell with a mocked backend", () => {
     expect(picker.value).toBe("minimalist");
     fireEvent.change(picker, { target: { value: "multicolor" } });
     expect(document.querySelector(".tf-ribbon .tf-multicolor-icon")).toBeTruthy();
-    expect(document.querySelector(".tf-ribbon")?.getAttribute("data-layout")).toBe("classic");
+    expect(document.querySelector(".tf-ribbon")?.getAttribute("data-layout")).toBe("grouped");
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonStyle: "multicolor" }));
+  });
+
+  it.each([
+    { settings: {}, layout: "grouped", style: "multicolor" },
+    { settings: { ribbonLayout: "classic" }, layout: "classic", style: "multicolor" },
+    { settings: { ribbonStyle: "colorful" }, layout: "grouped", style: "colorful" },
+  ])("opens Welcome and the ribbon with $layout layout and $style icons", async ({ settings, layout, style }) => {
+    localStorage.removeItem("tfstudio-welcome-seen");
+    const bridge = installBridge();
+    bridge.loadSettings.mockResolvedValue({ success: true, settings });
+    await act(async () => { render((await import("react")).createElement(App)); });
+    expect((await screen.findByRole<HTMLSelectElement>("combobox", { name: "Ribbon layout" })).value).toBe(layout);
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Ribbon Style" }).value).toBe(style);
+    expect(document.querySelector(".tf-ribbon")?.getAttribute("data-layout")).toBe(layout);
+    expect(document.querySelector(".tf-ribbon-command")?.getAttribute("data-icon-style")).toBe(style);
   });
 
   it.each(["adaptive", "stacked"])("opens a saved %s layout with the related commands grouped", async previous => {

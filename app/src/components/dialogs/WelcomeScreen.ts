@@ -8,7 +8,7 @@
 // Pure presentation: every action is a callback supplied by the renderer; this
 // component owns no app state. All display text comes from `t.welcome.*`.
 
-import { readRibbonLayout, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../ribbonLayout.js';
+import { readRibbonLayout, ribbonDefaults, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../ribbonLayout.js';
 import { getPaletteNames } from '../../constants/colorPalettes.ts';
 import { availableLocales } from '../../constants/locales/index.js';
 import APP_ICON from '../../constants/icon.js';
@@ -109,7 +109,7 @@ function SampleRow({ name, desc, c, onClick }: { name: string; desc: string; c: 
     );
 }
 
-export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, setLocale, ribbonLayout = 'classic', setRibbonLayout, ribbonStyle, setRibbonStyle, onNewDesign, onOpenSample, onDocs, onTour, onTutorials, onClose }: { c: Colors; t: typeof en; samples?: Sample[]; ribbonStyle: string; setRibbonStyle: (value: string) => void; theme?: string; setTheme?: (value: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; locale?: string; setLocale?: (value: string) => void; onNewDesign?: () => void; onOpenSample: (sample: Sample) => void; onDocs?: () => void; onTour?: () => void; onTutorials?: () => void; onClose: () => void }) {
+export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, setLocale, ribbonLayout = ribbonDefaults.layout, setRibbonLayout, ribbonStyle, setRibbonStyle, onNewDesign, onOpenSample, onDocs, onTour, onTutorials, onClose }: { c: Colors; t: typeof en; samples?: Sample[]; ribbonStyle: string; setRibbonStyle: (value: string) => void; theme?: string; setTheme?: (value: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; locale?: string; setLocale?: (value: string) => void; onNewDesign?: () => void; onOpenSample: (sample: Sample) => void; onDocs?: () => void; onTour?: () => void; onTutorials?: () => void; onClose: () => void }) {
     const w = t.welcome;
     const [version, setVersion] = useState('');
     const showPrefs = typeof setTheme === 'function' && typeof setLocale === 'function';
