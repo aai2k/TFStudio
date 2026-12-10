@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
-import { ActionButton, SelectField } from '../../components/windows/analysis/chrome/controls.js';
+import { SelectField } from '../../components/windows/analysis/chrome/controls.js';
 import { NumberField } from '../../components/ui/numberField.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
 import { higherAsphereOrders } from './asphere.js';
-import { baseCurvePower, baseCurvePresets, type GeometrySettings } from './geometry.js';
+import { baseCurvePower, type GeometrySettings } from './geometry.js';
 
 type Props = {
     c: Palette;
@@ -83,11 +83,7 @@ export function SurfaceControls(props: Props) {
     const setPower = (baseCurveD: number) => change({ shape: 'base', baseCurveD });
     if (power !== undefined) return <>
         <SurfaceNumber c={c} label={w.baseCurve} unit={units.diopter} value={power} step={.25} onChange={setPower}/>
-        <div className="appearance-base-presets">
-            {baseCurvePresets.map(preset => <ActionButton key={preset} c={c} label={`+${preset} ${units.diopter}`}
-                onClick={() => setPower(preset)}/>)}
-        </div>
-        <small>{w.baseCurveHint} {w.adjustableBaseHint}</small>
+        <small>{w.adjustableBaseHint}</small>
     </>;
     if (settings.shape === 'custom' || settings.shape === 'asphere') return <>
         <FacePrescription {...props} face="front"/>

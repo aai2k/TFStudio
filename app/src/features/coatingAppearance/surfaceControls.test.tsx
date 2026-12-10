@@ -69,6 +69,8 @@ describe('lens surface controls', () => {
 
     it('accepts fractional lens-clock diopters without changing center thickness', () => {
         const { changes } = mount('base');
+        expect(screen.getByText('Both faces use the same signed radius.')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /^\+[68] D$/ })).toBeNull();
         expect(value(w.baseCurve)).toBe('6');
         enter(screen.getByLabelText(w.baseCurve), '7,375');
         expect(changes).toHaveBeenLastCalledWith({ shape: 'base', baseCurveD: 7.375 });
@@ -83,10 +85,6 @@ describe('lens surface controls', () => {
         expect(changes).not.toHaveBeenCalled();
         enter(screen.getByLabelText(w.baseCurve), '7.125');
         expect(changes).toHaveBeenLastCalledWith({ shape: 'base', baseCurveD: 7.125 });
-        fireEvent.click(screen.getByRole('button', { name: '+6 D' }));
-        expect(value(w.baseCurve)).toBe('6');
-        fireEvent.click(screen.getByRole('button', { name: '+8 D' }));
-        expect(value(w.baseCurve)).toBe('8');
         expect(value(w.thickness)).toBe(String(initial.thicknessMm));
     });
 

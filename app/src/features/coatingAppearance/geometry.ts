@@ -5,8 +5,6 @@ export { lensRadius } from './asphere.js';
 
 export type SubstrateShape = 'flat' | 'b6' | 'b8' | 'base' | 'custom' | 'asphere' | 'cad';
 
-export const baseCurvePresets = [6, 8] as const;
-
 export interface GeometrySettings {
   shape: SubstrateShape;
   diameterMm: number;
@@ -36,9 +34,9 @@ export type Intersect = (origin: Vec3, direction: Vec3, minDistanceMm: number) =
 
 export function baseCurvePower(settings: GeometrySettings): number | undefined {
   switch (settings.shape) {
-    case 'base': return settings.baseCurveD ?? baseCurvePresets[0];
-    case 'b6': return baseCurvePresets[0];
-    case 'b8': return baseCurvePresets[1];
+    case 'base': return settings.baseCurveD ?? 6;
+    case 'b6': return 6;
+    case 'b8': return 8;
     default: return undefined;
   }
 }

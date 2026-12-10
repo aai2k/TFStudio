@@ -64,7 +64,6 @@
 .appearance-face-option[aria-selected=true] .appearance-face-check::after { content: ''; position: absolute; left: 5px; width: 4px; height: 8px;
     margin-top: -2px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .appearance-face-assignment > .appearance-field { grid-template-columns: 1fr; gap: 4px; }
-.appearance-base-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .appearance-surface { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 6px 8px 8px;
     border: 1px solid var(--ap-edge); border-radius: 3px; }
 .appearance-surface legend { padding: 0 4px; }
