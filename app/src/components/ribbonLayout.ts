@@ -11,14 +11,14 @@ export function ribbonLayoutOptions(t: typeof en) {
 
 // Use the rendered labels so translations, font settings and environment commands count toward the fit.
 function fitRibbon(bar: HTMLElement) {
-    const groups = Array.from(bar.children).filter((el): el is HTMLElement => el instanceof HTMLElement);
-    for (const group of groups) group.removeAttribute('data-stacked');
-    for (const group of groups.reverse()) {
+    const columns = Array.from(bar.querySelectorAll<HTMLElement>('[data-command-stack="overflow"]'));
+    for (const column of columns) column.removeAttribute('data-stacked');
+    for (const column of columns.reverse()) {
         if (bar.scrollWidth <= bar.clientWidth) break;
-        if (group.querySelectorAll('button').length < 3) continue;
-        const wide = group.offsetWidth;
-        group.setAttribute('data-stacked', '');
-        if (group.offsetWidth >= wide) group.removeAttribute('data-stacked');
+        const row = column.parentElement!;
+        const wide = row.offsetWidth;
+        column.setAttribute('data-stacked', '');
+        if (row.offsetWidth >= wide) column.removeAttribute('data-stacked');
     }
 }
 
@@ -26,7 +26,7 @@ export function useRibbonFit(layout: RibbonLayout, tab: string, collapsed: boole
     const ref = React.useRef<HTMLDivElement>(null);
     React.useLayoutEffect(() => {
         const bar = ref.current;
-        if (!bar || layout !== 'adaptive') return;
+        if (!bar || layout !== 'grouped' || tab !== 'analysis') return;
         const fit = () => fitRibbon(bar);
         fit();
         const observer = observeResize(bar, fit);
@@ -34,7 +34,7 @@ export function useRibbonFit(layout: RibbonLayout, tab: string, collapsed: boole
         return () => {
             observer?.disconnect();
             document.fonts?.removeEventListener('loadingdone', fit);
-            for (const group of bar.children) group.removeAttribute('data-stacked');
+            for (const column of bar.querySelectorAll('[data-stacked]')) column.removeAttribute('data-stacked');
         };
     }, [layout, tab, collapsed, t, environmentCount]);
     return ref;

@@ -83,9 +83,21 @@ describe("the copied shell with a mocked backend", () => {
     const ribbon = document.querySelector(".tf-ribbon")!;
     expect(ribbon.getAttribute("data-layout")).toBe("classic");
     fireEvent.click(screen.getByRole("button", { name: "Preferences" }));
-    fireEvent.change(screen.getByRole("combobox", { name: "Ribbon layout" }), { target: { value: "stacked" } });
-    expect(ribbon.getAttribute("data-layout")).toBe("stacked");
-    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "stacked" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Ribbon layout" }), { target: { value: "grouped" } });
+    expect(ribbon.getAttribute("data-layout")).toBe("grouped");
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "grouped" }));
+  });
+
+  it.each(["adaptive", "stacked"])("opens a saved %s layout with the related commands grouped", async previous => {
+    const bridge = installBridge();
+    bridge.loadSettings.mockResolvedValue({ success: true, settings: { ribbonLayout: previous } });
+    await act(async () => { render((await import("react")).createElement(App)); });
+    const ribbon = document.querySelector(".tf-ribbon")!;
+    expect(ribbon.getAttribute("data-layout")).toBe("grouped");
+    const undo = ribbon.querySelector('[data-tour="ribbon-button-undo"]')!;
+    expect([...undo.parentElement!.children].map(el => el.textContent)).toEqual(["Undo", "Redo", "History"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Help$/ }));
+    expect(ribbon.querySelector("[data-command-stack]")).toBeNull();
   });
 
   it("leaves a button whose window is not copied disabled and an available one enabled", async () => {

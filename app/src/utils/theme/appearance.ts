@@ -9,10 +9,10 @@
 
 import { getPaletteNames, registerCustomThemes, isBuiltInName, type Palette, type PaletteSeed } from '../../constants/colorPalettes.ts';
 
-export const ribbonLayouts = ['classic', 'stacked', 'adaptive'] as const;
+export const ribbonLayouts = ['classic', 'grouped'] as const;
 export type RibbonLayout = typeof ribbonLayouts[number];
 export const readRibbonLayout = (value: unknown): RibbonLayout =>
-    value === 'stacked' || value === 'adaptive' ? value : 'classic';
+    value === 'grouped' || value === 'stacked' || value === 'adaptive' ? 'grouped' : 'classic';
 
 interface Appearance {
     theme?: string;

@@ -16,31 +16,25 @@
     gap: 3px;
 }
 
-.tf-ribbon[data-layout="stacked"] .tf-ribbon-commands:has(> :nth-child(3)),
-.tf-ribbon[data-layout="adaptive"] [data-stacked] .tf-ribbon-commands {
+[data-command-stack] {
+    display: contents;
+}
+
+.tf-ribbon[data-layout="grouped"] :is([data-command-stack="always"], [data-command-stack][data-stacked]) {
     display: grid;
-    grid-auto-flow: column;
-    grid-template-rows: repeat(3, 16px);
-    align-content: center;
-    gap: 1px 4px;
+    grid-auto-rows: 16px;
+    gap: 1px;
+    margin-inline: 3px;
 
-    > :first-child {
-        grid-row: 1 / -1;
-        align-self: stretch;
-        padding-inline: 5px;
-        min-width: 36px;
-    }
-
-    > :not(:first-child) {
+    > button {
         flex-direction: row;
         justify-content: flex-start;
-        height: 100%;
         min-width: 0;
         padding: 0 4px;
         gap: 5px;
     }
 
-    > :not(:first-child) svg {
+    svg {
         height: 14px;
         width: auto;
     }

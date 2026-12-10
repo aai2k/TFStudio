@@ -14,7 +14,9 @@ type Settings = ReturnType<typeof useAppSettings>;
 type Colors = Settings['c'];
 type Locale = Settings['t'];
 type RibbonItem = { id: string; label: string; title: string; action?: string; disabled: boolean };
-type RibbonTab = { key: string; label: string; groups: { key: string; label: string; items: RibbonItem[] }[] };
+type CommandStack = { stack: 'always' | 'overflow'; items: RibbonItem[] };
+type RibbonGroupModel = { key: string; label: string; items: RibbonItem[]; columns?: (RibbonItem | CommandStack)[] };
+type RibbonTab = { key: string; label: string; groups: RibbonGroupModel[] };
 type SearchHit = RibbonItem & { rank: number; tabKey: string; tabLabel: string };
 type MenuItem = { type?: 'sep'; label?: string; action?: string; shortcut?: string; children?: MenuItem[] };
 type Host = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'toggleDevTools'>> };
@@ -506,26 +508,28 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
         id, label: (tb.buttons as Record<string, string>)[id]!, title: (tb.tooltips as Record<string, string>)[id]!, action,
         disabled: !isToolAvailable(id, action),
     });
-    const grp = (key: keyof typeof tb.groups, ids: (string | [string, string])[]) => ({
-        key,
-        label: tb.groups[key],
-        items: ids.map(id => (Array.isArray(id) ? btn(id[0], id[1]) : btn(id))),
+    const stack = (when: CommandStack['stack'], ...ids: string[]): CommandStack => ({
+        stack: when, items: ids.map(id => btn(id)),
     });
+    const grp = (key: keyof typeof tb.groups, ids: (string | [string, string] | CommandStack)[]): RibbonGroupModel => {
+        const columns = ids.map(id => typeof id === 'string' ? btn(id) : Array.isArray(id) ? btn(id[0], id[1]) : id);
+        return { key, label: tb.groups[key], columns, items: columns.flatMap(column => 'stack' in column ? column.items : [column]) };
+    };
     return [
         {
             key: 'setup', label: tb.tabs.setup, groups: [
                 grp('project',     ['new-design', 'open-project', 'import-designs', 'save', 'save-as']),
-                grp('edit',        ['preferences', 'undo', 'redo', 'history']),
+                grp('edit',        ['preferences', stack('always', 'undo', 'redo', 'history')]),
                 grp('design',      ['design-editor', 'material-editor', 'coating-library', 'specification', 'stack-formula', 'edge-filter']),
                 environmentGroup(tb, btn, environment),
             ]
         },
         {
             key: 'analysis', label: tb.tabs.analysis, groups: [
-                grp('general',   ['optical-eval', 'wavelength-angle-map', 'color-eval', 'coating-appearance', 'integral-values',
-                                  'admittance', 'efield', 'ri-profiler', 'layer-thicknesses', 'plot-engine']),
-                grp('phase',     ['gd-gdd', 'pulse-analysis', 'material-dispersion', 'ellipsometry']),
-                grp('tolerance', ['error-analysis', 'sensitivity', 'inhomogeneities', 'systematic-dev', 'roughness', 'stress']),
+                grp('general',   ['optical-eval', 'wavelength-angle-map', stack('always', 'color-eval', 'coating-appearance'), 'integral-values',
+                                  'admittance', stack('overflow', 'efield', 'ri-profiler', 'layer-thicknesses'), 'plot-engine']),
+                grp('phase',     [stack('overflow', 'gd-gdd', 'pulse-analysis', 'material-dispersion'), 'ellipsometry']),
+                grp('tolerance', [stack('overflow', 'error-analysis', 'sensitivity'), stack('overflow', 'inhomogeneities', 'systematic-dev'), 'roughness', 'stress']),
             ]
         },
         {
@@ -1012,6 +1016,13 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
         })
     );
 
+    const renderCommand = (b: RibbonItem) => h(RibbonBtn, {
+        key: b.id, id: b.id, label: b.label, title: b.title,
+        active: false, disabled: b.disabled, c,
+        iconColor: colorful ? iconColorForTool(b.id) : null,
+        onClick: () => (b.action ? runAction(b.action) : onToolAction(b.id)),
+    });
+
     return h('div', { style: { display: 'flex', flexDirection: 'column', flexShrink: 0 } },
         // Tab strip. Empty space stays draggable so the window keeps a grab area
         // beyond the 32px title bar.
@@ -1099,17 +1110,9 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                     c,
                     isLast: gi === tab.groups.length - 1,
                 },
-                    group.items.map(b => h(RibbonBtn, {
-                        key: b.id,
-                        id: b.id,
-                        label: b.label,
-                        title: b.title,
-                        active: false,
-                        disabled: b.disabled,
-                        c,
-                        iconColor: colorful ? iconColorForTool(b.id) : null,
-                        onClick: () => (b.action ? runAction(b.action) : onToolAction(b.id))
-                    }))
+                    (group.columns ?? group.items).map(column => 'stack' in column
+                        ? h('div', { key: column.items[0]!.id, 'data-command-stack': column.stack }, column.items.map(renderCommand))
+                        : renderCommand(column))
                 )
             )
         )
