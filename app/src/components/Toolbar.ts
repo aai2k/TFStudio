@@ -537,7 +537,8 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
                 grp('general',   ['optical-eval', 'wavelength-angle-map', stack('always', 'color-eval', 'coating-appearance'), 'integral-values',
                                   'admittance', stack('overflow', 'efield', 'ri-profiler', 'layer-thicknesses'), 'plot-engine']),
                 grp('phase',     [stack('overflow', 'gd-gdd', 'pulse-analysis', 'material-dispersion'), 'ellipsometry']),
-                grp('tolerance', [stack('overflow', 'error-analysis', 'sensitivity'), stack('overflow', 'inhomogeneities', 'systematic-dev'), 'roughness', 'stress']),
+                grp('tolerance', [stack('always', 'error-analysis', 'sensitivity'), stack('always', 'inhomogeneities', 'systematic-dev'),
+                                  stack('always', 'roughness', 'stress')]),
             ]
         },
         {
