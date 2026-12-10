@@ -59,8 +59,9 @@
 .bm-plots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; min-height: 195px; }
 .bm-plot { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .bm-plots .bm-plot:first-child { border-right: 1px solid var(--bm-border); }
-.bm-plate, .bm-chart { display: block; flex: 1; min-height: 0; min-width: 0; width: 100%; }
-.bm-plate { font: 10px system-ui, sans-serif; touch-action: none; user-select: none; cursor: grab; }
+.bm-plate-area, .bm-chart { display: block; flex: 1; min-height: 0; min-width: 0; width: 100%; }
+.bm-plate-area { position: relative; }
+.bm-plate { position: absolute; inset: 0; width: 100%; height: 100%; font: 11px system-ui, sans-serif; touch-action: none; user-select: none; cursor: grab; }
 .bm-edge { stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: ns-resize; }
 .bm-edge[data-edge^="x"] { cursor: ew-resize; }
 .bm-edge[data-edge="radius"] { cursor: move; }

@@ -18,8 +18,8 @@ describe('measurement worksheet', () => {
         const geometry = { shape: 'rectangle' as const, width: 120, height: 80 };
         const camera = { zoom: 1, offset: [0, 0] as [number, number] };
         const anchor: [number, number] = [236, 57];
-        const before = plateFrame(geometry, camera).toWorld(anchor);
-        const after = plateFrame(geometry, zoomAt(camera, anchor, 2.5)).toWorld(anchor);
+        const before = plateFrame(geometry, [380, 215], camera).toWorld(anchor);
+        const after = plateFrame(geometry, [380, 215], zoomAt(camera, anchor, 2.5)).toWorld(anchor);
         expect(after[0]).toBeCloseTo(before[0]);
         expect(after[1]).toBeCloseTo(before[1]);
         expect(dragEdge(geometry, 'x-', [-60, 10], [-73, 10])).toEqual({ ...geometry, width: 146 });

@@ -35,16 +35,24 @@ function PlateBorder({ c, t, geometry, frame }: Shared & { geometry: Geometry; f
         h('line', { x1: left, x2: right, y1: top, y2: top, className: 'bm-edge', 'data-edge': 'y+' }, title),
         h('line', { x1: left, x2: right, y1: bottom, y2: bottom, className: 'bm-edge', 'data-edge': 'y-' }, title));
 }
+function tickFractions(span: number, spacing: number) {
+    if (span >= spacing * 4) return [-0.5, -0.25, 0, 0.25, 0.5];
+    if (span >= spacing * 2) return [-0.5, 0, 0.5];
+    return span >= spacing ? [-0.5, 0.5] : [0];
+}
+
 function PlateGrid({ c, t, geometry, frame }: Shared & { geometry: Geometry; frame: Frame }) {
     const [width, height] = dimensions(geometry);
     const { x, y } = frame;
     const stroke = c.textDim;
-    const ticks = [-0.5, -0.25, 0, 0.25, 0.5];
+    const labelLength = Math.max(number(-width / 2, 2).length, number(-width / 4, 2).length);
+    const xTicks = tickFractions(width * frame.scale, labelLength * 7 + 4);
+    const yTicks = tickFractions(height * frame.scale, 15);
     return h('g', { pointerEvents: 'none' },
         h('line', { x1: x(-width / 2), x2: x(width / 2), y1: y(0), y2: y(0), stroke, strokeDasharray: '3 3' }),
         h('line', { x1: x(0), x2: x(0), y1: y(-height / 2), y2: y(height / 2), stroke, strokeDasharray: '3 3' }),
-        ...ticks.map(v => h('text', { key: 'x' + v, x: x(v * width), y: y(-height / 2) + 14, textAnchor: 'middle', fill: c.textDim }, number(v * width, 2))),
-        ...ticks.map(v => h('text', { key: 'y' + v, x: x(-width / 2) - 6, y: y(v * height) + 4, textAnchor: 'end', fill: c.textDim }, number(v * height, 2))),
+        ...xTicks.map(v => h('text', { key: 'x' + v, x: x(v * width), y: y(-height / 2) + 14, textAnchor: 'middle', fill: c.textDim }, number(v * width, 2))),
+        ...yTicks.map(v => h('text', { key: 'y' + v, x: x(-width / 2) - 6, y: y(v * height) + 4, textAnchor: 'end', fill: c.textDim }, number(v * height, 2))),
         h('text', { x: x(0), y: y(-height / 2) + 27, textAnchor: 'middle', fill: c.text }, 'x (' + t.units.mm + ')'),
         h('text', { x: x(-width / 2), y: y(height / 2) - 8, fill: c.text }, 'y (' + t.units.mm + ')'));
 }
@@ -72,7 +80,7 @@ function Markers({ rows, selected, frame, c, choose, ghost }: Pick<MapProps, 'ro
 
 function Plate(props: MapProps) {
     const { c, t, selected, armed, arm, clear } = props;
-    const { ghost, handlers, frame, outline, zoom, reset } = usePlateViewport(props);
+    const { ghost, handlers, frame, outline, zoom, reset, container } = usePlateViewport(props);
     const w = t.batchMeasurements;
     const [width, height] = dimensions(outline);
     const size = outline.shape === 'circle' ? '⌀ ' + number(width) : number(width) + ' × ' + number(height);
@@ -82,10 +90,11 @@ function Plate(props: MapProps) {
                 h(ActionButton, { c, label: '−', title: w.zoomOut, onClick: () => zoom(1 / 1.4) }),
                 h(ActionButton, { c, label: '+', title: w.zoomIn, onClick: () => zoom(1.4) }),
                 h(ActionButton, { c, label: w.fitView, onClick: reset }))),
-        h('svg', { className: 'bm-plate', viewBox: '0 0 380 215', 'aria-label': w.substrate,
-            style: { cursor: armed ? 'crosshair' : undefined }, ...handlers },
-            h(PlateBorder, { c, t, geometry: outline, frame }),
-            h(PlateGrid, { c, t, geometry: outline, frame }), h(Markers, { ...props, ghost, frame })),
+        h('div', { className: 'bm-plate-area', ref: container },
+            h('svg', { className: 'bm-plate', viewBox: frame.viewBox, 'aria-label': w.substrate,
+                style: { cursor: armed ? 'crosshair' : undefined }, ...handlers },
+                h(PlateBorder, { c, t, geometry: outline, frame }),
+                h(PlateGrid, { c, t, geometry: outline, frame }), h(Markers, { ...props, ghost, frame }))),
         h('div', { className: 'bm-pane-header' }, h('span', { className: 'bm-dim' }, w.coatedFace),
             h('div', { className: 'bm-sheet-actions' },
                 h(ToggleButton, { c, active: armed, label: armed ? w.clickSubstrate : w.place, disabled: !selected, onClick: arm }),

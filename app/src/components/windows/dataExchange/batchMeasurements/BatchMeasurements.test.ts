@@ -10,6 +10,7 @@ import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
 import { useWindowProgress } from '../../windowProgress.js';
 import { WindowCopyProvider } from '../../windowSession.js';
 import { SurfaceEquation } from './SurfaceView.js';
+import { PositionPlots } from './PositionPlots.js';
 import { BatchMeasurements } from './BatchMeasurements.js';
 import { worksheet, type Design } from './model.js';
 import type { CharacterizationEvent } from '../../../../backend/types/CharacterizationEvent.js';
@@ -34,6 +35,30 @@ vi.mock('../../analysis/ellipsometryEvaluation/EllipsometryChart.js', () => ({ E
 function BatchTitleProgress() {
     return h('span', { 'data-testid': 'batch-title-progress' }, String(useWindowProgress('batch-fit') ?? 'idle'));
 }
+
+it('keeps substrate plot coordinates in CSS pixels as its pane resizes', () => {
+    let reportSize: (width: number, height: number) => void;
+    vi.stubGlobal('ResizeObserver', class {
+        constructor(private callback: (entries: { contentRect: DOMRect }[]) => void) {}
+        observe(element: Element) {
+            if (element.matches('.bm-plate-area'))
+                reportSize = (w, h) => this.callback([{ contentRect: new DOMRect(0, 0, w, h) }]);
+        }
+        disconnect() {}
+    });
+    try {
+        const { container } = render(h(PositionPlots, { c: getPalette(), t: en,
+            geometry: { shape: 'rectangle', width: 100, height: 100 }, rows: [], selected: undefined,
+            armed: false, arm: vi.fn(), clear: vi.fn(), choose: vi.fn(), place: () => true, resize: () => true }));
+        const svg = container.querySelector('svg.bm-plate')!;
+        for (const [width, height] of [[420, 230], [190, 230], [420, 135]] as const) {
+            act(() => reportSize(width, height));
+            const box = svg.getAttribute('viewBox')!.split(' ').map(Number);
+            expect(box.slice(2)).toEqual([width, height]);
+            expect([...svg.querySelectorAll('text')].map(e => e.textContent)).toContain('x (mm)');
+        }
+    } finally { vi.unstubAllGlobals(); }
+});
 
 it('writes curve and coordinate edits to the design and keeps a completed fit on cancellation', async () => {
     const x = Array.from({ length: 10 }, (_, i) => 400 + i * 15);

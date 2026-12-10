@@ -1,10 +1,11 @@
 import { dimensions, type Geometry, type Row, type XY } from './model.js';
+import { observeResize } from '../../../ui/observeResize.js';
 
 declare const React: typeof import('react');
 const { useEffect, useRef, useState } = React;
 
-const center: XY = [190, 103];
 const home = { zoom: 1, offset: [0, 0] as XY };
+const margin = { left: 40, right: 24, top: 20, bottom: 34 };
 type Camera = typeof home;
 type Frame = ReturnType<typeof plateFrame>;
 export type Edge = 'x-' | 'x+' | 'y-' | 'y+' | 'radius';
@@ -12,25 +13,27 @@ type Movement = { type: 'point'; id: string } | { type: 'edge'; edge: Edge } | {
 type Drag = Movement & { start: XY; frame: Frame; camera: Camera };
 type Ghost = { id: string; xy: XY };
 
-function baseScale(geometry: Geometry) {
+function baseScale(geometry: Geometry, size: XY) {
     const [width, height] = dimensions(geometry);
-    return Math.min(300 / width, 160 / height);
+    return Math.min(Math.max(1, size[0] - margin.left - margin.right) / width,
+        Math.max(1, size[1] - margin.top - margin.bottom) / height);
 }
 
-export function plateFrame(geometry: Geometry, camera: Camera = home) {
-    const scale = baseScale(geometry) * camera.zoom;
-    const [cx, cy] = center.map((value, i) => value + camera.offset[i]!) as XY;
-    return { scale, x: (value: number) => cx + scale * value, y: (value: number) => cy - scale * value,
+export function plateFrame(geometry: Geometry, size: XY, camera: Camera = home) {
+    const scale = baseScale(geometry, size) * camera.zoom;
+    const [cx, cy] = camera.offset;
+    // Center the substrate inside the axis margins, with one SVG unit per CSS pixel.
+    const left = -(size[0] + margin.left - margin.right) / 2;
+    const top = -(size[1] + margin.top - margin.bottom) / 2;
+    const viewBox = [left, top, ...size].join(' ');
+    return { scale, viewBox, x: (value: number) => cx + scale * value, y: (value: number) => cy - scale * value,
         toWorld: ([x, y]: XY): XY => [(x - cx) / scale, (cy - y) / scale] };
 }
 
 export function zoomAt(camera: Camera, anchor: XY, factor: number): Camera {
     const zoom = Math.max(0.25, Math.min(16, camera.zoom * factor));
     const ratio = zoom / camera.zoom;
-    const offset = camera.offset.map((value, i) => {
-        const fromCenter = anchor[i]! - center[i]!;
-        return fromCenter + (value - fromCenter) * ratio;
-    }) as XY;
+    const offset = camera.offset.map((value, i) => anchor[i]! + (value - anchor[i]!) * ratio) as XY;
     return { zoom, offset };
 }
 
@@ -86,13 +89,26 @@ type Props = {
     resize: (geometry: Geometry) => boolean;
 };
 
+function usePlotSize() {
+    const container = useRef<HTMLDivElement>(null);
+    const [size, setSize] = useState<XY>([0, 0]);
+    useEffect(() => {
+        const observer = observeResize(container.current, ([entry]) => {
+            if (entry) setSize([entry.contentRect.width, entry.contentRect.height]);
+        });
+        return () => observer?.disconnect();
+    }, []);
+    return { container, size };
+}
+
 export function usePlateViewport({ geometry, selected, armed, choose, place, resize }: Props) {
     const svg = useRef<SVGSVGElement>(null);
     const drag = useRef<Drag | null>(null);
     const [camera, setCamera] = useState(home);
     const [ghost, setGhost] = useState<Ghost | null>(null);
     const [preview, setPreview] = useState<Geometry | null>(null);
-    const frame = plateFrame(geometry, camera);
+    const { container, size } = usePlotSize();
+    const frame = plateFrame(geometry, size, camera);
     useWheelZoom(svg, drag, setCamera);
 
     function onPointerDown(event: React.PointerEvent<SVGSVGElement>) {
@@ -132,13 +148,13 @@ export function usePlateViewport({ geometry, selected, armed, choose, place, res
             else choose(active.id);
         } else if (active.type === 'edge' && moved) {
             const next = dragEdge(geometry, active.edge, active.frame.toWorld(active.start), active.frame.toWorld(point));
-            if (resize(next)) setCamera({ ...active.camera, zoom: active.frame.scale / baseScale(next) });
+            if (resize(next)) setCamera({ ...active.camera, zoom: active.frame.scale / baseScale(next, size) });
         }
     }
     return {
-        frame, ghost, outline: preview ?? geometry,
+        frame, ghost, container, outline: preview ?? geometry,
         reset: () => setCamera(home),
-        zoom: (factor: number) => setCamera(view => zoomAt(view, center, factor)),
+        zoom: (factor: number) => setCamera(view => zoomAt(view, [0, 0], factor)),
         handlers: { ref: svg, onPointerDown, onPointerMove, onPointerUp, onPointerCancel: clear, onLostPointerCapture: clear },
     };
 }
