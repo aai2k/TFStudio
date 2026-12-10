@@ -14,7 +14,8 @@ afterEach(cleanup);
 
 it('supplies individually painted artwork for every ribbon command, including both environment arrows', () => {
     const commands = makeTabs(t, { number: 2, count: 3 }).flatMap(tab => tab.groups.flatMap(group => group.items));
-    expect(commands.map(command => command.id)).toEqual(expect.arrayContaining(['environment-previous', 'environment-next']));
+    const directional = ['undo', 'redo', 'environment-previous', 'environment-next'];
+    expect(commands.map(command => command.id)).toEqual(expect.arrayContaining(directional));
     const { container } = render(h('div', null, ...commands.map(({ id }) =>
         h('span', { key: id, 'data-tool': id }, toolIcon(id, 'multicolor', true)))));
     for (const cell of container.querySelectorAll('[data-tool]')) {
@@ -22,7 +23,11 @@ it('supplies individually painted artwork for every ribbon command, including bo
         expect(svg, cell.getAttribute('data-tool')!).toBeTruthy();
         const paints = Array.from(svg!.querySelectorAll('[stroke], [fill]'), part =>
             part.getAttribute('stroke') || part.getAttribute('fill'));
-        expect(new Set(paints).size).toBeGreaterThan(1);
+        if (directional.includes(cell.getAttribute('data-tool')!)) {
+            expect(new Set(paints)).toEqual(new Set(['currentColor']));
+        } else {
+            expect(new Set(paints).size).toBeGreaterThan(1);
+        }
     }
     const pillars = container.querySelectorAll('[data-tool="layer-thicknesses"] path[fill]');
     expect(new Set(Array.from(pillars, pillar => pillar.getAttribute('fill'))).size).toBe(4);

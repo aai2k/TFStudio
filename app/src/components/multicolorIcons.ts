@@ -81,8 +81,8 @@ const artwork: Record<string, ReactElement[]> = {
     'import-designs': [folderBack, folderFront, folderEdge, line('M15.3 1.8v6.8m-2.7-2.7 2.7 2.7L18 5.9', teal, 2)],
     'save': [...disk, line('M7 12.6h5.3m-5.3 2.6h3.2', '#497393', 1.2)],
     'save-as': [...disk, line('M9.7 11.3v4.9m-2.45-2.45h4.9', '#087967', 1.9)],
-    'undo': [line('M3.5 8h9.2a4.2 4.2 0 0 1 0 8.4h-3', ink, 2), fill('M2 8l5.8-5.3v10.6z', amber)],
-    'redo': [line('M16.5 8H7.3a4.2 4.2 0 0 0 0 8.4h3', ink, 2), fill('M18 8l-5.8-5.3v10.6z', green)],
+    'undo': [line('M7.3 4 3.2 8.1l4.1 4.1M3.3 8.1H12a4.5 4.5 0 0 1 0 9H9', 'currentColor', 1.8)],
+    'redo': [line('m12.7 4 4.1 4.1-4.1 4.1m4-4.1H8a4.5 4.5 0 0 0 0 9h3', 'currentColor', 1.8)],
     'history': [...clockFace, line('M10 5.7v4.5l3 2', '#594531', 1.8), dot(10, 10, 1.15, '#bc5e30')],
     'preferences': [
         fill('M8.2 2h3.6l.45 2.25 1.3.8 2.15-.65 1.8 3.1-1.55 1.55v1.9l1.55 1.55-1.8 3.1-2.15-.65-1.3.8L11.8 18H8.2l-.45-2.25-1.3-.8-2.15.65-1.8-3.1 1.55-1.55v-1.9L2.5 7.5l1.8-3.1 2.15.65 1.3-.8z', ink),
@@ -116,8 +116,8 @@ const artwork: Record<string, ReactElement[]> = {
         fill('M2.5 3.5h15v4h-15z', green), line('M2.5 3.5h15v13h-15z', ink, 1.4),
         line('M7.5 7v9.1m5-9.1v9.1', ink, 1.1), fill('M8.4 8.1h3.2v7.3H8.4z', amber, .7),
     ],
-    'environment-previous': [fill('M9.5 3.4 2.8 10l6.7 6.6z', green), line('M10.2 10h6.7', ink, 2)],
-    'environment-next': [fill('M10.5 3.4 17.2 10l-6.7 6.6z', green), line('M3.1 10h6.7', ink, 2)],
+    'environment-previous': [line('m9 4.4-5.6 5.6L9 15.6M3.5 10h13', 'currentColor', 1.8)],
+    'environment-next': [line('m11 4.4 5.6 5.6-5.6 5.6m5.5-5.6h-13', 'currentColor', 1.8)],
 
     'optical-eval': [axes, line('M4.6 4.9c6.1 0 6 9.2 12.8 9.2', 'var(--icon-red)', 2.1), line('M4.6 14.1c6.1 0 6-9.2 12.8-9.2', blue, 2.1)],
     'color-eval': [h(Chromaticity)],
