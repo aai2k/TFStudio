@@ -1,3 +1,5 @@
+import { useRibbonFit, type RibbonLayout } from './ribbonLayout.js';
+import './ribbonLayout.css';
 import APP_ICON from '../constants/icon.js';
 import { useUpdate } from './ui/UpdateContext.js';
 import { settingsCategoryIds } from './dialogs/settings/categories.js';
@@ -609,6 +611,7 @@ function RibbonBtn({ id, label, title, active, disabled, c, onClick, iconColor }
     // text/accent color). Disabled icons fall back to the dim text color.
     const iconTint = iconColor ? (disabled ? c.textDim : iconColor) : null;
     return h('button', {
+        className: 'tf-ribbon-command',
         title: title || label,
         disabled: !!disabled,
         onClick,
@@ -617,9 +620,6 @@ function RibbonBtn({ id, label, title, active, disabled, c, onClick, iconColor }
         onMouseEnter: () => setHov(true),
         onMouseLeave: () => setHov(false),
         style: {
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            justifyContent: 'center', gap: 3,
-            padding: '5px 8px',
             border: 'none', borderRadius: 3,
             backgroundColor: active  ? c.accent + '30'
                            : hov     ? c.hover
@@ -627,7 +627,7 @@ function RibbonBtn({ id, label, title, active, disabled, c, onClick, iconColor }
             color: disabled ? c.textDim : active ? c.accent : c.text,
             cursor: disabled ? 'default' : 'pointer',
             fontSize: 10, fontFamily: 'system-ui, -apple-system, sans-serif',
-            lineHeight: 1, minWidth: 44,
+            lineHeight: 1,
             outline: 'none', flexShrink: 0,
             opacity: disabled ? 0.4 : 1,
             transition: 'background-color 0.1s'
@@ -760,7 +760,7 @@ function RibbonGroup({ label, children, c, isLast }: { label: string; children?:
         }
     },
         h('div', {
-            style: { display: 'flex', alignItems: 'center', gap: 1, flex: 1, paddingBottom: 2 }
+            className: 'tf-ribbon-commands'
         }, children),
         // The group is as wide as its buttons and no wider. `width: 0` keeps the
         // label out of that measurement, `minWidth: 100%` then stretches it back
@@ -963,7 +963,7 @@ const readCollapsed = () => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (_) { return false; }
 };
 
-export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = 'colorful', gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; gamesUnlocked?: boolean }) {
+export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, ribbonStyle = 'colorful', ribbonLayout = 'classic', gamesUnlocked = false }: { c: Colors; onToolAction: (id: string) => void; onMenuAction: (action: string) => void; t: Locale; devAllowed?: boolean; ribbonStyle?: string; ribbonLayout?: RibbonLayout; gamesUnlocked?: boolean }) {
     const ribbonEnvironment = useRibbonEnvironment();
     const tabs = makeTabs(t, ribbonEnvironment.environment);
     const colorful = ribbonStyle !== 'minimalist';
@@ -991,6 +991,8 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
     }, []);
 
     const tab = tabs.find(x => x.key === activeTab) || tabs[0]!;
+
+    const barRef = useRibbonFit(ribbonLayout, tab.key, collapsed, t, ribbonEnvironment.environment?.count);
 
     // Checking for updates is the ribbon's own business: the shared check is
     // already in context here, so the menu runs it rather than routing an action
@@ -1077,7 +1079,8 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
 
         // Ribbon body for the active tab.
         !collapsed && h('div', {
-            className: 'tf-ribbon',
+            ref: barRef, className: 'tf-ribbon',
+            'data-layout': ribbonLayout,
             'data-tour': `ribbon-${tab.key}`,
             style: {
                 display: 'flex', alignItems: 'stretch',

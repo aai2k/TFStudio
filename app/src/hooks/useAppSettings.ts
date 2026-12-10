@@ -15,7 +15,7 @@ import { getPalette, registerCustomThemes } from '../constants/colorPalettes.ts'
 import { getLocale, getCurrentLocale, setCurrentLocale, subscribeLocale } from '../constants/locales/index.js';
 import { parseVscodeTheme } from '../utils/theme/vscodeTheme.ts';
 import {
-    cachedAppearance, initialTheme, applyPaletteVariables, uniqueThemeName,
+    cachedAppearance, initialTheme, applyPaletteVariables, uniqueThemeName, readRibbonLayout, type RibbonLayout,
 } from '../utils/theme/appearance.ts';
 import { createSettingsWriter, readAppSettings, readPreferences } from '../utils/io/settingsFile.js';
 import { setToolState, toolState, patchToolState } from '../utils/misc/toolState.ts';
@@ -26,10 +26,10 @@ import type { AnalysisOverrides } from '../utils/analysisSettings.js';
 import type { electronApi } from '../backend/electronApi.js';
 declare const React: typeof import('react');
 type Themes = Record<string, PaletteSeed>;
-type Loaded = { customThemes: Themes | null; theme: string | null | undefined; locale: string | null; ribbonStyle: string | null;
+type Loaded = { customThemes: Themes | null; theme: string | null | undefined; locale: string | null; ribbonStyle: string | null; ribbonLayout: RibbonLayout;
     updateCheckEnabled: boolean; skippedVersion: string | null; liveBridge: boolean; pythonPath: string };
 type Setters = { customThemes: Dispatch<SetStateAction<Themes>>; theme: Dispatch<SetStateAction<string>>;
-    locale: (locale: string) => void; ribbonStyle: Dispatch<SetStateAction<string>>;
+    locale: (locale: string) => void; ribbonStyle: Dispatch<SetStateAction<string>>; ribbonLayout: Dispatch<SetStateAction<RibbonLayout>>;
     updateCheckEnabled: Dispatch<SetStateAction<boolean>>; skippedVersion: Dispatch<SetStateAction<string | null>>;
     liveBridge: Dispatch<SetStateAction<boolean>>; pythonPath: Dispatch<SetStateAction<string>> };
 type Host = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'getDevAllowed' | 'getAppVersion' | 'saveQuickAccess'>> & {
@@ -49,6 +49,7 @@ function applyLoadedSettings(loaded: Loaded | null, set: Setters) {
     }
     if (loaded.theme)       set.theme(loaded.theme);
     if (loaded.locale)      set.locale(loaded.locale);
+    set.ribbonLayout(loaded.ribbonLayout);
     if (loaded.ribbonStyle) set.ribbonStyle(loaded.ribbonStyle);
     set.updateCheckEnabled(loaded.updateCheckEnabled);
     if (loaded.skippedVersion !== null) set.skippedVersion(loaded.skippedVersion);
@@ -96,7 +97,8 @@ export function useAppSettings(setMessageNotification: (notice: { type: string; 
     // Ribbon appearance: 'minimalist' (default) keeps ribbon + docking-tab icons
     // monochrome; 'colorful' tints them by group hue.
     const [ribbonStyle,    setRibbonStyle]    = useState(
-        () => (cachedAppearance() as ReturnType<typeof cachedAppearance> & { ribbonStyle?: string }).ribbonStyle || 'minimalist');
+        () => cachedAppearance().ribbonStyle || 'minimalist');
+    const [ribbonLayout, setRibbonLayout] = useState(() => readRibbonLayout(cachedAppearance().ribbonLayout));
     // Update check. On by default (opt-out): the request is an unauthenticated
     // GET to a public API that sends no identifiers and stores nothing, and the
     // toggle exists for restricted networks.
@@ -113,7 +115,7 @@ export function useAppSettings(setMessageNotification: (notice: { type: string; 
     const [appVersion,     setAppVersion]     = useState('');
     const [devAllowed,     setDevAllowed]     = useState(true);  // dev-only View items (Reload/DevTools)
     const storedSettings = useStoredSettings({
-        customThemes: setCustomThemes, theme: setTheme, locale: setCurrentLocale, ribbonStyle: setRibbonStyle,
+        customThemes: setCustomThemes, theme: setTheme, locale: setCurrentLocale, ribbonStyle: setRibbonStyle, ribbonLayout: setRibbonLayout,
         updateCheckEnabled: setUpdateCheckEnabled, skippedVersion: setSkippedVersion,
         liveBridge: setLiveBridge, pythonPath: setPythonPath,
     });
@@ -149,13 +151,13 @@ export function useAppSettings(setMessageNotification: (notice: { type: string; 
     useEffect(() => {
         if (storedSettings !== 'loading') {
             const values = {
-                theme, locale, ribbonStyle, customThemes, updateCheckEnabled, skippedVersion, liveBridge, pythonPath,
+                theme, locale, ribbonStyle, ribbonLayout, customThemes, updateCheckEnabled, skippedVersion, liveBridge, pythonPath,
                 windowBackground: c.bg,
             };
             saveSettings(values, storedSettings === 'missing').catch(error =>
                 setMessageNotification({ type: 'error', message: t.settings.analysis.saveFailed(String(error)) }));
         }
-    }, [storedSettings, theme, locale, ribbonStyle, customThemes, updateCheckEnabled, skippedVersion, liveBridge, pythonPath]);
+    }, [storedSettings, theme, locale, ribbonStyle, ribbonLayout, customThemes, updateCheckEnabled, skippedVersion, liveBridge, pythonPath]);
 
     const liveBridgeStatus = useLiveBridgeStatus(settingsLoaded && liveReady, liveBridge);
 
@@ -208,7 +210,7 @@ export function useAppSettings(setMessageNotification: (notice: { type: string; 
 
     return {
         c, t,
-        theme, setTheme, locale, setLocale: setCurrentLocale, ribbonStyle, setRibbonStyle,
+        theme, setTheme, locale, setLocale: setCurrentLocale, ribbonStyle, setRibbonStyle, ribbonLayout, setRibbonLayout,
         customThemes, importThemeFromVscode, deleteCustomTheme,
         updateCheckEnabled, setUpdateCheckEnabled, skippedVersion, setSkippedVersion,
         liveBridge, setLiveBridge, liveBridgeStatus, pythonPath, setPythonPath,

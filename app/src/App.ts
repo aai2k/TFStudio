@@ -155,7 +155,7 @@ export const App = () => {
             }
         },
             h(TitleBar,  { c, t, activeDesign: activeDesign as Parameters<typeof TitleBar>[0]['activeDesign'], isDirty: isActiveDirty, onToolAction: handleToolAction, quickAccess: quickAccess as Parameters<typeof TitleBar>[0]['quickAccess'], onRefreshAll: refreshAll }),
-            h(Toolbar,   { c, t, onToolAction: handleToolAction, onMenuAction: handleMenuAction, devAllowed, ribbonStyle, gamesUnlocked }),
+            h(Toolbar,   { c, t, onToolAction: handleToolAction, onMenuAction: handleMenuAction, devAllowed, ribbonStyle, ribbonLayout: settings.ribbonLayout, gamesUnlocked }),
             h('div', { style: { display: 'flex', flex: 1, overflow: 'hidden' } },
                 h(ProjectExplorer, {
                     c, t,

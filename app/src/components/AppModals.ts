@@ -61,6 +61,7 @@ export function AppModals({
             countUnsavedDesigns: project.countUnsavedDesigns,
             saveUnsavedDesigns: project.saveUnsavedDesigns,
             ribbonStyle: settings.ribbonStyle, setRibbonStyle: settings.setRibbonStyle,
+            ribbonLayout: settings.ribbonLayout, setRibbonLayout: settings.setRibbonLayout,
             quickAccess: settings.quickAccess, setQuickAccess: settings.setQuickAccess,
             customThemes: settings.customThemes,
             onImportTheme: settings.importThemeFromVscode,
@@ -111,6 +112,7 @@ export function AppModals({
         welcome.showWelcome && h(WelcomeScreen, {
             c, t,
             samples: welcome.sampleDesigns,
+            ribbonLayout: settings.ribbonLayout, setRibbonLayout: settings.setRibbonLayout,
             theme: settings.theme, setTheme: settings.setTheme,
             locale: settings.locale, setLocale: settings.setLocale,
             onNewDesign:  welcome.welcomeNewDesign,

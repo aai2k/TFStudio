@@ -6,11 +6,11 @@
  * it waits for a block that never arrives.
  */
 
-import { pruneBuiltInThemeNames, migrateThemeName, saveAppearance } from '../theme/appearance.ts';
+import { readRibbonLayout, pruneBuiltInThemeNames, migrateThemeName, saveAppearance } from '../theme/appearance.ts';
 import type { PaletteSeed } from '../../constants/colorPalettes.js';
 import type { AnalysisOverrides } from '../analysisSettings.js';
 
-type Settings = { customThemes?: Record<string, PaletteSeed>; theme?: string; locale?: string; ribbonStyle?: string;
+type Settings = { customThemes?: Record<string, PaletteSeed>; theme?: string; locale?: string; ribbonStyle?: string; ribbonLayout?: string;
     updateCheckEnabled?: boolean; liveBridge?: boolean; pythonPath?: string; skippedVersion?: string | null; windowBackground?: string };
 type Preferences = { analysis?: unknown; quickAccess?: unknown; toolState?: unknown };
 type Bridge = { loadSettings?: () => Promise<{ success?: boolean; exists?: boolean; settings?: Settings | null }>;
@@ -48,6 +48,7 @@ export async function readAppSettings() {
         theme:       settings.theme ? migrateThemeName(settings.theme) : null,
         locale:      settings.locale || null,
         ribbonStyle: settings.ribbonStyle || null,
+        ribbonLayout: readRibbonLayout(settings.ribbonLayout),
         updateCheckEnabled: settings.updateCheckEnabled !== false,
         liveBridge:         settings.liveBridge === true,
         pythonPath:         typeof settings.pythonPath === 'string' ? settings.pythonPath : '',
@@ -58,8 +59,8 @@ export async function readAppSettings() {
 // The first frame of the next launch reads the appearance mirror synchronously.
 // Disk receives only changes made after loading the existing settings.
 async function writeAppSettings(values: Settings, previous: Settings) {
-    const { theme, ribbonStyle, customThemes } = values;
-    saveAppearance({ theme, ribbonStyle, customThemes } as Parameters<typeof saveAppearance>[0] & { ribbonStyle?: string });
+    const { theme, ribbonStyle, ribbonLayout, customThemes } = values;
+    saveAppearance({ theme, ribbonStyle, ribbonLayout, customThemes });
     const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) => previous[key as keyof Settings] !== value));
     if (Object.keys(changed).length && (window as Host).electronAPI?.saveSettings) {
         const result = await (window as Host).electronAPI!.saveSettings!(changed);

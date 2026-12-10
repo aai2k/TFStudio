@@ -1,4 +1,5 @@
 // Preferences → Appearance: colour theme (built-in + imported) and ribbon style.
+import { readRibbonLayout, ribbonLayoutOptions, type RibbonLayout } from '../../ribbonLayout.js';
 import { getPaletteNames } from '../../../constants/colorPalettes.ts';
 import { Row, selectStyle, buttonStyle } from './ui.js';
 import type { Colors } from './ui.js';
@@ -12,7 +13,7 @@ const ImportIcon = () =>
     h('path', { d: 'M8 2v8M5 7l3 3 3-3', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round', strokeLinejoin: 'round' }),
     h('path', { d: 'M3 13h10', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' }));
 
-export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, customThemes = {}, onImportTheme, onDeleteTheme, c, t }: { theme: string; setTheme: (theme: string) => void; ribbonStyle?: string; setRibbonStyle?: (style: string) => void; customThemes?: Record<string, unknown>; onImportTheme?: () => void; onDeleteTheme?: (theme: string) => void; c: Colors & { error: string }; t: typeof en }) => {
+export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, ribbonLayout = 'classic', setRibbonLayout, customThemes = {}, onImportTheme, onDeleteTheme, c, t }: { theme: string; setTheme: (theme: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; ribbonStyle?: string; setRibbonStyle?: (style: string) => void; customThemes?: Record<string, unknown>; onImportTheme?: () => void; onDeleteTheme?: (theme: string) => void; c: Colors & { error: string }; t: typeof en }) => {
   const customNames = Object.keys(customThemes);
   const builtinNames = getPaletteNames().filter((n) => !customThemes[n]);
   const isCustomTheme = !!customThemes[theme];
@@ -43,6 +44,11 @@ export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, c
         title: t.settings.removeTheme,
         style: { ...buttonStyle(c), backgroundColor: 'transparent', color: c.error },
       }, t.settings.removeTheme)
+    ),
+    h(Row, { c, label: t.settings.ribbonLayout, hint: t.settings.ribbonLayoutHint },
+      h('select', { value: ribbonLayout, 'aria-label': t.settings.ribbonLayout, style: selectStyle(c),
+        onChange: (e: import('react').ChangeEvent<HTMLSelectElement>) => setRibbonLayout?.(readRibbonLayout(e.target.value)),
+      }, ribbonLayoutOptions(t))
     ),
     h(Row, { c, label: t.settings.ribbonStyle, hint: t.settings.ribbonStyleHint },
       h('select', {

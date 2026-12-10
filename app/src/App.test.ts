@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { WINDOW_REGISTRY } from "./components/docking/windowRegistry.js";
@@ -75,6 +75,17 @@ describe("the copied shell with a mocked backend", () => {
     const bridge = (globalThis as unknown as { electronAPI: ReturnType<typeof installBridge> }).electronAPI;
     expect(bridge.loadFolders).toHaveBeenCalled();
     expect(bridge.loadSettings).toHaveBeenCalled();
+  });
+
+  it("saves the ribbon layout from Preferences for an existing profile", async () => {
+    const bridge = installBridge();
+    await act(async () => { render((await import("react")).createElement(App)); });
+    const ribbon = document.querySelector(".tf-ribbon")!;
+    expect(ribbon.getAttribute("data-layout")).toBe("classic");
+    fireEvent.click(screen.getByRole("button", { name: "Preferences" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Ribbon layout" }), { target: { value: "stacked" } });
+    expect(ribbon.getAttribute("data-layout")).toBe("stacked");
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "stacked" }));
   });
 
   it("leaves a button whose window is not copied disabled and an available one enabled", async () => {
