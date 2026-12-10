@@ -3,7 +3,7 @@
     color: var(--ap-text); background: var(--ap-bg); font: 12px system-ui, sans-serif;
 }
 .coating-appearance { display: flex; flex-direction: column; container-type: inline-size; overflow: hidden; }
-.appearance-empty { display: grid; place-items: center; color: var(--ap-dim); }
+.appearance-empty { display: grid; place-items: center; }
 .coating-appearance *, .coating-appearance *::before { box-sizing: border-box; }
 .coating-appearance button:focus-visible, .appearance-file:focus-within, .coating-appearance select:focus-visible,
 .coating-appearance input:focus-visible, .coating-appearance canvas:focus-visible {

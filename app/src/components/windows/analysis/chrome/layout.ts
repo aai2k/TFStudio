@@ -136,7 +136,7 @@ export function CenteredMessage({ c, message }: { c: Colors; message?: ReactType
         style: {
             flex: 1, minHeight: 0, display: 'flex',
             alignItems: 'center', justifyContent: 'center',
-            color: c.textDim, fontSize: 13, fontFamily: FONT,
+            color: c.text, fontSize: 13, fontFamily: FONT,
             padding: 16, textAlign: 'center',
         },
     }, message);

@@ -34,7 +34,7 @@ export function MonitoringDialog(props: Props) {
     if (hasActiveDesign && storedLayers(design).length) return h(Wizard, { key: design.id, ...props, design, words });
     return h(DialogFrame, { c, title: words.title, onClose, closeTitle: words.cancel, layout: 'wizard',
         width: 880, height: 640, footer: h(DialogButton, { c, label: words.cancel, onClick: onClose }) },
-        h('div', { style: { flex: 1, display: 'grid', placeItems: 'center', color: c.textDim } },
+        h('div', { style: { flex: 1, display: 'grid', placeItems: 'center', color: c.text } },
             hasActiveDesign ? words.noLayers : words.noDesign));
 }
 
