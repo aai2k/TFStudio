@@ -112,6 +112,7 @@ export function AppModals({
         welcome.showWelcome && h(WelcomeScreen, {
             c, t,
             samples: welcome.sampleDesigns,
+            ribbonStyle: settings.ribbonStyle, setRibbonStyle: settings.setRibbonStyle,
             ribbonLayout: settings.ribbonLayout, setRibbonLayout: settings.setRibbonLayout,
             theme: settings.theme, setTheme: settings.setTheme,
             locale: settings.locale, setLocale: settings.setLocale,

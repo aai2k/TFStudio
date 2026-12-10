@@ -1,5 +1,5 @@
 // Preferences → Appearance: colour theme (built-in + imported) and ribbon style.
-import { readRibbonLayout, ribbonLayoutOptions, type RibbonLayout } from '../../ribbonLayout.js';
+import { readRibbonLayout, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../../ribbonLayout.js';
 import { getPaletteNames } from '../../../constants/colorPalettes.ts';
 import { Row, selectStyle, buttonStyle } from './ui.js';
 import type { Colors } from './ui.js';
@@ -56,11 +56,7 @@ export const AppearancePane = ({ theme, setTheme, ribbonStyle, setRibbonStyle, r
         'aria-label': t.settings.ribbonStyle,
         onChange: (e: import('react').ChangeEvent<HTMLSelectElement>) => setRibbonStyle && setRibbonStyle(e.target.value),
         style: selectStyle(c),
-      },
-        h('option', { value: 'colorful' }, t.settings.ribbonColorful),
-        h('option', { value: 'minimalist' }, t.settings.ribbonMinimalist),
-        h('option', { value: 'multicolor' }, t.settings.ribbonMulticolor)
-      )
+      }, ribbonStyleOptions(t))
     )
   );
 };

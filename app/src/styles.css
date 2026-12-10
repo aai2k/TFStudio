@@ -511,6 +511,21 @@ html.tf-split-resizing-v * {
     font-family: inherit;
 }
 
+.tf-welcome-prefs {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) max-content;
+    gap: 10px;
+}
+
+@media (max-width: 720px) {
+    .tf-welcome-prefs { grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr); }
+}
+
+@media (max-width: 520px) {
+    .tf-welcome-prefs { grid-template-columns: minmax(0, 1fr); }
+}
+
 .tf-welcome-card {
     min-height: 108px;
     padding: 16px;

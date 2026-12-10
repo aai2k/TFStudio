@@ -9,6 +9,14 @@ export function ribbonLayoutOptions(t: typeof en) {
     return ribbonLayouts.map(value => React.createElement('option', { key: value, value }, t.settings.ribbonLayouts[value]));
 }
 
+export function ribbonStyleOptions(t: typeof en) {
+    return [
+        ['colorful', t.settings.ribbonColorful],
+        ['minimalist', t.settings.ribbonMinimalist],
+        ['multicolor', t.settings.ribbonMulticolor],
+    ].map(([value, label]) => React.createElement('option', { key: value, value }, label));
+}
+
 // Use the rendered labels so translations, font settings and environment commands count toward the fit.
 function fitRibbon(bar: HTMLElement) {
     const columns = Array.from(bar.querySelectorAll<HTMLElement>('[data-command-stack="overflow"]'));

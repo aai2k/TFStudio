@@ -88,6 +88,18 @@ describe("the copied shell with a mocked backend", () => {
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "grouped" }));
   });
 
+  it("applies the Welcome ribbon style immediately and saves it independently of layout", async () => {
+    localStorage.removeItem("tfstudio-welcome-seen");
+    const bridge = installBridge();
+    await act(async () => { render((await import("react")).createElement(App)); });
+    const picker = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Ribbon Style" });
+    expect(picker.value).toBe("minimalist");
+    fireEvent.change(picker, { target: { value: "multicolor" } });
+    expect(document.querySelector(".tf-ribbon .tf-multicolor-icon")).toBeTruthy();
+    expect(document.querySelector(".tf-ribbon")?.getAttribute("data-layout")).toBe("classic");
+    await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonStyle: "multicolor" }));
+  });
+
   it.each(["adaptive", "stacked"])("opens a saved %s layout with the related commands grouped", async previous => {
     const bridge = installBridge();
     bridge.loadSettings.mockResolvedValue({ success: true, settings: { ribbonLayout: previous } });

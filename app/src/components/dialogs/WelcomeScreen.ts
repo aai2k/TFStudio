@@ -8,7 +8,7 @@
 // Pure presentation: every action is a callback supplied by the renderer; this
 // component owns no app state. All display text comes from `t.welcome.*`.
 
-import { readRibbonLayout, ribbonLayoutOptions, type RibbonLayout } from '../ribbonLayout.js';
+import { readRibbonLayout, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../ribbonLayout.js';
 import { getPaletteNames } from '../../constants/colorPalettes.ts';
 import { availableLocales } from '../../constants/locales/index.js';
 import APP_ICON from '../../constants/icon.js';
@@ -34,7 +34,7 @@ function PrefSelect({ label, value, onChange, c, children }: { label: string; va
             style: {
                 padding: '6px 8px', backgroundColor: c.bg, color: c.text,
                 border: `1px solid ${c.border}`, borderRadius: 6, fontSize: 12,
-                minWidth: 130, cursor: 'pointer',
+                minWidth: 0, width: '100%', cursor: 'pointer',
             },
         }, children),
     );
@@ -109,7 +109,7 @@ function SampleRow({ name, desc, c, onClick }: { name: string; desc: string; c: 
     );
 }
 
-export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, setLocale, ribbonLayout = 'classic', setRibbonLayout, onNewDesign, onOpenSample, onDocs, onTour, onTutorials, onClose }: { c: Colors; t: typeof en; samples?: Sample[]; theme?: string; setTheme?: (value: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; locale?: string; setLocale?: (value: string) => void; onNewDesign?: () => void; onOpenSample: (sample: Sample) => void; onDocs?: () => void; onTour?: () => void; onTutorials?: () => void; onClose: () => void }) {
+export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, setLocale, ribbonLayout = 'classic', setRibbonLayout, ribbonStyle, setRibbonStyle, onNewDesign, onOpenSample, onDocs, onTour, onTutorials, onClose }: { c: Colors; t: typeof en; samples?: Sample[]; ribbonStyle: string; setRibbonStyle: (value: string) => void; theme?: string; setTheme?: (value: string) => void; ribbonLayout?: RibbonLayout; setRibbonLayout?: (value: RibbonLayout) => void; locale?: string; setLocale?: (value: string) => void; onNewDesign?: () => void; onOpenSample: (sample: Sample) => void; onDocs?: () => void; onTour?: () => void; onTutorials?: () => void; onClose: () => void }) {
     const w = t.welcome;
     const [version, setVersion] = useState('');
     const showPrefs = typeof setTheme === 'function' && typeof setLocale === 'function';
@@ -151,14 +151,13 @@ export function WelcomeScreen({ c, t, samples = [], theme, setTheme, locale, set
                         }, t.dialogs.about.version, ' ', version),
                     ),
                 ),
-                // Quick theme + language pickers (same options as Settings) so a
-                // first-run user can set look & language before doing anything.
-                showPrefs && h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap' } },
+                showPrefs && h('div', { className: 'tf-welcome-prefs' },
                     h(PrefSelect, { label: t.settings.colorTheme, value: theme, onChange: (e) => setTheme!(e.target.value), c },
                         getPaletteNames().map(name => h('option', { key: name, value: name }, name))),
-                    h(PrefSelect, { label: t.settings.ribbonLayout, value: ribbonLayout, onChange: e => setRibbonLayout?.(readRibbonLayout(e.target.value)), c }, ribbonLayoutOptions(t)),
                     h(PrefSelect, { label: t.settings.language, value: locale, onChange: (e) => setLocale!(e.target.value), c },
                         availableLocales.map(loc => h('option', { key: loc.code, value: loc.code }, loc.name))),
+                    h(PrefSelect, { label: t.settings.ribbonLayout, value: ribbonLayout, onChange: e => setRibbonLayout?.(readRibbonLayout(e.target.value)), c }, ribbonLayoutOptions(t)),
+                    h(PrefSelect, { label: t.settings.ribbonStyle, value: ribbonStyle, onChange: e => setRibbonStyle(e.target.value), c }, ribbonStyleOptions(t)),
                 ),
             ),
             // ── Primary action cards (2×2) ──────────────────────────────────────
