@@ -10,7 +10,9 @@ import { resultColumns, resultRows, type Response } from './model.js';
 import { tiltedAdmittancesSession } from './sessionState.js';
 import { TiltedAdmittances } from './TiltedAdmittances.js';
 
-vi.mock('../../optimization/synthesisShared/ChartSurface.js', () => ({ ChartSurface: () => null }));
+vi.mock('../../optimization/synthesisShared/ChartSurface.js', () => ({
+    ChartSurface: ({ buildOption }: { buildOption: () => { title: { text: string } } }) => h('output', null, buildOption().title.text),
+}));
 
 const result: Response = {
     wavelength: [450, 455],
@@ -25,7 +27,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('carries a custom catalog material with a standalone request and invalidates the previous result on comparison', async () => {
+it('sends a custom catalog material and keeps the previous plot visible while calculating a comparison', async () => {
     const film = { id: 'Film', name: 'Film', formulaNum: -1, tabData: [[400, 1.8, 0], [800, 1.8, 0]] };
     initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: { Film: film } } });
     tiltedAdmittancesSession.write(null, { material: 'lab:Film' });
@@ -42,11 +44,32 @@ it('carries a custom catalog material with a standalone request and invalidates 
     }));
     fireEvent.click(screen.getByText(en.tiltedAdmittances.components.im));
     expect(run).toHaveBeenCalledTimes(1);
+    const plot = screen.getByRole('status');
     fireEvent.click(screen.getByText(en.tiltedAdmittances.compare));
     expect(run.mock.lastCall?.[1].materials).toEqual(['lab:Film', 'builtin:Ta2O5']);
     expect(exportButton.disabled).toBe(true);
+    expect(screen.getByRole('status')).toBe(plot);
     await act(async () => finish(result));
     expect(exportButton.disabled).toBe(false);
+});
+
+it('updates the normalization in the plot title when its new curves arrive', async () => {
+    let finish!: (value: Response) => void;
+    const run = vi.fn().mockResolvedValueOnce(result)
+        .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    vi.stubGlobal('electronAPI', { analysisEvaluate: run });
+    render(h(TiltedAdmittances, { c: getPalette('Light'), t: en }));
+    const plot = await screen.findByRole('status');
+    const names = en.tiltedAdmittances.normalizations;
+    expect(plot.textContent).toContain(names.ordinary);
+    fireEvent.click(screen.getByRole('button', { name: en.analysisChrome.settings }));
+    fireEvent.click(screen.getByRole('button', { name: names.modified }));
+    expect(run.mock.lastCall?.[1].normalization).toBe('modified');
+    expect(screen.getByRole('status')).toBe(plot);
+    expect(plot.textContent).toContain(names.ordinary);
+    await act(async () => finish(result));
+    expect(screen.getByRole('status')).toBe(plot);
+    expect(plot.textContent).toContain(names.modified);
 });
 
 it('exports signed imaginary values, singular p values and extrapolation flags', () => {

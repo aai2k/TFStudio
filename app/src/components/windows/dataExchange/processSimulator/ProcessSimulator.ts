@@ -9,6 +9,7 @@ import { useDesign } from '../../../../state/DesignContext.js';
 import { DEFAULT_OUTPUT } from '../../../../utils/io/processFileExport.js';
 import { useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
 import { AnalysisWindow, PlotArea, ProgressHairline } from '../../analysis/chrome/layout.js';
+import { useRetainedResult } from '../../analysis/useRetainedResult.js';
 import { DepositionSidebar } from './DepositionSidebar.js';
 import { ProcessControls } from './ProcessControls.js';
 import { SpectraChart } from './SpectraChart.js';
@@ -88,6 +89,9 @@ export function ProcessSimulator({ c, t }: { c: Colors; t: typeof en }) {
          focusStep, setup.showAll, setup.quantity, setup.lambdaStart, setup.lambdaEnd]);
 
     const chipControls = chipMode ? chips : null;
+    const viewKey = useMemo(() => ({ design, side: setup.activeSide, mode: setup.mode, chips: chips.plan,
+        quantity: setup.quantity }), [design, setup.activeSide, setup.mode, chips.plan, setup.quantity]);
+    const displayedChart = useRetainedResult(viewKey, chartData, spectra.pending);
     return h(AnalysisWindow, { c },
         h(ProcessControls, {
             c, t, sp, setup, deposition, save, chipMode,
@@ -99,7 +103,7 @@ export function ProcessSimulator({ c, t }: { c: Colors; t: typeof en }) {
         save.progress && h(ProgressHairline, { c, progress: save.progress }),
         h('div', { style: { display: 'flex', flex: 1, minHeight: 0, overflow: 'hidden' } },
             h(DepositionSidebar, { c, t, sp, setup, deposition, design, chips: chipControls }),
-            h(PlotArea, null, h(SpectraChart, { c, data: chartData, t })),
+            h(PlotArea, null, h(SpectraChart, { c, data: displayedChart, t })),
         ),
         h(Timeline, { c, sp, setup, deposition }),
     );

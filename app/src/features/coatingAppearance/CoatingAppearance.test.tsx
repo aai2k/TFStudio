@@ -137,6 +137,22 @@ describe('Coating Appearance window', () => {
         });
     });
 
+    it('keeps the rendered sample visible while the optical response updates', async () => {
+        const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
+        const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
+        const optics = { front: face, back: face, bare: face, extra: [] };
+        await vi.mocked(useAppearanceOptics).withImplementation((_design, light) =>
+            light === 'D50' ? { optics: null, busy: true, error: null } : { optics, busy: false, error: null }, async () => {
+            mount();
+            click(w.lighting);
+            const canvas = screen.getByLabelText<HTMLCanvasElement>(w.preview, { selector: 'canvas' });
+            expect(canvas.style.visibility).toBe('visible');
+            select(w.source, 'D50');
+            expect(canvas.style.visibility).toBe('visible');
+            expect(screen.queryByText(en.analysisEvaluation.computing)).toBeNull();
+        });
+    });
+
     it('keeps the panorama and room colors when switching surrounds', async () => {
         mount();
         click(w.lighting);

@@ -97,7 +97,7 @@ function useColorTargets(design: SavedDesign, { every, views }: Environment, sta
 // frame behind a resize, is clipped, where a scrollbar would take its height
 // from the plot and make it jump. Editing shows the targets whatever the
 // Targets switch says: what can be picked up has to be on the diagram.
-function DiagramArea({ c, t, ce, state, reports, colors, busy, targets, editor }: { c: Palette; t: typeof en; ce: typeof en.colorEval; state: ColorState; reports: ReportEntry[] | null | undefined; colors: Record<string, string>; busy: boolean; targets: Marks; editor: ReturnType<typeof useEditor> }) {
+function DiagramArea({ c, t, ce, state, reports, colors, busy, targets, editor, canEdit }: { c: Palette; t: typeof en; ce: typeof en.colorEval; state: ColorState; reports: ReportEntry[] | null | undefined; colors: Record<string, string>; busy: boolean; targets: Marks; editor: ReturnType<typeof useEditor>; canEdit: boolean }) {
     if (busy) return h(CenteredMessage, { c, message: t.analysisEvaluation.computing });
     if (!reports) return h(CenteredMessage, { c, message: ce.noData });
     return h('div', {
@@ -107,7 +107,8 @@ function DiagramArea({ c, t, ce, state, reports, colors, busy, targets, editor }
             h(ChromaticityChart, {
                 reports, observer: state.observer, diagram: state.diagram,
                 exposure: state.exposure, display: state, c, tr: ce, units: t.units,
-                targets: state.showTargets || editor.editMode ? targets : [], editor,
+                targets: state.showTargets || editor.editMode ? targets : [],
+                editor: canEdit ? editor : { ...editor, editMode: false },
             })),
         !state.showTable && h(AngleLines, { reports, exposure: state.exposure, ce, units: t.units, c, colors }),
     );
@@ -143,17 +144,20 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
         observer: state.observer, illuminant: state.illuminant, step: state.step,
     }), [evalMode, state.characteristic, state.pol, angles,
         state.observer, state.illuminant, state.step]);
-    const { environment, reports, materials, coneActive, busy, error } = useColorReports(design, options);
-    const targets = useColorTargets(design, environment, state);
+    const { environment, reports, materials, coneActive, busy, error, current, displayedOptions } = useColorReports(design, options);
+    const plotted = { ...state, observer: displayedOptions.observer, illuminant: displayedOptions.illuminant,
+        characteristic: displayedOptions.characteristic, pol: displayedOptions.pol };
+    const targets = useColorTargets(design, environment, plotted);
     const colors = useAnalysisColors('colorEvaluation');
-    const editor = useEditor({ design, updateDesign, state, targets, reports, environment, colors });
+    const editor = useEditor({ design, updateDesign, state: plotted, targets, reports, environment, colors });
     const rangeNotice = useMaterialsRangeNotice(materials, COLOR_RANGE_NM[0]!, COLOR_RANGE_NM[1]!, t);
     // The CSV holds everything the window reports, whichever view is open.
     // Under All its rows and the tables' start with the environment.
     const words = { ...ce, environmentColumn: t.environments.environment };
     const csv = useCsvExport(
         () => {
-            const { columns, rows } = exportTable(reports!, words, t.units);
+            if (!current || !reports) return null;
+            const { columns, rows } = exportTable(reports, words, t.units);
             return csvFromRows<Record<string, number | string | null | undefined>>(columns as ResultsColumn<Record<string, number | string | null | undefined>>[], rows);
         },
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_color.csv`,
@@ -161,7 +165,7 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
 
     // What the Table or Differences view shows; the header counts its rows. The
     // patches are no table, so the header gives no count over them.
-    const table = reports?.length ? viewTable(reports, state, words, t.units) : null;
+    const table = reports?.length ? viewTable(reports, plotted, words, t.units) : null;
     const counted = table && state.resultsView !== 'patch';
 
     const notices = [
@@ -178,21 +182,21 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
         h(ColorTargetToolbar, { c, ce, editor }),
         h(PlotArea, null,
             h(DiagramTabs, { c, ce, state }),
-            h(DiagramArea, { c, t, ce, state, reports, colors, busy, targets, editor }),
+            h(DiagramArea, { c, t, ce, state: plotted, reports, colors, busy, targets, editor, canEdit: displayedOptions === options }),
         ),
         h(BadgeRow, { c, t, design, environment, cone: true }),
         h(ResultsSection, {
             c, label: dt.results, count: counted ? table.rows.length : 0, countLabel: (counted ? dt.rowCount : null) as typeof dt.rowCount | undefined,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
-                c, enabled: !!reports?.length, ...csv,
+                c, enabled: current && !!reports?.length, ...csv,
                 labels: {
                     export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                     copied: dt.csvCopied, saved: dt.csvSaved,
                 },
             }),
         },reports?.length
-            ? h(ResultsViews, { reports, table: table!, state, ce, c, colors })
+            ? h(ResultsViews, { reports, table: table!, state: plotted, ce, c, colors })
             : h(CenteredMessage, { c, message: ce.noData })),
     );
 }

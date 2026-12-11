@@ -57,7 +57,7 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
         [designs, spectrumParams, evalModes, viewKey],
     );
     const result = useAnalysisEvaluation<Spectrum[], typeof payload>(true, 'opticalSpectra', payload);
-    const compatible = result.payload?.viewKey === viewKey && result.payload?.params === spectrumParams;
+    const compatible = result.payload?.viewKey === viewKey;
     const spectra = compatible && result.data?.length === views.length ? result.data : null;
     const data = useMemo(() => shownSpectrum(spectra, every, views), [spectra, every, views]);
     // Measure uses the designs that produced the plot while a newer request is pending.
@@ -66,7 +66,10 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
         ? views.map(({ number }, index) => ({ number, design: plottedDesigns[index]! }))
         : [], [plottedDesigns, views]);
     const exportData = result.payload === payload ? data : null;
-    return { data, exportData, spectrumViews, error: result.errorDetail || result.error, busy: !compatible || result.busy };
+    // Keep the wavelength axis, measurement limits and target angles on the grid
+    // that produced the displayed curves until the replacement spectrum arrives.
+    const plottedGrid = spectra && result.payload ? result.payload.params : spectrumParams;
+    return { data, exportData, spectrumViews, plottedGrid, error: result.errorDetail || result.error, busy: !compatible || result.busy };
 }
 
 // `shownRows` are the merit rows the plot draws, the ones a drawn or dragged
@@ -133,10 +136,6 @@ function useDisplayOptions(params: EvalParams, setParams: PatchParams, design: S
     const spectralUnit = params.spectralUnit || 'nm';
 
     const yRange = useMemo(() => ({ auto: yAuto, min: yMin, max: yMax }), [yAuto, yMin, yMax]);
-    const lamRange = useMemo(
-        () => ({ min: params.lambdaStart, max: params.lambdaEnd }),
-        [params.lambdaStart, params.lambdaEnd]
-    );
     const toggleCurve = (key: string) => setField('showCurves', (current: Record<string, boolean>) => ({ ...current, [key]: !current[key] }));
     const setThetas = useCallback((next: number[]) => {
         setParams(current => ({ ...current, thetas: next }));
@@ -149,7 +148,7 @@ function useDisplayOptions(params: EvalParams, setParams: PatchParams, design: S
         yMax, setYMax: (value: number | null) => setField('yMax', value as number),
         yScale, setYScale: (value: string) => setField('yScale', value),
         spectralUnit, setSpectralUnit: (value: string) => setParams(current => switchSpectralUnit(current, value) as Partial<EvalParams>),
-        yRange, lamRange, toggleCurve, setThetas,
+        yRange, toggleCurve, setThetas,
     };
 }
 
@@ -191,16 +190,18 @@ export function useOpticalEvaluation() {
     const display = useDisplayOptions(params, setParams, design);
     const environment = useEnvironmentChoice(useLiveDesign().design, { overlay: true });
     const spectrum = useSpectrumEvaluation({ environment, params });
+    const { lambdaStart, lambdaEnd, thetas } = spectrum.plottedGrid;
+    const lamRange = useMemo(() => ({ min: lambdaStart, max: lambdaEnd }), [lambdaStart, lambdaEnd]);
     const shown = useEnvironmentShown(design, environment);
     const targets = useTargetEditor({
-        design, updateDesign, yScale: display.yScale, thetas: params.thetas, shownRows: shown.targets,
+        design, updateDesign, yScale: display.yScale, thetas, shownRows: shown.targets,
     });
     const csv = useCsvExport(
         () => buildCSV(spectrum.exportData, display.showCurves, display.yScale, display.spectralUnit),
         () => `${(design.name || 'spectrum').replace(/[^\w.-]+/g, '_')}_spectrum.csv`,
     );
     return {
-        design, evalMode, params, setParams, environment,
+        design, evalMode, params, setParams, environment, lamRange,
         ...display, ...spectrum, ...shown, ...targets, ...csv,
         ...designSummary(design, environment.views, spectrum.data, shown.targets),
     };

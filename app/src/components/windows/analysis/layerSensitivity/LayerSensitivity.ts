@@ -33,7 +33,7 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
     });
     const rows = sensitivityRows(orderedRows, state.frontCount, design);
     const csv = useCsvExport(
-        () => csvFromRows(columns, rows),
+        () => state.busy ? null : csvFromRows(columns, rows),
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_sensitivity.csv`,
     );
 
@@ -41,7 +41,7 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
     if (!operands.length) return h(CenteredMessage, { c, message: ls.noOperands });
     // Under a cone the ranking comes from the analysis worker alone.
     let note = error;
-    if (state.busy) note = t.analysisEvaluation.computing;
+    if (state.busy && !orderedRows.length) note = t.analysisEvaluation.computing;
     else if (state.failed) note = t.analysisEvaluation.failed;
     const chartMark = provisionalMark(state.provisional, t.meritFunctionEditor.provisionalTip);
 
@@ -63,7 +63,7 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
                 }),
                 h(ExportMenu, {
                     key: 'export',
-                    c, enabled: rows.length > 0 && !note, ...csv,
+                    c, enabled: rows.length > 0 && !note && !state.busy, ...csv,
                     labels: {
                         export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                         copied: dt.csvCopied, saved: dt.csvSaved,

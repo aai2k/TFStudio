@@ -1,5 +1,5 @@
 import { createElement as h } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
@@ -68,6 +68,32 @@ it('plots the two estimates at their tabulated thickness and extends guides thro
         [[403, 0.09]], [[403, 0.13]], [[0, 0.035], [910, 0.035]],
         [[0, 0.1], [910, 0.1]], [[910, 0.08]],
     ].map(data => expect.objectContaining({ data })));
+});
+
+it('keeps the plot and table mounted until a valid wavelength edit has been evaluated', async () => {
+    let finish!: (value: LimitResult) => void;
+    const evaluate = vi.fn().mockResolvedValueOnce(result)
+        .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    render(h(DesignProvider, { activeDesignId: null, designs: {}, onDesignChange: () => {},
+        getDesignState: () => ({ designs: {}, activeDesignId: null }) }, windowContent));
+    const plot = await screen.findByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: /Results/ }));
+    const row = screen.getByText('403');
+    const high = screen.getByTitle(en.settings.analysis.fields.lambdaEnd);
+    fireEvent.change(high, { target: { value: '800' } });
+    expect(evaluate).toHaveBeenCalledTimes(1);
+    fireEvent.blur(high);
+    expect(evaluate).toHaveBeenLastCalledWith('antireflectionLimit', { ...input, to: 800 });
+    expect(screen.getByRole('status')).toBe(plot);
+    expect(screen.getByText('403')).toBe(row);
+    const csv = screen.getByRole('button', { name: en.dataTable.export }) as HTMLButtonElement;
+    expect(csv.disabled).toBe(true);
+    await act(async () => finish({ ...result, rInfinityPercent: 0.04, rows: [{ ...result.rows[0]!, opticalThicknessNm: 460 }] }));
+    expect(screen.getByRole('status')).toBe(plot);
+    expect(plot.textContent).toContain('"floor":0.04');
+    expect(screen.getByText('460')).toBeTruthy();
+    expect(csv.disabled).toBe(false);
 });
 
 it('sends the open coating and displays the returned front-face comparison', async () => {

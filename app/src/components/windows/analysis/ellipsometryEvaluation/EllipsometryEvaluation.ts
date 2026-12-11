@@ -51,7 +51,7 @@ export function EllipsometryEvaluation({ c, t }: { c: Palette; theme?: unknown; 
     const lambdaNotice = useMaterialsLambdaNotice(materials, state.lambdaNm, t, state.setLambdaNm);
     const rangeNotice = spectral ? spanNotice : lambdaNotice;
     const csv = useCsvExport(
-        () => csvFromRows(table.columns, table.rows),
+        () => state.current ? csvFromRows(table.columns, table.rows) : null,
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_ellipsometry.csv`,
     );
 
@@ -70,7 +70,7 @@ export function EllipsometryEvaluation({ c, t }: { c: Palette; theme?: unknown; 
                 deltaConvention: state.deltaConvention,
             }, t.legendNames),
             exportMenu: h(ExportMenu, {
-                c, enabled: table.rows.length > 0, ...csv,
+                c, enabled: state.current && table.rows.length > 0, ...csv,
                 labels: {
                     export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                     copied: dt.csvCopied, saved: dt.csvSaved,

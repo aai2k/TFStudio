@@ -37,7 +37,7 @@ function buildNotices({ state, t, rangeNotice }: { state: State; t: typeof en; r
     const thinned = (calc?.thinned?.front.length || 0) + (calc?.thinned?.back.length || 0);
     if (thinned > 0) notices.push({ label: rs.noticeThinned(thinned) });
     // A cone's rays are oblique even about a normal axis.
-    if (calc?.hasLongRange && (state.aoi > 0 || state.coneActive)) notices.push({ label: rs.noticeOblique });
+    if (calc?.hasLongRange && state.oblique) notices.push({ label: rs.noticeOblique });
     if (rangeNotice) notices.push(rangeNotice);
     return notices;
 }
@@ -56,8 +56,9 @@ export function RoughnessScattering({ c, t }: { c: Colors; theme?: unknown; t: t
     };
     const rangeNotice = useMaterialRangeNotice(
         state.shownDesign, state.lambdaStart, state.lambdaEnd, t, fixRange);
+    const canExport = state.current && rows.length > 0;
     const csv = useCsvExport(
-        () => csvFromRows(columns, rows),
+        () => canExport ? csvFromRows(columns, rows) : null,
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_scattering.csv`,
     );
 
@@ -83,7 +84,7 @@ export function RoughnessScattering({ c, t }: { c: Colors; theme?: unknown; t: t
             c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
-                c, enabled: rows.length > 0, ...csv,
+                c, enabled: canExport, ...csv,
                 labels: {
                     export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                     copied: dt.csvCopied, saved: dt.csvSaved,

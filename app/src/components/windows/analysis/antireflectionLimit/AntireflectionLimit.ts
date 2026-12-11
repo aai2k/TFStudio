@@ -48,12 +48,14 @@ export function AntireflectionLimit({ c, t }: { c: Palette; t: typeof en; theme?
     const error = inputError(input, t.antireflectionLimit);
     const evaluation = useAnalysisEvaluation<LimitResult, typeof input>(!error, 'antireflectionLimit', input);
     const current = !error && evaluation.payload === input;
-    const result = current ? evaluation.data : null;
+    const completed = error ? null : evaluation.data;
+    const result = completed?.currentDesign && evaluation.payload?.design !== input.design
+        ? { ...completed, currentDesign: null } : completed;
     const rows = result?.rows ?? [];
     const columns = limitColumns(t);
-    const csv = useCsvExport(() => csvFromRows<LimitRow>([
+    const csv = useCsvExport(() => current ? csvFromRows<LimitRow>([
         ...columns, { key: 'willeyExtrapolated', label: t.antireflectionLimit.extrapolatedColumn },
-    ], rows), () => 'antireflection-limit.csv');
+    ], rows) : null, () => 'antireflection-limit.csv');
     const dt = t.dataTable;
     return h(AnalysisWindow, { c },
         h(LimitControls, { c, t, state, set, floor: result?.rInfinityPercent, extrapolated: result?.willeyExtrapolated }),
@@ -63,7 +65,7 @@ export function AntireflectionLimit({ c, t }: { c: Palette; t: typeof en; theme?
                 ? evaluation.errorDetail || t.analysisEvaluation.failed : t.windowChrome.working) })),
         h(ResultsSection, { c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: value => set('showTable', value),
-            actions: h(ExportMenu, { c, enabled: rows.length > 0, ...csv, labels: {
+            actions: h(ExportMenu, { c, enabled: current && rows.length > 0, ...csv, labels: {
                 export: dt.export, saveCsv: dt.saveCsv, copyCsv: dt.copyCsv, copied: dt.csvCopied, saved: dt.csvSaved,
             } }),
         }, h(ResultsGrid<LimitRow>, { c, columns, rows })),

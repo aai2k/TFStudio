@@ -16,7 +16,8 @@ import { systematicDeviationsSession } from './sessionState.js';
 import { useWindowCopy, useWindowSession, type CopyId } from '../../windowSession.js';
 import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
-import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { useRetainedResult } from '../useRetainedResult.js';
 import { BASE_ENVIRONMENT, hasEnvironments } from '../../../../utils/environments/environments.js';
 import { staleSweepPatch, sweepForDesign, sweepParamKind } from './model.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -52,6 +53,7 @@ function useDeviatedSpectrum(built: { request: Request | null; error: unknown })
     const evaluated = useAnalysisEvaluation<OpticalAnswer>(!!built.request, 'opticalSpectra', built.request);
     const current = built.request && evaluated.payload === built.request;
     return {
+        pending: !!built.request && !current,
         s: current && evaluated.data ? deviatedSpectrumOf(evaluated.data) as Spectrum | null : null,
         error: built.error || (current && evaluated.error ? new Error(evaluated.error) : null),
     };
@@ -184,6 +186,12 @@ export function useSystematicDeviations() {
     );
     const baselineM = useDeviatedSpectrum(baselineRequest);
     const deviatedM = useDeviatedSpectrum(deviatedRequest);
+    const computeError = deviatedM.error || baselineM.error;
+    const pending = baselineM.pending || deviatedM.pending;
+    // Both table columns use the deviated wavelength grid. Publish the new
+    // pair together even when one of the two evaluations finishes first.
+    const spectra = useRetainedResult(environmentViewKey(false, environment.views),
+        { baseline: baselineM.s, deviated: deviatedM.s }, pending && !computeError);
 
     const runSweep = useCallback(() => {
         void evaluateSweep({ copyId, design, params, sweep, evalMode, envId });
@@ -219,8 +227,8 @@ export function useSystematicDeviations() {
         design, dev, mode, channel, showBaseline,
         lambdaStart, lambdaEnd, lambdaStep, aoi, pol,
         sweep, sweepChannel, sweepResult, sweepRunning,
-        error: session.sweepError, computeError: deviatedM.error || baselineM.error,
-        baseline: baselineM.s, deviated: deviatedM.s,
+        error: session.sweepError, computeError,
+        ...spectra, spectraCurrent: !pending && !computeError,
         uniqueMats, specDev, environment, shownDesign: shownView.design,
         setMode, setChannel, setShowBaseline,
         setLambdaStart, setLambdaEnd, setLambdaStep, setAoi, setPol,

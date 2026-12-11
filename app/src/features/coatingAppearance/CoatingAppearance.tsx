@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, t
 import { useDesign } from '../../state/DesignContext.js';
 import { ActionButton, ChoiceGroup, ToggleButton } from '../../components/windows/analysis/chrome/controls.js';
 import { ControlRow } from '../../components/windows/analysis/chrome/layout.js';
+import { useRetainedResult } from '../../components/windows/analysis/useRetainedResult.js';
 import { TabBtn } from '../../components/ui/tabBtn.js';
 import { createWindowSession, useWindowSession } from '../../components/windows/windowSession.js';
 import { designMaterialName } from '../../utils/materials/designMaterials.js';
@@ -86,7 +87,8 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
         return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, settings, cad,
             background: state.picture?.pixels, environment };
     }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment]);
-    return { scene, issue, busy: result.busy, error: result.error, roomUnavailable: room.error && !room.image,
+    const displayed = useRetainedResult(cad ?? settings.shape, scene, result.busy && !issue && !selected.missing);
+    return { scene: displayed, issue, busy: result.busy && !displayed, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };
 }
 

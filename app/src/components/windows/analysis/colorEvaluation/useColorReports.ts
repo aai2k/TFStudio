@@ -36,11 +36,12 @@ export function useColorReports(design: SavedDesign, options: Options) {
     const viewKey = environmentViewKey(every, views);
     const payload = useMemo(() => ({ designs, options, evalModes, viewKey }), [designs, options, evalModes, viewKey]);
     const result = useAnalysisEvaluation<ReportEntry[][], typeof payload>(true, 'colorReports', payload);
-    const compatible = result.payload?.viewKey === viewKey && result.payload?.options === options;
+    const compatible = result.payload?.viewKey === viewKey;
     const data = compatible && result.data?.length === views.length ? result.data : null;
     const reports = useMemo(() => shownReports(data, every, views), [data, every, views]);
     return {
-        environment, reports, materials, coneActive: true,
+        environment, reports, materials, coneActive: true, current: result.payload === payload,
+        displayedOptions: reports && result.payload ? result.payload.options : options,
         busy: !compatible || result.busy,
         error: result.error,
     };

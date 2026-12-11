@@ -21,6 +21,10 @@ import { TiltedControls } from './TiltedControls.js';
 declare const React: typeof import('react');
 const { createElement: h, useContext, useMemo } = React;
 
+function selectedMaterials(design: Parameters<typeof resolveDesignMaterial>[0], incidentMedium: string, ids: string[]) {
+    return [...new Set([incidentMedium, ...ids])].map(id => ({ id, ...resolveDesignMaterial(design, id) }));
+}
+
 export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: unknown }) {
     const design = useContext(DesignContext)?.design ?? null;
     const [state, set, patch] = useWindowSession(tiltedAdmittancesSession, design);
@@ -28,8 +32,7 @@ export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: 
     const revision = useCatalogRevision();
     const ids = useMemo(() => compare && comparison !== material ? [material, comparison] : [material],
         [compare, material, comparison]);
-    const selected = useMemo(() => [...new Set([incidentMedium, ...ids])].map(id =>
-        ({ id, ...resolveDesignMaterial(design, id) })), [design, incidentMedium, ids, revision]);
+    const selected = useMemo(() => selectedMaterials(design, incidentMedium, ids), [design, incidentMedium, ids, revision]);
     const missing = selected.find(entry => entry.status === 'missing');
     const payload = useMemo(() => requestForMaterials(design, {
         materials: ids, incidentMedium, from: start, to: end, step, angle, normalization,
@@ -41,12 +44,20 @@ export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: 
     else if (!(angle >= 0 && angle < 90)) message = text.invalidAngle;
     const answer = useAnalysisEvaluation<Response, typeof payload>(!message, 'tiltedAdmittances', payload);
     const current = !message && answer.payload === payload;
-    const result = current ? answer.data : null;
+    const result = message ? null : answer.data;
     if (current && answer.error) message = answer.errorDetail || text.calculationFailed;
 
     const rangeNotice = useMaterialsRangeNotice(selected, start, end, t, ([start, end]) => patch({ start, end }));
-    const bands = useMemo(() => materialCoverageBands(uncoveredMaterialRegions(selected, [start, end]),
-        t.materialRange.bandLabel), [selected, start, end, t]);
+    const plotted = answer.payload;
+    const plotLabels = useMemo(() => {
+        if (!plotted) return null;
+        const materials = selectedMaterials(plotted.design, plotted.incidentMedium, plotted.materials);
+        const medium = materials[0]!.material.name || plotted.incidentMedium;
+        return {
+            title: `${medium} · θ₀ = ${plotted.angle}° · ${text.normalizations[plotted.normalization]}`,
+            bands: materialCoverageBands(uncoveredMaterialRegions(materials, [plotted.from, plotted.to]), t.materialRange.bandLabel),
+        };
+    }, [plotted, t]);
     const notices = [
         rangeNotice,
         result?.series.some(m => m.p.re.some((v, i) => v === null && m.s.re[i] !== null)) && { label: text.critical },
@@ -55,23 +66,22 @@ export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: 
 
     const rows = useMemo(() => resultRows(result), [result]);
     const columns = useMemo(() => resultColumns(t), [t]);
-    const csv = useCsvExport(() => csvFromRows(columns, rows), () => 'tilted-admittances.csv');
+    const csv = useCsvExport(() => current ? csvFromRows(columns, rows) : null, () => 'tilted-admittances.csv');
     const dt = t.dataTable;
     const colors = useAnalysisColors('tiltedAdmittances');
-    const title = `${selected[0]?.material.name || incidentMedium} · θ₀ = ${angle}° · ${text.normalizations[normalization]}`;
     return h(AnalysisWindow, { c },
         h(TiltedControls, { c, t, state, set, notices }),
-        h(PlotArea, null, result
+        h(PlotArea, null, result && plotLabels
             ? h(ChartSurface, {
                 c, hasData: true,
-                buildOption: () => tiltedChart({ result, component, title, lambdaAxis: t.spectralAxis.nm, c, colors, bands }),
+                buildOption: () => tiltedChart({ result, component, ...plotLabels, lambdaAxis: t.spectralAxis.nm, c, colors }),
             })
             : h(CenteredMessage, { c, message: message || t.analysisEvaluation.computing })),
         h(ResultsSection, {
             c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: value => set('showTable', value),
             actions: h(ExportMenu, {
-                c, enabled: rows.length > 0, ...csv, labels: {
+                c, enabled: current && rows.length > 0, ...csv, labels: {
                     export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                     copied: dt.csvCopied, saved: dt.csvSaved,
                 },

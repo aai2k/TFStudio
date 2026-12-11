@@ -1,8 +1,9 @@
 import { useDesign } from '../../../../state/DesignContext.js';
 import { emptyRoughness, cloneRoughness } from '../../../../utils/physics/scattering.js';
-import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { designInterfaces } from '../designInterfaces.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useRetainedResult } from '../useRetainedResult.js';
 import { getRoughnessContext, roughnessRequest, roughnessResultOf } from './model.js';
 import { roughnessDesignSession, roughnessViewSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
@@ -14,6 +15,19 @@ type Roughness = NonNullable<ReturnType<typeof roughnessDesignSession.peek>['rou
 type RoughnessUpdate = Roughness | ((current: Roughness) => Roughness);
 
 const { useMemo, useCallback } = React;
+
+function useRoughnessPlot(built: ReturnType<typeof roughnessRequest>, environmentKey: string, oblique: boolean) {
+    const request = built?.request ?? null;
+    const evaluated = useAnalysisEvaluation<Parameters<typeof roughnessResultOf>[0], typeof request>(!!built, 'opticalSpectra', request);
+    const current = !!request && evaluated.payload === request;
+    const answer = current ? evaluated.data : null;
+    const calc = useMemo(() => answer && built ? roughnessResultOf(answer, built.meta).data : null,
+        [answer, built]);
+    // The short-range model needs an additional spectrum for extrapolation.
+    const viewKey = JSON.stringify([environmentKey, built?.meta.short]);
+    const plotted = useRetainedResult(viewKey, { calc, oblique }, !!request && !current);
+    return { ...plotted, current, error: current ? evaluated.error : null };
+}
 
 // `rs` is t.roughnessScattering, which names a medium the design leaves unset.
 export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
@@ -50,12 +64,7 @@ export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
     const built = useMemo(
         () => roughnessRequest({ design: shown as SavedDesign, params, rough, evalMode }),
         [shown, params, rough, evalMode]);
-    const request = built?.request ?? null;
-    const evaluated = useAnalysisEvaluation<Parameters<typeof roughnessResultOf>[0], typeof request>(!!built, 'opticalSpectra', request);
-    const answer = evaluated.payload === request ? evaluated.data : null;
-    const result = useMemo(
-        () => (answer && built ? roughnessResultOf(answer, built.meta) : { data: null, error: evaluated.error }),
-        [answer, evaluated.error, built]);
+    const plot = useRoughnessPlot(built, environmentViewKey(false, environment.views), aoi > 0 || coneActive);
 
     const setMode = useCallback((mode: string) => setRough(current => ({ ...current, mode })), []);
     const setUniformSigma = useCallback((value: number | null) => {
@@ -83,8 +92,8 @@ export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
     const clearAll = useCallback(() => setRough(emptyRoughness()), []);
 
     return {
-        design, evalMode, rough, labels, ...context, coneActive, environment, shownDesign: shown,
-        calc: result.data, error: result.error,
+        design, evalMode, rough, labels, ...context, environment, shownDesign: shown,
+        ...plot,
         lambdaStart, setLambdaStart: (value: number | null) => setViewField('lambdaStart', value as number),
         lambdaEnd, setLambdaEnd: (value: number | null) => setViewField('lambdaEnd', value as number),
         lambdaStep, setLambdaStep: (value: number | null) => setViewField('lambdaStep', value as number),

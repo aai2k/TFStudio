@@ -30,16 +30,21 @@ it('clears the old run and draws the live response on its own run grid', async (
     await answer('processSteps', { lambda: [400, 500], baseline: [40, 50], steps: [] });
     await answer('processLive', { values: [41, 51] });
     expect(result.current.liveSpec).toEqual({ lambda: [400, 500], values: [41, 51] });
+    expect(result.current.pending).toBe(false);
 
     rerender({ range: { ...setup, lambdaStart: 800, lambdaEnd: 1000 } });
+    expect(result.current.pending).toBe(true);
     expect(result.current.liveSpec).toBeNull();
     expect(result.current.baselineSpec).toBeNull();
     expect(calls.map(call => call.op)).toEqual(['processSteps']);
     await answer('processSteps', { lambda: [800, 900, 1000], baseline: [80, 90, 100], steps: [] });
+    expect(result.current.pending).toBe(true);
     await answer('processLive', { values: [81, 91, 101] });
     expect(result.current.liveSpec).toEqual({ lambda: [800, 900, 1000], values: [81, 91, 101] });
+    expect(result.current.pending).toBe(false);
 
     rerender({ range: { ...setup, lambdaStart: 1100, lambdaEnd: 1000 } });
+    expect(result.current.pending).toBe(false);
     expect(result.current.liveSpec).toBeNull();
     expect(result.current.baselineSpec).toBeNull();
     expect(result.current.lambdas).toEqual([]);

@@ -80,7 +80,7 @@ export function IntegralValues({ c, theme, t }: { c: Palette; theme?: string; t:
     const rangeNotice = useMaterialsRangeNotice(
         model.materials, model.params.lambdaStart, model.params.lambdaEnd, t, fixRange);
     const csv = useCsvExport(
-        () => csvFromRows(columns, rows),
+        () => model.current ? csvFromRows(columns, rows) : null,
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_integrals.csv`,
     );
 
@@ -108,7 +108,7 @@ export function IntegralValues({ c, theme, t }: { c: Palette; theme?: string; t:
             c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
             open: model.showTable, setOpen: model.setShowTable,
             actions: h(ExportMenu, {
-                c, enabled: rows.length > 0, ...csv,
+                c, enabled: model.current && rows.length > 0, ...csv,
                 labels: {
                     export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                     copied: dt.csvCopied, saved: dt.csvSaved,

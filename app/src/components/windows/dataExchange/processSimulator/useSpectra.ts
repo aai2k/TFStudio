@@ -34,7 +34,7 @@ function backendSetup(setup: Setup, chipPlan: ModelArgs[2]) {
 type Run = { design: NonNullable<ModelArgs[0]>; setup: ReturnType<typeof backendSetup> };
 type Frame = { run: Run; layerIdx: number; frac: number };
 type FrameQueue = { request: Frame | null; next: Frame | null; working: boolean; visible: boolean };
-type LiveResult = { run: Run; values: number[] } | null;
+type LiveResult = { run: Run; values: number[] | null };
 
 function advanceFrame(queue: FrameQueue, publish: (result: LiveResult) => void) {
     if (!queue.visible || queue.working || !queue.next) return;
@@ -42,7 +42,7 @@ function advanceFrame(queue: FrameQueue, publish: (result: LiveResult) => void) 
     queue.next = null;
     queue.working = true;
     const finish = (answer: { values: number[] } | null) => {
-        if (queue.request?.run === frame.run) publish(answer && { run: frame.run, values: answer.values });
+        if (queue.request?.run === frame.run) publish({ run: frame.run, values: answer?.values ?? null });
     };
     void Promise.resolve().then(() => evaluateOnAnalysisWorker('processLive', {
         ...frame.run, layerIdx: frame.layerIdx, frac: frame.frac,
@@ -59,7 +59,7 @@ function useLiveValues(run: Run | null, layerIdx: number, frac: number) {
     const visible = useWindowVisible();
     const requested = useMemo(() => run ? { run, layerIdx, frac } : null, [run, layerIdx, frac]);
     const request = useVisibleRequest(requested);
-    const [result, setResult] = useState<LiveResult>(null);
+    const [result, setResult] = useState<LiveResult | null>(null);
     const queue = useRef<FrameQueue>({ request: null, next: null, working: false, visible });
     useEffect(() => {
         const state = queue.current;
@@ -74,7 +74,7 @@ function useLiveValues(run: Run | null, layerIdx: number, frac: number) {
         }
         advanceFrame(state, setResult);
     }, [request, visible]);
-    return result?.run === run ? result.values : null;
+    return result?.run === run ? result : null;
 }
 
 /**
@@ -97,13 +97,15 @@ export function useSpectra(design: ModelArgs[0], setup: Setup, deposition: Retur
 
     const evaluated = useAnalysisEvaluation<Steps>(!!run, 'processSteps', run);
     const steps = run && evaluated.payload === run ? evaluated.data : null;
-    const values = useLiveValues(steps && deposition.N > 0 ? run : null, deposition.layerIdx, deposition.frac);
+    const liveRun = steps && deposition.N > 0 ? run : null;
+    const live = useLiveValues(liveRun, deposition.layerIdx, deposition.frac);
     const lambdas = steps?.lambda ?? NO_WAVELENGTHS;
     const baselineSpec = useMemo(
         () => (steps ? { lambda: steps.lambda, values: steps.baseline } : null), [steps]);
     const stepSpectra = useMemo(
         () => steps?.steps.map(values => ({ lambda: steps.lambda, values })) ?? null, [steps]);
-    const liveSpec: Spectrum | null = deposition.N === 0 ? baselineSpec : values ? { lambda: lambdas, values } : null;
+    const liveSpec: Spectrum | null = deposition.N === 0 ? baselineSpec : live?.values ? { lambda: lambdas, values: live.values } : null;
 
-    return { baselineSpec, stepSpectra, liveSpec, lambdas };
+    const pending = (!!run && evaluated.payload !== run) || (!!liveRun && !live);
+    return { baselineSpec, stepSpectra, liveSpec, lambdas, pending };
 }

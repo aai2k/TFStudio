@@ -40,7 +40,7 @@ export function OpticalEvaluation({ c, theme, t }: { c: Palette; theme?: unknown
     };
     return h(AnalysisWindow, { c },
         h(ControlBar, props),
-        h(TargetToolbar, props),
+        h(TargetToolbar, { ...props, params: state.plottedGrid }),
         h(ChartPanel, { ...props, key: state.design.id }),
         h(BadgeRow, { ...props, cone: true }),
         h(ResultsPanel, props),

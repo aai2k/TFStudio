@@ -9,6 +9,7 @@ import {
 } from './viewModel.js';
 import { layerSensitivitySession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
+import { useRetainedResult } from '../useRetainedResult.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import type { SetStateAction } from 'react';
 import type { LayerSensitivityView } from '../../../../backend/types/LayerSensitivityView.js';
@@ -89,8 +90,11 @@ export function useLayerSensitivity() {
         () => ({ mode, relPct, absDeltaNm, includeLocked, ...(env ? { env } : {}) }),
         [mode, relPct, absDeltaNm, includeLocked, env]);
     const ranking = useSensitivityRanking(sensHasLayers ? design : null, operands, options, isOptimizing);
+    const pending = ranking.busy || !!ranking.awaitingFirst;
+    const viewKey = useMemo(() => ({ design, env }), [design, env]);
+    const displayed = useRetainedResult(viewKey, pending ? NO_ROWS : ranking, pending);
     let result: DisplayedRanking | null = null;
-    if (sensHasLayers) result = operands.length ? ranking : { rows: [], mf0: 0, noOperands: true };
+    if (sensHasLayers) result = operands.length ? displayed : { rows: [], mf0: 0, noOperands: true };
 
     const matColorMap = useMemo(() => buildMaterialColorMap(design), [design]);
     const specDesigns = useMemo(
@@ -101,7 +105,7 @@ export function useLayerSensitivity() {
 
     return {
         design, operands, sensHasLayers, result, error: result?.error || null,
-        provisional: !!result?.mfProvisional, busy: !!result?.busy, failed: !!result?.failed,
+        provisional: !!result?.mfProvisional, busy: pending, failed: !!result?.failed,
         matColorMap, specDesigns, ...viewModel, environment,
         mode, setMode, relPct, setRelPct, absDeltaNm, setAbsDeltaNm,
         includeLocked, setIncludeLocked, scale, setScale,

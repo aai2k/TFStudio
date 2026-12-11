@@ -16,7 +16,7 @@ export type MeritReading<Values extends object, Response, Request extends object
     received(response: Response): Values;
     meritOnly: boolean;
 };
-type Shown<Values> = Values & { provisional: boolean[] | null; mfProvisional: boolean; busy: boolean; failed: boolean };
+type Shown<Values> = Values & { provisional: boolean[] | null; mfProvisional: boolean; busy: boolean; failed: boolean; awaitingFirst?: boolean };
 type Last<Values> = { shown: Shown<Values>; rows: string } | null;
 
 const { useMemo, useRef } = React;
@@ -135,6 +135,7 @@ export function useMeritValues<Values extends object, Response, Request extends 
         () => (first.data && first.payload === firstPayload ? reading.received(first.data) : null),
         [reading, first.data, first.payload, firstPayload]);
     const quick = firstValues || reading.none;
+    const awaitingFirst = first.payload !== firstPayload;
 
     const changes = reading.meritOnly ? mfMarked : marks != null;
     const wanted = !empty && (cone || (changes && !hold));
@@ -153,6 +154,7 @@ export function useMeritValues<Values extends object, Response, Request extends 
         if (cone) return underCone({ received, failed, hold, marks, mfMarked, rows, none: reading.none }, last);
         last.current = null;
         if (empty) return shown(reading.none);
-        return received ? shown(received) : shown(quick, marks, mfMarked);
-    }, [reading, empty, cone, received, failed, hold, marks, mfMarked, rows, quick]);
+        if (received) return shown(received);
+        return { ...shown(quick, marks, mfMarked), awaitingFirst };
+    }, [reading, empty, cone, received, failed, hold, marks, mfMarked, rows, quick, awaitingFirst]);
 }

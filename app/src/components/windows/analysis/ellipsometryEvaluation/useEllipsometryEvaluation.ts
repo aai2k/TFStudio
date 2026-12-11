@@ -18,19 +18,21 @@ const { useMemo } = React;
 
 // The sweep in each environment shown, `{ env, data }` with `env` its
 // `{ number, label }`, each from the design that environment computes, by the
-// backend; null while it computes and when the computation failed.
+// backend. Sampling edits keep the previous sweep on the same axis.
 function useSweeps(views: Views, options: SweepOptions, every: boolean) {
     const viewKey = environmentViewKey(every, views);
     const payload = useMemo(
         () => ({ designs: views.map(view => view.design), options, viewKey }),
         [views, options, viewKey]);
     const result = useAnalysisEvaluation<Sweep[], typeof payload>(true, 'ellipsometrySweeps', payload);
-    const compatible = result.payload?.viewKey === viewKey && result.payload?.options === options;
+    const previous = result.payload;
+    const compatible = previous?.viewKey === viewKey && previous.options.mode === options.mode
+        && previous.options.side === options.side && previous.options.deltaConvention === options.deltaConvention;
     const data = compatible && result.data?.length === views.length ? result.data : null;
     const sweeps = useMemo(() => (data
         ? views.map((view, k) => ({ env: { number: view.number, label: view.label }, data: data[k]! }))
         : null), [views, data]);
-    return { sweeps, busy: !compatible || result.busy, error: result.error };
+    return { sweeps, current: previous === payload, busy: !compatible || result.busy, error: result.error };
 }
 
 export function useEllipsometryEvaluation(design: NonNullable<Design>) {
@@ -49,13 +51,13 @@ export function useEllipsometryEvaluation(design: NonNullable<Design>) {
         lambdaNm, angleStart, angleEnd, angleStep, deltaConvention,
     }), [mode, side, lambdaStart, lambdaEnd, lambdaStep, thetaDeg,
         lambdaNm, angleStart, angleEnd, angleStep, deltaConvention]);
-    const { sweeps, busy, error } = useSweeps(views, options, every);
+    const { sweeps, current, busy, error } = useSweeps(views, options, every);
     // The materials the range notice reads: those of the side computed, in
     // every environment shown.
     const materials = useMemo(() => views.flatMap(view => rangeMaterials(view.design, side)), [views, side]);
 
     return {
-        environment, materials, busy, error,
+        environment, materials, current, busy, error,
         mode, setMode: (value: string) => setField('mode', value),
         side, setSide: (value: string) => setField('side', value), sideOffered: offeredSides(design),
         lambdaStart, setLambdaStart: (value: number | null) => setField('lambdaStart', value as number),

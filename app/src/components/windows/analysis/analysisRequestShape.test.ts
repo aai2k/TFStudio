@@ -6,6 +6,7 @@ import { getPalette } from '../../../constants/colorPalettes.js';
 import en from '../../../constants/locales/en.js';
 import { csvFromRows } from '../../ui/ResultsSection.js';
 import { chartColors } from '../../ui/chartOptions.js';
+import { WindowCopyProvider } from '../windowSession.js';
 import { useColorReports } from './colorEvaluation/useColorReports.js';
 import { buildEllipsometryOption } from './ellipsometryEvaluation/EllipsometryChart.js';
 import { buildEllipsometryTable } from './ellipsometryEvaluation/EllipsometryResults.js';
@@ -15,6 +16,8 @@ import { useIntegralValues } from './integralValues/useIntegralValues.js';
 import { OpticalEvaluation } from './opticalEvaluation/OpticalEvaluation.js';
 import { useOpticalEvaluation } from './opticalEvaluation/useOpticalEvaluation.js';
 import { useRoughnessScattering } from './roughnessScattering/useRoughnessScattering.js';
+import { useSystematicDeviations } from './systematicDeviations/useSystematicDeviations.js';
+import { useLayerSensitivity } from './layerSensitivity/useLayerSensitivity.js';
 
 vi.mock('./opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 
@@ -72,6 +75,45 @@ it('blocks Optical Evaluation CSV until the selected environments have been calc
     await act(async () => answers[1]!.resolve([optical, optical]));
     await act(() => result.current.saveCSV());
     expect(spectrumSaveFile).toHaveBeenCalledWith(expect.stringContaining('Wet'), expect.any(String));
+});
+
+it('keeps the Optical Evaluation ruler usable on the plotted grid during spectral edits', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    render(h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(WindowCopyProvider, { copyId: 'oe-ruler-grid' },
+        h(OpticalEvaluation, { c: getPalette('Light'), t: en }))));
+    const spectra = () => answers.filter(answer => answer.operation === 'opticalSpectra');
+    const scans = () => answers.filter(answer => answer.operation === 'bandMeasurements');
+    await act(async () => spectra()[0]!.resolve([optical]));
+    const ruler = screen.getByRole('button', { name: en.opticalEval.measurement.measure });
+    const exportButton = screen.getByRole('button', { name: en.opticalEval.export });
+    fireEvent.click(screen.getByRole('button', { name: en.analysisChrome.settings }));
+    const stepRow = screen.getByText(en.opticalEval.stepIn(en.units.nm)).parentElement!;
+    fireEvent.keyDown(within(stepRow).getByRole('textbox'), { key: 'ArrowUp' });
+    expect(spectra()).toHaveLength(2);
+    expect(ruler).toHaveProperty('disabled', false);
+    expect(exportButton).toHaveProperty('disabled', true);
+    expect(screen.queryByText(en.analysisEvaluation.computing)).toBeNull();
+    fireEvent.click(ruler);
+    const dialog = screen.getByRole('dialog', { name: en.opticalEval.measurement.measure });
+    const start = within(dialog).getByRole('textbox', { name: en.opticalEval.measurement.start });
+    const from = Number((start as HTMLInputElement).value);
+
+    const gridStart = within(screen.getByText('λ').parentElement!).getAllByRole('textbox')[0]!;
+    fireEvent.change(gridStart, { target: { value: String(from + 10) } });
+    fireEvent.keyDown(gridStart, { key: 'Enter' });
+    expect(spectra()).toHaveLength(3);
+    expect(start).toHaveProperty('value', String(from));
+    expect(scans()).toHaveLength(1);
+    await act(async () => spectra()[1]!.resolve([optical]));
+    expect(scans()).toHaveLength(1);
+    await act(async () => spectra()[2]!.resolve([optical]));
+    expect(start).toHaveProperty('value', String(from + 10));
+    expect(exportButton).toHaveProperty('disabled', false);
+    expect(scans()).toHaveLength(2);
 });
 
 it('measures the plot that is still displayed while a changed stack is being calculated', async () => {
@@ -148,6 +190,22 @@ it('keeps the displayed band readings while waiting for the latest range', async
     expect(within(table).getByRole('button', { name: '0.5' })).toHaveProperty('disabled', false);
 });
 
+it('keeps the previous ellipsometry plot through successive sampling edits', async () => {
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const { result } = renderHook(() => useEllipsometryEvaluation(design));
+    await act(async () => answers[0]!.resolve([ellipsometry]));
+    act(() => result.current.setLambdaStep(3));
+    act(() => result.current.setThetaDeg(53));
+    expect(result.current.data).toBe(ellipsometry);
+    expect(result.current.current).toBe(false);
+    await act(async () => answers[1]!.resolve([{ ...ellipsometry, x: [510] }]));
+    expect(result.current.data).toBe(ellipsometry);
+    await act(async () => answers[2]!.resolve([{ ...ellipsometry, x: [520] }]));
+    expect(result.current.data?.x).toEqual([520]);
+    expect(result.current.current).toBe(true);
+});
+
 it('waits for the matching Ellipsometry sweeps when changing environment and axis', async () => {
     const design = designWithEnvironments();
     const answers = deferredBackend();
@@ -181,6 +239,21 @@ it('keeps zero Psi and gaps in undefined ellipsometric values', () => {
     expect(csvFromRows(table.columns, table.rows).split('\n').slice(1)).toEqual(['500,42,5', '600,0,', '700,,']);
 });
 
+it('holds the completed spectrum and integral table until both stages of a grid edit finish', async () => {
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const { result } = renderHook(() => useIntegralValues(design));
+    await act(async () => answers[0]!.resolve([optical]));
+    await act(async () => answers[1]!.resolve([{}]));
+    const { spectrum, results } = result.current;
+    act(() => result.current.setParams({ lambdaStep: 2 }));
+    expect(result.current).toMatchObject({ spectrum, results, current: false });
+    await act(async () => answers[2]!.resolve([{ ...optical, lambda: [510, 520] }]));
+    expect(result.current).toMatchObject({ spectrum, results, current: false });
+    await act(async () => answers[3]!.resolve([{}]));
+    expect(result.current).toMatchObject({ spectrum: { lambda: [510, 520] }, current: true });
+});
+
 it('associates Integral Values with the spectrum set that produced them', async () => {
     const design = designWithEnvironments();
     const answers = deferredBackend();
@@ -200,7 +273,7 @@ it('associates Integral Values with the spectrum set that produced them', async 
         .toHaveLength(2 * result.current.integrals.length);
 });
 
-it('waits for the fine spectrum when changing to short-range roughness', async () => {
+it('retains the roughness curve on grid edits and waits for a new short-range model', async () => {
     const design = designWithEnvironments();
     const answers = deferredBackend();
     const wrapper = ({ children }: { children: ReactNode }) => h(DesignContext.Provider, {
@@ -210,11 +283,69 @@ it('waits for the fine spectrum when changing to short-range roughness', async (
     await act(async () => answers[0]!.resolve([optical, optical]));
     expect(result.current.calc?.loss).toEqual([0, 0]);
 
+    const previous = result.current.calc;
+    act(() => result.current.setLambdaStep(4));
+    expect(result.current.calc).toBe(previous);
+    expect(result.current.current).toBe(false);
+    await act(async () => answers[1]!.resolve([optical, optical]));
     act(() => result.current.setUniformRange('short'));
     expect(result.current.calc).toBeNull();
-    await act(async () => answers[1]!.resolve([optical, optical, optical]));
+    await act(async () => answers[2]!.resolve([optical, optical, optical]));
     expect(result.current.calc?.loss).toHaveLength(2);
     result.current.calc?.loss.forEach(value => expect(value).toBeCloseTo(0, 12));
+});
+
+it('replaces baseline and deviated spectra together after a grid edit', async () => {
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const wrapper = ({ children }: { children: ReactNode }) => h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, children);
+    const { result } = renderHook(() => useSystematicDeviations(), { wrapper });
+    await act(async () => { for (const answer of answers) answer.resolve([optical]); });
+    act(() => result.current.setLambdaStep(4));
+    expect(result.current.spectraCurrent).toBe(false);
+    const next = { ...optical, lambda: [520, 620] };
+    await act(async () => answers[3]!.resolve([next]));
+    expect(result.current.baseline?.lambda).toEqual(optical.lambda);
+    expect(result.current.deviated?.lambda).toEqual(optical.lambda);
+    await act(async () => answers[2]!.resolve([next]));
+    expect(result.current.spectraCurrent).toBe(true);
+    expect(result.current.baseline?.lambda).toEqual(next.lambda);
+    expect(result.current.deviated?.lambda).toEqual(next.lambda);
+});
+
+it.each([false, true])('keeps the layer ranking while recalculating a perturbation (cone enabled: %s)', async enabled => {
+    const design = { ...designWithEnvironments(), cone: { enabled, halfAngleDeg: 5, gridPoints: 3 },
+        meritOperands: [{ id: 'target', type: 'MNT', enabled: true, weight: 1, target: 5 }] };
+    const answers = deferredBackend();
+    const wrapper = ({ children }: { children: ReactNode }) => h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, children);
+    const { result } = renderHook(() => useLayerSensitivity(), { wrapper });
+    const row = { side: 'front', layerIndex: 0, deltaMFAbs: 3 };
+    await act(async () => answers[0]!.resolve({ rows: [row], mf0: 7 }));
+    act(() => result.current.setRelPct(result.current.relPct + 0.5));
+    expect(result.current.busy).toBe(true);
+    expect(result.current.orderedRows).toEqual([row]);
+    await act(async () => answers[1]!.resolve({ rows: [{ ...row, deltaMFAbs: 8 }], mf0: 7 }));
+    expect(result.current.busy).toBe(false);
+    expect(result.current.orderedRows[0]?.deltaMFAbs).toBe(8);
+});
+
+it('keeps the color report paired with its observer and angles while recalculating', async () => {
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const options = { characteristic: 'T', pol: 'avg', thetas: [0], observer: '2deg', illuminant: 'D65', step: 5 };
+    const { result, rerender } = renderHook(({ options }) => useColorReports(design, options), { initialProps: { options } });
+    const entry = { theta: 0, report: {} };
+    await act(async () => answers[0]!.resolve([[entry]]));
+    const next = { ...options, observer: '10deg', thetas: [45] };
+    rerender({ options: next });
+    expect(result.current).toMatchObject({ reports: [entry], displayedOptions: options, busy: false, current: false });
+    const updated = { theta: 45, report: {} };
+    await act(async () => answers[1]!.resolve([[updated]]));
+    expect(result.current).toMatchObject({ reports: [updated], displayedOptions: next, current: true });
 });
 
 it('drops Color Evaluation reports when an environment in the overlay is disabled', async () => {

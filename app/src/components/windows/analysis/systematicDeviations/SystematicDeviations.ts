@@ -86,8 +86,9 @@ export function SystematicDeviations({ c, t }: { c: Palette; theme?: string; t: 
     };
     const rangeNotice = useMaterialRangeNotice(
         state.shownDesign, state.lambdaStart, state.lambdaEnd, t, fixRange);
+    const canExport = rows.length > 0 && (state.mode !== 'single' || state.spectraCurrent);
     const csv = useCsvExport(
-        () => csvFromRows(columns, rows),
+        () => canExport ? csvFromRows(columns, rows) : null,
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_deviations.csv`,
     );
 
@@ -119,7 +120,7 @@ export function SystematicDeviations({ c, t }: { c: Palette; theme?: string; t: 
                     label: t.specification.specLabel,
                 }),
                 h(ExportMenu, {
-                    c, enabled: rows.length > 0, ...csv,
+                    c, enabled: canExport, ...csv,
                     labels: {
                         export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                         copied: dt.csvCopied, saved: dt.csvSaved,

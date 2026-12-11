@@ -9,6 +9,7 @@ import {
 } from './integralModel.js';
 import { buildMfePresetList } from '../../../../utils/physics/integralValues.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useRetainedResult } from '../useRetainedResult.js';
 import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
 import { integralValuesSession } from './sessionState.js';
@@ -142,8 +143,8 @@ function useEnvironmentIntegrals(design: SavedDesign | null | undefined, params:
     const spectrumPayload = useMemo(() => ({ designs, evalModes, params: grid, viewKey }),
         [designs, evalModes, grid, viewKey]);
     const spectrumResult = useAnalysisEvaluation<Spectrum[], typeof spectrumPayload>(true, 'opticalSpectra', spectrumPayload);
-    const compatible = spectrumResult.payload?.viewKey === viewKey && spectrumResult.payload?.params === grid;
-    const spectrumData = compatible && spectrumResult.data?.length === views.length ? spectrumResult.data : null;
+    const spectrumCurrent = spectrumResult.payload === spectrumPayload;
+    const spectrumData = spectrumCurrent && spectrumResult.data?.length === views.length ? spectrumResult.data : null;
     const spectra = useMemo(
         () => spectrumData?.map(spectrumOf) ?? null, [spectrumData]);
     const definitions = useMemo(() => buildIntegralDefinitions(customDefs), [customDefs]);
@@ -163,11 +164,12 @@ function useEnvironmentIntegrals(design: SavedDesign | null | undefined, params:
     const sets = useMemo(() => (every && spectra ? views.map((view, k) => ({
         env: { number: view.number, label: view.label }, spectrum: spectra[k]!, results: tables[k]!.results,
     })) : null), [every, spectra, views, tables]);
-    return {
-        environment, coneActive, sets, tables, materials,
-        spectrum: spectra ? spectra[0] : null,
-        evaluationError: spectrumResult.error || (integralResult.payload === integralPayload ? integralResult.error : null),
-    };
+    const frameKey = useMemo(() => ({ viewKey, definitions }), [viewKey, definitions]);
+    const current = spectrumCurrent && !!integralPayload && integralResult.payload === integralPayload;
+    const pending = !spectrumCurrent || (!!integralPayload && !current);
+    const displayed = useRetainedResult(frameKey, { sets, tables, spectrum: spectra?.[0] ?? null }, pending);
+    return { environment, coneActive, materials, ...displayed, current,
+        evaluationError: spectrumResult.error || (current ? integralResult.error : null) };
 }
 export function useIntegralValues(design: SavedDesign | null | undefined) {
     const [session, setField, patchSession] = useWindowSession(integralValuesSession, design);
@@ -231,7 +233,7 @@ export function useIntegralValues(design: SavedDesign | null | undefined) {
         sets,
         materials,
         coneActive,
-        evaluationError: evaluation.evaluationError,
+        evaluationError: evaluation.evaluationError, current: evaluation.current,
         integrals,
         results,
         selected,
