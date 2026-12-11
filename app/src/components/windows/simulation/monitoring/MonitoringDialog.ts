@@ -42,6 +42,7 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
     const [settings, setSettings] = useState(() => settingsFor(design, simulator));
     const [page, setPage] = useState(0);
     const [rateNonce, setRateNonce] = useState(0);
+    const [previewLayer, setPreviewLayer] = useState(1);
     const [yScale, setYScale] = useState<SpectrumScale>('fixed');
     const job = useSimulation();
     const mono = simulator === 'monochromatic';
@@ -51,6 +52,12 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
     };
     const plan = usePlan({ design, simulator, settings, setSettings, mono });
     const params = { c, t, words: w, design, settings, simulator, set: patch };
+    const layerCount = storedLayers(design).length;
+    const preview = {
+        count: layerCount,
+        index: Math.max(0, layerCount - previewLayer),
+        select: (index: number) => setPreviewLayer(layerCount - index),
+    };
     const scale = { yScale, setYScale };
     const headings = [
         [w.p1Title, w.p1Sub], [w.p2Title, w.p2Sub], [w.p3Title, w.p3Sub],
@@ -60,9 +67,9 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
     ];
     const pages: ReactNode[] = [
         h(RateSettings, { ...params, nonce: rateNonce, randomize: () => setRateNonce(n => n + 1) }),
-        h(Deviations, params), h(OpticalSetup, params),
-        ...(mono ? [h(WavelengthPlan, { ...params, plan })] : []),
-        h(NoiseSettings, { ...params, ...scale }),
+        h(Deviations, params), h(OpticalSetup, { ...params, preview }),
+        ...(mono ? [h(WavelengthPlan, { ...params, preview, plan })] : []),
+        h(NoiseSettings, { ...params, ...scale, preview }),
         h(Deposition, { c, words: w, t, ...scale, run: job, start: () => void job.start(design, simulator, settings) }),
         h(Results, { c, t, words: w, ...scale, result: job.result }),
     ];

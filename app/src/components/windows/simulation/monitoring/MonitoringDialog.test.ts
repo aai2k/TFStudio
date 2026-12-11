@@ -15,6 +15,50 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 const design = { ...makeDefaultDesign('Monitoring'), frontLayers: [{ material: 'builtin:SiO2', thickness: 100 }] };
 
+it.each<Simulator>(['monochromatic', 'broadband'])('keeps the selected %s preview layer across setup pages', async simulator => {
+    const mono = simulator === 'monochromatic';
+    const words = mono ? en.monoSim : en.bbmSim;
+    const stack = { ...design, frontLayers: [
+        { material: 'builtin:SiO2', thickness: 100 },
+        { material: 'builtin:TiO2', thickness: 75 },
+        { material: 'builtin:SiO2', thickness: 125 },
+    ] };
+    const plan = stack.frontLayers.map(() => ({ lambda: 550, strategy: 'turning', order: 1, sigmaRelPct: 0 }));
+    const evaluate = vi.fn(async (operation: string, _request: { layer?: number }) => operation === 'monitoringPlan'
+        ? plan : { axis: [], nominal: [], measured: [], target: null });
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    const state = { designs: { [stack.id]: stack }, activeDesignId: stack.id };
+    render(h(DesignProvider, { ...state, onDesignChange: vi.fn(), getDesignState: () => state }, h(MonitoringDialog, {
+        c: getPalette('Charcoal'), t: en, simulator, onClose: vi.fn(),
+    })));
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const previewedLayer = () => evaluate.mock.calls.filter(([op]) => op === 'monitoringPreview').at(-1)?.[1].layer;
+    const layerTabs = () => within(screen.getByRole('group', { name: words.layerWord }));
+    click(words.next);
+    click(words.next);
+    await waitFor(() => expect(previewedLayer()).toBe(2));
+    fireEvent.click(layerTabs().getByRole('button', { name: '2' }));
+    await waitFor(() => expect(previewedLayer()).toBe(1));
+
+    if (mono) {
+        evaluate.mockClear();
+        click(words.next);
+        await waitFor(() => expect(previewedLayer()).toBe(1));
+        const table = within(screen.getByRole('table'));
+        expect(table.getByRole('button', { name: `${words.layerWord} 2`, pressed: true })).toBeTruthy();
+        const row = table.getAllByRole('row')[3]!;
+        fireEvent.click(within(row).getAllByRole('cell')[1]!);
+        expect(within(row).getByRole('button', { name: `${words.layerWord} 3`, pressed: true })).toBeTruthy();
+        await waitFor(() => expect(previewedLayer()).toBe(0));
+        await waitFor(() => expect(screen.getByRole('button', { name: words.next })).toHaveProperty('disabled', false));
+    }
+
+    evaluate.mockClear();
+    click(words.next);
+    expect(layerTabs().getByRole('button', { name: mono ? '3' : '2', pressed: true })).toBeTruthy();
+    await waitFor(() => expect(previewedLayer()).toBe(mono ? 0 : 1));
+});
+
 it('recovers when changing a monitor setting during an Auto wavelength search', async () => {
     let finish!: (value: object) => void;
     const plan = [{ lambda: 550, strategy: 'turning', order: 1, sigmaRelPct: 0 }];

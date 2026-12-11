@@ -44,6 +44,10 @@
 .monitor-sim-table th { position: sticky; top: 0; background: var(--sim-panel); z-index: 1; }
 .monitor-sim-wavelength-plan { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 .monitor-sim-wavelength-plan td select { width: 100%; min-width: max-content; height: 21px; padding-block: 0; }
+.monitor-sim-wavelength-plan tbody tr { cursor: pointer; }
+.monitor-sim-wavelength-plan tr[data-selected="true"] { background: color-mix(in srgb, var(--sim-accent) 18%, transparent); }
+.monitor-sim-layer-select { color: inherit; background: transparent; border: 0; padding: 2px 4px; font: inherit; cursor: pointer; }
+.monitor-sim-layer-select[aria-pressed="true"] { font-weight: 600; }
 .monitor-sim-layer-tabs { display: flex; flex-wrap: wrap; gap: 2px; max-height: 85px; overflow-y: auto; border-top: 1px solid var(--sim-border); padding: 6px 4px 0; }
 .monitor-sim-layer-tabs button {
     padding: 3px 9px;

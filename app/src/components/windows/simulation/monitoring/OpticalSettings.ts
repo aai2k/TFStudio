@@ -11,7 +11,10 @@ import type { Locale, Monitor, PlanRow, ScaleSetting, Simulator, Strategy } from
 
 declare const React: typeof import('react');
 const { createElement: h, useEffect, useState } = React;
-type OpticalProps = SetupProps & { t: Locale; simulator: Simulator };
+type OpticalProps = SetupProps & {
+    t: Locale; simulator: Simulator;
+    preview: { count: number; index: number; select: (index: number) => void };
+};
 type Curves = { axis: number[]; nominal: number[]; measured: number[]; target: number | null };
 const CHANNELS = [
     ['T', 'avg', 'qTavg'], ['T', 's', 'qTs'], ['T', 'p', 'qTp'],
@@ -60,9 +63,10 @@ export function NoiseSettings(props: OpticalProps & ScaleSetting) {
         h(OpticalPreview, { ...props, noiseScale: { yScale, setYScale } }));
 }
 
-function OpticalPreview({ c, t, words: w, design, settings, simulator, noiseScale }: OpticalProps & { noiseScale?: ScaleSetting }) {
-    const layers = storedLayers(design);
-    const [layer, setLayer] = useState(layers.length - 1);
+function OpticalPreview({ c, t, words: w, design, settings, simulator, preview, noiseScale, showLayerTabs = true }: OpticalProps & {
+    noiseScale?: ScaleSetting; showLayerTabs?: boolean;
+}) {
+    const { count, index: layer, select } = preview;
     const [curves, setCurves] = useState<Curves | null>(null);
     const [error, setError] = useState('');
     const [revision, refresh] = useState(0);
@@ -82,7 +86,7 @@ function OpticalPreview({ c, t, words: w, design, settings, simulator, noiseScal
                 { name: w.seriesTheory, values: curves.nominal.map(y => y * 100) },
                 ...(noiseScale ? [{ name: w.fluctuations, values: curves.measured.map(y => y * 100) }] : []),
             ] }),
-        h(LayerTabs, { count: layers.length, index: layer, label: w.layerWord, onSelect: setLayer }),
+        showLayerTabs && h(LayerTabs, { count, index: layer, label: w.layerWord, onSelect: select }),
         h('div', { className: 'monitor-sim-controls' },
             h(DialogButton, { c, compact: true, label: w.update, onClick: () => refresh(revision + 1) }),
             noiseScale && h(DialogButton, { c, compact: true, label: w[noiseScale.yScale], title: w.yAxisScale,
@@ -90,9 +94,10 @@ function OpticalPreview({ c, t, words: w, design, settings, simulator, noiseScal
 }
 
 const STRATEGIES: Strategy[] = ['turning', 'level', 'time'];
-export function WavelengthPlan({ c, t, design, settings, set, simulator, plan }: OpticalProps & {
+export function WavelengthPlan(props: OpticalProps & {
     plan: { load: (fullSearch: boolean) => void; pending: boolean; error: string };
 }) {
+    const { c, t, design, settings, set, preview, plan } = props;
     const w = t.monoSim;
     const layers = storedLayers(design);
     const [bulk, setBulk] = useState(design.referenceWavelength || 550);
@@ -113,8 +118,12 @@ export function WavelengthPlan({ c, t, design, settings, set, simulator, plan }:
                     h('option', { value: '', disabled: true }, w.allStrategy), options)),
             plan.error && h('p', { role: 'alert' }, plan.error),
             h(SetupTable, { headers: [w.colNum, w.colMaterial, w.colLambda, w.colStrategy, w.colOrder, w.colRelThkErr],
-                rows: [...settings.monTable.entries()].reverse().map(([i, row]) => ({
-                    key: i, cells: [layers.length - i, designMaterialName(design, layers[i]?.material),
+                rows: [...settings.monTable.slice(0, layers.length).entries()].reverse().map(([i, row]) => {
+                    const number = layers.length - i;
+                    const selected = i === preview.index;
+                    const layerButton = h('button', { type: 'button', className: 'monitor-sim-layer-select',
+                        'aria-label': `${w.layerWord} ${number}`, 'aria-pressed': selected }, number);
+                    return { key: i, selected, onClick: () => preview.select(i), cells: [layerButton, designMaterialName(design, layers[i]?.material),
                         h(NumberControl, { c, label: w.colLambda, value: row.lambda, min: 1, step: 1, width: 66, compact: true,
                             onChange: lambda => update(i, { lambda }) }),
                         h('select', { title: w.colStrategy, value: row.strategy, onChange: (e: React.ChangeEvent<HTMLSelectElement>) =>
@@ -122,7 +131,7 @@ export function WavelengthPlan({ c, t, design, settings, set, simulator, plan }:
                         h(NumberControl, { c, label: w.colOrder, value: row.order, min: 1, step: 1, integer: true, width: 44, compact: true,
                             onChange: order => update(i, { order }) }),
                         row.strategy === 'time' ? h(NumberControl, { c, label: w.colRelThkErr, value: row.sigmaRelPct, width: 62, compact: true,
-                            onChange: sigmaRelPct => update(i, { sigmaRelPct }) }) : null],
-                })) })),
-        h(OpticalPreview, { c, t, words: w, design, settings, set, simulator }));
+                            onChange: sigmaRelPct => update(i, { sigmaRelPct }) }) : null] };
+                }) })),
+        h(OpticalPreview, { ...props, showLayerTabs: false }));
 }

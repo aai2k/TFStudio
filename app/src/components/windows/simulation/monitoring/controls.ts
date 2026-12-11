@@ -19,11 +19,12 @@ export function NumberControl({ label, value, onChange, c, min = 0, max, step = 
         onChange: n => { if (n !== null) onChange(n); } });
 }
 
-export function SetupTable({ headers, rows }: { headers: string[]; rows: { key: string | number; cells: ReactNode[] }[] }) {
+type SetupRow = { key: string | number; cells: ReactNode[]; selected?: boolean; onClick?: () => void };
+export function SetupTable({ headers, rows }: { headers: string[]; rows: SetupRow[] }) {
     return h('div', { className: 'monitor-sim-table' },
         h('table', null,
             h('thead', null, h('tr', null, headers.map((label, index) => h('th', { key: index, scope: 'col' }, label)))),
-            h('tbody', null, rows.map(row => h('tr', { key: row.key },
+            h('tbody', null, rows.map(row => h('tr', { key: row.key, 'data-selected': row.selected, onClick: row.onClick },
                 row.cells.map((cell, index) => h('td', { key: index }, cell)))))));
 }
 
