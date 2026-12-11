@@ -45,6 +45,7 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
     const [previewLayer, setPreviewLayer] = useState(1);
     const [yScale, setYScale] = useState<SpectrumScale>('fixed');
     const job = useSimulation();
+    const lastPlayedRun = useRef<number | null>(null);
     const mono = simulator === 'monochromatic';
     const patch = (changes: Partial<typeof settings>) => {
         setSettings(current => ({ ...current, ...changes }));
@@ -70,7 +71,7 @@ function Wizard({ c, t, simulator, design, words: w, onClose }: WizardProps) {
         h(Deviations, params), h(OpticalSetup, { ...params, preview }),
         ...(mono ? [h(WavelengthPlan, { ...params, preview, plan })] : []),
         h(NoiseSettings, { ...params, ...scale, preview }),
-        h(Deposition, { c, words: w, t, ...scale, run: job, start: () => void job.start(design, simulator, settings) }),
+        h(Deposition, { c, words: w, t, ...scale, run: job, lastPlayedRun, start: () => void job.start(design, simulator, settings) }),
         h(Results, { c, t, words: w, ...scale, result: job.result }),
     ];
     const help = mono ? 'simulation/mono-simulator' : 'simulation/bbm-simulator';

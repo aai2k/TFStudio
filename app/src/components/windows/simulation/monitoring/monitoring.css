@@ -26,8 +26,6 @@
 .monitor-sim-controls,
 .monitor-sim-timeline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-block: 6px; }
 .monitor-sim-controls label { display: inline-flex; align-items: center; gap: 5px; }
-.monitor-sim-timeline input[type="range"] { flex: 1; }
-.monitor-sim-timeline input,
 .monitor-sim progress { accent-color: var(--sim-accent); }
 .monitor-sim-plot { width: 100%; height: min(315px, 52vh); }
 .monitor-sim-fill { height: 100%; min-height: 200px; }

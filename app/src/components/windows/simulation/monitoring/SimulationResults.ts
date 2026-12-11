@@ -1,6 +1,8 @@
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import { designMaterialLookup, designMaterialName } from '../../../../utils/materials/designMaterials.js';
+import { buildCumulativeTimes } from '../../../../utils/monitoring/depositionTiming.js';
 import { resolveEvalMode } from '../../../../utils/physics/evalMode.js';
+import { TimelineScrubber } from '../../../ui/TimelineScrubber.js';
 import { ActionButton, ChoiceGroup } from '../../analysis/chrome/controls.js';
 import { DialogButton } from '../../analysis/chrome/dialogControls.js';
 import { useAnalysisEvaluation } from '../../analysis/useAnalysisEvaluation.js';
@@ -12,41 +14,51 @@ import type { Completed, useSimulation } from './useSimulation.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useEffect, useMemo, useState } = React;
-type Props = ScaleSetting & { c: Palette; words: Words; t: Locale; run: ReturnType<typeof useSimulation>; start: () => void };
+type Props = ScaleSetting & { c: Palette; words: Words; t: Locale; run: ReturnType<typeof useSimulation>;
+    start: () => void; lastPlayedRun: React.RefObject<number | null> };
 const SCALES = ['auto', 'fixed'] as const;
 
-export function Deposition({ c, words: w, t, run, start, yScale, setYScale }: Props) {
+export function Deposition({ c, words: w, t, run, start, lastPlayedRun, yScale, setYScale }: Props) {
     const controls = h('div', { className: 'monitor-sim-controls' },
             h(DialogButton, { c, primary: true, label: run.result ? w.restart : w.start, disabled: Boolean(run.progress), onClick: start }),
             run.progress && h(DialogButton, { c, label: t.bbmSim.stop, onClick: run.stop }),
             run.progress && h('progress', { value: run.progress.done, max: Math.max(run.progress.total, 1), 'aria-label': w.computing }),
             run.progress && h('span', { role: 'status' }, w.computing),
             run.error && h('p', { role: 'alert', style: { color: c.error } }, run.error));
-    return h(Playback, { key: run.result ? 'computed' : 'idle', c, t, words: w, completed: run.result, controls, yScale, setYScale });
+    return h(Playback, { key: run.result?.id ?? 'idle', c, t, words: w, completed: run.result,
+        controls, lastPlayedRun, yScale, setYScale });
 }
 
-function currentLayer(layers: LayerResult[], elapsed: number) {
-    let passed = 0;
-    for (let i = layers.length - 1; i >= 0; i--) {
-        const layer = layers[i]!;
-        const finish = passed + layer.durationSeconds;
-        if (elapsed < finish || i === 0) {
-            const ratio = layer.durationSeconds ? Math.min(1, (elapsed - passed) / layer.durationSeconds) : 1;
-            return { index: i, ratio };
+function currentLayer(times: number[], elapsed: number) {
+    const count = times.length - 1;
+    for (let i = 0; i < count; i++) {
+        const start = times[i]!;
+        const end = times[i + 1]!;
+        if (elapsed < end || i === count - 1) {
+            const ratio = end > start ? Math.min(1, (elapsed - start) / (end - start)) : 1;
+            return { index: count - i - 1, ratio };
         }
-        passed = finish;
     }
     return { index: 0, ratio: 0 };
 }
 
-function Playback({ c, t, words: w, completed, controls, yScale, setYScale }: ScaleSetting & {
-    c: Palette; t: Locale; words: Words; completed: Completed | null; controls: React.ReactNode;
+function Playback({ c, t, words: w, completed, controls, lastPlayedRun, yScale, setYScale }: ScaleSetting & {
+    c: Palette; t: Locale; words: Words; completed: Completed | null; controls: React.ReactNode; lastPlayedRun: Props['lastPlayedRun'];
 }) {
     const [playing, setPlaying] = useState(false);
     const [speed, setSpeed] = useState(10);
     const [elapsed, setElapsed] = useState(0);
-    const layers = completed?.layers ?? [];
-    const total = layers.reduce((sum, layer) => sum + layer.durationSeconds, 0);
+    const layers = completed?.layers;
+    // Playback starts at the substrate, the last layer in the stored results.
+    const times = useMemo(() => buildCumulativeTimes((layers ?? []).map(layer => layer.durationSeconds).reverse()), [layers]);
+    const count = times.length - 1;
+    const total = times.at(-1)!;
+    const runId = completed?.id;
+    useEffect(() => {
+        if (runId === undefined || lastPlayedRun.current === runId) return;
+        lastPlayedRun.current = runId;
+        setPlaying(total > 0);
+    }, [runId, lastPlayedRun, total]);
     useEffect(() => {
         if (!playing) return;
         const started = performance.now();
@@ -59,8 +71,8 @@ function Playback({ c, t, words: w, completed, controls, yScale, setYScale }: Sc
     // Elapsed is the playback origin. The timer advances it while playing.
     }, [playing, speed, total]);
     const seek = (t: number) => { setPlaying(false); setElapsed(t); };
-    const { index, ratio } = currentLayer(layers, elapsed);
-    const layer = layers[index];
+    const { index, ratio } = currentLayer(times, elapsed);
+    const layer = layers?.[index];
     const values = layer ? [layer.estimatedNm, ratio * layer.actualNm, layer.targetNm] : [0, 0, 0];
     return h('div', { className: 'monitor-sim-split monitor-sim-optical' },
         h('div', { className: 'monitor-sim-fields' }, controls,
@@ -75,8 +87,8 @@ function Playback({ c, t, words: w, completed, controls, yScale, setYScale }: Sc
         h('div', { className: 'monitor-sim-preview' },
             completed ? h(SpectrumPlot, { c, words: w, t, completed, elapsed, index, yScale })
                 : h('div', { style: { flex: 1, display: 'grid', placeItems: 'center', color: c.textDim, fontStyle: 'italic' } }, w.pressStart),
-            completed && h(LayerTabs, { count: layers.length, index, label: w.layerWord,
-                onSelect: chosen => seek(layers.slice(chosen + 1).reduce((sum, item) => sum + item.durationSeconds, 0)) }),
+            completed && h(LayerTabs, { count, index, label: w.layerWord,
+                onSelect: chosen => seek(times[count - 1 - chosen]!) }),
             completed && h('div', { className: 'monitor-sim-timeline' },
             h(ActionButton, { c, label: playing ? w.pause : w.play, disabled: total <= 0,
                 onClick: () => { if (!playing && elapsed >= total) setElapsed(0); setPlaying(!playing); } }),
@@ -84,10 +96,8 @@ function Playback({ c, t, words: w, completed, controls, yScale, setYScale }: Sc
             h('select', { value: speed, title: t.bbmSim.timeMult,
                 onChange: (event: React.ChangeEvent<HTMLSelectElement>) => setSpeed(Number(event.target.value)) },
                 [1, 2, 5, 10, 50, 100].map(value => h('option', { key: value, value }, `${value}×`))),
-            h('input', { type: 'range', min: 0, max: Math.max(total, 0.001), step: 'any',
-                value: elapsed, 'aria-label': w.timeAxis,
-                onChange: (event: React.ChangeEvent<HTMLInputElement>) => seek(Number(event.target.value)) }),
-            h('span', null, w.layerOf(layers.length - index, layers.length)),
+            h(TimelineScrubber, { c, times, value: elapsed, step: 'any', disabled: total <= 0, label: w.timeAxis, onChange: seek }),
+            h('span', null, w.layerOf(count - index, count)),
             h('span', null, `${elapsed.toFixed(1)} / ${total.toFixed(1)} s`))));
 }
 

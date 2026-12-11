@@ -5,7 +5,7 @@ import type { LayerResult, Settings, SimulationResult, Simulator } from './model
 
 declare const React: typeof import('react');
 const { useRef } = React;
-export type Completed = { source: SavedDesign; settings: Settings; layers: LayerResult[] };
+export type Completed = { id: number; source: SavedDesign; settings: Settings; layers: LayerResult[] };
 
 export function useSimulation() {
     const job = useAnalysisJob<SimulationResult>('monitoring');
@@ -14,8 +14,9 @@ export function useSimulation() {
     const result = job.result?.layers && snapshot.current ? { ...snapshot.current, layers: job.result.layers } : null;
     const start = (source: SavedDesign, simulator: Simulator, settings: Settings) => {
         if (job.busy) return;
-        const runSettings = { ...settings, seed: (settings.seed ^ Math.imul(++runs.current, 0x9E3779B1)) >>> 0 };
-        snapshot.current = { source, settings: runSettings };
+        const id = ++runs.current;
+        const runSettings = { ...settings, seed: (settings.seed ^ Math.imul(id, 0x9E3779B1)) >>> 0 };
+        snapshot.current = { id, source, settings: runSettings };
         return job.start(simulationRequest(source, simulator, runSettings), storedLayers(source).length);
     };
     return { ...job, result, start };

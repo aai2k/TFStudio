@@ -1,9 +1,10 @@
+import { buildCumulativeTimes } from '../../../../utils/monitoring/depositionTiming.js';
 import type { useSetupState } from './useSetupState.js';
 declare const React: typeof import('react');
 type ModelArgs = Parameters<typeof buildDepositionModel>;
 
 import {
-    buildCumulativeTimes, buildDepositionModel, buildLayerTimes, deriveProgressState,
+    buildDepositionModel, buildLayerTimes, deriveProgressState,
     evaluatedMaterials, stepSeekTime,
 } from './model.js';
 
@@ -22,11 +23,8 @@ export function useDepositionState(design: ModelArgs[0], setup: ReturnType<typeo
         () => buildLayerTimes(deposition.activeDep, setup.rates),
         [deposition.activeDep, setup.rates],
     );
-    const totalTime = useMemo(
-        () => layerTimes.reduce((sum, time) => sum + time, 0),
-        [layerTimes],
-    );
     const cumTimes = useMemo(() => buildCumulativeTimes(layerTimes), [layerTimes]);
+    const totalTime = cumTimes.at(-1)!;
     const [progress, setProgress] = useState(0);
     const [playing, setPlaying] = useState(false);
     // The layer the user picked out of the sequence, or null while the chart

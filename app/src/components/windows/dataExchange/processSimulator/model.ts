@@ -105,12 +105,6 @@ export function buildLayerTimes(activeDep: DepositionLayer[], rates: Record<stri
     return activeDep.map(layer => layer.thickness / effectiveRate(rates, layer.materialId));
 }
 
-export function buildCumulativeTimes(layerTimes: number[]) {
-    const cumulative = [0];
-    for (const time of layerTimes) cumulative.push(cumulative[cumulative.length - 1]! + time);
-    return cumulative;
-}
-
 /**
  * Timeline position that puts a chosen layer under the readouts.
  *

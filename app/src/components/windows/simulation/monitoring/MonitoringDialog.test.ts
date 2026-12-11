@@ -7,11 +7,11 @@ import { DesignProvider } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { drawChart } from '../../../ui/plotSurface.js';
 import { MonitoringDialog } from './MonitoringDialog.js';
-import { settingsFor, type Simulator } from './model.js';
+import { settingsFor, type LayerResult, type Simulator } from './model.js';
 import { useSimulation } from './useSimulation.js';
 
 vi.mock('../../../ui/plotSurface.js', () => ({ drawChart: vi.fn(), disposeChart: vi.fn(), useChartTeardown: vi.fn() }));
-afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 const design = { ...makeDefaultDesign('Monitoring'), frontLayers: [{ material: 'builtin:SiO2', thickness: 100 }] };
 
@@ -102,6 +102,71 @@ it.each<Simulator>(['monochromatic', 'broadband'])('uses different seeds on succ
     expect(runs).toHaveLength(2);
     expect(runs[0]?.[1].settings.seed).not.toBe(runs[1]?.[1].settings.seed);
     expect(result.current.result?.settings.seed).toBe(runs[1]?.[1].settings.seed);
+});
+
+it.each<Simulator>(['monochromatic', 'broadband'])('starts %s playback on Start and Restart and marks layer ends', async simulator => {
+    const mono = simulator === 'monochromatic';
+    const words = mono ? en.monoSim : en.bbmSim;
+    const frontLayers = [100, 150, 125].map(thickness => ({ material: 'builtin:SiO2', thickness }));
+    const stack = { ...design, frontLayers };
+    const durations = [20, 30, 10];
+    const layers: LayerResult[] = frontLayers.map(({ material, thickness }, index) => ({
+        material, targetNm: thickness, actualNm: thickness, estimatedNm: thickness,
+        cutSeconds: durations[index]!, durationSeconds: durations[index]!, rateNmPerSecond: thickness / durations[index]!,
+        indexDelta: { dn: 0, dk: 0, inh: 0 }, strategy: null,
+    }));
+    const plan = layers.map(() => ({ lambda: 550, strategy: 'turning', order: 1, sigmaRelPct: 0 }));
+    let finish!: (result: { layers: LayerResult[] }) => void;
+    const evaluate = vi.fn(async (operation: string) => {
+        if (operation === 'monitoringRun') return new Promise(resolve => { finish = resolve; });
+        if (operation === 'monitoringPlan') return plan;
+        if (operation === 'monitoringPreview') return { axis: [], nominal: [], measured: [], target: null };
+        return [];
+    });
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    const state = { designs: { [stack.id]: stack }, activeDesignId: stack.id };
+    render(h(DesignProvider, { ...state, onDesignChange: vi.fn(), getDesignState: () => state }, h(MonitoringDialog, {
+        c: getPalette('Charcoal'), t: en, simulator, onClose: vi.fn(),
+    })));
+    const button = (name: string) => screen.getByRole('button', { name });
+    const slider = () => screen.getByRole<HTMLInputElement>('slider', { name: words.timeAxis });
+
+    for (let i = 0; i < (mono ? 5 : 4); i++) {
+        await waitFor(() => expect(button(words.next)).toHaveProperty('disabled', false));
+        fireEvent.click(button(words.next));
+    }
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
+    fireEvent.click(button(words.start));
+    expect(screen.queryByRole('slider')).toBeNull();
+    await act(async () => finish({ layers }));
+    expect(button(words.pause)).toBeTruthy();
+    expect(slider().value).toBe('0');
+    expect(slider().max).toBe('60');
+    const ticks = slider().parentElement!.querySelector('.tfs-scrub-ticks')!.children;
+    expect(Array.from(ticks, tick => tick.textContent)).toEqual(['', '1', '2', '3']);
+    const percent = (index: number) => Number(/([\d.]+)%/.exec((ticks[index] as HTMLElement).style.left)?.[1]);
+    expect(percent(1)).toBeCloseTo(100 * 10 / 60);
+    expect(percent(2)).toBeCloseTo(100 * 40 / 60);
+
+    await act(async () => vi.advanceTimersByTime(180));
+    expect(Number(slider().value)).toBeCloseTo(1.8);
+    fireEvent.change(slider(), { target: { value: '40' } });
+    expect(button(words.play)).toBeTruthy();
+    expect(screen.getByText(words.layerOf(3, 3))).toBeTruthy();
+    await act(async () => vi.advanceTimersByTime(180));
+    expect(slider().value).toBe('40');
+
+    fireEvent.click(button(words.restart));
+    expect(screen.queryByRole('slider')).toBeNull();
+    await act(async () => finish({ layers }));
+    expect(button(words.pause)).toBeTruthy();
+    expect(slider().value).toBe('0');
+    await act(async () => vi.advanceTimersByTime(6200));
+    expect(slider().value).toBe('60');
+    expect(button(words.play)).toBeTruthy();
+    fireEvent.click(button(words.next));
+    fireEvent.click(button(words.back));
+    expect(button(words.play)).toBeTruthy();
 });
 
 it.each<Simulator>(['broadband', 'monochromatic'])('changes the %s result axis without discarding the run', async simulator => {
