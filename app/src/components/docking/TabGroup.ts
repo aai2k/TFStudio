@@ -26,13 +26,12 @@ export function TabIcon({ toolId, ribbonStyle, light, dim }: { toolId: string; r
   }, icon);
 }
 
-/** Ellipsize only the name. The counter keeps its width in tabs, menus and floating headers. */
 export function WindowTitle({ title, progress }: { title: string; progress: string }) {
-  return h(React.Fragment, null,
-    h('span', { style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, title),
-    progress && h('span', {
-      'aria-hidden': true, style: { flexShrink: 0, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' },
-    }, progress === '…' ? progress : `· ${progress}`));
+  return h('span', { className: 'tf-window-title', 'data-title': title },
+    h('span', { className: 'tf-window-title-content' },
+      h('span', { className: 'tf-window-title-name' }, title),
+      progress && h('span', { className: 'tf-window-title-progress', 'aria-hidden': true },
+        progress === '…' ? progress : `· ${progress}`)));
 }
 
 // Drop targets are a compass at the centre of the group rather than five
@@ -93,8 +92,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
     if (!isSameGroupDrag) setInsertAtIdx(-1);
   }, [isSameGroupDrag]);
 
-  // Titles change width as jobs report progress, even when the strip itself
-  // does not resize.
+  // Localized titles can change width even when the strip itself does not resize.
   useEffect(() => {
     const bar = tabBarRef.current;
     if (!bar) return;

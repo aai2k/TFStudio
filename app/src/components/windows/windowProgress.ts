@@ -10,6 +10,9 @@ type Listener = () => void;
 const directSource = Symbol('window job');
 const jobs = new Map<NonNullable<CopyId>, Map<symbol, NonNullable<WindowProgress>>>();
 const listeners = new Map<NonNullable<CopyId>, Set<Listener>>();
+// Match the delay for the in-window computing message in styles.css.
+const TITLE_DELAY_MS = 150;
+const titleTimers = new Map<NonNullable<CopyId>, ReturnType<typeof setTimeout>>();
 
 function progressFor(copyId: CopyId): WindowProgress {
     if (copyId == null) return null;
@@ -31,7 +34,20 @@ export function setWindowProgress(copyId: CopyId, progress: WindowProgress, sour
     else active.set(source, progress);
     if (active.size) jobs.set(copyId, active);
     else jobs.delete(copyId);
-    if (previous !== progressFor(copyId)) listeners.get(copyId)?.forEach(listener => listener());
+    const next = progressFor(copyId);
+    if (previous === next) return;
+
+    const notify = () => listeners.get(copyId)?.forEach(listener => listener());
+    if (previous === null) {
+        titleTimers.set(copyId, setTimeout(() => {
+            titleTimers.delete(copyId);
+            notify();
+        }, TITLE_DELAY_MS));
+    } else if (next === null) {
+        clearTimeout(titleTimers.get(copyId));
+        titleTimers.delete(copyId);
+    }
+    notify();
 }
 
 export function windowProgressOf(running: boolean, progress?: { done: number; total: number } | null): WindowProgress {
@@ -41,7 +57,7 @@ export function windowProgressOf(running: boolean, progress?: { done: number; to
 }
 
 /** Subscribe to one copy without updating other windows or the workspace layout. */
-export function useWindowProgress(copyId: CopyId): WindowProgress {
+export function useWindowProgress(copyId: CopyId, readProgress = progressFor): WindowProgress {
     const subscribe = React.useCallback((listener: Listener) => {
         if (copyId == null) return () => {};
         const watching = listeners.get(copyId) ?? new Set();
@@ -52,7 +68,7 @@ export function useWindowProgress(copyId: CopyId): WindowProgress {
             if (!watching.size) listeners.delete(copyId);
         };
     }, [copyId]);
-    const snapshot = React.useCallback(() => progressFor(copyId), [copyId]);
+    const snapshot = React.useCallback(() => readProgress(copyId), [copyId, readProgress]);
     return React.useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
@@ -66,8 +82,12 @@ export function useReportWindowProgress(progress: WindowProgress) {
     React.useEffect(() => () => setWindowProgress(copyId, null, source), [copyId, source]);
 }
 
+function titleProgressFor(copyId: CopyId): WindowProgress {
+    return copyId != null && titleTimers.has(copyId) ? null : progressFor(copyId);
+}
+
 export function useWindowProgressTitle(copyId: CopyId, title: string, words: WindowProgressWords) {
-    const progress = useWindowProgress(copyId);
+    const progress = useWindowProgress(copyId, titleProgressFor);
     if (progress === null) return { short: '', description: title, nativeTitle: title };
     const counted = typeof progress === 'number';
     const short = counted ? `${progress}%` : '…';

@@ -322,6 +322,54 @@ button:active {
     display: none;
 }
 
+/* The full title sets the width. Progress takes space from its visible text. */
+.tf-window-title {
+    position: relative;
+    display: inline-grid;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.tf-window-title::before {
+    content: attr(data-title);
+}
+
+/* Short localized titles must also fit the widest progress reading. */
+.tf-window-title::after {
+    content: '· 100%';
+    padding-inline-start: 3px;
+    font-variant-numeric: tabular-nums;
+}
+
+.tf-window-title::before,
+.tf-window-title::after {
+    grid-area: 1 / 1;
+    visibility: hidden;
+}
+
+.tf-window-title-content {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.tf-window-title-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tf-window-title-name:not(:last-child) {
+    text-overflow: clip;
+}
+
+.tf-window-title-progress {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+
 /* A message a window shows while it waits for its first answer from the backend appears
    only after 150 ms. A first answer usually comes sooner, so the message does not flash
    when a window opens; a long computation or a design with nothing to show still shows it. */

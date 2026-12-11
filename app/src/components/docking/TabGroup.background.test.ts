@@ -1,10 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { createElement as h, useEffect, useState } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
-import { setWindowProgress, useReportWindowProgress, type WindowProgress } from '../windows/windowProgress.js';
+import { setWindowProgress, useReportWindowProgress, useWindowProgressTitle, type WindowProgress } from '../windows/windowProgress.js';
 import { WindowCopyProvider } from '../windows/windowSession.js';
 import { useWindowVisible } from '../windows/windowVisibility.js';
 import { TabGroup } from './TabGroup.js';
@@ -13,10 +13,39 @@ import { makeGroup } from './treeUtils.js';
 const gd = { id: 'tab-progress-gd', toolId: 'gd-gdd', title: en.windowTitles['gd-gdd'] };
 const editor = { id: 'tab-progress-editor', toolId: 'design-editor', title: en.windowTitles['design-editor'] };
 
+beforeEach(() => { vi.useFakeTimers(); });
+
 afterEach(() => {
     cleanup();
     setWindowProgress(gd.id, null);
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+it('skips the title indicator for quick runs and shows the latest percentage for a longer run', () => {
+    const readTitle = () => useWindowProgressTitle(gd.id, gd.title, en.windowChrome);
+    const { result } = renderHook(readTitle);
+    const idle = { short: '', description: gd.title, nativeTitle: gd.title };
+
+    act(() => setWindowProgress(gd.id, 'running'));
+    act(() => vi.advanceTimersByTime(100));
+    expect(result.current).toEqual(idle);
+    act(() => setWindowProgress(gd.id, null));
+    act(() => setWindowProgress(gd.id, 0));
+    act(() => vi.advanceTimersByTime(149));
+    act(() => setWindowProgress(gd.id, 70));
+    expect(result.current).toEqual(idle);
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current).toEqual({
+        short: '70%', description: `${gd.title} · ${en.windowChrome.workingPercent(70)}`,
+        nativeTitle: `70% · ${gd.title}`,
+    });
+
+    const secondTitle = renderHook(readTitle);
+    expect(secondTitle.result.current).toEqual(result.current);
+    act(() => setWindowProgress(gd.id, null));
+    expect(result.current).toEqual(idle);
+    expect(secondTitle.result.current).toEqual(idle);
 });
 
 it('keeps work and its result in an inactive tab and displays its live progress', () => {
@@ -49,6 +78,8 @@ it('keeps work and its result in an inactive tab and displays its live progress'
     const draw = (activeTab: number) => h(TabGroup, { ...props, node: { ...group, activeTab } });
     const view = render(draw(0));
     const output = screen.getByText('Pending');
+    expect(screen.getByTitle(gd.title)).toBeVisible();
+    act(() => vi.advanceTimersByTime(150));
     expect(screen.getByTitle(`${gd.title} · ${en.windowChrome.working}`)).toBeVisible();
     expect(output).toHaveAttribute('data-visible', 'true');
 
@@ -87,12 +118,13 @@ it('keeps the title active while any of its calculation sources are still runnin
         ...props, renderContent: tab => h(WindowCopyProvider, { copyId: tab.id }, h(Sources, { main })),
     });
     const view = render(draw(65));
+    act(() => vi.advanceTimersByTime(150));
     expect(screen.getByTitle(`${gd.title} · ${en.windowChrome.workingPercent(65)}`)).toBeVisible();
     view.rerender(draw(null));
     expect(screen.getByTitle(`${gd.title} · ${en.windowChrome.working}`)).toBeVisible();
 });
 
-it('removes temporary tab overflow when a progress suffix disappears', () => {
+it('keeps progress visible in the overflow menu until the tabs fit again', () => {
     let remeasure = () => {};
     vi.stubGlobal('ResizeObserver', class {
         constructor(callback: () => void) { remeasure = callback; }
@@ -105,30 +137,35 @@ it('removes temporary tab overflow when a progress suffix disappears', () => {
         runsInBackground: () => true, renderContent: () => null,
     }));
     const bar = view.container.querySelector('.tabstrip-noscrollbar')!;
-    let tabsWidth = 190;
+    let stripWidth = 200;
     Object.defineProperties(bar, {
-        clientWidth: { get: () => screen.queryByTitle(en.docking.allTabs) ? 170 : 200 },
-        scrollWidth: { get: () => tabsWidth },
+        clientWidth: { get: () => stripWidth - (screen.queryByTitle(en.docking.allTabs) ? 30 : 0) },
+        scrollWidth: { value: 190 },
     });
 
     act(() => remeasure());
     expect(screen.queryByTitle(en.docking.allTabs)).toBeNull();
+    const tab = screen.getByTitle(gd.title);
+    const idleChildren = Array.from(tab.children);
     act(() => setWindowProgress(gd.id, 22));
-    tabsWidth = 220;
+    act(() => vi.advanceTimersByTime(150));
+    act(() => remeasure());
+    expect(Array.from(tab.children)).toEqual(idleChildren);
+    expect(screen.getByText(gd.title).parentElement).toContainElement(screen.getByText('· 22%'));
+    expect(screen.queryByTitle(en.docking.allTabs)).toBeNull();
+
+    stripWidth = 180;
     act(() => remeasure());
     const button = screen.getByTitle(en.docking.allTabs);
     Object.defineProperty(button, 'offsetWidth', { value: 30 });
     fireEvent.click(button);
     expect(screen.getAllByText('· 22%')).toHaveLength(2);
-    for (const badge of screen.getAllByText('· 22%')) expect(badge).toHaveStyle({ flexShrink: '0' });
-
     act(() => setWindowProgress(gd.id, null));
-    tabsWidth = 190;
+    act(() => remeasure());
+    expect(screen.getAllByText(gd.title)).toHaveLength(2);
+
+    stripWidth = 200;
     act(() => remeasure());
     expect(screen.queryByTitle(en.docking.allTabs)).toBeNull();
-
-    tabsWidth = 220;
-    act(() => remeasure());
-    expect(screen.getByTitle(en.docking.allTabs)).toBeVisible();
     expect(screen.getAllByText(gd.title)).toHaveLength(1);
 });
