@@ -236,6 +236,9 @@ impl Tools {
                 .run(name, vec![remove(&mut opts, "query")])
                 .map(|materials| json!({"materials": materials})),
             "materialNK" | "materialDispersion" => self.material(name, id, opts, values),
+            "antireflectionLimit" | "tiltedAdmittances" => {
+                self.standalone_optics(name, id, opts, values)
+            }
             "readSpectrumFile"
             | "readEllipsometryFile"
             | "readZemaxCoating"
@@ -260,6 +263,25 @@ impl Tools {
                 .design,
             false,
         )
+    }
+
+    fn standalone_optics(
+        &self,
+        name: &str,
+        id: &str,
+        opts: Map<String, Value>,
+        values: bool,
+    ) -> Answer {
+        let mut args = vec![Value::Object(opts)];
+        if !id.is_empty() {
+            args.push((**self.designs.get(id)?).clone());
+        }
+        let report = self.run(name, args)?;
+        Ok(if name == "antireflectionLimit" {
+            reports::antireflection_limit(report, values)
+        } else {
+            reports::tilted_admittances(report, values)
+        })
     }
 
     fn material(&self, name: &str, id: &str, mut opts: Map<String, Value>, values: bool) -> Answer {

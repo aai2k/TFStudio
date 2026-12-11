@@ -3,8 +3,25 @@ import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
 import { format, inspect } from 'node:util';
 import vm from 'node:vm';
-import { Design, TFStudio } from './objects.mjs';
-import { finish, startup } from './wire-client.mjs';
+import { Design, TFStudio as StudioObjects } from './objects.mjs';
+import { call, finish, startup } from './wire-client.mjs';
+
+function opticalReport(name, options, design) {
+    if (design !== null && !(design instanceof Design)) {
+        throw new Error(`${name}: design must be a Design`);
+    }
+    return call(name, design ? [options, design._data] : [options]);
+}
+
+class TFStudio extends StudioObjects {
+    antireflectionLimit(options = {}, design = null) {
+        return opticalReport('antireflectionLimit', options, design);
+    }
+
+    tiltedAdmittances(options = {}, design = null) {
+        return opticalReport('tiltedAdmittances', options, design);
+    }
+}
 
 // The automation pipe stays with the wire worker. Scripts have no input stream.
 Object.defineProperty(process, 'stdin', { value: Readable.from([]) });

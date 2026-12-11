@@ -1,0 +1,43 @@
+[
+  {
+    "name": "antireflectionLimit",
+    "title": "Antireflection Limit",
+    "description": "Estimate band-average reflectance in percent versus total optical thickness in nm for a lossless two-material broadband coating at normal incidence. Reports the Amotchkina asymptote, rowCount, first and last cluster. With values true, rows contains all cluster thicknesses and both Amotchkina and Willey estimates.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "from": {"type": "number", "exclusiveMinimum": 0, "description": "Short wavelength in nm. Default 400."},
+        "to": {"type": "number", "exclusiveMinimum": 0, "description": "Long wavelength in nm, at least 1.4 times from. Default 700."},
+        "n0": {"type": "number", "exclusiveMinimum": 0, "description": "Incident medium index. Default 1."},
+        "ns": {"type": "number", "exclusiveMinimum": 0, "description": "Substrate index. Default 1.52."},
+        "nL": {"type": "number", "description": "Low film index, above n0. Default 1.45."},
+        "nH": {"type": "number", "description": "High film index, above nL. Default 2.35."},
+        "b": {"type": "number", "minimum": 1, "description": "Amotchkina calibration factor. Default 3."},
+        "clusters": {"type": "integer", "minimum": 1, "maximum": 100000, "description": "Number of cluster thicknesses. Default 10."},
+        "designId": {"type": "string", "description": "Optional session design for a coated-face comparison when its indices match the model."},
+        "values": {"type": "boolean", "description": "Include the full table of estimates."}
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "tiltedAdmittances",
+    "title": "Tilted Admittances",
+    "description": "Compute the complex s and p optical admittances of materials at a fixed angle of incidence versus wavelength. Units are relative to vacuum admittance, using N = n - ik. Reports extrema of the real and imaginary parts and counts outside the material data. With values true, returns the wavelength grid, s and p arrays and outside flags. Singular admittances are null.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "materials": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Material IDs from findMaterials or the design. Default [builtin:SiO2]."},
+        "incidentMedium": {"type": "string", "description": "Incident material ID. Default builtin:Air."},
+        "angle": {"type": "number", "minimum": 0, "exclusiveMaximum": 90, "description": "External incidence angle in degrees. Default 45."},
+        "from": {"type": "number", "exclusiveMinimum": 0, "description": "First wavelength in nm. Default 400."},
+        "to": {"type": "number", "exclusiveMinimum": 0, "description": "Last wavelength in nm. Default 700."},
+        "step": {"type": "number", "exclusiveMinimum": 0, "description": "Wavelength spacing in nm. Default 5."},
+        "normalization": {"type": "string", "enum": ["ordinary", "modified"], "description": "Modified gives the incident medium its normal-incidence admittance for both polarizations. Default ordinary."},
+        "designId": {"type": "string", "description": "Optional session design that supplies embedded materials."},
+        "values": {"type": "boolean", "description": "Return the sampled values of each complex admittance."}
+      },
+      "additionalProperties": false
+    }
+  }
+]

@@ -46,6 +46,8 @@ import { GDGDDEvaluation } from '../windows/analysis/gdGddEvaluation/GDGDDEvalua
 import { EFieldEvaluation } from '../windows/analysis/eFieldEvaluation/EFieldEvaluation.js';
 import { ColorEvaluation } from '../windows/analysis/colorEvaluation/ColorEvaluation.js';
 import { AdmittanceDiagram } from '../windows/analysis/admittanceDiagram/AdmittanceDiagram.js';
+import { AntireflectionLimit } from '../windows/analysis/antireflectionLimit/AntireflectionLimit.js';
+import { TiltedAdmittances } from '../windows/analysis/tiltedAdmittances/TiltedAdmittances.js';
 import { EllipsometryEvaluation } from '../windows/analysis/ellipsometryEvaluation/EllipsometryEvaluation.js';
 import { MeritFunctionEditor } from '../windows/optimization/meritFunctionEditor/MeritFunctionEditor.js';
 import { Refinement } from '../windows/optimization/refinement/Refinement.js';
@@ -117,6 +119,8 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   'pulse-analysis':  { component: PulseAnalysis, title: 'Pulse Analysis',              label: 'Pulse Analysis: an ultrashort pulse off or through the coating',  help: 'analysis/pulse-analysis', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   // Plots a material picked from the catalogs, not the design's stack.
   'material-dispersion': { component: MaterialDispersionEvaluation, title: 'Material Dispersion', label: 'Material Dispersion: bulk phase, GD, GDD, and TOD', help: 'analysis/material-dispersion', theme: true, background: true },
+  'antireflection-limit': { component: AntireflectionLimit, title: 'Antireflection Limit', help: 'analysis/antireflection-limit', theme: true },
+  'tilted-admittances': { component: TiltedAdmittances, title: 'Tilted Admittances', help: 'analysis/tilted-admittances', theme: true },
   'ri-profiler':     { component: RefractiveIndexProfiler, title: 'RI Profiler',                 label: 'RI Profiler: n(z) and k(z)',                                      help: 'analysis/refractive-index-profile', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'layer-thicknesses': { component: LayerThicknesses, title: 'Layer Thicknesses',           label: 'Layer Thicknesses: per-layer bar diagram',                        help: 'analysis/layer-thicknesses', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'sensitivity':     { component: LayerSensitivity, title: 'Layer Sensitivity',           label: 'Layer Sensitivity: ∂MF/∂dᵢ',                                      help: 'analysis/layer-sensitivity', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },

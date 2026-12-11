@@ -86,6 +86,54 @@ impl Drop for Session {
 }
 
 #[test]
+fn standalone_optics_work_without_a_session_design() {
+    let mut mcp = Session::new("standalone-optics");
+    let ar = mcp.call("antireflectionLimit", json!({"from": 400, "to": 1200}));
+    assert_eq!(ar["rowCount"], 10);
+    assert!(ar.get("rows").is_none());
+    assert!((ar["last"]["willeyPercent"].as_f64().unwrap() - 0.5761).abs() < 0.0001);
+    let table = mcp.call(
+        "antireflectionLimit",
+        json!({"from": 400, "to": 1200, "values": true}),
+    );
+    assert_eq!(table["rows"][9], ar["last"]);
+
+    let mut settings =
+        json!({"materials": ["Air"], "angle": 60, "from": 500, "to": 510, "step": 5});
+    let summary = mcp.call("tiltedAdmittances", settings.clone());
+    assert_eq!(summary["pointCount"], 3);
+    assert_eq!(summary["series"][0]["outsideCount"], 0);
+    assert!((summary["series"][0]["p"]["re"]["min"].as_f64().unwrap() - 2.0).abs() < 1e-12);
+    settings["values"] = json!(true);
+    settings["normalization"] = json!("modified");
+    let full = mcp.call("tiltedAdmittances", settings);
+    assert_eq!(full["wavelength"], json!([500.0, 505.0, 510.0]));
+    assert!((full["series"][0]["p"]["re"][0].as_f64().unwrap() - 1.0).abs() < 1e-12);
+}
+
+#[test]
+fn standalone_optics_can_use_a_design_held_by_mcp() {
+    let mut mcp = Session::new("optical-design");
+    let constant = |index: f64| json!({"formulaNum":102, "coefficients":[index]});
+    let design = json!({
+        "tfs_version":"1.1", "name":"H and L", "surfaceMode":"front_only",
+        "materials":{"glass":constant(1.52), "L":constant(1.45), "H":constant(2.35)},
+        "incidentMedium":"Air", "substrate":{"material":"glass", "thickness":1}, "backLayers":[],
+        "frontLayers":[{"material":"H","thickness":100},{"material":"L","thickness":100}]
+    });
+    let file = mcp.data.join("constant-indices.tfs");
+    fs::write(&file, design.to_string()).unwrap();
+    let id = mcp.call("openDesign", json!({"path":file}))["designId"].take();
+    let ar = mcp.call("antireflectionLimit", json!({"designId":id}));
+    assert_eq!(ar["currentDesign"]["opticalThicknessNm"], 380.0);
+    let tilt = mcp.call(
+        "tiltedAdmittances",
+        json!({"designId":id, "materials":["H"], "angle":0, "values":true}),
+    );
+    assert_eq!(tilt["series"][0]["s"]["re"][0], 2.35);
+}
+
+#[test]
 fn refine_accepts_null_or_omitted_automatic_settings_and_checks_limits() {
     let mut mcp = Session::new("refine");
     let tools = mcp.request("tools/list", json!({}));

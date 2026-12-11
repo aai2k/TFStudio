@@ -28,6 +28,10 @@ impl Catalog {
             live_tools,
             apply_to_app,
         } = serde_json::from_str(include_str!("legacy.json"))?;
+        tools.extend(serde_json::from_str::<Vec<Value>>(include_str!(
+            "standalone-optics.json"
+        ))?);
+        instructions.push_str("\nUse antireflectionLimit for empirical broadband AR estimates in percent and tiltedAdmittances for individual material admittances. Both work without a design.");
         if live {
             instructions.push('\n');
             instructions.push_str(&live_instructions);

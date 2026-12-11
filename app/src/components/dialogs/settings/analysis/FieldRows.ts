@@ -38,7 +38,7 @@ export const ColorRow = ({ c, label, value, onChange }: Base & { value: string; 
 // that rewrites itself on every keystroke cannot be cleared and retyped, and a
 // half-typed number is not the number meant. Out-of-range entries are clamped;
 // unparseable ones revert, as does zero or less for a `positive` spec.
-export const NumberRow = ({ c, label, value, spec, onChange }: Base & { value: number; spec: { min?: number; max?: number; step?: number; positive?: boolean }; onChange: (value: number | null) => void }) =>
+export const NumberRow = ({ c, label, value, spec, onChange }: Base & { value: number; spec: { min?: number; max?: number; step?: number; positive?: boolean; integer?: boolean }; onChange: (value: number | null) => void }) =>
   h(Row, { c, label },
     h(NumberField, {
       value,
@@ -46,6 +46,7 @@ export const NumberRow = ({ c, label, value, spec, onChange }: Base & { value: n
       max: spec.max,
       step: spec.step,
       positive: spec.positive,
+      integer: spec.integer,
       spin: true,
       c,
       onChange,

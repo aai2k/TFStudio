@@ -16,7 +16,7 @@ The detailed signatures below are generated from the JavaScript and Python clien
 | Design files and layer edits | `openDesign`, `saveDesign`, `setLayer`, `newDesign`, `setDesignSetup`, `insertLayer`, `deleteLayer`, `scaleThicknesses`, `quantize`, `perturb`, `flipLayers`, `copySide`, `designDifferences`, `cleanDesign`, `stackFromFormula` |
 | Environments | `environments`, `addEnvironment`, `setEnvironment`, `removeEnvironment` |
 | Materials and spectra | `findMaterials`, `materialNK`, `spectrum` |
-| Optical analysis | `admittance`, `electricField`, `color`, `colorDifference`, `integrals`, `ellipsometry`, `ellipsometryVsAngle`, `groupDelay`, `materialDispersion` |
+| Optical analysis | `admittance`, `antireflectionLimit`, `tiltedAdmittances`, `electricField`, `color`, `colorDifference`, `integrals`, `ellipsometry`, `ellipsometryVsAngle`, `groupDelay`, `materialDispersion` |
 | Spectral, stack and pulse reports | `summarize`, `bandFeature`, `edgeShift`, `indexProfile`, `layerThicknesses`, `designFacts`, `pulseAnalysis`, `setPulseSpectrum` |
 | Merit and specification | `setMerit`, `merit`, `setSpecification`, `checkSpecification`, `layerSensitivity` |
 | Monitoring, process and film analysis | `processSteps`, `exportProcess`, `monitorWorksheet`, `inhomogeneities`, `roughness`, `stress` |
@@ -146,6 +146,35 @@ console.log(n, k);
 ```python
 n, k = tf.materials["TiO2"].nk(550)
 print(n, k)
+```
+
+### Standalone optical analyses
+
+These calls run without an open design. JavaScript and Python return the same field names in plain objects or dictionaries. The corresponding MCP tools accept the JavaScript option names. Set `values: true` in MCP to receive the complete arrays.
+
+| JavaScript | Python |
+| --- | --- |
+| `tf.antireflectionLimit(options, design)` | `tf.antireflection_limit(start, end, n0=..., ns=..., n_l=..., n_h=..., b=..., clusters=..., design=...)` |
+| `tf.tiltedAdmittances(options, design)` | `tf.tilted_admittances(start, end, materials=..., incident_medium=..., angle=..., step=..., normalization=..., design=...)` |
+
+All arguments are optional. Both bands default to 400–700 nm (`from` and `to` in JavaScript). To include a comparable design in the AR report, pass it as `design` (MCP uses `designId`). The result's `currentDesign` gives the front coating's `opticalThicknessNm` and `reflectancePercent`. It is null if there is no design or its front coating does not meet the model assumptions.
+
+**Antireflection Limit** takes constant indices `n0` (incident medium, 1), `ns` (substrate, 1.52), `nL` (low index, 1.45) and `nH` (high index, 2.35). The calibration factor `b` defaults to 3 and `clusters` to 10. The result gives `rInfinityPercent` and one row per cluster with `cluster`, `opticalThicknessNm`, `amotchkinaPercent` and `willeyPercent`. Each row flags extrapolation with `willeyExtrapolated`. The top-level flag is true if any row uses extrapolation. Reflectance values here are **percent**. See [Antireflection Limit](/analysis/antireflection-limit/).
+
+**Tilted Admittances** takes `materials` (a list of material IDs, default fused silica), `incidentMedium` (default air), `angle` (external angle in degrees, default 45), `step` (nm, default 5) and `normalization` (`ordinary` or `modified`, default `ordinary`). Pass a design to resolve material definitions carried in it, or use `designId` with MCP. The result contains `wavelength` in nm and one entry in `series` per material. Each entry gives `id`, `name`, `s` and `p` with `re` and `im` arrays, and an `outside` flag per wavelength for either medium's data range. An undefined admittance has null components (`None` in Python). See [Tilted Admittances](/analysis/tilted-admittances/).
+
+```js
+const ar = tf.antireflectionLimit({ from: 400, to: 1200, clusters: 10 });
+console.log(ar.rows[9].willeyPercent);
+const tilt = tf.tiltedAdmittances({ materials: ['SiO2', 'TiO2'], angle: 45 });
+console.log(tilt.wavelength[0], tilt.series[0].s.re[0]);
+```
+
+```python
+ar = tf.antireflection_limit(400, 1200, clusters=10)
+print(ar["rows"][9]["willeyPercent"])
+tilt = tf.tilted_admittances(materials=["SiO2", "TiO2"], angle=45)
+print(tilt["wavelength"][0], tilt["series"][0]["s"]["re"][0])
 ```
 
 ### newDesign / new_design

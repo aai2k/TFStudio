@@ -5,6 +5,7 @@ mod production;
 use serde_json::{Value, json};
 
 pub(super) use files::file;
+pub(super) use optics::{antireflection_limit, tilted_admittances};
 
 pub(super) fn adapt(name: &str, raw: Value, values: bool) -> Value {
     match name {

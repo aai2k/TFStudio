@@ -145,6 +145,14 @@ const artwork: Record<string, ReactElement[]> = {
         line('M2 10h16M10 2v16', ink, 1.1), line('M10 10c.5-2.4 3.7-1.5 3.3.8-.5 3.7-5.5 4.4-7.5 1.5C3.6 9 5.3 5.4 7.5 4.2', violet, 1.75),
         dot(7.5, 4.2, 1.65, violet),
     ],
+    'antireflection-limit': [
+        axes, line('M4.6 3.2C6 8.6 9.3 10.1 17.4 11.6', amber, 1.7),
+        line('M4.6 8C6.4 13.8 10.7 14.6 17.4 14.6', blue, 1.7),
+    ],
+    'tilted-admittances': [
+        axes, line('M4.6 10c4.4 0 7.7-1.6 12.5-6.7', blue, 1.8),
+        line('M4.6 10c4.4 0 7.7 1.6 12.5 4.9', teal, 1.8),
+    ],
     'efield': [
         fill('M8.2 2.5h4v15h-4z', teal, .22), line('M8.2 2.5v15m4-15v15', teal, 1.1),
         line('M2 11Q3.8.8 5.8 10T9.7 10t4 0q1.8 8 4.3-1', coral, 1.85),

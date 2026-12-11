@@ -49,6 +49,8 @@ pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>
         "bandMeasurements" => band_measurements::measure(payload, catalogs),
         "statusMonitors" => status_monitors(payload, catalogs),
         "admittanceLoci" => admittance::loci(payload, catalogs),
+        "antireflectionLimit" | "tiltedAdmittances" =>
+            crate::automation::standalone::window(operation, payload, catalogs),
         "colorReports" => color::reports(payload, catalogs),
         "designCurves" => curves::curves(payload, catalogs),
         "ellipsometrySweeps" => ellipsometry::sweeps(payload, catalogs),

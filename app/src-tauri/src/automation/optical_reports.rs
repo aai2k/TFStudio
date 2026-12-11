@@ -3,6 +3,7 @@ mod delay;
 mod dispersion;
 mod ellipsometry;
 mod integrals;
+pub(crate) mod standalone;
 mod stack;
 
 use super::wire::wire_number;
@@ -16,6 +17,13 @@ use tf_optics::{EvalMode, resolve_eval_mode, wavelength_grid_up_to};
 const MAX_POINTS: usize = 1_000_000;
 
 pub(super) fn call(name: &str, args: &[Value], catalogs: &Arc<Catalogs>) -> CallResult {
+    let options = args.first().unwrap_or(&Value::Null);
+    if name == "antireflectionLimit" {
+        return standalone::antireflection_limit(options, args.get(1), Some(Arc::clone(catalogs)));
+    }
+    if name == "tiltedAdmittances" {
+        return standalone::tilted_admittances(options, args.get(1), Some(Arc::clone(catalogs)));
+    }
     if name == "materialDispersion" {
         return dispersion::material_dispersion(args, catalogs);
     }

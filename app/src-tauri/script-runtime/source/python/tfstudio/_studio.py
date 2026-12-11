@@ -12,6 +12,7 @@ from ._material_dispersion import MaterialDispersion
 from ._measured import ellipsometry_file, spectrum_file
 from ._names import api_names
 from ._refusals import Words, refuse_arguments, worded
+from ._standalone_optics import StandaloneOptics
 
 # How designs may name a built-in material besides its bare id: the form the
 # Design Editor and stack() write, which findMaterials does not list.
@@ -575,7 +576,7 @@ class App:
         return "<App: tf.app.designs(), tf.app.open_design(), tf.app.folders(), tf.app.select(), tf.app.add(), tf.app.delete()>"
 
 
-class TFStudio:
+class TFStudio(StandaloneOptics):
     """TFStudio, started by this program with no window, computing as the
     app does. A with block ends it at its end, and close() ends it too.
     Without either, it ends once the program holds neither it nor anything

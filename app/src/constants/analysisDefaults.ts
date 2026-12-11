@@ -84,10 +84,11 @@ function lambdaRange(from: number, to: number) {
 }
 
 /** Whether `value` is one a number spec allows. */
-export function numberAllowed(spec: { positive?: boolean; min?: number; max?: number }, value: number) {
+export function numberAllowed(spec: { positive?: boolean; min?: number; max?: number; integer?: boolean }, value: number) {
   if (!Number.isFinite(value)) return false;
-  if (spec.positive) return value > 0;
-  return value >= (spec.min as number) && value <= (spec.max as number);
+  if (spec.integer && !Number.isInteger(value)) return false;
+  if (spec.positive && value <= 0) return false;
+  return value >= (spec.min ?? -Infinity) && value <= (spec.max ?? Infinity);
 }
 
 /**
@@ -378,6 +379,36 @@ export const ANALYSIS_DEFAULTS = {
       side: SIDE,
     },
     booleans: { showTable: false },
+  },
+
+  antireflectionLimit: {
+    colors: { amotchkina: '#1e88e5', willey: '#fb8c00' },
+    numbers: {
+      ...lambdaRange(400, 700),
+      n0: { def: 1, positive: true, step: 0.01 },
+      ns: { def: 1.52, positive: true, step: 0.01 },
+      nL: { def: 1.45, positive: true, step: 0.01 },
+      nH: { def: 2.35, positive: true, step: 0.01 },
+      b: { def: 3, min: 1, step: 0.1 },
+      clusters: { def: 10, min: 1, max: 100000, integer: true, step: 1 },
+    },
+    booleans: { showTable: false },
+  },
+
+  tiltedAdmittances: {
+    colors: { s: '#4fc3f7', p: '#ff9800' },
+    numbers: {
+      start: { def: 400, ...LAMBDA },
+      end: { def: 700, ...LAMBDA },
+      step: { def: 5, positive: true, step: 1 },
+      // The largest representable angle below grazing incidence.
+      angle: { def: 45, min: 0, max: 89.99999999999999, step: 1 },
+    },
+    enums: {
+      normalization: { def: 'ordinary', options: ['ordinary', 'modified'], labelsAt: 'tiltedAdmittances.normalizations' },
+      component: { def: 're', options: ['re', 'im'], labelsAt: 'tiltedAdmittances.components' },
+    },
+    booleans: { compare: false, showTable: false },
   },
 
   eFieldEvaluation: {

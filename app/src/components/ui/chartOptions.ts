@@ -37,7 +37,6 @@ type ResetZoom = { id?: string; start?: number; end?: number };
 type ResetView = Omit<EChartsOption, 'dataZoom'> & { dataZoom?: ResetZoom | ResetZoom[] };
 
 export const THIN_X_SYMBOL = 'path://M-5,-4L-4,-5L0,-1L4,-5L5,-4L1,0L5,4L4,5L0,1L-4,5L-5,4L-1,0Z';
-export const LINE_LEGEND_ICON = 'path://M0,4L24,4L24,6L0,6Z';
 const RECTANGLE_ZOOM_ICON = 'path://M0,13.5h26.9 M13.5,26.9V0 M32.1,13.5H58V58H13.5 V32.1';
 // ECharts' own Save as Image icon.
 const SAVE_IMAGE_ICON = 'path://M4.7,22.9L29.3,45.5L54.7,23.4M4.6,43.6L4.6,58L53.8,58L53.8,43.6M29.2,45.1L29.2,0';
@@ -815,7 +814,14 @@ function normalizedLegend(legend: LegendComponentOption | undefined, series: Rea
         if (typeof item === 'number') return item;
         const name = typeof item === 'string' ? item : item.name;
         if (name === undefined || byName.get(name)?.type !== 'line') return item;
-        return { ...(typeof item === 'string' ? {} : item), name, icon: LINE_LEGEND_ICON };
+        const entry = typeof item === 'string' ? {} : item;
+        // ECharts draws a center marker even for symbol-less lines. Hide just the
+        // marker so its native legend stroke keeps the curve's color and dash.
+        return {
+            ...entry, name, icon: 'inherit',
+            itemStyle: { ...entry.itemStyle, opacity: 0 },
+            lineStyle: { width: 2, ...entry.lineStyle },
+        };
     });
     return {
         ...legend,

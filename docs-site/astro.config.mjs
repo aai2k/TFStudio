@@ -127,6 +127,14 @@ export default defineConfig({
                 { label: 'Stress',                 translations: { 'zh-CN': '应力' },         slug: 'analysis/stress' },
               ],
             },
+            {
+              label: 'Miscellaneous',
+              translations: { 'zh-CN': '其他' },
+              items: [
+                { label: 'Antireflection Limit', translations: { 'zh-CN': '减反射极限' }, slug: 'analysis/antireflection-limit' },
+                { label: 'Tilted Admittances', translations: { 'zh-CN': '斜入射导纳' }, slug: 'analysis/tilted-admittances' },
+              ],
+            },
             { label: 'Plot Engine', translations: { 'zh-CN': '绘图引擎' }, slug: 'analysis/plot-engine' },
           ],
         },

@@ -99,6 +99,11 @@ export function environmentMode(design, id, baseMode) {
         throw new Error('The JS console bundle references a non-bundled module');
     }
     await cp(path('src/apiServer/wire.js'), join(root, 'javascript/wire.mjs'));
+    const studio = await read('python/tfstudio/_studio.py');
+    await write('python/tfstudio/_studio.py', studio
+        .replace('from ._refusals import Words, refuse_arguments, worded',
+            'from ._refusals import Words, refuse_arguments, worded\nfrom ._standalone_optics import StandaloneOptics')
+        .replace('class TFStudio:', 'class TFStudio(StandaloneOptics):'));
     await cp(path('python/tfstudio'), join(root, 'python/tfstudio'), { recursive: true });
     await cp(path('LICENSE'), join(root, 'LICENSE'));
     console.log(`Vendored script clients (${bundle.bytes.toLocaleString('en')} bytes of JavaScript objects)`);

@@ -50,6 +50,8 @@ pub(super) const CALLS: &[(&str, Route)] = &[
     ("materialNK", Optics),
     ("spectrum", Optics),
     ("admittance", OpticalReports),
+    ("antireflectionLimit", OpticalReports),
+    ("tiltedAdmittances", OpticalReports),
     ("electricField", OpticalReports),
     ("color", OpticalReports),
     ("colorDifference", OpticalReports),

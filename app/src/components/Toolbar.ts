@@ -53,7 +53,7 @@ const TOOL_GROUP: Record<string, keyof typeof GROUP_COLORS> = {
     'plot-engine': 'analysis', 'error-analysis': 'analysis', 'sensitivity': 'analysis',
     'wavelength-angle-map': 'analysis',
     'inhomogeneities': 'analysis', 'systematic-dev': 'analysis', 'roughness': 'analysis',
-    'stress': 'analysis',
+    'stress': 'analysis', 'antireflection-limit': 'analysis', 'tilted-admittances': 'analysis',
     'merit-function': 'optimization', 'refinement': 'optimization', 'needle': 'optimization',
     'needle-manual': 'optimization', 'gradual': 'optimization', 'structural': 'optimization',
     'variator': 'optimization', 'design-cleaner': 'optimization', 'filter-design': 'optimization',
@@ -117,6 +117,7 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
                 grp('phase',     [stack('overflow', 'gd-gdd', 'pulse-analysis', 'material-dispersion'), 'ellipsometry']),
                 grp('tolerance', ['error-analysis', stack('always', 'sensitivity', 'systematic-dev'),
                                   stack('always', 'inhomogeneities', 'roughness'), 'stress']),
+                grp('miscellaneous', [stack('always', 'antireflection-limit', 'tilted-admittances')]),
             ]
         },
         {

@@ -16,7 +16,7 @@ description: "TFStudio 脚本所用的对象，JavaScript 与 Python 两种写�
 | 设计文件和膜层编辑 | `openDesign`, `saveDesign`, `setLayer`, `newDesign`, `setDesignSetup`, `insertLayer`, `deleteLayer`, `scaleThicknesses`, `quantize`, `perturb`, `flipLayers`, `copySide`, `designDifferences`, `cleanDesign`, `stackFromFormula` |
 | 环境 | `environments`, `addEnvironment`, `setEnvironment`, `removeEnvironment` |
 | 材料和光谱 | `findMaterials`, `materialNK`, `spectrum` |
-| 光学分析 | `admittance`, `electricField`, `color`, `colorDifference`, `integrals`, `ellipsometry`, `ellipsometryVsAngle`, `groupDelay`, `materialDispersion` |
+| 光学分析 | `admittance`, `antireflectionLimit`, `tiltedAdmittances`, `electricField`, `color`, `colorDifference`, `integrals`, `ellipsometry`, `ellipsometryVsAngle`, `groupDelay`, `materialDispersion` |
 | 光谱、膜系和脉冲报告 | `summarize`, `bandFeature`, `edgeShift`, `indexProfile`, `layerThicknesses`, `designFacts`, `pulseAnalysis`, `setPulseSpectrum` |
 | 评价函数与技术指标 | `setMerit`, `merit`, `setSpecification`, `checkSpecification`, `layerSensitivity` |
 | 监控、工艺与薄膜分析 | `processSteps`, `exportProcess`, `monitorWorksheet`, `inhomogeneities`, `roughness`, `stress` |
@@ -146,6 +146,35 @@ console.log(n, k);
 ```python
 n, k = tf.materials["TiO2"].nk(550)
 print(n, k)
+```
+
+### 独立光学分析
+
+这两个方法无需打开设计。JavaScript 返回普通对象，Python 返回字典，两者的结果字段名相同。相应的 MCP 工具使用 JavaScript 的选项名。在 MCP 中设置 `values: true` 即可取得完整数组。
+
+| JavaScript | Python |
+| --- | --- |
+| `tf.antireflectionLimit(options, design)` | `tf.antireflection_limit(start, end, n0=..., ns=..., n_l=..., n_h=..., b=..., clusters=..., design=...)` |
+| `tf.tiltedAdmittances(options, design)` | `tf.tilted_admittances(start, end, materials=..., incident_medium=..., angle=..., step=..., normalization=..., design=...)` |
+
+所有参数均可选。两个方法的波段都默认为 400–700 nm。JavaScript 中以 `from` 和 `to` 设置波段。若需在减反射极限报告中比较已有设计，传入 `design`（MCP 中为 `designId`）。结果的 `currentDesign` 包含正面镀层的 `opticalThicknessNm` 和 `reflectancePercent`。未传入设计或正面镀层不符合模型假设时为 null。
+
+**减反射极限**使用恒定折射率 `n0`（入射介质，默认 1）、`ns`（基底，1.52）、`nL`（低折射率膜料，1.45）和 `nH`（高折射率膜料，2.35）。校准因子 `b` 默认为 3，膜层组数 `clusters` 默认为 10。结果给出渐近值 `rInfinityPercent`，并按组数返回 `cluster`、`opticalThicknessNm`、`amotchkinaPercent` 和 `willeyPercent`。各行的 `willeyExtrapolated` 表示该行是否使用外推，顶层同名字段表示是否有任一行使用外推。这里的反射率以**百分数**表示。详见[减反射极限](/zh/analysis/antireflection-limit/)。
+
+**斜入射导纳**接受 `materials`（材料 ID 列表，默认熔融石英）、`incidentMedium`（入射介质，默认空气）、`angle`（外部入射角，单位为度，默认 45）、`step`（波长间隔，单位为 nm，默认 5）以及 `normalization`（`ordinary` 或 `modified`，默认 `ordinary`）。要使用设计内嵌的材料定义，可传入设计；在 MCP 中使用 `designId`。结果给出以 nm 为单位的 `wavelength` 数组，`series` 对应各材料。每种材料包含 `id`、`name`、`s`、`p` 和 `outside`。两种偏振各有实部数组 `re` 和虚部数组 `im`。`outside` 逐波长标记膜料或入射介质的数据越界情况。无定义的导纳分量返回 null（Python 中为 `None`）。详见[斜入射导纳](/zh/analysis/tilted-admittances/)。
+
+```js
+const ar = tf.antireflectionLimit({ from: 400, to: 1200, clusters: 10 });
+console.log(ar.rows[9].willeyPercent);
+const tilt = tf.tiltedAdmittances({ materials: ['SiO2', 'TiO2'], angle: 45 });
+console.log(tilt.wavelength[0], tilt.series[0].s.re[0]);
+```
+
+```python
+ar = tf.antireflection_limit(400, 1200, clusters=10)
+print(ar["rows"][9]["willeyPercent"])
+tilt = tf.tilted_admittances(materials=["SiO2", "TiO2"], angle=45)
+print(tilt["wavelength"][0], tilt["series"][0]["s"]["re"][0])
 ```
 
 ### newDesign / new_design

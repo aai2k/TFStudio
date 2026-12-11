@@ -47,6 +47,12 @@ import tfstudio
 
 assert Path(tfstudio.__file__).resolve().parents[1] == Path(os.environ["PYTHONPATH"])
 with tfstudio.TFStudio(exe=sys.argv[1], data_dir=sys.argv[2]) as tf:
+    ar = tf.antireflection_limit(400, 1200, n_l=1.45, n_h=2.35, clusters=10)
+    assert abs(ar["rows"][-1]["amotchkinaPercent"] - 0.5687) < 0.0001
+    tilted = tf.tilted_admittances(500, 510, materials=["Air"], incident_medium="Air",
+                                   angle=60, normalization="modified")
+    assert tilted["wavelength"] == [500, 505, 510]
+    assert all(abs(n - 1) < 1e-12 for n in tilted["series"][0]["s"]["re"])
     design = tf.new_design(name="Batch")
     worksheet = design.batch_measurements()["worksheet"]
     worksheet["settings"]["thicknessNm"] = 250
@@ -97,7 +103,7 @@ with tfstudio.TFStudio(exe=sys.argv[1], data_dir=sys.argv[2]) as tf:
     subprocess.run([sys.executable, "-B", "-c", script, str(exe), str(data)],
                    cwd=data, env=dict(os.environ, PYTHONPATH=str(source)),
                    check=True, timeout=TIMEOUT_SECONDS)
-    print("Passed Python source client import, Batch Measurements and Monte Carlo calls")
+    print("Passed Python client import, standalone optics, Batch Measurements and Monte Carlo calls")
 
 
 @contextmanager

@@ -37,6 +37,8 @@
 //! All arithmetic is `f64`.
 
 mod admittance;
+mod antireflection_limit;
+mod tilted_admittances;
 pub mod cone;
 pub mod pulse;
 mod delays;
@@ -60,6 +62,8 @@ pub use admittance::{
     AdmittanceSide, Locus, LocusArc, LocusMarks, LocusPlane, LocusPolarization, admittance_loci,
     reflection_coefficient, sample_arc,
 };
+pub use antireflection_limit::{ArLimitEstimate, ArLimitRow, ArLimitSettings, antireflection_limit};
+pub use tilted_admittances::tilted_admittances;
 pub use delays::{
     DelaySpectrum, InvalidPoint, KnotSample, chromatic_dispersion_coefficient, delay_spectrum, delay_wavelengths,
     delay_wavelengths_with_samples, uniform_delay_spectrum, unwrapped_phase_rad,

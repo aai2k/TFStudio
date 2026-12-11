@@ -89,6 +89,24 @@ describe("the copied shell with a mocked backend", () => {
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "classic" }));
   });
 
+  it("opens both Miscellaneous analyses from the ribbon with no design open", async () => {
+    const bridge = installBridge();
+    bridge.loadFolders.mockResolvedValue({ success: true, folders: [] });
+    await act(async () => { render((await import("react")).createElement(App)); });
+    const ribbon = within(document.querySelector<HTMLElement>(".tf-ribbon")!);
+    fireEvent.click(screen.getByRole("button", { name: "Analysis" }));
+    const tolerances = ribbon.getByText("Tolerance");
+    const miscellaneous = ribbon.getByText("Miscellaneous");
+    expect(tolerances.compareDocumentPosition(miscellaneous) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const [command, operation] of [
+      ["antireflection-limit", "antireflectionLimit"],
+      ["tilted-admittances", "tiltedAdmittances"],
+    ]) {
+      fireEvent.click(document.querySelector(`[data-tour="ribbon-button-${command}"]`)!);
+      await waitFor(() => expect(bridge.analysisEvaluate).toHaveBeenCalledWith(operation, expect.any(Object)));
+    }
+  });
+
   it("applies the Welcome ribbon style immediately and saves it independently of layout", async () => {
     localStorage.removeItem("tfstudio-welcome-seen");
     const bridge = installBridge();

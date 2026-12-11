@@ -59,6 +59,35 @@ pub(super) fn adapt(name: &str, mut raw: Value, values: bool) -> Value {
     raw
 }
 
+pub(in crate::mcp) fn antireflection_limit(mut raw: Value, values: bool) -> Value {
+    if !values {
+        let rows = array(&raw["rows"]);
+        let (first, last) = (rows.first().cloned(), rows.last().cloned());
+        raw["first"] = json!(first);
+        raw["last"] = json!(last);
+    }
+    counted(&mut raw, "rows", "rowCount", values);
+    raw
+}
+
+pub(in crate::mcp) fn tilted_admittances(mut raw: Value, values: bool) -> Value {
+    let span = range(array(&raw["wavelength"]), "pointCount");
+    if !values {
+        let wavelengths = take(&mut raw, "wavelength");
+        for material in items(&mut raw, "series") {
+            let outside = take(material, "outside");
+            material["outsideCount"] =
+                json!(array(&outside).iter().filter(|v| **v == true).count());
+            for pol in ["s", "p"] {
+                for part in ["re", "im"] {
+                    material[pol][part] = extremes(&wavelengths, &material[pol][part]);
+                }
+            }
+        }
+    }
+    merge(raw, span)
+}
+
 fn edge_shift(raw: &mut Value, values: bool) {
     raw["angleCount"] = json!(array(&raw["angles"]).len());
     raw["notCrossedCount"] = json!(

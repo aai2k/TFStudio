@@ -18,7 +18,6 @@ mod measured;
 mod measured_difference;
 #[cfg(not(target_arch = "wasm32"))]
 mod measurement_readers;
-#[cfg(not(target_arch = "wasm32"))]
 mod optical_reports;
 mod optics;
 #[cfg(not(target_arch = "wasm32"))]
@@ -43,6 +42,7 @@ pub(crate) use live::live_options;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use tolerancing::{recorded_trial_design, recorded_view};
 pub(crate) use refine::run_recipe_refinement;
+pub(crate) use optical_reports::standalone;
 pub(crate) use scoring::{evaluate_groups, grouped_merits};
 pub(crate) use synthesis::candidate_environment::{
     candidate_environments, synthesis_environments, synthesis_rows,
