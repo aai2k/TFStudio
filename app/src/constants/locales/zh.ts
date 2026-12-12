@@ -7,6 +7,12 @@ import type en from './en.js';
 import type { LocaleShape } from './localeTypes.js';
 
 const locale: LocaleShape<typeof en> = {
+  turningSensitivity: {
+    relative: "相对灵敏度", quarterWaves: "厚度（QW）", status: "状态",
+    noEligible: "没有可计算的监控极值。请在结果中查看各层的原因。",
+    reasons: { ok: "已计算", nonIntegral: "非整数个四分之一波长", last: "最后沉积的膜层",
+      absorbing: "吸收膜层", flat: "监控信号恒定", singular: "极值未定义" },
+  },
   coatingChooser: {
     title: "选择膜系或设计",
     tfsDesigns: "TFS 设计",
@@ -267,6 +273,7 @@ const locale: LocaleShape<typeof en> = {
       'bbm-simulator': 'BBM',
       'mono-simulator': '单色',
       'monitor-worksheet': '工作表',
+      'turning-point-monitoring-sensitivity': "极值灵敏度",
       'process-sim': '工艺导出',
       'zemax-coatings': 'Zemax',
       'codev-coatings': 'CODE V',
@@ -338,6 +345,7 @@ const locale: LocaleShape<typeof en> = {
       'bbm-simulator': '宽带监控模拟器',
       'mono-simulator': '单色监控模拟器',
       'monitor-worksheet': '监控工作表：每层能否在监控片上停切，以及依据什么信号',
+      'turning-point-monitoring-sensitivity': "各四分之一波长膜层对光学监控极值误差的灵敏度",
       'process-sim': '工艺导出器：逐层回放沉积过程并导出 .res 文件用于腔内监控',
       'zemax-coatings': 'Zemax 镀膜: 导入/导出 Zemax OpticStudio COATING.DAT（材料 + 镀膜）',
       'codev-coatings': 'CODE V 镀膜: 导入/导出 CODE V MUL 镀膜（.seq 命令文件、.mul 文件）',
@@ -1523,6 +1531,7 @@ const locale: LocaleShape<typeof en> = {
     'script-console': '脚本控制台',
     'mono-simulator': '单色监控模拟器',
     'monitor-worksheet': '监控工作表',
+    'turning-point-monitoring-sensitivity': "极值监控灵敏度",
     'process-sim': '工艺导出器',
     'zemax-coatings': 'Zemax 镀膜',
     'codev-coatings': 'CODE V 镀膜',

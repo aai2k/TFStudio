@@ -121,6 +121,7 @@ export default defineConfig({
               items: [
                 { label: 'Monte Carlo',            translations: { 'zh-CN': '蒙特卡洛' },      slug: 'analysis/error-analysis' },
                 { label: 'Layer Sensitivity',      translations: { 'zh-CN': '层灵敏度' },      slug: 'analysis/layer-sensitivity' },
+                { label: 'Turning-Point Monitoring Sensitivity', translations: { 'zh-CN': '极值监控灵敏度' }, slug: 'analysis/turning-point-monitoring-sensitivity' },
                 { label: 'Inhomogeneities',        translations: { 'zh-CN': '非均匀性' },      slug: 'analysis/inhomogeneities' },
                 { label: 'Systematic Deviations',  translations: { 'zh-CN': '系统偏差' },      slug: 'analysis/systematic-deviations' },
                 { label: 'Roughness / Scattering', translations: { 'zh-CN': '粗糙度 / 散射' }, slug: 'analysis/roughness-scattering' },

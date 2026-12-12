@@ -134,7 +134,7 @@ pub struct Run {
     pub glass: String,
 }
 
-fn layers_in_order(design: &Design, side: Side) -> Vec<&Layer> {
+pub(super) fn layers_in_order(design: &Design, side: Side) -> Vec<&Layer> {
     match side {
         Side::Front => design.front_layers.iter().rev().collect(),
         Side::Back => design.back_layers.iter().collect(),

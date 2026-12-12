@@ -16,6 +16,7 @@ mod deposition;
 mod error;
 mod signal;
 mod simulation;
+mod turning_sensitivity;
 mod worksheet;
 
 pub use chip::{ChipRows, Row, RowCurve, RunLayer, Settings, build_chip_rows};
@@ -24,6 +25,7 @@ pub use deposition::{
     step_spectra,
 };
 pub use error::MonitorError;
+pub use turning_sensitivity::{TurningRow, turning_sensitivity};
 pub use signal::{
     Curve, Extremum, Polarization, Quantity, Situation, Strategy, System, auto_strategy,
     is_flat_curve, nearest_extremum, quarter_wave, sample_layer_curve, scan_extrema,

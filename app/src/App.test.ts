@@ -142,6 +142,9 @@ describe("the copied shell with a mocked backend", () => {
     expect(ribbon.getAttribute("data-layout")).toBe("grouped");
     const undo = ribbon.querySelector('[data-tour="ribbon-button-undo"]')!;
     expect([...undo.parentElement!.children].map(el => el.textContent)).toEqual(["Undo", "Redo", "History"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Analysis$/ }));
+    const sensitivity = ribbon.querySelector('[data-tour="ribbon-button-sensitivity"]')!;
+    expect([...sensitivity.parentElement!.children].map(el => el.textContent)).toEqual(["Sensitivity", "Turning points", "Systematic Deviations"]);
     fireEvent.click(screen.getByRole("button", { name: /^Help$/ }));
     expect(ribbon.querySelector("[data-command-stack]")).toBeNull();
   });

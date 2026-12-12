@@ -60,6 +60,7 @@ pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>
         "qualifierChecks" => specification::checks(payload, catalogs),
         "entryMetrics" => entry_metrics::metrics(payload, catalogs),
         "monitorWorksheet" => monitor::worksheet(payload, catalogs),
+        "turningSensitivity" => monitor::turning_sensitivity(payload, catalogs),
         "autoChipLambdas" => monitor::chip_lambdas(payload, catalogs),
         "processSteps" => monitor::process_steps(payload, catalogs),
         "processLive" => monitor::process_live(payload, catalogs),

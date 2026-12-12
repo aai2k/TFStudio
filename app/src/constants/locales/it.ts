@@ -8,6 +8,12 @@ import type en from './en.js';
 import type { LocaleShape } from './localeTypes.js';
 
 const locale: LocaleShape<typeof en> = {
+  turningSensitivity: {
+    relative: "Sensibilità relativa", quarterWaves: "Spessore (QW)", status: "Stato",
+    noEligible: "Nessun punto di inversione idoneo. Consulta i risultati per ogni strato.",
+    reasons: { ok: "Calcolato", nonIntegral: "Quarti d’onda non interi", last: "Ultimo strato depositato",
+      absorbing: "Film assorbente", flat: "Segnale costante", singular: "Punto di inversione indefinito" },
+  },
   coatingChooser: {
     title: "Scegli un rivestimento o un progetto",
     tfsDesigns: "Progetti TFS",
@@ -268,6 +274,7 @@ const locale: LocaleShape<typeof en> = {
       'bbm-simulator': 'BBM',
       'mono-simulator': 'Mono',
       'monitor-worksheet': 'Foglio',
+      'turning-point-monitoring-sensitivity': "Punti di inversione",
       'process-sim': 'Esporta processo',
       'zemax-coatings': 'Zemax',
       'codev-coatings': 'CODE V',
@@ -339,6 +346,7 @@ const locale: LocaleShape<typeof en> = {
       'bbm-simulator': 'Simulatore di monitoraggio a banda larga',
       'mono-simulator': 'Simulatore di monitoraggio monocromatico',
       'monitor-worksheet': 'Foglio di monitoraggio: se e su cosa ogni strato può essere terminato su un vetrino testimone',
+      'turning-point-monitoring-sensitivity': "Sensibilità agli errori di monitoraggio ottico degli strati a quarto d’onda",
       'process-sim': 'Esportazione di processo: scorri la deposizione ed esporta file .res per il monitoraggio in camera',
       'zemax-coatings': 'Rivestimenti Zemax: importa ed esporta COATING.DAT di Zemax OpticStudio (materiali e rivestimenti)',
       'codev-coatings': 'Rivestimenti CODE V: importa ed esporta rivestimenti CODE V MUL (file di comandi .seq, file .mul)',
@@ -1526,6 +1534,7 @@ const locale: LocaleShape<typeof en> = {
     'script-console': 'Console script',
     'mono-simulator': 'Simulatore mono',
     'monitor-worksheet': 'Foglio di monitoraggio',
+    'turning-point-monitoring-sensitivity': "Sensibilità del monitoraggio ai punti di inversione",
     'process-sim': 'Esporta processo',
     'zemax-coatings': 'Rivestimenti Zemax',
     'codev-coatings': 'Rivestimenti CODE V',

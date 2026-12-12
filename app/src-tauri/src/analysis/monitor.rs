@@ -36,6 +36,21 @@ pub(super) fn worksheet(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Resu
     }
 }
 
+pub(super) fn turning_sensitivity(
+    payload: Value,
+    catalogs: Option<Arc<Catalogs>>,
+) -> Result<Value, String> {
+    let (design, _) = inputs(&payload, catalogs)?;
+    let side = match payload["side"].as_str() {
+        Some("front") => tf_monitor::Side::Front,
+        Some("back") => tf_monitor::Side::Back,
+        _ => return Err("Choose a coating face.".into()),
+    };
+    tf_monitor::turning_sensitivity(&design, side)
+        .map(|rows| json!(rows))
+        .map_err(|e| e.to_string())
+}
+
 /// The monitoring wavelength of every deposition step, one per chip, as `{ lambdas }` (with an
 /// `error` and no wavelengths when a material has no index).
 pub(super) fn chip_lambdas(

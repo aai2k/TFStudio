@@ -171,6 +171,7 @@ export const ICONS = {
 
   'bbm-simulator':   I([ P('M2 10h3l2-5 3 10 2-7 2 4h4'), L(2,10,2,10) ]),
   'mono-simulator':  I([ L(2,10,18,10), P('M6 10a4 4 0 008 0', 1.4), C(10,10,1.2,2) ]),
+  'turning-point-monitoring-sensitivity': I([P('M2 17h16 M4 15v-3 M8 15V8 M12 15v-5 M16 15v-2'), P('M2.5 9.3Q7 -1 11 5.5t6.5 2')]),
   'monitor-worksheet': I([
                        R(2,3,16,14,1),
                        L(2,6.8,18,6.8,0.9),

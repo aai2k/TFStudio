@@ -5,6 +5,12 @@
 // runtime. A new user-facing string starts its life in this file.
 
 export default {
+  turningSensitivity: {
+    relative: "Relative sensitivity", quarterWaves: "Thickness (QW)", status: "Status",
+    noEligible: "No eligible turning points. See Results for each layer.",
+    reasons: { ok: "Scored", nonIntegral: "Nonintegral quarter waves", last: "Last deposited layer",
+      absorbing: "Absorbing film", flat: "Flat monitor signal", singular: "Undefined turning point" },
+  },
   coatingChooser: {
     title: "Choose a coating or design",
     tfsDesigns: "TFS designs",
@@ -266,6 +272,7 @@ export default {
       'bbm-simulator':  'BBM',
       'mono-simulator': 'Mono',
       'monitor-worksheet': 'Worksheet',
+      'turning-point-monitoring-sensitivity': "Turning points",
       'process-sim':    'Process Export',
       'zemax-coatings': 'Zemax',
       'codev-coatings': 'CODE V',
@@ -337,6 +344,7 @@ export default {
       'bbm-simulator':  'Broadband Monitoring Simulator',
       'mono-simulator': 'Monochromatic Monitoring Simulator',
       'monitor-worksheet': 'Monitor Worksheet: can each layer be terminated on a witness chip, and on what',
+      'turning-point-monitoring-sensitivity': "Turning-Point Monitoring Sensitivity at each quarter-wave endpoint",
       'process-sim':    'Process Exporter: scrub through deposition and export .res files for in-chamber monitoring',
       'zemax-coatings': 'Zemax Coatings: import / export Zemax OpticStudio COATING.DAT (materials + coatings)',
       'codev-coatings': 'CODE V Coatings: import / export CODE V MUL coatings (.seq command file, .mul file)',
@@ -1212,6 +1220,7 @@ export default {
     'script-console':  'Script Console',
     'mono-simulator':  'Mono Simulator',
     'monitor-worksheet': 'Monitor Worksheet',
+    'turning-point-monitoring-sensitivity': "Turning-Point Monitoring Sensitivity",
     'process-sim':     'Process Exporter',
     'zemax-coatings':  'Zemax Coatings',
     'codev-coatings':  'CODE V Coatings',

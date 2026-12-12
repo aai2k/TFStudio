@@ -7,6 +7,12 @@ import type en from './en.js';
 import type { LocaleShape } from './localeTypes.js';
 
 const locale: LocaleShape<typeof en> = {
+  turningSensitivity: {
+    relative: "Относительная чувствительность", quarterWaves: "Толщина (QW)", status: "Статус",
+    noEligible: "Нет подходящих экстремумов. Причина для каждого слоя указана в результатах.",
+    reasons: { ok: "Рассчитано", nonIntegral: "Нецелое число четвертьволн", last: "Последний наносимый слой",
+      absorbing: "Поглощающая плёнка", flat: "Постоянный сигнал", singular: "Экстремум не определён" },
+  },
   coatingChooser: {
     title: "Выбрать покрытие или проект",
     tfsDesigns: "Проекты TFS",
@@ -267,6 +273,7 @@ const locale: LocaleShape<typeof en> = {
       'bbm-simulator':  'ШПМ',
       'mono-simulator': 'Монохр.',
       'monitor-worksheet': 'Лист',
+      'turning-point-monitoring-sensitivity': "Экстремумы",
       'process-sim':    'Экспорт процесса',
       'zemax-coatings': 'Zemax',
       'codev-coatings': 'CODE V',
@@ -338,6 +345,7 @@ const locale: LocaleShape<typeof en> = {
       'bbm-simulator':  'Симулятор широкополосного мониторинга',
       'mono-simulator': 'Симулятор монохроматического мониторинга',
       'monitor-worksheet': 'Лист мониторинга: можно ли остановить каждый слой на свидетеле и по какому сигналу',
+      'turning-point-monitoring-sensitivity': "Чувствительность к ошибке оптического контроля четвертьволновых слоёв",
       'process-sim':    'Экспорт процесса: таймлайн напыления и экспорт .res-файлов для мониторинга в камере',
       'zemax-coatings': 'Покрытия Zemax: импорт / экспорт файла Zemax OpticStudio COATING.DAT (материалы + покрытия)',
       'codev-coatings': 'Покрытия CODE V: импорт / экспорт покрытий CODE V MUL (командный файл .seq, файл .mul)',
@@ -1196,6 +1204,7 @@ const locale: LocaleShape<typeof en> = {
     'script-console':  'Консоль скриптов',
     'mono-simulator':  'Монохр.',
     'monitor-worksheet': 'Лист мониторинга',
+    'turning-point-monitoring-sensitivity': "Чувствительность контроля по экстремумам",
     'process-sim':     'Экспорт процесса',
     'zemax-coatings':  'Покрытия Zemax',
     'codev-coatings':  'Покрытия CODE V',

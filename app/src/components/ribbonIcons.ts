@@ -249,6 +249,10 @@ const artwork: Record<string, ReactElement[]> = {
         line('M2 3.2h16v13.6H2z', ink, 1.45), fill('M2 3.2h16v3.1H2z', ink, .55), line('M6 6.4v10.2', ink, 1.05),
         line('M7.8 14.4q2-9.5 4-2.8c1.9 6.3 2.7-2 4.6-2.1', teal, 1.4), line('M9.8 8v7.2', coral, 1.25),
     ],
+    'turning-point-monitoring-sensitivity': [
+        line('M2 16.8h16', ink, 1.3), line('M4 14.8v-3m4 3V7.5m4 7.3V10m4 4.8v-2', teal, 2),
+        line('M2.5 9.3Q7 -1 11 5.5t6.5 2', ink, 1.4),
+    ],
     'process-sim': [
         line('M3 3h14v14H3z', ink, 1.5), line('M5.6 14.6h8.8', violet, 2.5), line('M5.6 12.1h8.8', teal, 1.8),
         line('M7 6.5v2m3-3.7v4.7m3-3v2', ink, 1.4),

@@ -81,6 +81,7 @@ import { Inhomogeneities } from '../windows/analysis/inhomogeneities/Inhomogenei
 import { RoughnessScattering } from '../windows/analysis/roughnessScattering/RoughnessScattering.js';
 import { ErrorAnalysis } from '../windows/analysis/errorAnalysis/ErrorAnalysis.js';
 import { MonitorWorksheet } from '../windows/simulation/monitorWorksheet/MonitorWorksheet.js';
+import { TurningSensitivity } from '../windows/analysis/turningSensitivity/TurningSensitivity.js';
 import { ProcessSimulator } from '../windows/dataExchange/processSimulator/ProcessSimulator.js';
 import { BatchMeasurements } from '../windows/dataExchange/batchMeasurements/BatchMeasurements.js';
 import { NkCharacterization } from '../windows/dataExchange/nkCharacterization/NkCharacterization.js';
@@ -124,6 +125,7 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   'ri-profiler':     { component: RefractiveIndexProfiler, title: 'RI Profiler',                 label: 'RI Profiler: n(z) and k(z)',                                      help: 'analysis/refractive-index-profile', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'layer-thicknesses': { component: LayerThicknesses, title: 'Layer Thicknesses',           label: 'Layer Thicknesses: per-layer bar diagram',                        help: 'analysis/layer-thicknesses', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'sensitivity':     { component: LayerSensitivity, title: 'Layer Sensitivity',           label: 'Layer Sensitivity: ∂MF/∂dᵢ',                                      help: 'analysis/layer-sensitivity', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
+  'turning-point-monitoring-sensitivity': { component: TurningSensitivity, title: 'Turning-Point Monitoring Sensitivity', help: 'analysis/turning-point-monitoring-sensitivity', requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'error-analysis':  { component: ErrorAnalysis, title: 'Monte Carlo',                 label: 'Monte Carlo: manufacturing-error yield simulation',               help: 'analysis/error-analysis', theme: true, createDesign: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'integral-values': { component: IntegralValues, title: 'Integral Values',             label: 'Integral Values: Tvis/Tsol/TUV/TNIR',                             help: 'analysis/integral-values', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'systematic-dev':  { component: SystematicDeviations, title: 'Systematic Deviations',       label: 'Systematic Deviations: global perturbation sweep',                help: 'analysis/systematic-deviations', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
