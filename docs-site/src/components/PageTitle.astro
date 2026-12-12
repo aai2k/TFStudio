@@ -1,23 +1,19 @@
 ---
-// Override of Starlight's default PageTitle. Reads the page's frontmatter
-// `ribbonIcon` field; when present, stamps the corresponding ribbon SVG
-// (ported from src/components/Toolbar.js) next to the H1 so each ribbon-
-// feature page leads with its in-app icon + title.
-//
-// Pages without `ribbonIcon` fall back to the plain title.
-import { ICONS } from './ribbon-icons.js';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { toolIcon } from '../../../app/src/components/ribbonIcons';
 
 // Route data lives on `Astro.locals.starlightRoute`; older Starlight releases
 // passed the same shape as component props.
 const route = Astro.locals.starlightRoute ?? Astro.props;
 const data = route?.entry?.data ?? {};
 const ribbonIcon = data.ribbonIcon;
-const iconSvg = ribbonIcon ? ICONS[ribbonIcon] : null;
+const icon = ribbonIcon ? toolIcon(ribbonIcon, 'multicolor', 'auto', 40) : null;
+if (ribbonIcon && !icon) throw new Error(`Unknown documentation ribbon icon: ${ribbonIcon}`);
 ---
 
 <div class="tfs-page-header">
-  {iconSvg && (
-    <span class="tfs-page-icon" set:html={iconSvg} aria-hidden="true" />
+  {icon && (
+    <span class="tfs-page-icon" set:html={renderToStaticMarkup(icon, { identifierPrefix: `docs-${ribbonIcon}-` })} aria-hidden="true" />
   )}
   <h1 id="_top" class="tfs-page-title">{data.title}</h1>
 </div>
@@ -46,6 +42,8 @@ const iconSvg = ribbonIcon ? ICONS[ribbonIcon] : null;
     width: 100%;
     height: 100%;
   }
+  :global([data-theme='dark']) .tfs-page-icon { color-scheme: dark; }
+  :global([data-theme='light']) .tfs-page-icon { color-scheme: light; }
   .tfs-page-title {
     margin: 0;
     line-height: 1.1;

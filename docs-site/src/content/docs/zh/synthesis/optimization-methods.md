@@ -1,6 +1,7 @@
 ---
 title: 优化方法
 description: "每种精炼方法如何移动层厚度，画在同一张评价函数地图上，以及各自使用的更新规则。"
+ribbonIcon: refinement
 ---
 
 精炼移动固定膜系中各层的厚度以降低评价函数；合成则改变膜层本身。每种方法降低的都是同一个评价函数，即 [评价函数编辑器](/zh/design/merit-function-editor/) 中的各行，并且在 [设计编辑器](/zh/design/design-editor/) 的每种表面模式下都可用。

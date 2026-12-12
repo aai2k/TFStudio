@@ -1,6 +1,7 @@
 ---
 title: API 参考
 description: "TFStudio 脚本所用的对象，JavaScript 与 Python 两种写法：每个方法和属性接受什么、给出什么、拒绝什么，并附两种语言的示例。"
+ribbonIcon: script-console
 ---
 
 <!-- rust-api-status:start -->

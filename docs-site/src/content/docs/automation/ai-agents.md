@@ -1,6 +1,7 @@
 ---
 title: AI Agents
 description: Connect an AI assistant to TFStudio over MCP to design and check optical coatings.
+ribbonIcon: interactive
 ---
 
 To use TFStudio as a Model Context Protocol (MCP) server, register the full path to the desktop executable as a command in your MCP client. Use the argument `--mcp` and stdio transport. The server starts without a window. The client discovers the available tools for design files, calculations and jobs through `tools/list`. Use `--data` followed by a TFStudio data folder to select its material catalogs.

@@ -1,6 +1,7 @@
 ---
 title: Surface & Evaluation Modes
 description: The two Design Editor controls that decide which coating the optimizers move and whether results are for one surface or the whole part.
+ribbonIcon: design-editor
 ---
 
 A part can carry a coating on each face, and its performance can mean one coating alone or the whole part. Two controls in the [Design Editor](/design/design-editor/) settle which coating you design and what every result means. They are saved with the design, and every window whose result depends on them follows them, so two windows never score the same design differently.

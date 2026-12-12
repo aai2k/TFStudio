@@ -12,6 +12,8 @@ const darkInks: typeof lightInks = {
     '--icon-violet': '#bc80fa', '--icon-coral': '#ff785f', '--icon-amber': '#ffb42c',
     '--icon-green': '#40d18b', '--icon-knockout': '#30353a',
 };
+const adaptiveInks = Object.fromEntries(Object.entries(lightInks).map(([key, light]) =>
+    [key, `light-dark(${light}, ${darkInks[key as keyof typeof darkInks]})`]));
 // In the one-ink styles the parent supplies the foreground, including the
 // family tint in Colorful. Tonal steps keep adjoining fills distinguishable.
 const paper = 'var(--tf-panel, Canvas)';
@@ -291,12 +293,12 @@ const artwork: Record<string, ReactElement[]> = {
     'check-updates': [line('M16.8 10.3a7 7 0 1 1-2.2-5.4l1.5 1.3m.1-3.8v3.9h-3.8', blue, 1.7), line('M9.9 6.7v6.2m-2.6-2.6 2.6 2.6 2.6-2.6', green, 1.65)],
 };
 
-export function toolIcon(id: string, ribbonStyle = 'minimalist', light = true, size = 20) {
+export function toolIcon(id: string, ribbonStyle = 'minimalist', light: boolean | 'auto' = true, size = 20) {
     const parts = artwork[id];
     if (!parts) return null;
     const width = id === 'stack-formula' ? 28 : 20;
     const multicolor = ribbonStyle === 'multicolor';
-    const palette = multicolor ? (light ? lightInks : darkInks) : monoInks;
+    const palette = multicolor ? (light === 'auto' ? adaptiveInks : light ? lightInks : darkInks) : monoInks;
     return h('svg', {
         className: multicolor ? 'tf-multicolor-icon' : undefined,
         'aria-hidden': true, width: width * size / 20, height: size, viewBox: `0 0 ${width} 20`,

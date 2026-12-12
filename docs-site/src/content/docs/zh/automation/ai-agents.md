@@ -1,6 +1,7 @@
 ---
 title: AI 智能体
 description: 通过 MCP 将 AI 助手连接到 TFStudio，以设计和检查光学镀膜。
+ribbonIcon: interactive
 ---
 
 要将 TFStudio 用作模型上下文协议（MCP）服务器，请在 MCP 客户端中将桌面可执行文件的完整路径注册为命令，添加参数 `--mcp`，并选择 stdio 传输。服务器无需打开窗口。客户端通过 `tools/list` 获取可用工具，用于处理设计文件、计算和运行任务。可用 `--data` 加 TFStudio 数据文件夹路径来选择材料库。

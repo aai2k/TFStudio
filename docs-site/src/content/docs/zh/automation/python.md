@@ -1,6 +1,7 @@
 ---
 title: Python
 description: 从独立的 Python 程序调用 TFStudio 的 Rust 可执行文件。
+ribbonIcon: script-console
 ---
 
 现有的 `tfstudio` Python 包会启动独立的 `TFStudio.exe` 进程，无需打开窗口。可以用它打开和保存设计、编辑膜层，并运行 [API 参考](/zh/automation/api-reference/) 中标为可用的计算。

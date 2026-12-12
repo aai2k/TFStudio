@@ -1,6 +1,7 @@
 ---
 title: Batch Measurements
 description: Assign measured curves to substrate positions, fit one film and map the results.
+ribbonIcon: batch-measurements
 ---
 
 <!-- shot: batch-measurements | Position worksheet with measured T/R curves, substrate layout, and the selected spectrum -->

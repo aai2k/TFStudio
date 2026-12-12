@@ -1,6 +1,7 @@
 ---
 title: 脚本控制台
 description: 在 TFStudio 中对当前打开的设计运行 JavaScript 和 Python。
+ribbonIcon: script-console
 ---
 
 在**优化**选项卡上打开**脚本控制台**，选择 JavaScript 或 Python。**打开**将脚本载入编辑器。点击**运行**执行，点击**停止**取消当前运行。输出显示在编辑器下方。

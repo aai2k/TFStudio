@@ -1,6 +1,7 @@
 ---
 title: Script Console
 description: Run JavaScript and Python against the open design in TFStudio.
+ribbonIcon: script-console
 ---
 
 Open **Script Console** on the **Optimization** tab and select JavaScript or Python. **Open** loads a script into the editor. Click **Run** to execute it, and **Stop** to cancel the current run. Output appears below the editor.

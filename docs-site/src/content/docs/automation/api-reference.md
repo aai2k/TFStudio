@@ -1,6 +1,7 @@
 ---
 title: API Reference
 description: "The objects of TFStudio's scripts in JavaScript and Python: what each method and attribute takes, gives and refuses, with an example in each language."
+ribbonIcon: script-console
 ---
 
 <!-- rust-api-status:start -->

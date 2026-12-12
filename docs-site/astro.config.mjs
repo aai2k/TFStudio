@@ -23,6 +23,7 @@ export default defineConfig({
   site: 'https://docs.tfstudio.xyz',
   base: '/',
   trailingSlash: 'always',
+  vite: { resolve: { dedupe: ['react', 'react-dom'] } },
   markdown: {
     processor: satteri({ features: { math: true }, mdastPlugins: [katexMath] }),
   },

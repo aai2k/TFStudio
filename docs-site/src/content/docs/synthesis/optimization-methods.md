@@ -1,6 +1,7 @@
 ---
 title: Optimization Methods
 description: "How each refinement method moves the layer thicknesses, shown on one merit map, and the update rule each one uses."
+ribbonIcon: refinement
 ---
 
 Refinement moves the thicknesses of a fixed stack to lower the merit function; synthesis changes the layers themselves. Every method lowers the same merit function, the rows of the [Merit Function Editor](/design/merit-function-editor/), and works in every surface mode of the [Design Editor](/design/design-editor/).

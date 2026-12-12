@@ -1,6 +1,7 @@
 ---
 title: 批量测量
 description: 将测量曲线分配到基底位置，拟合单层薄膜并绘制结果。
+ribbonIcon: batch-measurements
 ---
 
 <!-- shot: batch-measurements | Position worksheet with measured T/R curves, substrate layout, and the selected spectrum -->

@@ -1,6 +1,7 @@
 ---
 title: Python
 description: Run TFStudio's Rust executable from a standalone Python program.
+ribbonIcon: script-console
 ---
 
 The existing `tfstudio` Python package starts a separate copy of `TFStudio.exe` without opening a window. Use it to open and save designs, edit layers, and run the calculations listed as available in the [API Reference](/automation/api-reference/).
