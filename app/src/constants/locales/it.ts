@@ -732,6 +732,7 @@ const locale: LocaleShape<typeof en> = {
       copyright: '© 2026 Andrey Achapovsky',
       license: 'Distribuito con licenza MIT.',
       gamesFound: "Giochi sbloccati. Sono nel menu dietro l'icona dell'applicazione.",
+      stepLicenses: 'Licenze di importazione STEP · occt-import-js e Open CASCADE',
       trademarks: 'OptiLayer è un marchio di OptiLayer GmbH. Zemax e OpticStudio sono marchi di ANSYS, Inc. o delle sue controllate. TFStudio non è affiliata a queste aziende, non è da esse approvata né sponsorizzata, e legge e scrive i loro formati di file solo a fini di interoperabilità. Tutti gli altri marchi appartengono ai rispettivi proprietari.',
     },
     deleteProject: {

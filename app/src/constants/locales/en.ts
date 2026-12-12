@@ -733,6 +733,7 @@ export default {
       copyright: '© 2026 Andrey Achapovsky',
       license: 'Released under the MIT License.',
       gamesFound: 'Games found. They are in the menu behind the application icon.',
+      stepLicenses: 'STEP import licenses · occt-import-js and Open CASCADE',
       trademarks: 'OptiLayer is a trademark of OptiLayer GmbH. Zemax and OpticStudio are '
         + 'trademarks of ANSYS, Inc. or its subsidiaries. TFStudio is not affiliated with, '
         + 'endorsed by, or sponsored by these companies, and reads and writes their file '

@@ -216,6 +216,8 @@ Windows 可执行文件位于 `target/release/TFStudio.exe`，Linux 可执行文
 
 采用 [MIT 许可证](./LICENSE)。© 2026 Andrey Achapovsky。
 
+外观模拟器使用 **occt-import-js**（GNU LGPL 2.1）和 **Open CASCADE Technology**（GNU LGPL 2.1，附 Open CASCADE 例外条款）导入 STEP 文件。[随附的 STEP 导入许可声明](./app/src/features/coatingAppearance/cadNotices.txt)列出了许可证全文、例外条款以及对应的源代码版本。
+
 ## 作者
 
 **Andrey Achapovsky：** [ORCID 0009-0005-1497-6279](https://orcid.org/0009-0005-1497-6279)

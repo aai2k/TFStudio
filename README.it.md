@@ -214,6 +214,8 @@ Issue e pull request sono benvenute. Poiché TFStudio è uno strumento scientifi
 
 Licenza [MIT](./LICENSE). © 2026 Andrey Achapovsky.
 
+Il simulatore di aspetto importa i file STEP con **occt-import-js** (GNU LGPL 2.1) e **Open CASCADE Technology** (GNU LGPL 2.1 con l’eccezione Open CASCADE). L’[avviso incluso con l’importatore STEP](./app/src/features/coatingAppearance/cadNotices.txt) riporta la licenza, l’eccezione e le revisioni dei sorgenti.
+
 ## Autore
 
 **Andrey Achapovsky:** [ORCID 0009-0005-1497-6279](https://orcid.org/0009-0005-1497-6279)

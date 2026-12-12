@@ -1,4 +1,5 @@
 import APP_ICON from '../../constants/icon.js';
+import stepNotice from '../../features/coatingAppearance/cadNotices.txt?raw';
 import type en from '../../constants/locales/en.js';
 declare const React: typeof import('react');
 declare const __TFS_BUILD_DATE__: string | undefined;
@@ -85,7 +86,7 @@ export function AboutDialog({ c, t, onClose, gamesUnlocked = false, onUnlockGame
         border: `1px solid ${c.border}`,
         borderRadius: '12px',
         padding: '32px',
-        minWidth: '400px',
+        width: 'min(500px, calc(100vw - 24px))', maxHeight: 'calc(100vh - 24px)', overflowY: 'auto', boxSizing: 'border-box',
         maxWidth: '500px',
         boxShadow: '0 8px 32px rgba(0, 0, 0, 0.5)',
         textAlign: 'center'
@@ -205,6 +206,11 @@ export function AboutDialog({ c, t, onClose, gamesUnlocked = false, onUnlockGame
           marginBottom: '12px'
         }
       }, t.dialogs.about.license),
+
+      h('details', { style: { textAlign: 'left', fontSize: 12, marginBottom: 12, color: c.text } },
+        h('summary', { style: { cursor: 'pointer' } }, t.dialogs.about.stepLicenses),
+        h('pre', { tabIndex: 0, style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+          maxHeight: 180, overflowY: 'auto', fontSize: 11 } }, stepNotice)),
 
       // Third-party trademarks. Named here rather than in the windows that read
       // these file formats: one notice is the convention, and per-window notices

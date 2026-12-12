@@ -196,6 +196,8 @@ Issues and pull requests are welcome. Read [`CONTRIBUTING.md`](./CONTRIBUTING.md
 
 [MIT](./LICENSE) © 2026 Andrey Achapovsky. [ORCID 0009-0005-1497-6279](https://orcid.org/0009-0005-1497-6279)
 
+The Appearance Simulator imports STEP files with **occt-import-js** (GNU LGPL 2.1) and **Open CASCADE Technology** (GNU LGPL 2.1 with the Open CASCADE exception). The [bundled STEP import notice](./app/src/features/coatingAppearance/cadNotices.txt) includes the license, exception and corresponding source revisions.
+
 - Thanks to [@imyu37](https://github.com/imyu37) and [@anupamme](https://github.com/anupamme) for their contributions to the JavaScript edition. [JavaScript commit history](https://github.com/aai2k/TFStudio/commits/js-legacy/)
 - Includes material data from [refractiveindex.info](https://refractiveindex.info) (CC0).
 - Built with [Tauri](https://tauri.app/), [React](https://react.dev/), [Apache ECharts](https://echarts.apache.org/) and [KaTeX](https://katex.org/).

@@ -729,6 +729,7 @@ const locale: LocaleShape<typeof en> = {
       copyright: '© 2026 Andrey Achapovsky',
       license: '依据 MIT 许可证发布。',
       gamesFound: '游戏已解锁。它在应用程序图标后面的菜单里。',
+      stepLicenses: 'STEP 导入许可 · occt-import-js 与 Open CASCADE',
       trademarks: 'OptiLayer 是 OptiLayer GmbH 的商标。Zemax 和 OpticStudio 是 ANSYS, Inc. 或其子公司的商标。TFStudio 与这些公司无关联，未获其认可或赞助，读写其文件格式仅用于互操作。所有其他商标归各自所有者所有。',
     },
     deleteProject: {

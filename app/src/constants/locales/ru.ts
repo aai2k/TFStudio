@@ -729,6 +729,7 @@ const locale: LocaleShape<typeof en> = {
       copyright: '© 2026 Andrey Achapovsky',
       license: 'Распространяется по лицензии MIT.',
       gamesFound: 'Игры открыты. Они в меню за значком приложения.',
+      stepLicenses: 'Лицензии импорта STEP · occt-import-js и Open CASCADE',
       trademarks: 'OptiLayer является товарным знаком OptiLayer GmbH. Zemax и OpticStudio '
         + 'являются товарными знаками ANSYS, Inc. или её дочерних компаний. TFStudio не связана '
         + 'с этими компаниями, не одобрена и не спонсируется ими; их форматы файлов '
