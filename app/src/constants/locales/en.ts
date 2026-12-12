@@ -9,7 +9,8 @@ export default {
     relative: "Relative sensitivity", quarterWaves: "Thickness (QW)", status: "Status",
     noEligible: "No eligible turning points. See Results for each layer.",
     reasons: { ok: "Scored", nonIntegral: "Nonintegral quarter waves", last: "Last deposited layer",
-      absorbing: "Absorbing film", flat: "Flat monitor signal", singular: "Undefined turning point" },
+      dielectricEstimate: "Weak-loss estimate",
+      absorbing: "Loss exceeds estimate range", flat: "Flat monitor signal", singular: "Undefined turning point" },
   },
   coatingChooser: {
     title: "Choose a coating or design",

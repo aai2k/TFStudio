@@ -11,7 +11,8 @@ const locale: LocaleShape<typeof en> = {
     relative: "相对灵敏度", quarterWaves: "厚度（QW）", status: "状态",
     noEligible: "没有可计算的监控极值。请在结果中查看各层的原因。",
     reasons: { ok: "已计算", nonIntegral: "非整数个四分之一波长", last: "最后沉积的膜层",
-      absorbing: "吸收膜层", flat: "监控信号恒定", singular: "极值未定义" },
+      dielectricEstimate: "弱吸收估算",
+      absorbing: "吸收超出估算范围", flat: "监控信号恒定", singular: "极值未定义" },
   },
   coatingChooser: {
     title: "选择膜系或设计",

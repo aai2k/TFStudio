@@ -3,6 +3,49 @@ use serde_json::json;
 use tf_design::Design;
 use tf_monitor::{Side, turning_sensitivity};
 
+#[test]
+fn lab_hfo2_mirror_with_its_active_dispersion_fit_has_eight_estimates() {
+    let design = Design::from_json(include_str!(
+        "../../tf-design/tests/data/designs/dispersion-fit-active.tfs"
+    ))
+    .unwrap();
+    let rows = turning_sensitivity(&design, Side::Front).unwrap();
+    // Same real indices, k=0 in the films. Keep the BK7 substrate as measured.
+    let dielectric_control = [
+        2.140945, 1.630106, 1.782876, 1.059041, 2.291643, 1.061970, 3.559628, 1.393193,
+    ];
+    assert_eq!(rows.len(), 9);
+    for (row, control) in rows.iter().zip(dielectric_control) {
+        assert_eq!(row.status, "dielectricEstimate");
+        assert!((row.sensitivity.unwrap() - control).abs() < 0.001);
+    }
+    assert_eq!((rows[8].status, rows[8].sensitivity), ("last", None));
+}
+
+#[test]
+fn propagation_loss_depends_on_thickness_on_either_side_of_the_boundary() {
+    let glass = json!({"formulaNum":102, "coefficients":[1.52]});
+    let low = json!({"formulaNum":102, "coefficients":[1.5]});
+    let high = json!({"formulaNum":-1, "tabData":[[500,2,0.00001],[700,2,0.00001]]});
+    for high_first in [true, false] {
+        for (qw, expected) in [(1, "dielectricEstimate"), (151, "absorbing")] {
+            let h = json!({"material":"H", "thickness":75 * qw});
+            let l = json!({"material":"L", "thickness":100});
+            let layers = if high_first { [h, l] } else { [l, h] };
+            let design = Design::from_json(
+                &json!({"referenceWavelength":600,
+                "substrate":{"material":"glass"}, "materials":{"glass":glass,"L":low,"H":high},
+                "backLayers":layers})
+                .to_string(),
+            )
+            .unwrap();
+            let rows = turning_sensitivity(&design, Side::Back).unwrap();
+            assert_eq!(rows[0].status, expected, "high_first={high_first}, QW={qw}");
+            assert_eq!(rows[0].sensitivity.is_some(), qw == 1);
+        }
+    }
+}
+
 // Essential Macleod 11.09, 21 Layer Longwave Pass Filter at 600 nm.
 // The two terminal TiO2 layers are eighth waves. The reference graph numbers
 // from air, while TFStudio numbers from the glass.

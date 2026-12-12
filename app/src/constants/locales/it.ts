@@ -12,7 +12,8 @@ const locale: LocaleShape<typeof en> = {
     relative: "Sensibilità relativa", quarterWaves: "Spessore (QW)", status: "Stato",
     noEligible: "Nessun punto di inversione idoneo. Consulta i risultati per ogni strato.",
     reasons: { ok: "Calcolato", nonIntegral: "Quarti d’onda non interi", last: "Ultimo strato depositato",
-      absorbing: "Film assorbente", flat: "Segnale costante", singular: "Punto di inversione indefinito" },
+      dielectricEstimate: "Stima per debole assorbimento",
+      absorbing: "Assorbimento eccessivo per la stima", flat: "Segnale costante", singular: "Punto di inversione indefinito" },
   },
   coatingChooser: {
     title: "Scegli un rivestimento o un progetto",
