@@ -1,81 +1,80 @@
 ---
 title: Appearance Simulator
-description: See the reflection and transmission of a coated plate, lens or STEP part under a movable light.
+description: See how the coatings on a plate, lens or STEP part reflect a lamp and transmit the scene behind it.
 ribbonIcon: coating-appearance
 ---
 
-Open a design and choose **Analysis → Appearance Simulator**, beside **Color**. On a curved sample, the incidence angle changes across the aperture, so the same coating can look different at the center and rim.
+Appearance Simulator shows **what a coated part looks like as you turn it under a lamp**. On a curved lens the center and rim can reflect different colors because they meet the light at different angles. On an imported STEP part, you can give each face its own coating. Open a design and choose **Analysis → Appearance Simulator**.
 
-Each design and window copy keeps its scene during the current session. Record the setup before closing TFStudio if you need to repeat a comparison.
+<!-- shot: coating-appearance | Octagonal BK7 collector lens imported from STEP, High quality under an HDR softbox panorama. Scene mode, face 47 selected with highlight off. Its 498 nm dichroic reflects a curved pink strip above the polished bevels. -->
+![A pink reflection follows the spherical crown of an octagonal BK7 lens above its green and silver bevels. In Coatings, face 47 of 50 is selected and carries a long-pass dichroic.](/screenshots/coating-appearance.png)
 
-![A rectangular studio light reflected in a six-layer mirror on a 12.7 mm diameter, 3 mm thick BK7 plate. The sample tilt is 60° and the camera elevation is 40°.](/screenshots/coating-appearance.png)
+## Computed quantities
 
-Set **Rotation axis** to **Free** and drag horizontally or vertically to orbit the camera. For a fixed scene axis, choose **X** and drag vertically, or choose **Y** or **Z** and drag horizontally. In a head-on view of an upright plate with zero camera roll, +X points right, +Y up and +Z toward you. The camera's up direction rotates with it, so looking along the selected axis lets you roll the image in place. The arrow keys follow the same axis setting. Middle-drag or Shift-drag to pan. The wheel zooms around the point under the pointer. Ctrl with an arrow key pans, and **Reset view** recenters the sample.
+| Readout | What it shows |
+|---|---|
+| **Scene** | Light reflected by the coatings and light transmitted through the part, including absorption along its path. Display brightness is relative. |
+| **Reflection only** | The first surface reflection and light that returns to the viewer after reflecting inside the part. A polished rear face can produce a second image of the lamp. |
+| **Viewing angle** | The angle between the local surface normal and the line to the camera. Point at the sample to read the face and angle, or focus the preview and press Enter to probe its center. At 0° you are looking straight at that surface. |
+| **Coating preview** | Layer thicknesses and the stack spectrum on the receiving substrate, in the exterior medium of the assigned face. Library entries open at their specified angle and mark the design bands. **Visible at 0°** shows the part of 380–780 nm covered by the materials. |
 
-## Set up the sample
+## Controls and settings
 
-In **Substrate**, choose a flat plate or a round lens and enter the diameter and center thickness in millimeters. **Ophthalmic base curve** accepts a signed lens-clock power in diopters. On the 1.53 calibration, the radius in millimeters equals 530 divided by that power. Entering +6 D or +8 D (B6 or B8) gives a radius of about 88.3 or 66.3 mm, respectively. In this preset both faces have the same radius and their vertices are separated by the center thickness. For a **Spherical lens**, enter each face's signed radius in mm or reciprocal curvature in mm⁻¹. Zero makes a plane. A positive radius places the center of curvature behind that surface's vertex.
+### Substrate
 
-**Aspheric lens** uses a rotationally symmetric even asphere on each face. Each face has its own signed radius, conic constant *k* and even-order sag coefficients A₄ through A₂₀. Expand the higher-order terms under the face you want to edit. A coefficient of order *n* adds Aₙrⁿ mm to the conic sag, where *r* is the distance from the optical axis in mm and Aₙ is in mm¹⁻ⁿ. Positive sag points toward the rear. Enter small coefficients in scientific notation. Automatic rendering uses WebGL 2 for supported profiles and the CPU reference when the available GPU precision is insufficient. Import a STEP solid for nonrotational surfaces.
+Enter the diameter and center thickness in mm for a **Flat plate** or a lens. **Sample tilt** rotates the part independently of the lamp and camera.
 
-**Sample tilt** turns the part independently of the camera and light. A positive tilt raises the front surface normal above the horizontal. Under **Rendering → Camera**, set the azimuth, elevation, roll and zoom to reproduce a viewing position.
+| Shape | Prescription |
+|---|---|
+| **Ophthalmic base curve** | Both faces use the same signed radius. On the 1.53 lens-clock scale, $R$ in mm is 530 divided by the base curve in diopters. B6 (+6 D) gives 88.3 mm and B8 (+8 D) gives 66.3 mm. |
+| **Spherical lens** | Set the radius $R$ in mm or curvature $1/R$ in mm⁻¹ for each face. Use zero for a plane. A positive radius puts the center of curvature toward the rear of the part. |
+| **Aspheric lens** | Each face has its own radius, conic constant and even sag terms $A_4$ through $A_{20}$. Expand the higher orders on the face you want to edit. At radial height $r$ in mm, $A_n r^n$ adds to the sag in mm. Positive sag points toward the rear. |
+| **Import STEP…** | Load a shaped part from a local STEP or STP file. Use a closed solid for transmission so the ray has an entry and an exit face. Its faces start bare and polished. |
 
-Point at the sample to read the viewing angle and the first surface you are looking at. The angle is measured between the line to the camera and the local surface normal, with 0° at normal view. Lamp incidence depends on the direction to the light. The readout names the front, rear, rim, or numbered STEP face. With the preview focused, press **Enter** to read the surface at its center.
+**STEP import** uses occt-import-js under LGPL 2.1 and Open CASCADE Technology under LGPL 2.1 with the Open CASCADE exception. Open **Help → About → STEP import licenses** for the license text and source links. After you load a part, the **Open CASCADE · LGPL 2.1** link in **Substrate** opens the same notice.
 
-The sample starts with the current design's front and rear coatings. In **Coatings**, choose a bare surface to see the contribution of the polished substrate alone on that face. **Browse coating library** shows the same classes and layer strips as the Coating Library. Open a class or search by coating name, use, tag or material. **Choose TFS design** shows the folders from the Project Explorer. Search by design name or folder path, choose **Front** or **Back**, then click **Apply** to assign the previewed stack. **Open TFS file** loads a design from disk. Earlier imports are available under **Imported designs**.
+**Solid material** starts with the design substrate. Choose another catalog material or a measured *n,k* table from a user catalog. **Use design substrate** restores the link. **Ideal black absorber** absorbs all light reaching a bare face. A coating applied to that backing can still reflect.
 
-Choose **Bare ground-glass face** on either side of a plate or lens, or on an individual STEP face. One ground face softens the light reflected from that side and blurs objects seen through the part. The coarse preview uses [Lambertian scatter](https://pbr-book.org/4ed/Reflection_Models/Diffuse_Reflection), with reflected and transmitted power averaged over the angles at the bare interface. The grain is attached to the part and uses 0.55 mm cells as a preview scale. The surface shape and bulk absorption still determine what light can reach the eye. Measured haze and scatter depend on the finish of the actual part.
+### Coatings
 
-The preview shows layer thicknesses and the spectrum of the selected stack on the sample substrate, using the exterior medium of the face receiving the coating. With **Ideal black absorber**, it shows reflectance from the stack on an index-matched backing. Library entries open at their specified incidence angle and mark the design bands. Use **Visible at 0°** to check 380–780 nm at normal incidence. Project and imported designs show their reference wavelength and use the visible preview. The spectrum ends where the material data ends.
+Plates and lenses start with the design's front and rear stacks. For a STEP part, select a face in the preview or in the **STEP faces** list. Check several faces to give them the same coating. Ctrl-click (Cmd-click on macOS) toggles one face and Shift-click selects a range. **Mixed assignments** means the selected faces currently differ. **Clear selection** or Escape deselects them.
 
-For a shaped window, import a local `.step` or `.stp` file from **Substrate**. Use a closed solid for a transmission preview so a ray can meet both an entry face and an exit face. Once a ray leaves the solid, it samples the surroundings directly. Paths that strike a second part or return to an exterior concave face need further tracing.
+- **Bare polished face** retains the reflection at the interface with the substrate. **Bare ground-glass face** softens the reflected lamp and blurs detail seen through the part.
+- **Browse coating library…** opens the coatings by class. Search by name, use, tag or material. **Choose TFS design…** opens the project folders. Pick the design's **Front** or **Back** stack. **Open TFS file…** also accepts a design from disk.
+- **Apply** assigns the previewed stack to the selected faces. The folder button beside the assigned coating, **Preview or change coating**, reopens that library entry or that exact side of the design. Inspect its layers and spectrum, then close the chooser or apply a replacement.
 
-In **Coatings**, the **STEP faces** list shows the coating or finish on every face. Imported faces start bare and polished. Click a face in the preview or its name in the list to select it. If it is the only selected face, clicking it again clears the selection. Clicking empty space in the preview also clears it.
+### Lighting
 
-To coat several faces, check their boxes or choose **Select all**. In the preview or list, Ctrl-click (Cmd-click on macOS) adds or removes a face. Shift-click selects a range in face-number order. Shift-drag still pans the preview. With the list focused, Space toggles a face and Ctrl/Cmd+arrow moves the keyboard focus without changing the selection. Use **Clear selection** or press Escape in the list or preview to deselect.
+**Light source** sets the reference spectrum for coating color. Choose CIE daylight (D50 or D65), A, E, an LED or a fluorescent source, and the CIE 1931 2° or 1964 10° observer. Set the lamp's azimuth, elevation, angular width and intensity to match the lamp as seen from the part.
 
-The coating field shows **Mixed assignments** when the selected faces have different finishes or coatings. Choosing a finish applies it to every selected face. In the design or library chooser, **Apply** assigns the previewed stack to those faces. Clear **Highlight selected faces** to inspect their optical appearance while keeping the selection.
+**Import light spectrum…** accepts two unquoted columns in CSV, TSV, TXT or DAT, separated by commas, tabs, spaces or semicolons. Give distinct positive wavelengths covering 380–780 nm, followed by nonnegative relative power. Wavelengths default to nm. For µm, use a column heading such as `wavelength_um`. Importing the same filename again replaces its spectrum.
 
-## Choose the solid material
+**Surround** supplies directional light seen in reflections and through the glass. **Custom room** sets the colors of the walls, floor and ceiling. **Panorama** accepts a 2:1 equirectangular Radiance HDR, PNG, JPEG or WebP image up to 4096 × 2048 pixels and 40 MiB. HDR preserves bright lights above display white. **Picture behind glass** places a flat image behind the sample and can be used with any surround.
 
-The sample starts with the substrate from the current design. Open **Solid material** to choose a different material for the preview. Browse the usual catalogs or use the **Metals**, **Polymers** and **Semiconductors** tabs. A measured *n,k* table saved in a user catalog in Material Editor is available in the same picker. **Use design substrate** restores the link to the design.
+### Camera and rendering
 
-The coating and the material's optical constants determine the surface reflection. Absorption also depends on how far light travels inside the part. On a 3 mm N-BK7 plate you can see a picture through the glass and a second lamp reflection from the polished back. A gold part of the same thickness shows the front reflection because the metal absorbs the light entering it.
+Drag to orbit. Under **Rotation axis**, choose X and drag vertically, or Y or Z and drag horizontally. Middle-drag or Shift-drag to pan and use the wheel to zoom around the pointer. The arrow keys rotate and Ctrl+arrow pans. **Reset view** recenters the sample. **Rendering → Camera** gives the numerical pose. Each design and window copy keeps its scene for the current session.
 
-Choose **Ideal black absorber** for a perfectly absorbing backing. A bare face returns zero light. An applied coating can still produce a colored reflection.
+Use **Draft** while positioning the part. **Balanced** and **High** use 1K and 4K built-in HDR surrounds respectively. **High** refines edges after the camera stops, tracing 16 samples per pixel. All three use the same coating spectra. **Active renderer** identifies WebGL 2 or the CPU. Choose **CPU reference** to compare the same view.
 
-Illumination comes from the external scene.
+## Reading the reflections on a faceted lens
 
-## Look at a lamp reflection
+The octagonal BK7 collector lens in the screenshot has a spherical front and a flat back. The pink arc is the image of a studio light reflected in the front surface, face 47. Its long-pass coating has a 498 nm edge at 45°. The eight upper bevels carry a 532 nm V-coat antireflection stack. The eight lower bevels carry a 532 nm high reflector designed for 45° incidence.
 
-The illuminant supplies the reference spectrum for calculating coating colors. The lamp adds light from its position. The surround supplies directional RGB light that appears in reflections, through the sample and beyond its edges.
+Switch from **Scene** to **Reflection only**. Much of the green in the lower half disappears, while the pink arc remains. This separates light reaching the camera through the part from the reflection on its crown. **Highlight selected faces** is off so you can inspect face 47's color while its coating stays selected.
 
-Under **Lighting**, set the light direction and angular size to match the lamp as seen from the sample. **Light source** offers CIE D65 and D50 daylight, A incandescent, E equal energy, LED-B1, LED-B3 and LED-B5, and fluorescent FL2, FL7 and FL11. Select the CIE 1931 2° observer for a small field or CIE 1964 10° for a larger field. The simulator uses the selected observer to integrate color and adapts the source white to the display white. [CIE fluorescent lamp data](https://doi.org/10.25039/CIE.DS.ukaymjdn)
+For a bench comparison with a flat sample, choose **Overhead lamp**. It sets the lamp at 80° elevation, the camera at 40° and the front normal at 60°, giving 20° incidence at the center. Match the plate thickness and both surface finishes. Photograph a bare blank beside the coating at the same white balance and exposure, keeping the lamp highlight below clipping. Use [Optical Evaluation](/analysis/optical-evaluation/) for the spectrum at that angle and [Color Evaluation](/analysis/color-evaluation/) for its CIE coordinates.
 
-To match a measured lamp, choose **Import light spectrum…** and open a two-column text file (CSV, TSV, TXT or DAT) with wavelength first and relative spectral power second. Use unquoted values separated by commas, tabs, spaces or semicolons. Wavelengths default to nm. For µm, use a heading such as `wavelength_um`. Supply distinct positive wavelengths covering 380–780 nm and finite, nonnegative powers. The renderer interpolates onto a 5 nm grid, so features narrower than that grid can be missed. The imported source is selected immediately and stays in **Light source** for this design and window session when you switch back to a CIE source. Importing the same filename again replaces its spectrum.
+## Theory
 
-Under **Scene setup**, choose **Overhead lamp** to set up a room with the lamp at 80° elevation and the camera at 40° elevation in the same vertical plane. It tilts the sample by 60°, halfway between those directions. A flat face then reflects the lamp toward the camera at a nominal incidence angle of 20°.
+At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples 380–780 nm every 5 nm and adapts the illuminant white to the display white. Narrow spectral peaks can fall between samples. Ray directions use the refractive index near 587.6 nm.
 
-Choose **Custom** to start with an editable room at the current viewing angle. Set the wall, floor and ceiling colors or choose another surround. After trying a preset, select **Custom** again to return to your last surround, sample tilt, camera and lamp position in this window.
+For a polished transmitting plate, direct transmission and the first rear reflection are calculated wavelength by wavelength through both coatings and the substrate. Curved faces and later internal returns combine the optical responses in RGB. A ground face uses angle-averaged Fresnel power and Lambertian scatter to approximate a coarse finish. Its grain scale is illustrative. A measured scattering distribution is needed to reproduce a particular grit.
 
-Under **Lighting → Surround**, choose **Panorama** and import a 2:1 equirectangular image up to 4096 × 2048 pixels and 40 MiB. The image wraps around the sample and appears in reflections, through the glass and beyond its edges. **Picture behind glass** puts a flat image behind the sample. Both images can be used in the same scene.
+The surround supplies RGB radiance from each direction. The custom room omits light bouncing between walls. For STEP parts, a ray that exits the solid samples the surround directly, so a separate part or an exterior concave face beyond that exit contributes no further reflection.
 
-Radiance RGBE `.hdr` preserves brightness above white. The preview treats its stored values as linear RGB with sRGB primaries and does not apply the file’s calibration metadata. Very bright captures are scaled together to fit the texture range. PNG, JPEG and WebP are decoded to linear light from their display colors, so a clipped light in a photograph stays clipped.
+## References
 
-Choose **Custom room** to set one color for all four walls and individual colors for the floor and ceiling. As you orbit the sample, rays meet different surfaces in the room. These colors supply the outgoing light from each surface for the preview. The model omits light bouncing between room surfaces.
-
-In **Scene**, the light reflected from the sample mixes with the light passing through it. **Reflection only** shows reflection from the first surface and light returning through the glass toward the viewer. A polished rear face can contribute a second image of the lamp.
-
-## Adjust rendering quality
-
-In **Rendering**, choose **Draft** for quicker adjustments or **High** to inspect fine edges. For the built-in HDR surrounds, **Balanced** uses a 1K image and **High** uses a 4K image. Imported panoramas keep their original resolution. **High** refines the preview in bands after you stop moving. Its final image averages 16 rays per pixel. Look for differences at narrow reflections, fine background detail and silhouettes. All three modes use the same coating spectra. **Auto (prefer GPU)** tries WebGL 2 and falls back to the CPU if the device cannot draw the scene. **Active renderer** shows which one drew the view. Choose **CPU reference** to compare the same scene using the CPU renderer.
-
-## Compare with a physical sample
-
-Match the part thickness, coatings on both faces and the lamp position before comparing color. Keep the lamp reflection below clipping in a photograph. A bare glass blank beside the coated part gives a reference under the same exposure and white balance. Two lamps sold as neutral white can produce different coating colors. The LED-B3 reference spectrum comes from the [CIE data set for LED lamps](https://doi.org/10.25039/CIE.DS.vgssnyfg).
-
-The window samples coating spectra from 380 to 780 nm in 5 nm steps. For a flat transmitting plate with polished faces, it also evaluates direct transmission and the first rear reflection spectrally for the assigned pair of coatings. Ray directions use the refractive index at 587.6 nm. Curved or ground faces and later internal reflections combine the coating responses in RGB, which can affect the tint of strongly selective coatings. A background photograph supplies color and brightness already recorded by the camera.
-
-For spectral R and T at a specified angle, use [Optical Evaluation](/analysis/optical-evaluation/). To read CIE coordinates under a chosen illuminant and observer, use [Color Evaluation](/analysis/color-evaluation/).
-
-Checks against Mitsuba 3 use a known camera, a square light source and ideal surfaces. They cover the outline and lamp reflection of a tilted plate, the highlight position on a B6 surface, five refracted rays through a flat plate to a background image, and the strength of the two-surface reflection of clear uncoated glass.
+- H. A. Macleod, *Thin-Film Optical Filters*, 5th ed., §12.2, pp. 457–463, on color from a coating spectrum.
+- CIE reference spectra for [LED illuminants](https://doi.org/10.25039/CIE.DS.vgssnyfg) and [fluorescent illuminants](https://doi.org/10.25039/CIE.DS.ukaymjdn).
+- M. Pharr, W. Jakob and G. Humphreys, *Physically Based Rendering*, 4th ed., [Diffuse Reflection](https://pbr-book.org/4ed/Reflection_Models/Diffuse_Reflection).
