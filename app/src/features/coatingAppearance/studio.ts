@@ -1,7 +1,7 @@
 import { at, difference, dot, type Vec3 } from './rays.js';
 import { directionFrame, radians } from './orbit.js';
 import { groundSampleFootprint } from './groundGlass.js';
-export type Surround = 'room' | 'studio' | 'dark' | 'panorama' | 'customRoom';
+export type Surround = 'room' | 'studio' | 'softbox' | 'dark' | 'panorama' | 'customRoom';
 
 export interface LampSettings {
   sampleTiltDeg: number;

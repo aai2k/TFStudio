@@ -7,7 +7,7 @@ import { createAppearancePicker, defaultAppearanceSettings, type AppearanceScene
 
 const width = 160, height = 120;
 const size = { width, height };
-const settings = { ...defaultAppearanceSettings, shape: 'cad', yawDeg: 0, pitchDeg: 0, sampleTiltDeg: 0, zoom: 1 } as const;
+const settings = { ...defaultAppearanceSettings, shape: 'cad', yawDeg: 0, pitchDeg: 0, rollDeg: 0, sampleTiltDeg: 0, zoom: 1 } as const;
 
 function rectangle(left: number, right: number, z: number) {
     return {

@@ -131,6 +131,7 @@ const locale: LocaleShape<typeof en> = {
     panoramaReadError: "Не удалось прочитать панораму. Проверьте целостность файла.",
     room: "Комната",
     studio: "Студия",
+    softbox: "Студия с софтбоксами",
     dark: "Тёмное",
     lampAzimuth: "Азимут лампы",
     lampElevation: "Высота лампы над горизонтом",

@@ -23,7 +23,7 @@ import { useEnvironment } from './useEnvironment.js';
 import { usePanoramaFile, type PanoramaFile } from './usePanoramaFile.js';
 import { geometryIssue } from './geometry.js';
 import { AppearanceViewport } from './appearanceViewport.js';
-import { defaultAppearanceView } from './camera.js';
+import { defaultAppearanceView, softboxView } from './camera.js';
 import { switchSetup, type ScenePose, type SceneSetup } from './sceneSetup.js';
 import type { OrbitAxis } from './orbit.js';
 import { BodyControls, CoatingControls, LightingControls, RenderingControls, SubstrateControls, type InspectorTab, type Observer } from './appearanceInspector.js';
@@ -178,7 +178,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
         for (const id of faces) next[id] = coating;
         return next;
     });
-    const resetView = () => change(defaultAppearanceView);
+    const resetView = () => change(settings.surround === 'softbox' ? softboxView : defaultAppearanceView);
     const chooseSetup = (id: SceneSetup) => patch(previous => switchSetup(id, previous.settings, previous.customPose));
     const shared = { c, w, settings, change };
     return <section className="coating-appearance" style={paletteStyle(c)}>

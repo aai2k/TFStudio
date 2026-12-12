@@ -131,6 +131,7 @@ const locale: LocaleShape<typeof en> = {
     panoramaReadError: "无法读取全景图。请检查文件是否完整。",
     room: "室内",
     studio: "摄影棚",
+    softbox: "柔光箱摄影棚",
     dark: "暗室",
     lampAzimuth: "灯的方位角",
     lampElevation: "灯的仰角",

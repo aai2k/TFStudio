@@ -34,7 +34,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     return <label className="appearance-field"><span>{label}</span>{children}</label>;
 }
 function Select({ c, label, value, options, onChange }: { c: Palette; label: string; value: string; options: Option[]; onChange: (id: string) => void }) {
-    return <Field label={label}><SelectField c={c} value={value} options={options} onChange={onChange} width="100%"/></Field>;
+    return <Field label={label}><SelectField c={c} ariaLabel={label} value={value} options={options} onChange={onChange} width="100%"/></Field>;
 }
 function NumericField({ c, spec, settings, change }: Pick<Common, 'c'|'settings'|'change'> & { spec: Numeric }) {
     const { name, label, unit, ...bounds } = spec;
@@ -148,11 +148,12 @@ export function LightingControls({ c, w, settings, change, chooseSetup, observer
     const localId = useId();
     return <>
         <Field label={w.sceneSetup}><select aria-label={w.sceneSetup} value={selectedSetup(settings)} onChange={event => chooseSetup(event.target.value as SceneSetup)}>
-            <option value="studio">{w.studio}</option><option value="overhead" title={w.overheadTip}>{w.overheadLamp}</option>
+            <option value="softbox">{w.softbox}</option><option value="studio">{w.studio}</option>
+            <option value="overhead" title={w.overheadTip}>{w.overheadLamp}</option>
             <option value="custom">{w.customSetup}</option>
         </select></Field>
         <Select c={c} label={w.surround} value={settings.surround}
-            options={(['room', 'studio', 'dark', 'customRoom', 'panorama'] as const).map(id => ({ id, label: w[id] }))}
+            options={(['softbox', 'studio', 'room', 'dark', 'customRoom', 'panorama'] as const).map(id => ({ id, label: w[id] }))}
             onChange={surround => change({ surround: surround as AppearanceSettings['surround'] })}/>
         {settings.surround === 'customRoom' && (['walls', 'floor', 'ceiling'] as const).map(surface =>
             <Field key={surface} label={w[surface]}><input type="color" value={settings.roomColors[surface]}

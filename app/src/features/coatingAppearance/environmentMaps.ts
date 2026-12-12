@@ -9,7 +9,7 @@ export interface RadianceMap {
   preview?: RadianceMap;
 }
 
-export type BuiltInPanorama = 'room' | 'studio';
+export type BuiltInPanorama = 'room' | 'studio' | 'softbox';
 
 const widths: Record<AppearanceQuality, number> = { draft: 512, balanced: 1024, high: 4096 };
 const maps = import.meta.glob<string>('./environments/*.rgb9e5', { eager: true, query: '?url', import: 'default' });

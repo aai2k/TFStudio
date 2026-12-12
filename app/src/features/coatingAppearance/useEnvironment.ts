@@ -23,7 +23,7 @@ export function useEnvironment(surround: Surround, quality: AppearanceQuality, e
   const [failed, setFailed] = useState<string>();
   const selection = `${surround}/${quality}`;
   useEffect(() => {
-    if (!enabled || (surround !== 'room' && surround !== 'studio')) return;
+    if (!enabled || (surround !== 'room' && surround !== 'studio' && surround !== 'softbox')) return;
     const request = new AbortController();
     const { signal } = request;
     setFailed(undefined);

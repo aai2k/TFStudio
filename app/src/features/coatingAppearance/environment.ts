@@ -39,7 +39,7 @@ function surroundSampler(settings: EnvironmentSettings, center: Vec3, radius: nu
   if (settings.surround === 'dark') return () => [.012, .012, .012];
   if (!panorama) return () => [.14, .14, .14];
   if (settings.surround === 'room') return (_, d) => panoramaSample(panorama, toRoom(d), .36);
-  if (settings.surround === 'panorama') return (_, d) => panoramaSample(panorama, toRoom(d), .5);
+  if (settings.surround === 'panorama' || settings.surround === 'softbox') return (_, d) => panoramaSample(panorama, toRoom(d), .5);
   // Parallax against the studio enclosure uses the actual point where a ray leaves the glass.
   return (origin, direction) => {
     const o = toRoom(difference(origin, center)), d = toRoom(direction), b = dot(o, d);

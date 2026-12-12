@@ -16,7 +16,7 @@ vi.mock('./cadSelectionOverlay.js', () => ({ CadSelectionOverlay: () => null }))
 const width = 480, height = 360;
 const size = { width, height };
 const scene: AppearanceScene = {
-    settings: { ...defaultAppearanceSettings, shape: 'cad', yawDeg: 0, pitchDeg: 0, sampleTiltDeg: 0, zoom: 1,
+    settings: { ...defaultAppearanceSettings, shape: 'cad', yawDeg: 0, pitchDeg: 0, rollDeg: 0, sampleTiltDeg: 0, zoom: 1,
         surround: 'dark', lampIntensity: 0 },
     cad: packCadModel('Two faces', {
         success: true, meshes: [{

@@ -8,7 +8,7 @@ import { createEnvironment, type Surround } from './environment.js';
 import type { RadianceMap } from './environmentMaps.js';
 import { defaultRoomColors, type RoomColors } from './roomSurround.js';
 import { directionFrame } from './orbit.js';
-import { appearanceProjection, defaultAppearanceView, type AppearanceView } from './camera.js';
+import { appearanceProjection, softboxView, type AppearanceView } from './camera.js';
 import { createLensIntersector, lensRadius, type GeometrySettings, type Intersect } from './geometry.js';
 import { angleDegrees, at, difference, dot, scale, unit, type Vec3 } from './rays.js';
 import type { AppearanceOptics, OpticalResponse } from './optics.js';
@@ -31,8 +31,8 @@ export interface AppearanceSettings extends GeometrySettings, AppearanceView {
 export const defaultAppearanceSettings: AppearanceSettings = {
   quality: 'balanced', engine: 'auto',
   shape: 'flat', diameterMm: 50, thicknessMm: 3, frontRadiusMm: 90, backRadiusMm: 90,
-  ...defaultAppearanceView, sampleTiltDeg: 18, lampAzimuthDeg: 16, lampElevationDeg: 29,
-  lampSizeDeg: 19, lampIntensity: 4.2, exposureEv: 0, surround: 'studio', roomColors: defaultRoomColors, reflectionOnly: false,
+  ...softboxView, sampleTiltDeg: 0, lampAzimuthDeg: 16, lampElevationDeg: 29,
+  lampSizeDeg: 19, lampIntensity: 0, exposureEv: -.6, surround: 'softbox', roomColors: defaultRoomColors, reflectionOnly: false,
 };
 
 export interface AppearanceScene {

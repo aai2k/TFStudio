@@ -1,4 +1,4 @@
-"""Pack the 4K source EXRs for Coating Appearance. Requires numpy and OpenEXR."""
+"""Pack Appearance Simulator surrounds. The photographic presets also require OpenEXR."""
 
 import argparse
 import gzip
@@ -6,7 +6,6 @@ from hashlib import md5
 from pathlib import Path
 
 import numpy as np
-import OpenEXR
 
 
 ASSETS = {
@@ -20,6 +19,8 @@ OUTPUT = Path(__file__).resolve().parents[1] / 'app/src/features/coatingAppearan
 
 
 def load_capture(path, preset):
+    import OpenEXR
+
     expected, gain = ASSETS[preset]
     if md5(path.read_bytes(), usedforsecurity=False).hexdigest() != expected:
         raise ValueError(f'{path} does not match the 4K Poly Haven EXR')
@@ -51,8 +52,32 @@ def rgb9e5(rgb):
             (values[..., 2] << 18)).astype('<u4', copy=False)
 
 
-def pack(preset, path):
-    image = load_capture(path, preset)
+def softbox_studio():
+    """Linear radiance of the four softboxes and diffuse fills used for the coated crown."""
+    az = ((np.arange(4096, dtype=np.float32)[None, :] + .5) / 4096 - .5) * 360
+    el = (.5 - (np.arange(2048, dtype=np.float32)[:, None] + .5) / 2048) * 180
+
+    def offset(center):
+        return (az - center + 180) % 360 - 180
+
+    def edge(distance):
+        return 1 / (1 + np.exp(-np.clip(distance, -80, 80)))
+
+    def panel(x, y, half_size, softness, power):
+        w, h = half_size
+        return power * edge((w - np.abs(offset(x))) / softness) * edge((h - np.abs(el - y)) / softness)
+
+    def glow(x, y, w, h, power):
+        return power * np.exp(-((offset(x) / w) ** 2 + ((el - y) / h) ** 2))
+
+    backdrop = .018 + .035 * np.exp(-((el + 7) / 40) ** 2) + glow(-148, -20, 32, 28, .09)
+    lights = (panel(-43, 21, (24, 24), 2.4, 1.8) + panel(72, 10, (7, 43), 1.2, 2.6)
+              + panel(143, 52, (40, 9), 2, 2.8) + panel(-121, 18, (8, 37), 2, 1.3)
+              + glow(-8, 72, 80, 40, 1.4) + glow(45, -38, 26, 10, .65) + glow(-120, -30, 45, 24, .34))
+    return np.stack([backdrop * tint + lights for tint in (.82, .96, 1.24)], axis=-1)
+
+
+def pack(preset, image):
     height, width, _ = image.shape
     for level, block in LEVELS.items():
         # Filter radiance before encoding so direct lights survive the smaller maps.
@@ -68,9 +93,13 @@ def pack(preset, path):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('room', type=Path, help='Lebombo 4K EXR from Poly Haven')
-    parser.add_argument('studio', type=Path, help='Studio Small 09 4K EXR from Poly Haven')
+    parser.add_argument('room', nargs='?', type=Path, help='Lebombo 4K EXR from Poly Haven')
+    parser.add_argument('studio', nargs='?', type=Path, help='Studio Small 09 4K EXR from Poly Haven')
     args = parser.parse_args()
     OUTPUT.mkdir(exist_ok=True)
-    pack('room', args.room)
-    pack('studio', args.studio)
+    if bool(args.room) != bool(args.studio):
+        parser.error('Supply both photographic EXRs, or omit both to generate just the softbox studio.')
+    if args.room:
+        pack('room', load_capture(args.room, 'room'))
+        pack('studio', load_capture(args.studio, 'studio'))
+    pack('softbox', softbox_studio())

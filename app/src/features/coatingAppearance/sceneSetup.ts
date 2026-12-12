@@ -1,12 +1,14 @@
 import { defaultAppearanceSettings, type AppearanceSettings } from './renderer.js';
-import { defaultAppearanceView } from './camera.js';
+import { defaultAppearanceView, softboxView } from './camera.js';
 
-const studio = defaultAppearanceSettings;
+const { sampleTiltDeg, lampAzimuthDeg, lampElevationDeg, lampIntensity, exposureEv } = defaultAppearanceSettings;
 const poses = {
-    studio: { ...defaultAppearanceView, surround: 'studio', sampleTiltDeg: studio.sampleTiltDeg,
-        lampAzimuthDeg: studio.lampAzimuthDeg, lampElevationDeg: studio.lampElevationDeg },
+    softbox: { ...softboxView, surround: 'softbox', sampleTiltDeg,
+        lampAzimuthDeg, lampElevationDeg, lampIntensity, exposureEv },
+    studio: { ...defaultAppearanceView, surround: 'studio', sampleTiltDeg: 18,
+        lampAzimuthDeg: 16, lampElevationDeg: 29, lampIntensity: 4.2, exposureEv: 0 },
     overhead: { ...defaultAppearanceView, surround: 'room', sampleTiltDeg: 60, yawDeg: 0, pitchDeg: 40,
-        lampAzimuthDeg: 0, lampElevationDeg: 80 },
+        lampAzimuthDeg: 0, lampElevationDeg: 80, lampIntensity: 4.2, exposureEv: 0 },
 } as const;
 type Preset = keyof typeof poses;
 export type SceneSetup = Preset | 'custom';

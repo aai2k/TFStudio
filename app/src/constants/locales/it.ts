@@ -132,6 +132,7 @@ const locale: LocaleShape<typeof en> = {
     panoramaReadError: "Impossibile leggere il panorama. Verifica che il file sia integro.",
     room: "Stanza",
     studio: "Studio",
+    softbox: "Studio con softbox",
     dark: "Scuro",
     lampAzimuth: "Azimut lampada",
     lampElevation: "Elevazione lampada",

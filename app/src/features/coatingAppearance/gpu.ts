@@ -159,10 +159,10 @@ function setupScene(gl: GL, { location }: GpuProgram, scene: AppearanceScene, qu
     const s = scene.settings;
     const missing = 3;
     const modes = scene.environment
-        ? { dark: 0, studio: 1, room: 2, customRoom: 4, panorama: 5 }
-        : { dark: 0, studio: missing, room: missing, customRoom: 4, panorama: missing };
+        ? { dark: 0, studio: 1, room: 2, customRoom: 4, panorama: 5, softbox: 5 }
+        : { dark: 0, studio: missing, room: missing, customRoom: 4, panorama: missing, softbox: missing };
     gl.uniform1i(location('uSurround'), modes[s.surround]);
-    gl.uniform1i(location('uPanelMode'), { dark: 0, studio: 1, room: 2, panorama: 2, customRoom: 2 }[s.surround]);
+    gl.uniform1i(location('uPanelMode'), { dark: 0, studio: 1, room: 2, panorama: 2, customRoom: 2, softbox: 2 }[s.surround]);
     if (s.surround === 'customRoom') {
         gl.uniform3f(location('uRoomWalls'), ...linearRoomColor(s.roomColors.walls));
         gl.uniform3f(location('uRoomFloor'), ...linearRoomColor(s.roomColors.floor));

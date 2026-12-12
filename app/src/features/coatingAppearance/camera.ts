@@ -12,6 +12,8 @@ export const defaultAppearanceView: AppearanceView = {
     yawDeg: -30, pitchDeg: 14, rollDeg: 0, zoom: 1.04, panX: 0, panY: 0,
 };
 
+export const softboxView = { ...defaultAppearanceView, yawDeg: -37, pitchDeg: -33, rollDeg: -56 };
+
 export const appearanceZoomLimits = { min: .1, max: 50 } as const;
 const clampAppearanceZoom = (value: number) =>
     Math.max(appearanceZoomLimits.min, Math.min(appearanceZoomLimits.max, value));

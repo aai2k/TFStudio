@@ -129,6 +129,7 @@ export default {
     panoramaReadError: "Could not read the panorama. Check that the file is intact.",
     room: "Room",
     studio: "Studio",
+    softbox: "Softbox studio",
     dark: "Dark",
     lampAzimuth: "Lamp azimuth",
     lampElevation: "Lamp elevation",

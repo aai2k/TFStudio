@@ -49,6 +49,8 @@ Plates and lenses start with the design's front and rear stacks. For a STEP part
 
 **Import light spectrum…** accepts two unquoted columns in CSV, TSV, TXT or DAT, separated by commas, tabs, spaces or semicolons. Give distinct positive wavelengths covering 380–780 nm, followed by nonnegative relative power. Wavelengths default to nm. For µm, use a column heading such as `wavelength_um`. Importing the same filename again replaces its spectrum.
 
+New scenes open in **Softbox studio**. Four softboxes light the sample against a charcoal background. The preset uses −0.6 EV and leaves the separate lamp off. Choose another **Scene setup** under **Lighting** to change it.
+
 **Surround** supplies directional light seen in reflections and through the glass. **Custom room** sets the colors of the walls, floor and ceiling. **Panorama** accepts a 2:1 equirectangular Radiance HDR, PNG, JPEG or WebP image up to 4096 × 2048 pixels and 40 MiB. HDR preserves bright lights above display white. **Picture behind glass** places a flat image behind the sample and can be used with any surround.
 
 ### Camera and rendering

@@ -192,7 +192,9 @@ describe('Coating Appearance window', () => {
         const first = mount();
         click(w.lighting);
         const setup = () => screen.getByLabelText<HTMLSelectElement>(w.sceneSetup);
-        expect(setup().selectedOptions[0]?.value).toBe('studio');
+        expect(setup().value).toBe('softbox');
+        expect(screen.getByLabelText<HTMLSelectElement>(w.surround).value).toBe('softbox');
+        expect(screen.getByLabelText<HTMLInputElement>(w.lampIntensity).value).toBe('0');
         expect(screen.getByRole<HTMLOptionElement>('option', { name: w.customSetup }).disabled).toBe(false);
         select(w.sceneSetup, 'custom');
         expect(setup().value).toBe('custom');
