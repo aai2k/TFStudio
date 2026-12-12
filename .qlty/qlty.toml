@@ -9,6 +9,7 @@ exclude_patterns = [
   "**/constants/locales/??.*",
   "**/materials/builtinRiiData.*",
   "**/coatingLibrary/builtin/**",
+  "app/src-tauri/script-runtime/source/javascript/objects.mjs", # Bundled by app/scripts/vendor-script-clients.mjs
   "docs-site/**",
   "tools/**",
 ]
