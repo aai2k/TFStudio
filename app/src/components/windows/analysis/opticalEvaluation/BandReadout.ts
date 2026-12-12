@@ -149,7 +149,7 @@ export function BandReadout({ c, data, columns, views, band, limits, open, ready
     return h(BandWindow, { open, title: words.measure, settingsLabel: words.fields, closeLabel: t.materialResolution.close,
         settings, toggleSettings, working: pending ? t.windowChrome.working : undefined,
         close: () => { setSettings(false); close(); } },
-        h(BandRange, { band, limits, onChange: onBand, words, unit, spectralUnit }),
+        h(BandRange, { c, band, limits, onChange: onBand, words, unit, spectralUnit }),
         h('div', { className: 'oe-band-row' }, h('label', { htmlFor: curveId }, words.curve),
             h('select', { id: curveId, className: 'oe-band-curve', disabled: !column,
                 value: column ? columnId(column) : '',

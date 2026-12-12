@@ -225,7 +225,7 @@ export function sidePadding(style: CSSProperties | undefined, right?: number) {
 // pointer is over it and the text moved clear of them. A press on an arrow
 // keeps the focus in the field, or puts it there, so a half-typed entry steps
 // from what is typed and the wheel steps the field next.
-function SpinInput({ input, onStep, c }: { input: ReturnType<typeof useField>['props']; onStep: (direction: number, modifiers: StepModifiers) => void; c: Palette }) {
+export function SpinInput({ input, onStep, c }: { input: ReturnType<typeof useField>['props']; onStep: (direction: number, modifiers: StepModifiers) => void; c: Palette }) {
     const [hover, setHover] = useState(false);
     const shown = hover && !input.disabled;
     const { stepUp, stepDown } = getLocale(getCurrentLocale()).numberField;

@@ -1,4 +1,9 @@
-import { expect, it } from 'vitest';
+import { fireEvent, render, within } from '@testing-library/react';
+import { createElement as h } from 'react';
+import { expect, it, vi } from 'vitest';
+import { getPalette } from '../../../../constants/colorPalettes.js';
+import en from '../../../../constants/locales/en.js';
+import { BandRange } from './BandFields.js';
 import { bandRangeText, bracketExtrema, crossingWidth, parseBand, parseLevels } from './bandMeasurements.js';
 
 it('brackets each turning point once and leaves out gaps and one-sided endpoints', () => {
@@ -43,4 +48,20 @@ it('reads relative and absolute levels without silently clamping an entry', () =
     expect(parseLevels('0.5,', false)).toBeNull();
     expect(parseLevels('1.01', false)).toBeNull();
     expect(parseLevels('100.1', true)).toBeNull();
+});
+
+it('steps a measurement endpoint up to the plot limit and preserves the other endpoint', () => {
+    const words = en.opticalEval.measurement;
+    const onChange = vi.fn();
+    const view = render(h(BandRange, {
+        c: getPalette(), band: [405, 700.001], limits: [400, 800], words, unit: en.units.nm, spectralUnit: 'nm', onChange,
+    }));
+    const range = within(view.container);
+    const start = range.getByRole('textbox', { name: words.start });
+    fireEvent.mouseEnter(start);
+    const down = range.getByRole('button', { name: en.numberField.stepDown });
+    fireEvent.pointerDown(down, { button: 0 });
+    fireEvent.pointerUp(down);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([400, 700.001]);
+    view.unmount();
 });
