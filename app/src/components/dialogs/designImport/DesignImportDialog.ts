@@ -32,9 +32,11 @@ import { resolveEvalMode } from '../../../utils/physics/optimizer.js';
 import { MaterialPicker } from '../../ui/MaterialPicker.js';
 import { disposeChart, drawChart, useChartTeardown } from '../../ui/plotSurface.js';
 import { axisTooltip, cartesianOption, horizontalLegend, lineSeries, valueAxis } from '../../ui/chartOptions.js';
-import { cell, headCell, fieldStyle } from '../../ui/importDialogUI.js';
-import { smallBtn, catTabStyle, formatNm } from '../../windows/design/materialEditor/materialEditorUI.js';
-import type { CSSProperties, Dispatch, SetStateAction, ReactNode, ChangeEvent } from 'react';
+import { cell, headCell, ImportFrame } from '../../ui/importDialogUI.js';
+import { ActionButton, ChoiceGroup, FieldLabel, SelectField } from '../../windows/analysis/chrome/controls.js';
+import { Checkbox } from '../../ui/Checkbox.js';
+import { formatNm } from '../../windows/design/materialEditor/materialEditorUI.js';
+import type { Dispatch, SetStateAction, ReactNode } from 'react';
 import type { EChartsType } from 'echarts';
 import type { useAppSettings } from '../../../hooks/useAppSettings.js';
 import type { useProjectTree } from '../../../hooks/useProjectTree.js';
@@ -83,9 +85,9 @@ function renderList({ items, errors, current, excluded, toggle, setCurrent, mapp
     return h('div', { style: { flex: '0 0 40%', minWidth: 0, overflow: 'auto', borderRight: `1px solid ${c.border}` } },
         h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12, tableLayout: 'fixed' } },
             h('thead', null, h('tr', null,
-                headCell('', c, { width: 26 }),
+                headCell('', c, { width: 34 }),
                 headCell(di.colDesign, c),
-                headCell(di.colProgram, c, { width: 110 }),
+                headCell(di.colProgram, c, { width: 128 }),
                 headCell(di.colLayers, c, { width: 52, textAlign: 'right' }),
                 headCell(di.colMaterials, c, { width: 96 })
             )),
@@ -97,8 +99,8 @@ function renderList({ items, errors, current, excluded, toggle, setCurrent, mapp
                     onClick: () => setCurrent(entry.fileIndex),
                     style: { cursor: 'pointer', backgroundColor: current === entry ? c.accent + '22' : 'transparent', color: off ? c.textDim : c.text },
                 },
-                    cell(h('input', { type: 'checkbox', checked: !off, onClick: e => e.stopPropagation(), onChange: () => toggle(entry.fileIndex) })),
-                    cell(entry.item.name, { title: entry.file } as CSSProperties),
+                    cell(h(Checkbox, { c, 'aria-label': entry.item.name, checked: !off, onClick: e => e.stopPropagation(), onChange: () => toggle(entry.fileIndex) })),
+                    cell(entry.item.name, { whiteSpace: 'normal' }, entry.file),
                     cell((di.programName as Record<string, string>)[entry.program]),
                     cell(entry.item.front.length + entry.item.back.length, { textAlign: 'right' }),
                     cell(missing ? di.materialsMissing(missing) : di.materialsOk, { color: missing ? WARNING_COLOR : c.textDim })
@@ -124,7 +126,7 @@ function stackTable({ title, side, sourceLayers, builtLayers }: { title: string;
         if (layer.locked) inFile.push(di.locked);
         return h('tr', { key: i },
             cell(number, { color: c.textDim, textAlign: 'right' }),
-            cell(layer.material, { title: built ? materialLabel(built.material) : '' } as CSSProperties),
+            cell(layer.material, undefined, built ? materialLabel(built.material) : ''),
             cell(built ? formatNm(built.thickness!) : '', { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }),
             cell(inFile.join(', '), { color: c.textDim })
         );
@@ -133,7 +135,7 @@ function stackTable({ title, side, sourceLayers, builtLayers }: { title: string;
         sectionTitle(title, c),
         h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12, tableLayout: 'fixed' } },
             h('thead', null, h('tr', null,
-                headCell(di.colLayer, c, { width: 34, textAlign: 'right' }),
+                headCell(di.colLayer, c, { width: 48, textAlign: 'right' }),
                 headCell(di.colMaterial, c),
                 headCell(di.colThickness, c, { width: 110, textAlign: 'right' }),
                 headCell(di.colSource, c, { width: 150 })
@@ -207,7 +209,7 @@ function materialsTable({ entry, names, mapping, setMapping, di, t, c }: { entry
             ), { overflow: 'visible' }),
             cell(h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
                 h('span', null, status),
-                id && defined && h('button', { onClick: () => release(key), style: smallBtn(c), title: di.useFileDefinition }, '↺'),
+                id && defined && h(ActionButton, { c, onClick: () => release(key), title: di.useFileDefinition, label: '↺' }),
                 // Differing at the precision shown is the whole signal; no
                 // threshold decides it and nothing is rejected on it.
                 pair && h('span', {
@@ -413,62 +415,26 @@ export function DesignImportDialog({ fileImport, setFileImport, folders, default
         }
     };
 
-    const unitSwitch = (program: keyof typeof units, label: string, options: [string, string][]) => h('div', { style: { display: 'flex', alignItems: 'center', gap: 4 } },
-        h('span', { style: { fontSize: 11, color: c.textDim, marginRight: 2 } }, label),
-        options.map(([value, text]) => h('button', {
-            key: value, onClick: () => setUnit(program, value), style: catTabStyle(units[program] === value, c),
-        }, text))
-    );
-
-    const header = h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderBottom: `1px solid ${c.border}`, flexShrink: 0 } },
-        h('span', { style: { fontSize: 14, fontWeight: 600 } }, di.title),
-        h('span', { style: { fontSize: 11, color: c.textDim } }, di.summary(items.length, errors.length)),
-        pickError && h('span', { style: { fontSize: 11, color: '#e74c3c' } }, di.error(pickError)),
-        h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 6 } },
-            h('button', { onClick: addFiles, style: smallBtn(c) }, di.addFiles),
-            programs.has('macleod') && h('button', { onClick: pickMacleodDatabase, style: smallBtn(c), title: di.pickMacleodDatabaseTip }, di.pickMacleodDatabase),
-            h('button', { onClick: () => setExcluded(new Set()), style: smallBtn(c) }, di.selectAll),
-            h('button', { onClick: () => setExcluded(new Set(items.map(entry => entry.fileIndex))), style: smallBtn(c) }, di.selectNone)
-        )
-    );
-
-    const canImport = selected.length > 0 && !!folderId;
-    const footer = h('div', { style: { display: 'flex', alignItems: 'center', gap: 14, padding: '8px 12px', borderTop: `1px solid ${c.border}`, flexWrap: 'wrap', flexShrink: 0 } },
-        programs.has('tfcalc') && unitSwitch('tfcalc', di.unitTfcalc, [['auto', di.unitAuto], ['nm', t.units.nm], ['um', t.units.um]]),
-        h('div', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 } },
-            h('span', { style: { fontSize: 11, color: c.textDim } }, di.into),
-            folders.length
-                ? h('select', { value: folderId, onChange: (e: ChangeEvent<HTMLSelectElement>) => setFolderId(e.target.value), style: fieldStyle(c) },
-                    // Named by path: two folders under different parents can
-                    // share a name.
-                    folders.map(folder => h('option', { key: folder.id, value: folder.id }, folder.id)))
-                : h('span', { style: { fontSize: 11, color: WARNING_COLOR } }, di.noFolder),
-            h('button', { onClick: () => setFileImport(null), style: smallBtn(c) }, di.cancel),
-            h('button', {
-                onClick: () => onCommit(selected.map(b => b.design), folderId),
-                disabled: !canImport,
-                style: smallBtn(c, { backgroundColor: c.accent, color: '#fff', borderColor: c.accent, opacity: canImport ? 1 : 0.5 }),
-            }, di.importButton(selected.length))
-        )
-    );
-
-    return h('div', {
-        style: { position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+    const unitsControl = programs.has('tfcalc') && h(ChoiceGroup, { c, label: di.unitTfcalc, activeId: units.tfcalc ?? 'auto',
+        onSelect: value => setUnit('tfcalc', value),
+        items: [{ id: 'auto', label: di.unitAuto }, { id: 'nm', label: t.units.nm }, { id: 'um', label: t.units.um }] });
+    return h(ImportFrame, { c, title: di.title, summary: di.summary(items.length, errors.length), error: pickError && di.error(pickError),
+        actions: h(Fragment, null,
+            h(ActionButton, { c, label: di.addFiles, onClick: addFiles }),
+            programs.has('macleod') && h(ActionButton, { c, label: di.pickMacleodDatabase, title: di.pickMacleodDatabaseTip, onClick: pickMacleodDatabase })),
+        selection: h(Fragment, null,
+            h(ActionButton, { c, label: di.selectAll, onClick: () => setExcluded(new Set()) }),
+            h(ActionButton, { c, label: di.selectNone, onClick: () => setExcluded(new Set(items.map(entry => entry.fileIndex))) })),
+        units: unitsControl,
+        destination: h('label', null, h(FieldLabel, { c }, di.into), folders.length
+            ? h(SelectField, { c, value: folderId, ariaLabel: di.into, onChange: setFolderId, options: folders.map(folder => ({ id: folder.id, label: folder.id })) })
+            : h('span', { style: { color: WARNING_COLOR } }, di.noFolder)),
+        cancelLabel: di.cancel, onCancel: () => setFileImport(null), importLabel: di.importButton(selected.length),
+        onImport: () => onCommit(selected.map(b => b.design), folderId), disabled: !selected.length || !folderId,
     },
-        h('div', {
-            style: { width: 'min(1000px, 94vw)', height: 'min(680px, 92vh)', display: 'flex', flexDirection: 'column',
-                     background: c.panel, border: `1px solid ${c.border}`, borderRadius: 6, boxShadow: '0 6px 24px rgba(0,0,0,0.4)',
-                     color: c.text, fontSize: 12, overflow: 'hidden' }
-        },
-            header,
-            h('div', { style: { flex: 1, display: 'flex', minHeight: 0 } },
-                renderList({ items, errors, current: currentEntry, excluded, toggle, setCurrent, mapping, di, c }),
-                h('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
-                    renderPreview({ built: currentBuilt, names, mapping, setMapping, di, t, c }),
-                    h(SpectrumPanel, { built: currentBuilt, di, c, lambdaAxis: t.spectralAxis.lambdaShort })
-                )
-            ),
-            footer
-        )
-    );
+        renderList({ items, errors, current: currentEntry, excluded, toggle, setCurrent, mapping, di, c }),
+        h('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
+            renderPreview({ built: currentBuilt, names, mapping, setMapping, di, t, c }),
+            h(SpectrumPanel, { built: currentBuilt, di, c, lambdaAxis: t.spectralAxis.lambdaShort })
+        ));
 }

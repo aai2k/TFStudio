@@ -96,10 +96,10 @@ export function valueOptions<T extends string | number>(values: readonly T[], la
  *
  *   options  [{ id, label }]
  */
-export function SelectField({ value, onChange, options, c, width, title, disabled }: { value: string | number; onChange: (value: string) => void; options: readonly { id: string | number; label: ReactNode }[]; c: Pick<Palette, 'field' | 'text' | 'border'>; width?: CSSProperties['width']; title?: string; disabled?: boolean }) {
+export function SelectField({ value, onChange, options, c, width, title, ariaLabel, disabled }: { value: string | number; onChange: (value: string) => void; options: readonly { id: string | number; label: ReactNode }[]; c: Pick<Palette, 'field' | 'text' | 'border'>; width?: CSSProperties['width']; title?: string; ariaLabel?: string; disabled?: boolean }) {
     const chosen = options.find(option => String(option.id) === String(value))?.label;
     return h('select', {
-        value, title: title ?? (typeof chosen === 'string' ? chosen : undefined), disabled,
+        value, 'aria-label': ariaLabel, title: title ?? (typeof chosen === 'string' ? chosen : undefined), disabled,
         onChange: (event: ChangeEvent<HTMLSelectElement>) => onChange(event.target.value),
         style: {
             height: 24, width, backgroundColor: c.field, color: c.text,

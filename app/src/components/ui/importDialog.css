@@ -1,0 +1,24 @@
+.tf-import-toolbar, .tf-import-units, .tf-import-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.tf-import-toolbar { padding-bottom: 10px; }
+.tf-import-end { margin-inline-start: auto; }
+.tf-import-panes {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid;
+    border-radius: 5px;
+}
+.tf-import-units:not(:empty) { padding-top: 10px; }
+.tf-import-group label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.tf-import-group select { max-width: min(250px, 48vw); }
+@media (max-width: 740px) {
+    .tf-import-panes { flex-direction: column; }
+    .tf-import-panes > :first-child { flex: 0 1 32% !important; border-right: 0 !important; border-bottom: 1px solid var(--tf-border); }
+}

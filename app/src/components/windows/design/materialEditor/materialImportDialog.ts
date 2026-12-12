@@ -18,8 +18,11 @@ import { TFCALC_N_FORMULAS, TFCALC_K_FORMULAS } from '../../../../utils/material
 import { MACLEOD_N_MODELS } from '../../../../utils/materials/macleodParser.js';
 import { sampleReadOnlyChart, readOnlyFormulaBlock, readOnlyNkTable } from './materialEditorReadOnly.js';
 import { clearMaterialChart } from './materialChart.js';
-import { smallBtn, catTabStyle, formatNm } from './materialEditorUI.js';
-import { cell, headCell, fieldStyle } from '../../../ui/importDialogUI.js';
+import { Checkbox } from '../../../ui/Checkbox.js';
+import { ActionButton, ChoiceGroup, FieldLabel, SelectField } from '../../analysis/chrome/controls.js';
+import type { Palette } from '../../../../constants/colorPalettes.js';
+import { formatNm } from './materialEditorUI.js';
+import { cell, headCell, fieldStyle, ImportFrame } from '../../../ui/importDialogUI.js';
 import type { RefObject } from 'react';
 import type en from '../../../../constants/locales/en.js';
 import type { Catalog } from '../../../../utils/materials/catalogManager/state.js';
@@ -70,7 +73,7 @@ function renderList({ items, errors, currentItem, excluded, toggle, setCurrent, 
     return h('div', { style: { flex: '1 1 55%', minWidth: 0, overflow: 'auto', borderRight: `1px solid ${c.border}` } },
         h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 12, tableLayout: 'fixed' } },
             h('thead', null, h('tr', null,
-                headCell('', c, { width: 26 }),
+                headCell('', c, { width: 34 }),
                 headCell(me.importColMaterial, c),
                 headCell(me.importColProgram, c, { width: 120 }),
                 headCell(me.importColType, c),
@@ -83,12 +86,12 @@ function renderList({ items, errors, currentItem, excluded, toggle, setCurrent, 
                     onClick: () => setCurrent(item.fileIndex),
                     style: { cursor: 'pointer', backgroundColor: currentItem === item ? c.accent + '22' : 'transparent', color: off ? c.textDim : c.text },
                 },
-                    cell(h('input', {
-                        type: 'checkbox', checked: !off,
+                    cell(h(Checkbox, {
+                        c, 'aria-label': item.entry.name, checked: !off,
                         onClick: e => e.stopPropagation(),
                         onChange: () => toggle(item.fileIndex),
                     })),
-                    cell(item.entry.name, { title: item.file } as unknown as Parameters<typeof cell>[1]),
+                    cell(item.entry.name, { whiteSpace: 'normal' }, item.file),
                     cell(me.importProgramName[item.program]),
                     cell(typeCell(item, me)),
                     cell(item.entry.group)
@@ -132,7 +135,7 @@ function renderPreview({ currentItem, sampled, chartRef, me, units, c }: { curre
     );
 }
 
-export function MaterialImportDialog({ fileImport, setFileImport, catalogs, onCommit, me, unitSymbols, c }: { fileImport: ImportState; setFileImport: (state: ImportState | null) => void; catalogs: Catalog[]; onCommit: (id: string, entries: Entry[], name: string) => void; me: Words; unitSymbols: typeof en.units; c: EditorColors }) {
+export function MaterialImportDialog({ fileImport, setFileImport, catalogs, onCommit, me, unitSymbols, c }: { fileImport: ImportState; setFileImport: (state: ImportState | null) => void; catalogs: Catalog[]; onCommit: (id: string, entries: Entry[], name: string) => void; me: Words; unitSymbols: typeof en.units; c: Palette }) {
     const { files, units } = fileImport;
     const parsed = useMemo(() => parseMaterialFiles(files, units) as unknown as Parsed, [files, units]);
     const [excluded, setExcluded] = useState(() => new Set<number>());
@@ -182,63 +185,27 @@ export function MaterialImportDialog({ fileImport, setFileImport, catalogs, onCo
         }
     };
 
-    const unitSwitch = (program: keyof ImportState['units'], label: string, options: string[][]) => h('div', { style: { display: 'flex', alignItems: 'center', gap: 4 } },
-        h('span', { style: { fontSize: 11, color: c.textDim, marginRight: 2 } }, label),
-        options.map(([value, text]) => h('button', {
-            key: value, onClick: () => setUnit(program, value!), style: catTabStyle(units[program] === value, c),
-        }, text))
-    );
-
-    const header = h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderBottom: `1px solid ${c.border}`, flexShrink: 0 } },
-        h('span', { style: { fontSize: 14, fontWeight: 600 } }, me.importDialogTitle),
-        h('span', { style: { fontSize: 11, color: c.textDim } }, me.importDialogSummary(items.length, errors.length)),
-        pickError && h('span', { style: { fontSize: 11, color: '#e74c3c' } }, me.importError(pickError)),
-        h('div', { style: { marginLeft: 'auto', display: 'flex', gap: 6 } },
-            h('button', { onClick: addFiles, style: smallBtn(c) }, me.importAddFiles),
-            h('button', { onClick: () => setExcluded(new Set()), style: smallBtn(c) }, me.importSelectAll),
-            h('button', { onClick: () => setExcluded(new Set(items.map(item => item.fileIndex))), style: smallBtn(c) }, me.importSelectNone)
-        )
-    );
-
-    const footer = h('div', { style: { display: 'flex', alignItems: 'center', gap: 14, padding: '8px 12px', borderTop: `1px solid ${c.border}`, flexWrap: 'wrap', flexShrink: 0 } },
-        programs.has('tfcalc') && unitSwitch('tfcalc', me.importUnitTfcalc, [['nm', unitSymbols.nm], ['um', unitSymbols.um]]),
-        programs.has('macleod') && unitSwitch('macleod', me.importUnitMacleod, [['auto', me.importUnitAuto], ['nm', unitSymbols.nm], ['um', unitSymbols.um]]),
-        h('div', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8 } },
-            h('span', { style: { fontSize: 11, color: c.textDim } }, me.importInto),
-            h('select', { value: target, onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setTarget(e.target.value), style: fieldStyle(c) },
-                userCatalogs.map(cat => h('option', { key: cat.id, value: cat.id }, cat.name)),
-                h('option', { value: '__new__' }, me.importTargetNew)
-            ),
-            target === '__new__' && h('input', {
-                value: newName,
-                onChange: e => setNewName(e.target.value),
-                placeholder: me.importNewCatalogName,
-                title: me.importNewCatalogName,
-                style: { ...fieldStyle(c), width: 180 },
-            }),
-            h('button', { onClick: () => setFileImport(null), style: smallBtn(c) }, me.importCancel),
-            h('button', {
-                onClick: () => onCommit(target, selectedEntries, newName.trim() || me.importedCatalogDefault),
-                disabled: selectedEntries.length === 0,
-                style: smallBtn(c, { backgroundColor: c.accent, color: '#fff', borderColor: c.accent, opacity: selectedEntries.length ? 1 : 0.5 }),
-            }, me.importButton(selectedEntries.length))
-        )
-    );
-
-    return h('div', {
-        style: { position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }
+    const unitOptions = [{ id: 'nm', label: unitSymbols.nm }, { id: 'um', label: unitSymbols.um }];
+    return h(ImportFrame, { c, title: me.importDialogTitle, summary: me.importDialogSummary(items.length, errors.length),
+        error: pickError && me.importError(pickError),
+        actions: h(ActionButton, { c, label: me.importAddFiles, onClick: addFiles }),
+        selection: h(React.Fragment, null,
+            h(ActionButton, { c, label: me.importSelectAll, onClick: () => setExcluded(new Set()) }),
+            h(ActionButton, { c, label: me.importSelectNone, onClick: () => setExcluded(new Set(items.map(item => item.fileIndex))) })),
+        units: h(React.Fragment, null,
+            programs.has('tfcalc') && h(ChoiceGroup, { c, label: me.importUnitTfcalc, activeId: units.tfcalc ?? 'nm',
+                onSelect: value => setUnit('tfcalc', value), items: unitOptions }),
+            programs.has('macleod') && h(ChoiceGroup, { c, label: me.importUnitMacleod, activeId: units.macleod ?? 'auto',
+                onSelect: value => setUnit('macleod', value), items: [{ id: 'auto', label: me.importUnitAuto }, ...unitOptions] })),
+        destination: h(React.Fragment, null,
+            h('label', null, h(FieldLabel, { c }, me.importInto),
+                h(SelectField, { c, ariaLabel: me.importInto, value: target, onChange: setTarget,
+                    options: [...userCatalogs.map(cat => ({ id: cat.id, label: cat.name })), { id: '__new__', label: me.importTargetNew }] })),
+            target === '__new__' && h('input', { value: newName, onChange: e => setNewName(e.target.value),
+                placeholder: me.importNewCatalogName, 'aria-label': me.importNewCatalogName, style: fieldStyle(c) })),
+        cancelLabel: me.importCancel, onCancel: () => setFileImport(null), importLabel: me.importButton(selectedEntries.length),
+        onImport: () => onCommit(target, selectedEntries, newName.trim() || me.importedCatalogDefault), disabled: !selectedEntries.length,
     },
-        h('div', {
-            style: { width: 'min(940px, 94vw)', height: 'min(620px, 90vh)', display: 'flex', flexDirection: 'column',
-                     background: c.panel, border: `1px solid ${c.border}`, borderRadius: 6, boxShadow: '0 6px 24px rgba(0,0,0,0.4)',
-                     color: c.text, fontSize: 12, overflow: 'hidden' }
-        },
-            header,
-            h('div', { style: { flex: 1, display: 'flex', minHeight: 0 } },
-                renderList({ items, errors, currentItem, excluded, toggle, setCurrent, me, c }),
-                renderPreview({ currentItem, sampled, chartRef, me, units: unitSymbols, c })
-            ),
-            footer
-        )
-    );
+        renderList({ items, errors, currentItem, excluded, toggle, setCurrent, me, c }),
+        renderPreview({ currentItem, sampled, chartRef, me, units: unitSymbols, c }));
 }
