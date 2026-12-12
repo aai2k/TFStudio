@@ -37,6 +37,12 @@
 .appearance-field select, .appearance-field input { width: 100%; min-width: 0; height: 24px; padding: 0 5px;
     color: var(--ap-text); background: var(--ap-field); border: 1px solid var(--ap-edge); border-radius: 3px; font: 11px system-ui, sans-serif; }
 .appearance-field input { text-align: right; }
+.appearance-field > label { overflow-wrap: anywhere; }
+.appearance-coating-choice { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.appearance-coating-choice select { flex: 1; text-overflow: ellipsis; }
+.appearance-coating-choice button { display: grid; place-items: center; flex: 0 0 24px; height: 24px; padding: 0;
+    border: 1px solid var(--ap-edge); border-radius: 4px; color: var(--ap-text); background: var(--ap-panel); cursor: pointer; }
+.appearance-coating-choice button:hover { background: color-mix(in srgb, var(--ap-accent) 10%, var(--ap-panel)); }
 .appearance-material { align-items: baseline; }
 .appearance-material strong { overflow-wrap: anywhere; }
 .appearance-file { position: relative; justify-content: center; }

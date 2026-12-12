@@ -17,7 +17,7 @@ type Props = {
     onApply: (selection: CoatingSource) => void; onCancel: () => void;
 };
 
-function sourceTab(source?: CoatingSource): ChooserTab | undefined {
+export function coatingSourceTab(source?: CoatingSource): ChooserTab | undefined {
     if (source?.kind === 'builtin' || source?.kind === 'user') return 'library';
     if (source?.kind === 'project' || source?.kind === 'file') return 'designs';
     return undefined;
@@ -31,7 +31,7 @@ function useChooser(props: Props) {
     const [side, setSide] = useState<CoatingSide>(current?.side ?? 'front');
     const [query, setQuery] = useState('');
     const [openedFile, setOpenedFile] = useState('');
-    const [staged, stage] = useState(sourceTab(current) === initialTab ? initialId : undefined);
+    const [staged, stage] = useState(coatingSourceTab(current) === initialTab ? initialId : undefined);
     const { loadLibrary } = catalog;
     useEffect(() => { if (tab === 'library') loadLibrary(); }, [tab, loadLibrary]);
     const id = tab === 'designs' && staged ? staged.slice(0, staged.lastIndexOf('/') + 1) + side : staged;

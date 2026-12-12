@@ -30,6 +30,7 @@ const locale: LocaleShape<typeof en> = {
     customSetup: "Personalizzata",
     browseLibrary: "Sfoglia la libreria…",
     browseDesigns: "Scegli un progetto TFS…",
+    previewOrChangeCoating: "Visualizza o cambia rivestimento",
     metals: "Metalli",
     polymers: "Polimeri",
     semiconductors: "Semiconduttori",

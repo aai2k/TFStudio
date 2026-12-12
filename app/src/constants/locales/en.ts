@@ -27,6 +27,7 @@ export default {
     customSetup: "Custom",
     browseLibrary: "Browse coating library…",
     browseDesigns: "Choose TFS design…",
+    previewOrChangeCoating: "Preview or change coating",
     metals: "Metals",
     polymers: "Polymers",
     semiconductors: "Semiconductors",

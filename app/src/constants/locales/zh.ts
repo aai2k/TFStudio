@@ -29,6 +29,7 @@ const locale: LocaleShape<typeof en> = {
     customSetup: "自定义",
     browseLibrary: "浏览膜系库…",
     browseDesigns: "选择 TFS 设计…",
+    previewOrChangeCoating: "预览或更换膜系",
     metals: "金属",
     polymers: "聚合物",
     semiconductors: "半导体",

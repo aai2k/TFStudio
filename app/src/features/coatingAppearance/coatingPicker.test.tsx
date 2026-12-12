@@ -27,7 +27,7 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-function mount(sources: CoatingSource[] = [], useControls = false) {
+function mount(sources: CoatingSource[] = [], useControls = false, value: string | null = 'bare') {
     const assign = vi.fn();
     const files = [source('file/f/front','Lens','file','front'), source('file/f/back','Lens','file','back')];
     const catalog = { sources, getSource: (id: string) => id.startsWith(row.id + '/')
@@ -37,7 +37,7 @@ function mount(sources: CoatingSource[] = [], useControls = false) {
     const props = { t: en, c: getPalette(), catalog, assign };
     render(useControls ? <CoatingControls {...props} cad={null} assignments={{}}
         media={{ incidentMedium: 'Air', exitMedium: 'H2O' }} blackBacking/>
-        : <CoatingPicker {...props} label={w.rearFace} value="bare"/>);
+        : <CoatingPicker {...props} label={w.rearFace} value={value}/>);
     const trigger = screen.getByLabelText(w.rearFace) as HTMLSelectElement;
     const open = (id: string) => fireEvent.change(trigger, {target: {value: id}});
     return { assign, catalog, trigger, open };
@@ -47,6 +47,7 @@ it('keeps the face menu short and pages library names without resolving coatings
     const n = 50_000;
     const { assign, catalog, trigger, open } = mount(Array.from({ length: n }, (_, i) => source('user/' + i, 'Mirror ' + i, 'user')));
     expect(trigger.options).toHaveLength(6);
+    expect(screen.queryByTitle(w.previewOrChangeCoating)).toBeNull();
     expect(catalog.loadLibrary).not.toHaveBeenCalled();
     open('library');
     expect(catalog.loadLibrary).toHaveBeenCalledOnce();
@@ -61,6 +62,35 @@ it('keeps the face menu short and pages library names without resolving coatings
     expect(dialog.getByText('user/49999').tagName).toBe('OUTPUT');
     fireEvent.click(dialog.getByRole('button', {name: en.coatingLibrary.apply}));
     expect(assign).toHaveBeenCalledWith('user/49999');
+});
+
+it.each([
+    source('builtin/b', 'Built-in mirror', 'builtin'),
+    source('user/u', 'My mirror', 'user'),
+    source(projectCoatingId(row, 'back'), 'Mirror', 'project', 'back'),
+    source('file/f/back', 'Imported mirror', 'file', 'back'),
+])('reopens the assigned $kind coating with its stack already previewed', assigned => {
+    const { assign, trigger } = mount([assigned], false, assigned.id);
+    const reopen = screen.getByRole('button', { name: `${w.previewOrChangeCoating} (${w.rearFace})` });
+    fireEvent.click(reopen);
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(assigned.id).tagName).toBe('OUTPUT');
+    fireEvent.click(dialog.getByRole('button', { name: en.riiDatabase.cancel }));
+    expect(trigger.value).toBe(assigned.id);
+    expect(assign).not.toHaveBeenCalled();
+});
+
+it('allows replacing the previewed library assignment with a project stack', () => {
+    const assigned = source('user/u', 'My mirror', 'user');
+    const { assign } = mount([assigned], false, assigned.id);
+    fireEvent.click(screen.getByTitle(w.previewOrChangeCoating));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: chooser.tfsDesigns }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Mirror Optics/A' }));
+    expect(assign).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole('button', { name: en.coatingLibrary.apply }));
+    expect(assign).toHaveBeenCalledWith(projectCoatingId(row, 'front'));
+    expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('assigns the bare ground-glass finish to the chosen face directly', () => {

@@ -29,6 +29,7 @@ const locale: LocaleShape<typeof en> = {
     customSetup: "Пользовательское",
     browseLibrary: "Выбрать из библиотеки…",
     browseDesigns: "Выбрать проект TFS…",
+    previewOrChangeCoating: "Посмотреть или заменить покрытие",
     metals: "Металлы",
     polymers: "Полимеры",
     semiconductors: "Полупроводники",
