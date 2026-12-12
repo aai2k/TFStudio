@@ -1,4 +1,7 @@
 import type { CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { useDismiss } from './PickerDropdown.js';
+import { ownerWindow } from './ownerWindow.js';
 import type { electronApi } from '../../backend/electronApi';
 
 declare const React: typeof import('react');
@@ -13,7 +16,18 @@ type ExportMenuProps = {
 };
 type ExportWindow = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'spectrumSaveFile'>> };
 
-const { createElement: h, useState } = React;
+const { createElement: h, useLayoutEffect, useRef, useState } = React;
+
+function placeMenu(menu: HTMLElement, trigger: HTMLElement, preferDown: boolean) {
+    const view = ownerWindow(trigger);
+    const rect = trigger.getBoundingClientRect();
+    const above = Math.max(0, rect.top - 8), below = Math.max(0, view.innerHeight - rect.bottom - 8);
+    const down = preferDown ? below >= menu.scrollHeight + 2 || below >= above
+        : above < menu.scrollHeight + 2 && below > above;
+    menu.style.maxHeight = `${down ? below : above}px`;
+    menu.style.top = `${down ? rect.bottom + 4 : rect.top - 4 - menu.offsetHeight}px`;
+    menu.style.left = `${Math.max(4, Math.min(rect.right - menu.offsetWidth, view.innerWidth - menu.offsetWidth - 4))}px`;
+}
 
 /**
  * Export dropdown for the analysis windows: Copy CSV / Save CSV, with the
@@ -33,7 +47,27 @@ export function ExportMenu({
     c, labels, enabled, copied, copyCSV, saved, saveCSV, drop = 'up', items = null, failed = null,
 }: ExportMenuProps) {
     const [open, setOpen] = useState(false);
-    const run = (action: (() => void) | undefined) => { setOpen(false); action!(); };
+    const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+    useDismiss(open, (_, reason) => {
+        setOpen(false);
+        if (reason === 'escape') trigger.current?.focus();
+    }, menu, trigger);
+    useLayoutEffect(() => {
+        if (open && !enabled) { setOpen(false); return; }
+        if (!open || !trigger.current || !menu.current) return;
+        const anchor = trigger.current, list = menu.current, view = ownerWindow(anchor);
+        const place = () => placeMenu(list, anchor, drop === 'down');
+        place();
+        list.querySelector('button')?.focus({ preventScroll: true });
+        view.addEventListener('resize', place);
+        view.addEventListener('scroll', place, true);
+        return () => { view.removeEventListener('resize', place); view.removeEventListener('scroll', place, true); };
+    }, [open, drop, enabled]);
+    const run = (action?: () => void) => {
+        setOpen(false);
+        trigger.current?.focus({ preventScroll: true });
+        action?.();
+    };
     const entries = items || [
         { key: 'copy', label: labels.copyCsv, onClick: copyCSV },
         { key: 'save', label: labels.saveCsv, onClick: saveCSV },
@@ -54,7 +88,7 @@ export function ExportMenu({
     };
     return h('div', { style: { position: 'relative', flexShrink: 0 } },
         h('button', {
-            onClick: () => enabled && setOpen(current => !current), disabled: !enabled,
+            ref: trigger, type: 'button', onClick: () => enabled && setOpen(current => !current), disabled: !enabled,
             'aria-expanded': open, title: failed || undefined,
             style: {
                 height: 22, display: 'flex', alignItems: 'center', gap: 5,
@@ -76,19 +110,17 @@ export function ExportMenu({
                     strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round',
                 })),
         ),
-        open && h('div', {
-            onClick: () => setOpen(false),
-            style: { position: 'fixed', inset: 0, zIndex: 49 },
-        }),
-        open && h('div', {
+        open && trigger.current && createPortal(h('div', {
+            ref: menu,
             style: {
-                position: 'absolute', right: 0, [drop === 'down' ? 'top' : 'bottom']: 27, zIndex: 50, minWidth: 130,
+                position: 'fixed', zIndex: 10000, width: 'max-content', minWidth: 'min(130px, calc(100vw - 8px))',
+                maxWidth: 'calc(100vw - 8px)', boxSizing: 'border-box', overflow: 'auto',
                 padding: '4px 0', backgroundColor: c.panel, border: `1px solid ${c.border}`,
                 borderRadius: 5, boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
             },
         },
-            entries.map(item => h('button', { key: item.key, onClick: () => run(item.onClick), style: itemStyle }, item.label)),
-        ),
+            entries.map(item => h('button', { type: 'button', key: item.key, onClick: () => run(item.onClick), style: itemStyle }, item.label)),
+        ), trigger.current.closest('dialog[open]') ?? trigger.current.ownerDocument.body),
     );
 }
 

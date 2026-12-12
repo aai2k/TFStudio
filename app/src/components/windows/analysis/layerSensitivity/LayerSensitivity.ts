@@ -62,7 +62,7 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
                     design: undefined, deviation: undefined, interlayers: undefined, style: undefined,
                 }),
                 h(ExportMenu, {
-                    key: 'export',
+                    key: 'export', drop: 'down',
                     c, enabled: rows.length > 0 && !note && !state.busy, ...csv,
                     labels: {
                         export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
