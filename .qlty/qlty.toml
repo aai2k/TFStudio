@@ -9,13 +9,43 @@ exclude_patterns = [
   "**/constants/locales/??.*",
   "**/materials/builtinRiiData.*",
   "**/coatingLibrary/builtin/**",
+  "docs-site/**",
+  "tools/**",
 ]
 
+# Keep test files out of maintainability analysis while allowing plugin checks.
 test_patterns = [
+  "**/test/**",
   "**/tests/**",
+  "**/spec/**",
   "**/*.test.*",
   "**/*.spec.*",
+  "**/*_test.*",
+  "**/*_spec.*",
+  "**/test_*.*",
+  "**/spec_*.*",
+  "**/tests.rs",
 ]
 
 [smells]
 mode = "comment"
+
+[[source]]
+name = "default"
+default = true
+
+[[plugin]]
+name = "actionlint"
+
+[[plugin]]
+name = "osv-scanner"
+
+[[plugin]]
+name = "ripgrep"
+mode = "comment"
+
+[[plugin]]
+name = "trufflehog"
+
+[[plugin]]
+name = "zizmor"
