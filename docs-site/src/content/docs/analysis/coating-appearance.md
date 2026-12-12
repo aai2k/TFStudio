@@ -6,8 +6,8 @@ ribbonIcon: coating-appearance
 
 Appearance Simulator shows **what a coated part looks like as you turn it under a lamp**. On a curved lens the center and rim can reflect different colors because they meet the light at different angles. On an imported STEP part, you can give each face its own coating. Open a design and choose **Analysis → Appearance Simulator**.
 
-<!-- shot: coating-appearance | Octagonal BK7 collector lens imported from STEP, High quality under an HDR softbox panorama. Scene mode, face 47 selected with highlight off. Its 498 nm dichroic reflects a curved pink strip above the polished bevels. -->
-![A pink reflection follows the spherical crown of an octagonal BK7 lens above its green and silver bevels. In Coatings, face 47 of 50 is selected and carries a long-pass dichroic.](/screenshots/coating-appearance.png)
+<!-- shot: coating-appearance | Octagonal BK7 collector in the Softbox studio, High quality, Reflection only. The crown carries a 498 nm long-pass dichroic and the bevels carry two 532 nm coatings. Face 47 selected, highlight off. -->
+![Purple and pink reflections on an octagonal BK7 collector in Softbox studio. Face 47 of 50 carries a 498 nm long-pass dichroic.](/screenshots/coating-appearance.png)
 
 ## Computed quantities
 

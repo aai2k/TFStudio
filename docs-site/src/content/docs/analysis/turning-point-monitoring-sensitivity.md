@@ -6,6 +6,7 @@ ribbonIcon: turning-point-monitoring-sensitivity
 
 A thickness error made near a reflectance maximum or minimum can be partly compensated when the next layer is deposited to its own turning point. **Analysis → Tolerance → Turning points** shows which endpoints need the closest control when monitoring directly on the coated part.
 
+<!-- shot: turning-point-monitoring-sensitivity | 21-layer longwave pass filter at 600 nm, front coating, final rows visible -->
 ![Relative sensitivity at 600 nm for a 21-layer longwave-pass filter. Layers 19 and 20 have the two highest bars.](/screenshots/turning-point-monitoring-sensitivity.png)
 
 ## Computed quantities

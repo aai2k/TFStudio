@@ -6,8 +6,8 @@ ribbonIcon: coating-appearance
 
 外观模拟器显示**转动镀膜零件时，灯光在表面形成的反射像和颜色**。透镜中心与边缘的入射角不同，同一膜系在两处也可能呈现不同的颜色。导入 STEP 零件后，还可以给每个面指定不同的膜系。打开设计后，选择**分析 → 外观模拟器**。
 
-<!-- shot: coating-appearance | Octagonal BK7 collector lens imported from STEP, High quality under an HDR softbox panorama. Scene mode, face 47 selected with highlight off. Its 498 nm dichroic reflects a curved pink strip above the polished bevels. -->
-![八角形 BK7 透镜的球面上有一道粉色弧形反光，下方的斜面呈绿色和银灰色。右侧膜系列表共有 50 个面，当前选中的面 47 镀有长波通分色膜。](/screenshots/coating-appearance-zh.png)
+<!-- shot: coating-appearance | Octagonal BK7 collector in the Softbox studio, High quality, Reflection only. The crown carries a 498 nm long-pass dichroic and the bevels carry two 532 nm coatings. Face 47 selected, highlight off. -->
+![柔光箱下的八角形 BK7 聚光透镜呈紫色和粉色反射。共 50 个面，选中的第 47 面镀有 498 nm 长波通分色膜。](/screenshots/coating-appearance-zh.png)
 
 ## 计算的量
 

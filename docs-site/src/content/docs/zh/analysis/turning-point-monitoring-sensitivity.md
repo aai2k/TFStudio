@@ -6,6 +6,7 @@ ribbonIcon: turning-point-monitoring-sensitivity
 
 在反射率极大或极小处停镀时产生的厚度误差，可能在下一层镀至其极值时得到部分补偿。打开**分析 → 公差 → 极值灵敏度**，可查看在工件上直接监控时，哪些膜层的停镀信号需要控制得更准确。
 
+<!-- shot: turning-point-monitoring-sensitivity | 21-layer longwave pass filter at 600 nm, front coating, final rows visible -->
 ![21 层长波通滤光片在 600 nm 处的相对灵敏度。第 19 层和第 20 层的柱形最高。](/screenshots/turning-point-monitoring-sensitivity-zh.png)
 
 ## 计算的量
