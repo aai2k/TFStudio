@@ -37,7 +37,9 @@ Enter the diameter and center thickness in mm for a **Flat plate** or a lens. **
 
 ### Coatings
 
-Plates and lenses start with the design's front and rear stacks. For a STEP part, select a face in the preview or in the **STEP faces** list. Check several faces to give them the same coating. Ctrl-click (Cmd-click on macOS) toggles one face and Shift-click selects a range. **Mixed assignments** means the selected faces currently differ. **Clear selection** or Escape deselects them.
+Plates and lenses start with the design's front and rear stacks and a bare, polished rim. Use **Rim** in **Coatings** to give the cylindrical edge its own coating or a ground finish. The rim faces the same medium as the front. Turn the part nearly edge-on to inspect it.
+
+For a STEP part, select a face in the preview or in the **STEP faces** list. Check several faces to give them the same coating. Ctrl-click (Cmd-click on macOS) toggles one face and Shift-click selects a range. **Mixed assignments** means the selected faces currently differ. **Clear selection** or Escape deselects them.
 
 - **Bare polished face** retains the reflection at the interface with the substrate. **Bare ground-glass face** softens the reflected lamp and blurs detail seen through the part.
 - **Browse coating library…** opens the coatings by class. Search by name, use, tag or material. **Choose TFS design…** opens the project folders. Pick the design's **Front** or **Back** stack. **Open TFS file…** also accepts a design from disk.

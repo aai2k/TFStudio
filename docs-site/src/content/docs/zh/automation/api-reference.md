@@ -1998,7 +1998,7 @@ print(image["path"])
 | `reflectionOnly` | `reflection_only` | 设为真时只显示反射，排除透过样品的场景光。默认为假。 |
 | `shape` | `shape` | `flat`（默认）、`b6`、`b8`、`base`、`custom`（球面透镜）、`asphere` 或 `cad`。 |
 | `stepPath` | `step_path` | `.step` 或 `.stp` 文件路径。传入后自动选择 `cad`。使用 `cad` 时此项必填。 |
-| `assignments` | `assignments` | 为平板或透镜的 `front` 和 `back`，或按编号为 STEP 模型的各面指定膜系或表面状态。 |
+| `assignments` | `assignments` | 为平板或透镜的前表面 `front`、后表面 `back` 和侧边 `rim`，或按编号为 STEP 模型的各面指定膜系或表面状态。侧边默认为 `bare`。 |
 | `diameterMm`, `thicknessMm` | `diameter_mm`, `thickness_mm` | 直径（默认 50 mm）和中心厚度（默认采用设计中的基片厚度），单位为 mm。 |
 | `baseCurveD` | `base_curve_d` | `base` 形状的基弯，单位为屈光度。 |
 | `frontRadiusMm`, `backRadiusMm` | `front_radius_mm`, `back_radius_mm` | 带符号的曲率半径，单位为 mm。零表示平面。 |

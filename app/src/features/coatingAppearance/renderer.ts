@@ -13,6 +13,7 @@ import { createLensIntersector, lensRadius, type GeometrySettings, type Intersec
 import { angleDegrees, at, difference, dot, scale, unit, type Vec3 } from './rays.js';
 import type { AppearanceOptics, OpticalResponse } from './optics.js';
 import { traceSurface, type TraceContext } from './transport.js';
+import { hasGroundPlateFace } from './coatingSourcesFaces.js';
 
 export interface AppearanceSettings extends GeometrySettings, AppearanceView {
   quality: AppearanceQuality;
@@ -110,7 +111,7 @@ export function createAppearanceSampler(scene: AppearanceScene, width: number, h
   const groundFaces = scene.groundFaces?.size ? scene.groundFaces : undefined;
   const ctx: TraceContext = { intersect, epsilon, radiance, coating: id => faceCoating(scene, id),
     bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly, groundFaces, partCenter: center,
-    plate: scene.settings.shape === 'flat' && !groundFaces ? scene.optics.plate : undefined };
+    plate: scene.settings.shape === 'flat' && !hasGroundPlateFace(groundFaces) ? scene.optics.plate : undefined };
   return (x: number, y: number): Vec3 => {
     const direction = ray(x, y);
     const hit = intersect(origin, direction, epsilon);

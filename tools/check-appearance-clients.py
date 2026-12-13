@@ -35,7 +35,7 @@ def check_javascript(node, calls, design, coatings, image):
         const entries = tf.listAppearanceCoatings();
         if (!entries[0].id) throw Error('Expected built-in coatings');
         const result = tf.design.copy().renderAppearance({
-            width: 32, height: 24, quality: 'draft', sampleTiltDeg: 15, reflectionOnly: true
+            width: 32, height: 24, quality: 'draft', sampleTiltDeg: 15, reflectionOnly: true, assignments: {rim: 'front'}
         });
         if (!result.pngBase64) throw Error('Expected a PNG');
     """
@@ -70,6 +70,7 @@ def check_mcp(exe, design_path, coatings, image):
         opened = request(3, "tools/call", name="openDesign", arguments={"path": str(design_path)})
         design_id = json.loads(opened["content"][0]["text"])["designId"]
         options = dict(designId=design_id, width=32, height=24, quality="draft", sampleTiltDeg=15, reflectionOnly=True)
+        options["assignments"] = {"rim": "front"}
         result = request(4, "tools/call", name="renderAppearance", arguments=options)
         assert result["structuredContent"]["designId"] == design_id
         pictures = [item for item in result["content"] if item["type"] == "image"]
@@ -100,6 +101,7 @@ def check_clients(node, folder, tf):
     design.stack("(HL)^4 H")
     design.save(Path(folder) / "Appearance.tfs")
     options = dict(width=32, height=24, quality="draft", sample_tilt_deg=15, reflection_only=True)
+    options["assignments"] = {"rim": "front"}
     image = design.render_appearance(**options)
     assert (image["width"], image["height"], image["backend"], image["quality"]) == (32, 24, "cpu", "draft")
     png = base64.b64decode(image["pngBase64"], validate=True)

@@ -40,7 +40,7 @@ ribbonIcon: interactive
 
 省略 `path` 时，MCP 响应中直接包含 PNG 图像。若要保存文件，请传入 `.png` 文件的绝对路径，此时返回文件路径和渲染信息。仅在需要覆盖已有文件时设置 `overwrite: true`。
 
-对于 STEP 零件，请用 `stepPath` 指定绝对路径，并用 `assignments` 分配膜系，例如 `{"1":"front","2":"ground"}`。可通过 `listAppearanceCoatings` 查询内置膜系 ID。需要 CIE 颜色坐标时，请调用 `color`。
+对于平板和透镜，`"assignments": {"rim":"ground"}` 仅将侧边设为磨砂面。对于 STEP 零件，请用 `stepPath` 指定绝对路径，并用 `assignments` 分配膜系，例如 `{"1":"front","2":"ground"}`。可通过 `listAppearanceCoatings` 查询内置膜系 ID。需要 CIE 颜色坐标时，请调用 `color`。
 
 ## 已记录的蒙特卡洛试验
 

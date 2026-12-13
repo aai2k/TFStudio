@@ -98,6 +98,40 @@ describe('Coating Appearance window', () => {
         expect(request()[4]?.plateThicknessMm).toBeDefined();
     });
 
+    it('changes the rim finish independently of the polished front and rear on a plate and lens', () => {
+        mount();
+        click(w.coatings);
+        const face = (label: string) => screen.getByLabelText<HTMLSelectElement>(label).value;
+        expect(face(w.rim)).toBe('bare');
+        select(w.rim, 'front');
+        expect(face(w.rim)).toBe('front');
+        click(w.substrate);
+        select(w.shape, 'custom');
+        click(w.coatings);
+        expect(face(w.rim)).toBe('front');
+        select(w.rim, 'ground');
+        expect(face(w.rim)).toBe('ground');
+        select(w.rim, 'bare');
+        expect([face(w.frontFace), face(w.rearFace), face(w.rim)]).toEqual(['front', 'back', 'bare']);
+    });
+
+    it('keeps a ground rim independent of plate reflections and imported STEP faces', async () => {
+        vi.mocked(importStep).mockResolvedValueOnce(cad('plate.step'));
+        mount();
+        click(w.coatings);
+        select(w.rim, 'ground');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall![4]?.plateThicknessMm).toBeDefined();
+        click(w.substrate);
+        upload('plate.step');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        expect(screen.queryByLabelText(w.rim)).toBeNull();
+        expect(screen.getByLabelText<HTMLSelectElement>(w.faceCoating(1)).value).toBe('bare');
+        click(w.substrate);
+        select(w.shape, 'flat');
+        click(w.coatings);
+        expect(screen.getByLabelText<HTMLSelectElement>(w.rim).value).toBe('ground');
+    });
+
     it('keeps one editable light spectrum with the Appearance copy and design', async () => {
         const first = mount();
         click(w.lighting);

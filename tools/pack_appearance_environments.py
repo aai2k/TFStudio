@@ -74,6 +74,12 @@ def softbox_studio():
     lights = (panel(-43, 21, (24, 24), 2.4, 1.8) + panel(72, 10, (7, 43), 1.2, 2.6)
               + panel(143, 52, (40, 9), 2, 2.8) + panel(-121, 18, (8, 37), 2, 1.3)
               + glow(-8, 72, 80, 40, 1.4) + glow(45, -38, 26, 10, .65) + glow(-120, -30, 45, 24, .34))
+    # All longitudes meet at the pole. Beyond the highest fill's center,
+    # fade the azimuth variation to zero while preserving each row's mean.
+    t = np.clip((np.abs(el) - 72) / (90 - 72), 0, 1)
+    blend = t * t * (3 - 2 * t)
+    for field in (backdrop, lights):
+        field += blend * (field.mean(axis=1, keepdims=True) - field)
     return np.stack([backdrop * tint + lights for tint in (.82, .96, 1.24)], axis=-1)
 
 

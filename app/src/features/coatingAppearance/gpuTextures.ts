@@ -1,4 +1,5 @@
 import type { AppearanceScene } from './renderer.js';
+import { analyticFaceIds, hasGroundPlateFace } from './coatingSourcesFaces.js';
 import type { OpticalResponse } from './optics.js';
 import type { RadianceMap } from './environmentMaps.js';
 import { groundPicture } from './groundPicture.js';
@@ -25,8 +26,10 @@ function opticalRows(coatings: OpticalResponse[], plate: AppearanceScene['optics
     hasGround: boolean, rows: number) {
     const width = hasGround ? 92 : 91;
     const values = new Float32Array(width * 4 * rows);
-    let offset = 0;
+    let row = 0;
     function append(rgb: Float32Array, index: number | Uint8Array, diffuse?: Vec3) {
+        // A ground rim widens the texture even for the polished plate rows.
+        let offset = row++ * width * 4;
         for (let j = 0; j < rgb.length; j += 3) {
             values[offset++] = rgb[j]!;
             values[offset++] = rgb[j + 1]!;
@@ -36,7 +39,6 @@ function opticalRows(coatings: OpticalResponse[], plate: AppearanceScene['optics
         if (diffuse && typeof index === 'number') {
             values.set(diffuse, offset);
             values[offset + 3] = index;
-            offset += 4;
         }
     }
     for (const coating of coatings) {
@@ -129,10 +131,10 @@ export class GpuTextures {
             return;
         }
         const { front, back, bare, bulkTransmission } = scene.optics;
-        const plate = scene.groundFaces?.size ? undefined : scene.optics.plate;
+        const plate = hasGroundPlateFace(scene.groundFaces) ? undefined : scene.optics.plate;
         const cad = isCad && scene.cad;
         const maps = scene.faceOptics ?? {};
-        const faceIds = cad ? cad.faces.map(f => f.id) : ['front', 'back', 'rim'];
+        const faceIds = cad ? cad.faces.map(f => f.id) : analyticFaceIds;
         const defaults: Readonly<Record<string, OpticalResponse>> = cad ? {} : { front, back };
         const faces = faceIds.map(id => maps[id] ?? defaults[id] ?? bare);
         const coatings = [...new Set(faces)];

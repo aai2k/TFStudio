@@ -37,8 +37,8 @@
         "stepPath": {"type": "string", "description": "Absolute path to the STEP model for shape cad."},
         "assignments": {
           "type": "object",
-          "description": "Map front, back or 1-based STEP face numbers to front, back, bare, ground or a coating id from listAppearanceCoatings.",
-          "propertyNames": {"pattern": "^(front|back|[1-9][0-9]*)$"},
+          "description": "Map front, back and rim for a plate or lens, or 1-based STEP face numbers, to front, back, bare, ground or a coating id from listAppearanceCoatings. The rim defaults to bare.",
+          "propertyNames": {"pattern": "^(front|back|rim|[1-9][0-9]*)$"},
           "additionalProperties": {"type": "string"}
         },
         "surround": {"type": "string", "enum": ["softbox", "studio", "room", "dark"]},

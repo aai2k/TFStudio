@@ -12,7 +12,7 @@ import type en from '../../constants/locales/en.js';
 import { type CadModel } from './cad.js';
 import { emptyFaceSelection, selectCadFaces, type FaceGesture, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
 import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
-import { prepareFaceCoatings, cadFaceOptics, type SourceLookup } from './coatingSourcesFaces.js';
+import { analyticFaceIds, prepareFaceCoatings, assignedFaceOptics, hasGroundPlateFace, type SourceLookup } from './coatingSourcesFaces.js';
 import { useAppearanceOptics } from './opticsHook.js';
 import { INVALID_ILLUMINANT_WHITE, NoVisibleDataError, PLATE_ENGINE_MISMATCH } from './optics.js';
 import { IlluminantEditor, useIlluminantImport } from './illuminantControl.js';
@@ -76,11 +76,11 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const selected = useMemo(() => prepareFaceCoatings(design, getSource, state.assignments, cad),
         [design, getSource, state.assignments, cad]);
     const result = useAppearanceOptics(selected.design, state.illuminant, state.observer, selected.extras,
-        { plateThicknessMm: settings.shape === 'flat' && !selected.groundFaces.size ? settings.thicknessMm : undefined,
+        { plateThicknessMm: settings.shape === 'flat' && !hasGroundPlateFace(selected.groundFaces) ? settings.thicknessMm : undefined,
             body: state.substrateSelection === 'black' ? 'black' : 'transparent' });
     const room = useEnvironment(settings.surround, settings.quality);
     const environment = settings.surround === 'panorama' ? state.panorama?.map : room.image;
-    const faceOptics = useMemo(() => result.optics ? cadFaceOptics(selected, result.optics) : undefined,
+    const faceOptics = useMemo(() => result.optics ? assignedFaceOptics(selected, result.optics) : undefined,
         [result.optics, selected]);
     const issue = geometryIssue(settings);
     const scene = useMemo<AppearanceScene | null>(() => {
@@ -169,10 +169,10 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
         setField('illuminant', source);
     };
     const files = useAppearanceFiles(model => {
-        // Face identifiers belong to one tessellation. Keep the two analytic face choices.
+        // STEP face identifiers belong to one tessellation. Keep the plate and lens choices.
         patch(previous => ({ cad: model, selection: selectCadFaces(model.faces, emptyFaceSelection, model.faces[0]!.id, 'only'), tab: 'coatings',
             assignments: Object.fromEntries(Object.entries(previous.assignments)
-                .filter(([id]) => id === 'front' || id === 'back')),
+                .filter(([id]) => analyticFaceIds.includes(id))),
             settings: { ...previous.settings, shape: 'cad', zoom: defaultAppearanceView.zoom, panX: 0, panY: 0 } }));
     }, picture => setField('picture', picture));
     const panorama = usePanoramaFile(file => setField('panorama', file));

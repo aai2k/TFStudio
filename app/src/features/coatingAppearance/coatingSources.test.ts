@@ -187,13 +187,31 @@ it('combines two files with the same film id and different optical constants on 
     expect(lookup(prepared.design.backLayers[0]!.material).getNK(550)[0]).toBeCloseTo(2.03);
 });
 
+it('keeps the plate stacks intact and evaluates the rim from outside and inside the glass', () => {
+    const plate = { ...sample, exitMedium: 'SiO2' };
+    const lookup = findSource(coatingSources(plate, [], [], []));
+    const assign = (rim: string) => prepareFaceCoatings(plate, lookup, { rim }, null);
+    const coating = assign('back');
+    expect(coating.design).toBe(plate);
+    expect([...coating.faceSlots]).toEqual([['rim', 0]]);
+    const request = buildAppearanceRequest(coating.design, coating.extras, 1);
+    const index = request.faceIndices[3]!;
+    const [external, internal] = request.payload.designs.slice(index, index + 2);
+    expect(external).toMatchObject({ incidentMedium: 'Air', frontLayers: [...plate.backLayers].reverse() });
+    expect(internal).toMatchObject({ incidentMedium: plate.substrate!.material, frontLayers: plate.backLayers });
+    expect(request.payload.evalModes.slice(-2)).toEqual(['platePaths', 'platePaths']);
+    expect(assign('bare').extras).toHaveLength(0);
+    expect(assign('ground').groundFaces).toEqual(new Set(['rim']));
+    expect(assign('deleted-source').missing).toBe(true);
+});
+
 it('uses the sample incident medium around a CAD solid and shares one response for faces with the same coating', () => {
     const plate = { ...sample, exitMedium: 'SiO2' };
     const cad = { faces: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
     const prepared = prepareFaceCoatings(plate, findSource(coatingSources(plate, [], [], [])), { a: 'back', b: 'back' }, cad);
     expect(prepared.missing).toBe(false);
     expect(prepared.extras).toHaveLength(1);
-    expect([...prepared.cadSlots]).toEqual([['a', 0], ['b', 0]]);
+    expect([...prepared.faceSlots]).toEqual([['a', 0], ['b', 0]]);
     const request = buildAppearanceRequest(prepared.design, prepared.extras);
     const extra = request.payload.designs[request.faceIndices[3]!]!;
     expect(extra.incidentMedium).toBe('Air');

@@ -2013,7 +2013,7 @@ print(image["path"])
 | `reflectionOnly` | `reflection_only` | Set to true to exclude transmitted scene light. Default false. |
 | `shape` | `shape` | `flat` (default), `b6`, `b8`, `base`, `custom` (spherical), `asphere` or `cad`. |
 | `stepPath` | `step_path` | Path to a `.step` or `.stp` file. Selects `cad` and is required for that shape. |
-| `assignments` | `assignments` | Map `front` and `back` for a plate or lens, or numbered STEP faces, to coatings or finishes. |
+| `assignments` | `assignments` | Map `front`, `back` and `rim` for a plate or lens, or numbered STEP faces, to coatings or finishes. The rim defaults to `bare`. |
 | `diameterMm`, `thicknessMm` | `diameter_mm`, `thickness_mm` | Diameter (default 50 mm) and center thickness in mm (defaults to the design substrate thickness). |
 | `baseCurveD` | `base_curve_d` | Base curve in diopters for `base`. |
 | `frontRadiusMm`, `backRadiusMm` | `front_radius_mm`, `back_radius_mm` | Signed radii in mm. Zero means a plane. |
@@ -2027,7 +2027,7 @@ print(image["path"])
 
 For a custom `illuminant`, pass an object such as `{"name":"Flat","power":[[380,1],[780,1]]}`. Use increasing wavelengths in nm covering 380–780 nm, with nonnegative relative power and some visible light. Supply the points explicitly, even if a spectrum is attached in the simulator.
 
-In `assignments`, values can be the design's `front` or `back` stack, `bare` (polished), `ground`, or an ID from [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings). For example, `{"back":"ground"}` frosts the rear of a plate. STEP face numbers start at 1 and use string keys. With a STEP file, `{"1":"front","2":"bare"}` puts the design's front stack on face 1 and leaves face 2 polished.
+In `assignments`, values can be the design's `front` or `back` stack, `bare` (polished), `ground`, or an ID from [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings). For example, `{"rim":"ground"}` frosts only the cylindrical edge. STEP face numbers start at 1 and use string keys. With a STEP file, `{"1":"front","2":"bare"}` puts the design's front stack on face 1 and leaves face 2 polished.
 
 ### color
 

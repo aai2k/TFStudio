@@ -39,6 +39,18 @@ describe('headless Appearance', () => {
         expect(JSON.stringify(design)).toBe(original);
     });
 
+    it('supports independent rim assignments without changing the plate calculation', () => {
+        const design = makeDefaultDesign();
+        const plate = renderOptions({});
+        const set = (rim: string) => prepareRender(design, plate, { rim }).payload;
+        const bare = prepareRender(design, plate).payload;
+        expect(set('bare')).toEqual(bare);
+        expect(set('ground')).toEqual(bare);
+        const coated = set(listAppearanceCoatings()[0]!.id);
+        expect(coated.designs.length).toBeGreaterThan(bare.designs.length);
+        expect(coated.designs.slice(-2)).toEqual(bare.designs.slice(-2));
+    });
+
     it('maps one-based STEP faces, including a coating repeated on multiple faces', () => {
         const faces = ['0:0', '2:0', '2:1'].map(id => ({ id, number: 1, partName: '', start: 0, count: 3 }));
         const cad: CadModel = { name: 'lens', faces, positions: new Float64Array(), indices: new Uint32Array(),
@@ -50,6 +62,7 @@ describe('headless Appearance', () => {
         const { id } = listAppearanceCoatings()[0]!;
         expect(set({ 1: id, 3: id }).payload).toEqual(set({ 2: id }).payload);
         expect(() => set({ 4: id })).toThrow('Invalid face');
+        expect(() => set({ rim: id })).toThrow('Invalid face');
     });
 
     it('returns a lossless PNG with the same center samples as the CPU viewport', () => {

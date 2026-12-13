@@ -42,6 +42,18 @@ function checkMirror(scene: AppearanceScene, rows: string[], left = 0, top = 0) 
 }
 
 describe('Mitsuba 3.9.0 image reference', () => {
+  it('uses the rim coating for an edge-on ray entering and leaving the cylinder', () => {
+    const edge = { ...settings, yawDeg: 90, pitchDeg: 0, lampIntensity: 0 };
+    const clear = optics(0, 1).front;
+    const absorbing = optics(0, 0).front;
+    const through = (inside: typeof clear.inside) => {
+      const scene = { settings: edge, optics: optics(0, 0), faceOptics: { rim: { ...clear, inside } } };
+      return createAppearanceSampler(scene, width, height)(width / 2, height / 2);
+    };
+    expect(through(clear.inside)[0]).toBeCloseTo(.012, 8);
+    expect(through(absorbing.inside)).toEqual([0, 0, 0]);
+  });
+
   it('reproduces the oblique plate silhouette and rectangular lamp reflection', () => {
     checkMirror({ settings, optics: optics(0.5, 0) }, reference.plate);
   });

@@ -118,9 +118,16 @@ export function CoatingControls({ c, t, catalog, cad, assignments, assign, media
     const w = t.coatingAppearance;
     const model = cad?.model, ids = cad?.selection.ids;
     const target = useMemo(() => cadCoatingTarget(model, ids, assignments, w), [ids, model, assignments, w]);
-    if (!cad) return <>{(['front', 'back'] as const).map(id => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
-        label={id === 'front' ? w.frontFace : w.rearFace} value={assignments[id] ?? id} assign={source => assign([id], source)}
-        destination={{ exterior: (id === 'back' ? media.exitMedium : media.incidentMedium) || 'Air', blackBacking }}/>)}</>;
+    if (!cad) {
+        const faces = [
+            { id: 'front', label: w.frontFace, exterior: media.incidentMedium },
+            { id: 'back', label: w.rearFace, exterior: media.exitMedium },
+            { id: 'rim', label: w.rim, exterior: media.incidentMedium },
+        ];
+        return <>{faces.map(({ id, label, exterior }) => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
+            label={label} value={assignments[id] ?? (id === 'rim' ? 'bare' : id)} assign={source => assign([id], source)}
+            destination={{ exterior: exterior || 'Air', blackBacking }}/>)}</>;
+    }
     return <>
         <CadFaceList c={c} w={w} faces={cad.model.faces} selection={cad.selection} onSelect={cad.onFace} pickCount={cad.pickCount}
             assignments={assignments} getSource={catalog.getSource}/>

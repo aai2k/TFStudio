@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { basename, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createEnvironment } from './environment';
-import { loadAppearanceEnvironment, sampleRadianceMap } from './environmentMaps';
+import { decodeEnvironment, loadAppearanceEnvironment, sampleRadianceMap } from './environmentMaps';
 import { unit } from './rays';
 import { defaultRoomColors } from './roomSurround';
 
@@ -10,6 +11,16 @@ const studio = { surround: 'studio', roomColors: defaultRoomColors, sampleTiltDe
   lampSizeDeg: 20, lampIntensity: 0 } as const;
 
 describe('studio enclosure', () => {
+  it.each(['draft', 'balanced', 'high'] as const)('has one softbox brightness at each pole in %s', quality => {
+    const bytes = readFileSync(join(import.meta.dirname, 'environments', `softbox-${quality}.rgb9e5`));
+    const map = decodeEnvironment(gunzipSync(bytes), quality);
+    for (const v of [0, 1]) {
+      const levels = Array.from({ length: 64 }, (_, i) => sampleRadianceMap(map, i / 64, v)[1]);
+      // One quantization step near the upper fill in RGB9_E5.
+      expect(Math.max(...levels) - Math.min(...levels)).toBeLessThanOrEqual(1 / 256);
+    }
+  });
+
   it('packs the photographic presets at each advertised resolution and retains HDR lighting', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async path => {
       const archive = readFileSync(join(import.meta.dirname, 'environments', basename(String(path))));

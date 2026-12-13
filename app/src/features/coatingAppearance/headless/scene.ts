@@ -1,7 +1,7 @@
 import type { SavedDesign } from '../../../utils/io/newDesign.js';
 import { BUILTIN_COATINGS } from '../../../utils/coatingLibrary/builtin/index.js';
 import { coatingSources } from '../../coatingChooser/coatingSources.js';
-import { cadFaceOptics, groundGlassSource, prepareFaceCoatings } from '../coatingSourcesFaces.js';
+import { analyticFaceIds, assignedFaceOptics, groundGlassSource, hasGroundPlateFace, prepareFaceCoatings } from '../coatingSourcesFaces.js';
 import type { CadModel } from '../cadModel.js';
 import type { RadianceMap } from '../environmentMaps.js';
 import { buildAppearanceRequest, integrateAppearance, type AppearanceSpectrum } from '../optics.js';
@@ -16,12 +16,12 @@ export function listAppearanceCoatings() {
 }
 
 function resolveFace(key: string, cad?: CadModel) {
-    if (!cad && (key === 'front' || key === 'back')) return key;
+    if (!cad && analyticFaceIds.includes(key)) return key;
     if (cad && /^[1-9]\d*$/.test(key)) {
         const face = cad.faces[Number(key) - 1];
         if (face) return face.id;
     }
-    const names = cad ? `1 to ${cad.faces.length}` : 'front or back';
+    const names = cad ? `1 to ${cad.faces.length}` : analyticFaceIds.join(', ');
     throw new Error(`Invalid face '${key}'. Expected ${names}.`);
 }
 
@@ -43,12 +43,12 @@ function coatings(design: SavedDesign, assignments: unknown = {}, cad?: CadModel
 export function prepareRender(design: SavedDesign, options: Options, assignments?: unknown, cad?: CadModel) {
     const { settings, body, illuminant, observer } = options;
     const selected = coatings(design, assignments, cad);
-    const plate = settings.shape === 'flat' && !selected.groundFaces.size ? settings.thicknessMm : undefined;
+    const plate = settings.shape === 'flat' && !hasGroundPlateFace(selected.groundFaces) ? settings.thicknessMm : undefined;
     const request = buildAppearanceRequest(selected.design, selected.extras, plate, body);
     function scene(spectra: AppearanceSpectrum[], environment?: RadianceMap): AppearanceScene {
         const optics = integrateAppearance(selected.design, request, spectra, illuminant, observer);
         return { settings, optics, environment, cad, groundFaces: selected.groundFaces,
-            faceOptics: cadFaceOptics(selected, optics) };
+            faceOptics: assignedFaceOptics(selected, optics) };
     }
     return { payload: request.payload, scene };
 }
