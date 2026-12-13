@@ -18,9 +18,10 @@
     padding: 6px 10px; border: 1px solid var(--ap-edge); border-radius: 4px; background: var(--ap-panel); overflow-wrap: anywhere; pointer-events: none; }
 .appearance-inspector { display: flex; flex-direction: column; flex: 0 0 min(275px, 42%); min-width: 0;
     min-height: 0; border-left: 1px solid var(--ap-edge); background: var(--ap-panel); }
-.appearance-tabs { display: flex; align-items: center; flex-shrink: 0; overflow-x: auto; overflow-y: hidden;
+.appearance-tabs { display: flex; flex-wrap: wrap; align-items: center; flex-shrink: 0;
     padding: 0 3px; border-bottom: 1px solid var(--ap-edge); }
-.appearance-tabs button { flex: 1 0 auto; white-space: nowrap; }
+/* Leave room for longer translations by reducing TabBtn's inline padding. */
+.appearance-tabs button { flex: 1 0 auto; padding-inline: 3px !important; white-space: nowrap; }
 .appearance-tabs button:focus-visible { outline: 2px solid var(--ap-accent) !important; }
 .appearance-group { display: grid; gap: 8px; min-width: 0; border: 0; padding: 0; margin: 0; }
 .appearance-group h3 { margin: 0; font-size: 12px; font-weight: 600; }
