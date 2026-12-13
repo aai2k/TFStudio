@@ -30,7 +30,6 @@ describe('Appearance illuminant files', () => {
         ['380,1\n780,1e309', 'illuminantFilePower'],
         ['380,-1\n780,1', 'illuminantFilePower'],
         ['380,0\n780,0', 'illuminantFilePower'],
-        ['380,0\n501,0\n502,1\n503,0\n780,0', 'illuminantFilePower'],
         ['400,1\n780,1', 'illuminantFileRange'],
         ['380,1\n779,1', 'illuminantFileRange'],
         ['0.38,1\n0.78,1', 'illuminantFileRange'],
@@ -38,6 +37,28 @@ describe('Appearance illuminant files', () => {
         ['Wavelength (eV);SPD\n1.5;2\n3.5;1', 'illuminantFileUnits'],
     ])('rejects invalid data (%s)', (text, code) => {
         expect(() => parseIlluminantFile(text, 'lamp.csv')).toThrow(code);
+    });
+
+    it('keeps a spectral line between grid nodes and preserves its centroid', () => {
+        const { power } = parseIlluminantFile('380,0\n501,0\n502,1\n503,0\n780,0', 'line.csv');
+        expect(power.filter(v => v > 0)).toHaveLength(2);
+        expect(power[appearanceWavelengths.indexOf(500)]).toBe(1);
+        expect(power[appearanceWavelengths.indexOf(505)]).toBeCloseTo(2 / 3, 12);
+    });
+
+    it.each(['1e-300', '1', '1e300'])('weights lines by their areas at scale %s, including uneven spacing', scale => {
+        const { power } = parseIlluminantFile([
+            '370,0', '501,0', '502,' + scale, '504,0', '609,0', '610,' + scale, '611,0', '795,0',
+        ].join('\n'), 'lines.csv');
+        const at = (nm: number) => power[appearanceWavelengths.indexOf(nm)]!;
+        expect(at(500) + at(505)).toBeCloseTo(1.5 * at(610), 12);
+        expect(at(610)).toBe(1);
+    });
+
+    it('keeps a flat spectrum flat at the edges and ignores out-of-band lines', () => {
+        const text = '370,1e15\n380,1\n381,1\n643.5,1\n779,1\n780,1\n790,1e15';
+        const { power } = parseIlluminantFile(text, 'constant.csv');
+        power.forEach(v => expect(v).toBeCloseTo(1, 12));
     });
 
     it.each(['2', '10'] as const)('uses the same colorimetry as a built-in spectrum for the %s° observer', observer => {

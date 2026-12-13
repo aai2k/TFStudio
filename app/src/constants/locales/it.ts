@@ -61,7 +61,7 @@ const locale: LocaleShape<typeof en> = {
     illuminantFileFormat: "Usa un file di testo a due colonne con lunghezze d’onda positive e distinte e potenza spettrale relativa.",
     illuminantFileUnits: "Usa lunghezze d’onda in nm o µm. Indica l’unità nell’intestazione della colonna se usi µm.",
     illuminantFileRange: "Lo spettro della sorgente deve coprire l’intervallo 380–780 nm.",
-    illuminantFilePower: "Usa valori di potenza spettrale finiti e non negativi, con almeno un valore positivo sulla griglia visibile a passo di 5 nm.",
+    illuminantFilePower: "Usa valori di potenza spettrale finiti e non negativi, con almeno un valore positivo tra 380 e 780 nm.",
     illuminantWhiteError: "Impossibile adattare questo spettro al bianco del display per l’osservatore selezionato.",
     plateEngineMismatch: "Il motore di calcolo ottico ha restituito un risultato incompatibile per la lastra. Aggiorna l’applicazione desktop o ricarica la demo nel browser.",
     rendering: "Rendering",

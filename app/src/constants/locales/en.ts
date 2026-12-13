@@ -58,7 +58,7 @@ export default {
     illuminantFileFormat: "Use a two-column text file with positive, distinct wavelengths and relative spectral power.",
     illuminantFileUnits: "Use wavelengths in nm or µm. Label the wavelength column if it uses µm.",
     illuminantFileRange: "The light spectrum must cover 380–780 nm.",
-    illuminantFilePower: "Spectral power must be finite and nonnegative, with some power on the 5 nm visible grid.",
+    illuminantFilePower: "Spectral power must be finite and nonnegative, with some power between 380 and 780 nm.",
     illuminantWhiteError: "Cannot adapt this light spectrum to the display white for the selected observer.",
     plateEngineMismatch: "The optics engine returned an incompatible plate result. Update the desktop app or reload the browser demo.",
     rendering: "Rendering",

@@ -35,6 +35,32 @@ function spdRow(line: string, delimiter: string, decimal: string): [number, numb
     return [wavelength, power];
 }
 
+// Macleod, 5th ed., Eqs. 12.1-3, p. 459. Integrate the source against
+// linearly interpolated response functions on the Appearance grid. Include
+// measured knots between nodes so a narrow line retains its area and centroid.
+function projectPower(table: number[][], sample: (nm: number) => number) {
+    const step = appearanceWavelengths[1]! - RANGE_MIN;
+    const knots = table.filter(([nm]) => nm! > RANGE_MIN && nm! < RANGE_MAX && (nm! - RANGE_MIN) % step !== 0);
+    for (const nm of appearanceWavelengths) knots.push([nm, sample(nm)]);
+    knots.sort((a, b) => a[0]! - b[0]!);
+    const scale = knots.reduce((max, row) => Math.max(max, row[1]!), 0);
+    if (!(scale > 0)) throw new IlluminantFileError('illuminantFilePower');
+    const power = appearanceWavelengths.map(() => 0);
+    knots.forEach(([nm, value], i) => {
+        const width = ((knots[i + 1]?.[0] ?? RANGE_MAX) - (knots[i - 1]?.[0] ?? RANGE_MIN)) / 2;
+        const area = (value! / scale) * width / step;
+        const position = (nm! - RANGE_MIN) / step;
+        const left = Math.min(power.length - 2, Math.floor(position));
+        const fraction = position - left;
+        power[left] = power[left]! + area * (1 - fraction);
+        power[left + 1] = power[left + 1]! + area * fraction;
+    });
+    // The color integrator gives the first and last nodes half weight.
+    power[0] = 2 * power[0]!;
+    power[power.length - 1] = 2 * power[power.length - 1]!;
+    return power;
+}
+
 export function parseIlluminantFile(text: string, name: string): ImportedIlluminant {
     const lines = text.split(/\r\n?|\n/).map(line => line.trim()).filter(line => line && !/^(?:#|\/\/)/.test(line));
     const header = wavelengthHeader.test(lines[0] ?? '') ? lines.shift()! : '';
@@ -53,7 +79,7 @@ export function parseIlluminantFile(text: string, name: string): ImportedIllumin
     if (rows.length < 2 || lamMin > RANGE_MIN || lamMax < RANGE_MAX) {
         throw new IlluminantFileError('illuminantFileRange');
     }
-    const sampled = appearanceWavelengths.map(sampler);
+    const sampled = projectPower(rawTable ?? [], sampler);
     const peak = Math.max(...sampled);
     if (!(peak > 0) || !Number.isFinite(peak)) throw new IlluminantFileError('illuminantFilePower');
     return { name, power: sampled.map(power => power / peak) };

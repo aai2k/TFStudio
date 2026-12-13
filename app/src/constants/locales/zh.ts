@@ -60,7 +60,7 @@ const locale: LocaleShape<typeof en> = {
     illuminantFileFormat: "请使用两列文本文件，第一列为互不重复的正波长，第二列为相对光谱功率。",
     illuminantFileUnits: "波长单位须为 nm 或 µm。使用 µm 时请在波长列标题中注明。",
     illuminantFileRange: "光源光谱须覆盖 380–780 nm。",
-    illuminantFilePower: "光谱功率须为有限的非负数，且在间隔 5 nm 的可见光采样点上至少有一个正值。",
+    illuminantFilePower: "光谱功率须为有限的非负数，且在 380–780 nm 范围内至少有一个正值。",
     illuminantWhiteError: "无法在所选标准观察者下将此光源的白点适配到显示器白点。",
     plateEngineMismatch: "光学引擎返回的平板计算结果格式不兼容。请更新桌面应用或重新加载网页版演示。",
     rendering: "渲染",

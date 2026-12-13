@@ -69,7 +69,7 @@ For a bench comparison with a flat sample, choose **Overhead lamp**. It sets the
 
 ## Theory
 
-At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples 380–780 nm every 5 nm and adapts the illuminant white to the display white. Narrow spectral peaks can fall between samples. Ray directions use the refractive index near 587.6 nm.
+At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples the coating every 5 nm from 380 to 780 nm and adapts the illuminant white to the display white. Importing a finer lamp spectrum distributes the power between neighboring samples. A line at 502 nm therefore contributes at 500 and 505 nm. The grid can still miss a narrow feature in the coating. Ray directions use the refractive index near 587.6 nm.
 
 On a flat plate with two polished faces, each successive reflection can produce a shifted image of the lamp. The simulator calculates each beam through both coatings and the substrate, wavelength by wavelength, separately for s and p polarization. It adds the beam colors in linear light before fitting the result to the display. It follows up to 32 crossings of the plate. On highly reflecting plates, light remaining after that limit can cause a difference from the full sum in **Optical Evaluation**.
 
