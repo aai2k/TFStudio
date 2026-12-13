@@ -218,6 +218,7 @@ fn dispatch(call: &Call, catalogs: &Arc<Catalogs>) -> CallResult {
         Route::Optics => optics::call,
         Route::OpticalReports => optical_reports::call,
         Route::AnalysisReports => analysis_reports::call,
+        Route::Appearance => appearance::call,
         Route::Production => production::call,
         Route::Scoring => scoring::call,
         Route::SynthesisEdit => synthesis::call,

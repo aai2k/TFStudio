@@ -18,6 +18,7 @@ ribbonIcon: script-console
 | 环境 | `environments`, `addEnvironment`, `setEnvironment`, `removeEnvironment` |
 | 材料和光谱 | `findMaterials`, `materialNK`, `spectrum` |
 | 光学分析 | `admittance`, `antireflectionLimit`, `tiltedAdmittances`, `electricField`, `color`, `colorDifference`, `integrals`, `ellipsometry`, `ellipsometryVsAngle`, `groupDelay`, `materialDispersion` |
+| 外观模拟器 | `renderAppearance`, `listAppearanceCoatings` |
 | 光谱、膜系和脉冲报告 | `summarize`, `bandFeature`, `edgeShift`, `indexProfile`, `layerThicknesses`, `designFacts`, `pulseAnalysis`, `setPulseSpectrum` |
 | 评价函数与技术指标 | `setMerit`, `merit`, `setSpecification`, `checkSpecification`, `layerSensitivity` |
 | 监控、工艺与薄膜分析 | `processSteps`, `exportProcess`, `monitorWorksheet`, `inhomogeneities`, `roughness`, `stress` |
@@ -176,6 +177,22 @@ ar = tf.antireflection_limit(400, 1200, clusters=10)
 print(ar["rows"][9]["willeyPercent"])
 tilt = tf.tilted_admittances(materials=["SiO2", "TiO2"], angle=45)
 print(tilt["wavelength"][0], tilt["series"][0]["s"]["re"][0])
+```
+
+### listAppearanceCoatings / list_appearance_coatings
+
+| JavaScript | Python |
+| --- | --- |
+| `tf.listAppearanceCoatings()` | `tf.list_appearance_coatings()` |
+
+返回内置膜系列表，每项包含 `id` 和 `name`。无需打开设计。将所选条目的 `id` 用于 [renderAppearance](#renderappearance--render_appearance) 的 `assignments` 参数。通过 `--api` 调用时使用 `listAppearanceCoatings()`。
+
+```js
+console.log(tf.listAppearanceCoatings()[0]);
+```
+
+```python
+print(tf.list_appearance_coatings()[0])
 ```
 
 ### newDesign / new_design
@@ -1939,6 +1956,63 @@ design.environments.add(name="Under water", incident_medium="H2O")
 for one in design.electric_field(1064, env="all"):
     print(one.environment["number"], one.environment["name"], "peak |E|², s:", round(max(one.s.e2), 4))
 ```
+
+### renderAppearance / render_appearance
+
+| JavaScript | Python |
+| --- | --- |
+| `design.renderAppearance(options)` | `design.render_appearance(**options)` |
+
+自 TFStudio 2.3.0 起，可在不打开窗口的情况下渲染 PNG。已安装的应用使用[外观模拟器](/zh/analysis/coating-appearance/)的 CPU 渲染器，根据传入的设计和选项生成图像。此调用不会读取或更改模拟器窗口中的场景。若需要 CIE 颜色坐标，请使用 [color](#color)。
+
+通过 `--api` 调用时使用 `renderAppearance(design, options)`。省略 `options` 时使用默认值。各选项直接写在 `options` 对象中，不能嵌套在 `settings` 字段下。Python 使用下划线分隔的关键字参数。两种语言都返回 `width`、`height`、`quality`、`backend`（`"cpu"`）和 `pngBase64`（以 Base64 编码的 PNG 图像）。指定 `path` 时，TFStudio 会写入 PNG 文件，返回值中的 `pngBase64` 相应替换为 `path`。
+
+```js
+const design = tf.newDesign('Mirror');
+design.stack('(HL)^4 H');
+const image = design.renderAppearance({
+    illuminant: 'D65', sampleTiltDeg: 15, reflectionOnly: true
+});
+console.log(image.width, image.height, image.pngBase64.length);
+```
+
+```python
+design = tf.new_design("Mirror")
+design.stack("(HL)^4 H")
+image = design.render_appearance(
+    illuminant="D65", sample_tilt_deg=15, reflection_only=True,
+    path="mirror-D65.png",
+)
+print(image["path"])
+```
+
+| JavaScript 和 `--api` | Python | 含义 |
+| --- | --- | --- |
+| `width`, `height` | `width`, `height` | 宽度和高度均为 16 至 2048 的整数，单位为像素。默认 320 × 240。 |
+| `quality` | `quality` | `draft`、`balanced`（默认）或 `high`。 |
+| `path`, `overwrite` | `path`, `overwrite` | 指定已有文件夹中的 `.png` 文件。仅当 `overwrite` 为真时才可覆盖已有文件。 |
+| `illuminant` | `illuminant` | `LED-B3`（默认）、`LED-B1`、`LED-B5`、`D65`、`D50`、`A`、`E`、`FL2`、`FL7`、`FL11` 或自定义光谱。 |
+| `observer` | `observer` | CIE 标准观察者的视场角（度），使用字符串 `"2"`（默认）或 `"10"`。 |
+| `surround` | `surround` | `softbox`（默认）、`studio`、`room` 或 `dark`。 |
+| `body` | `body` | `transparent`（默认）或 `black`（理想黑色吸收体）。 |
+| `reflectionOnly` | `reflection_only` | 设为真时只显示反射，排除透过样品的场景光。默认为假。 |
+| `shape` | `shape` | `flat`（默认）、`b6`、`b8`、`base`、`custom`（球面透镜）、`asphere` 或 `cad`。 |
+| `stepPath` | `step_path` | `.step` 或 `.stp` 文件路径。传入后自动选择 `cad`。使用 `cad` 时此项必填。 |
+| `assignments` | `assignments` | 为平板或透镜的 `front` 和 `back`，或按编号为 STEP 模型的各面指定膜系或表面状态。 |
+| `diameterMm`, `thicknessMm` | `diameter_mm`, `thickness_mm` | 直径（默认 50 mm）和中心厚度（默认采用设计中的基片厚度），单位为 mm。 |
+| `baseCurveD` | `base_curve_d` | `base` 形状的基弯，单位为屈光度。 |
+| `frontRadiusMm`, `backRadiusMm` | `front_radius_mm`, `back_radius_mm` | 带符号的曲率半径，单位为 mm。零表示平面。 |
+| `frontConic`, `backConic` | `front_conic`, `back_conic` | 非球面的圆锥常数。 |
+| `frontA4Mm3`, `backA4Mm3`, `frontA6Mm5`, `backA6Mm5` | `front_a4_mm3`, `back_a4_mm3`, `front_a6_mm5`, `back_a6_mm5` | 四阶和六阶矢高系数，单位分别为 mm⁻³ 和 mm⁻⁵。 |
+| `frontHigherTerms`, `backHigherTerms` | `front_higher_terms`, `back_higher_terms` | 依次传入 A8 至 A20 的偶次项系数，最多七项。第 n 阶系数的单位为 mm 的 1 − n 次方。 |
+| `yawDeg`, `pitchDeg`, `rollDeg`, `sampleTiltDeg` | `yaw_deg`, `pitch_deg`, `roll_deg`, `sample_tilt_deg` | 相机的偏航角、俯仰角、滚转角及独立的样品倾角，单位为度。 |
+| `zoom`, `panX`, `panY` | `zoom`, `pan_x`, `pan_y` | 缩放倍数为 0.1 至 50。平移量以缩放前图像的短边长度为单位，向右、向上为正。 |
+| `lampAzimuthDeg`, `lampElevationDeg`, `lampSizeDeg` | `lamp_azimuth_deg`, `lamp_elevation_deg`, `lamp_size_deg` | 灯的方位角、仰角（−90° 至 90°）和角宽度（大于 0°，不超过 179°）。 |
+| `lampIntensity`, `exposureEv` | `lamp_intensity`, `exposure_ev` | 非负的灯光强度（0 表示关闭独立灯）和曝光量（EV）。 |
+
+自定义 `illuminant` 时，传入形如 `{"name":"Flat","power":[[380,1],[780,1]]}` 的对象。波长以 nm 为单位，按递增顺序排列并覆盖 380–780 nm。相对功率须非负，且可见光范围内的功率不能全为零。即使已在模拟器中附加光谱，脚本仍需传入数据点。
+
+`assignments` 的值可为当前设计的前、后表面膜系 `front`、`back`，未镀膜抛光面 `bare`、未镀膜磨砂面 `ground`，或 [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings) 返回的膜系 ID。例如，`{"back":"ground"}` 将平板的后表面设为磨砂面。STEP 模型的面从 1 开始编号，键使用字符串。对于 STEP 零件，`{"1":"front","2":"bare"}` 将设计的正面膜系赋给第 1 面，并将第 2 面设为未镀膜抛光面。
 
 ### color
 

@@ -71,6 +71,20 @@ Switch from **Scene** to **Reflection only**. Much of the green in the lower hal
 
 For a bench comparison with a flat sample, choose **Overhead lamp**. It sets the lamp at 80° elevation, the camera at 40° and the front normal at 60°, giving 20° incidence at the center. Match the plate thickness and both surface finishes. Photograph a bare blank beside the coating at the same white balance and exposure, keeping the lamp highlight below clipping. Use [Optical Evaluation](/analysis/optical-evaluation/) for the spectrum at that angle and [Color Evaluation](/analysis/color-evaluation/) for its CIE coordinates.
 
+## Compare illuminants from a script
+
+In TFStudio 2.3.0, open a design and run this Python example in the [Script Console](/automation/script-console/). It saves two views of the same flat plate at the same tilt, changing only the illuminant. Choose new filenames if the files already exist.
+
+```python
+for lamp in ("D65", "FL11"):
+    image = tf.design.render_appearance(
+        illuminant=lamp, sample_tilt_deg=15, path=f"plate-{lamp}.png"
+    )
+    print(image["path"])
+```
+
+The script uses the simulator's CPU renderer and starts from the default scene. To match a view you set up by hand, supply its camera, geometry, lighting and coating assignments. For a lamp spectrum attached to the window, pass its wavelength and power pairs as `illuminant`. See [renderAppearance](/automation/api-reference/#renderappearance--render_appearance) for JavaScript and Python options, or [AI Agents](/automation/ai-agents/#preview-a-coating-with-mcp) for an inline PNG over MCP.
+
 ## Theory
 
 At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples the coating every 1 nm from 380 to 780 nm and adapts the illuminant white to the display white. A lamp line at 502 nm contributes directly at 502 nm. A line at 502.4 nm contributes at 502 and 503 nm. Very narrow coating features can still fall between samples. Ray directions use the refractive index near 587.6 nm.

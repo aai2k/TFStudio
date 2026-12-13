@@ -5,6 +5,8 @@ pub mod files;
 mod interpreter;
 mod process;
 
+pub(crate) use {assets::Assets, interpreter::hidden, process::Run};
+
 use crate::commands::host::HostState;
 use crate::host::settings;
 use crate::main_window::is_main_app_page as allowed;

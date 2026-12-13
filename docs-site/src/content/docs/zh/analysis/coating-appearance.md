@@ -71,6 +71,20 @@ ribbonIcon: coating-appearance
 
 若要与台面上的平板样品对照，可选**顶灯**。灯的仰角为 80°，相机仰角为 40°，前表面法线仰角为 60°，中心入射角为 20°。按实物设置基片厚度及两面的膜系和表面状态。将裸玻璃和镀膜样品并排拍摄，采用相同的白平衡和曝光，避免灯的反射像过曝。可用[光学评价](/zh/analysis/optical-evaluation/)查看该角度的光谱，用[颜色评价](/zh/analysis/color-evaluation/)读取 CIE 坐标。
 
+## 用脚本比较不同光源
+
+在 TFStudio 2.3.0 中打开设计，然后在[脚本控制台](/zh/automation/script-console/)中运行以下 Python 示例。脚本保持平板和样品倾角不变，只更换光源，分别保存两张图像。如果文件已存在，请更改文件名。
+
+```python
+for lamp in ("D65", "FL11"):
+    image = tf.design.render_appearance(
+        illuminant=lamp, sample_tilt_deg=15, path=f"plate-{lamp}.png"
+    )
+    print(image["path"])
+```
+
+脚本使用模拟器的 CPU 渲染器，从默认场景开始。若要复现手动设置的视图，请传入相机、几何形状、照明和各面膜系的设置。若要使用窗口中附加的光源光谱，请将其波长和功率数据点作为 `illuminant` 传入。JavaScript 和 Python 选项见 [renderAppearance](/zh/automation/api-reference/#renderappearance--render_appearance)。若要通过 MCP 直接查看 PNG 图像，请参阅 [AI 智能体](/zh/automation/ai-agents/#通过-mcp-预览镀膜)。
+
 ## 理论
 
 在每个入射角，模拟器用照明体的光谱和观察者的配色函数对膜系的反射率、透射率加权积分。膜系光谱的采样范围为 380–780 nm，间隔为 1 nm，照明体白点适配到显示白点。光源中 502 nm 的谱线直接计入 502 nm 采样点，502.4 nm 的谱线则分配给 502 和 503 nm 两点。膜系光谱中的极窄峰仍有可能漏采。光线方向按 587.6 nm 附近的折射率计算。

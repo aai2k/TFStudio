@@ -1,0 +1,76 @@
+[
+  {
+    "name": "listAppearanceCoatings",
+    "title": "List Appearance coatings",
+    "description": "List the built-in coatings by id and name for renderAppearance face assignments.",
+    "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false}
+  },
+  {
+    "name": "renderAppearance",
+    "title": "Render coating appearance",
+    "description": "Render a CPU preview of a session design as a PNG. A design read from the desktop uses its optical data and the supplied scene options, independent of the window's current camera and lighting. Omit path to view the image here. Only supply path when the user requests a file. The result includes designId, width, height, quality and backend. For numerical CIE colors use color.",
+    "inputSchema": {
+      "type": "object",
+      "required": ["designId"],
+      "additionalProperties": false,
+      "properties": {
+        "designId": {"type": "string", "description": "Session design id from newDesign, openDesign, readAppDesign or another design tool."},
+        "width": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 320, "description": "Image width in pixels."},
+        "height": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 240, "description": "Image height in pixels."},
+        "quality": {"type": "string", "enum": ["draft", "balanced", "high"], "default": "balanced"},
+        "illuminant": {
+          "description": "CIE lamp or a custom relative spectral power distribution covering 380–780 nm. Defaults to LED-B3.",
+          "oneOf": [
+            {"type": "string", "enum": ["D65", "D50", "A", "E", "FL2", "FL7", "FL11", "LED-B1", "LED-B3", "LED-B5"]},
+            {
+              "type": "object", "required": ["name", "power"], "additionalProperties": false,
+              "properties": {
+                "name": {"type": "string"},
+                "power": {"type": "array", "description": "Increasing pairs of wavelength in nm and relative power.", "minItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}}
+              }
+            }
+          ]
+        },
+        "observer": {"type": "string", "enum": ["2", "10"], "description": "CIE standard observer in degrees."},
+        "body": {"type": "string", "enum": ["transparent", "black"]},
+        "shape": {"type": "string", "enum": ["flat", "b6", "b8", "base", "custom", "asphere", "cad"]},
+        "stepPath": {"type": "string", "description": "Absolute path to the STEP model for shape cad."},
+        "assignments": {
+          "type": "object",
+          "description": "Map front, back or 1-based STEP face numbers to front, back, bare, ground or a coating id from listAppearanceCoatings.",
+          "propertyNames": {"pattern": "^(front|back|[1-9][0-9]*)$"},
+          "additionalProperties": {"type": "string"}
+        },
+        "surround": {"type": "string", "enum": ["softbox", "studio", "room", "dark"]},
+        "reflectionOnly": {"type": "boolean", "description": "Show just the reflection from the sample."},
+        "diameterMm": {"type": "number"},
+        "thicknessMm": {"type": "number", "description": "Center thickness in mm."},
+        "frontRadiusMm": {"type": "number"},
+        "backRadiusMm": {"type": "number"},
+        "baseCurveD": {"type": "number", "description": "Base curve in diopters."},
+        "frontConic": {"type": "number"},
+        "backConic": {"type": "number"},
+        "frontA4Mm3": {"type": "number"},
+        "backA4Mm3": {"type": "number"},
+        "frontA6Mm5": {"type": "number"},
+        "backA6Mm5": {"type": "number"},
+        "frontHigherTerms": {"type": "array", "items": {"type": "number"}, "maxItems": 7, "description": "Front coefficients A8 through A20 in order, in mm^(1-order)."},
+        "backHigherTerms": {"type": "array", "items": {"type": "number"}, "maxItems": 7, "description": "Back coefficients A8 through A20 in order, in mm^(1-order)."},
+        "yawDeg": {"type": "number"},
+        "pitchDeg": {"type": "number"},
+        "rollDeg": {"type": "number"},
+        "zoom": {"type": "number"},
+        "panX": {"type": "number", "description": "Rightward offset in unzoomed viewport short-side units."},
+        "panY": {"type": "number", "description": "Upward offset in unzoomed viewport short-side units."},
+        "sampleTiltDeg": {"type": "number"},
+        "lampAzimuthDeg": {"type": "number"},
+        "lampElevationDeg": {"type": "number"},
+        "lampSizeDeg": {"type": "number"},
+        "lampIntensity": {"type": "number"},
+        "exposureEv": {"type": "number"},
+        "path": {"type": "string", "description": "Absolute .png destination, only if the user requests a saved image. Returns the path instead of inline pixels."},
+        "overwrite": {"type": "boolean", "default": false, "description": "Replace an existing PNG only with the user's explicit permission."}
+      }
+    }
+  }
+]

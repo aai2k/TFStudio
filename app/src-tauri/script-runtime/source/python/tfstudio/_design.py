@@ -5,6 +5,7 @@ import copy
 import numbers
 
 from ._admittance import Admittance
+from ._appearance import Appearance
 from ._band_feature import EdgeShift, answered
 from ._measured import curves_argument, measured_argument, measured_difference
 from ._color import Color
@@ -560,7 +561,7 @@ class Substrate:
         return "<Substrate {} {} mm>".format(self.material, self.thickness)
 
 
-class Design:
+class Design(Appearance):
     """A thin-film design, as a .tfs file holds it: its media and substrate,
     the layers of each side, and its merit function. tf.new_design(),
     tf.open_design() and copy() give one; in the Script Console, tf.design is

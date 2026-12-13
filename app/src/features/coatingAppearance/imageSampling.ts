@@ -18,8 +18,9 @@ export function encodeAppearancePixel(linear: Vec3, exposureEv: number): Vec3 {
 }
 
 export type Sampler = (x: number, y: number) => Vec3;
+export type PixelBuffer = Pick<ImageData, 'width' | 'height' | 'data'>;
 
-export function sampleRow(image: ImageData, row: number, step: readonly [number, number], sample: Sampler, exposure: number) {
+export function sampleRow(image: PixelBuffer, row: number, step: readonly [number, number], sample: Sampler, exposure: number) {
   let offset = row * image.width * 4;
   for (let col = 0; col < image.width; col++) {
     const linear = sample((col + .5) * step[0], (row + .5) * step[1]);
@@ -39,7 +40,7 @@ function highContrast(data: Uint8ClampedArray, a: number, b: number) {
 }
 
 // Mark both sides while all original center samples are still available.
-export function markRowEdges(image: ImageData, mask: Uint8Array, row: number) {
+export function markRowEdges(image: PixelBuffer, mask: Uint8Array, row: number) {
   const offset = row * image.width;
   for (let x = 0; x < image.width; x++) {
     const i = offset + x;
@@ -66,7 +67,7 @@ function averagePixel(x: number, y: number, sample: Sampler, offsets: readonly (
   return [sum[0] / n, sum[1] / n, sum[2] / n];
 }
 
-export function smoothRowEdges(image: ImageData, mask: Uint8Array, row: number, sample: Sampler, exposure: number) {
+export function smoothRowEdges(image: PixelBuffer, mask: Uint8Array, row: number, sample: Sampler, exposure: number) {
   const offset = row * image.width;
   for (let x = 0; x < image.width; x++) {
     if (!mask[offset + x]) continue;
@@ -75,7 +76,7 @@ export function smoothRowEdges(image: ImageData, mask: Uint8Array, row: number, 
   }
 }
 
-export function sampleHighRow(image: ImageData, row: number, [start, end]: readonly [number, number], sample: Sampler, exposure: number) {
+export function sampleHighRow(image: PixelBuffer, row: number, [start, end]: readonly [number, number], sample: Sampler, exposure: number) {
   let offset = (row * image.width + start) * 4;
   for (let x = start; x < end; x++) {
     const rgb = encodeAppearancePixel(averagePixel(x, row, sample, highSubpixels), exposure);

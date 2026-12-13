@@ -64,3 +64,4 @@ if (!windows) {
     await publishFile(join(stage, 'node'), executable, 0o755);
 }
 console.log(`Staged Node ${VERSION} for ${target}`);
+await import('./stage-appearance.mjs');

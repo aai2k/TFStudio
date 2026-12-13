@@ -1,4 +1,6 @@
-use std::path::Path;
+mod paths;
+
+use paths::path;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
@@ -232,6 +234,9 @@ impl Tools {
             }
             "showDesign" => Ok(design_view(id, self.designs.get(id)?, true)),
             "listDesigns" => Ok(self.designs.list()),
+            "listAppearanceCoatings" => self
+                .run(name, vec![])
+                .map(|coatings| json!({"coatings": coatings})),
             "findMaterials" => self
                 .run(name, vec![remove(&mut opts, "query")])
                 .map(|materials| json!({"materials": materials})),
@@ -313,6 +318,10 @@ impl Tools {
     ) -> Answer {
         let design = Arc::clone(self.designs.get(id)?);
         match name {
+            "renderAppearance" => {
+                paths::check_appearance_paths(&opts)?;
+                self.report(name, id, &design, opts, values)
+            }
             "addMeasuredCurves" => self.add_measured(id, &design, opts),
             "setBatchMeasurements" => {
                 let next = self.run(name, vec![(*design).clone(), opts["worksheet"].clone()])?;
@@ -584,23 +593,6 @@ impl Tools {
 
 fn remove(options: &mut Map<String, Value>, key: &str) -> Value {
     options.shift_remove(key).unwrap_or(Value::Null)
-}
-
-fn path(options: &mut Map<String, Value>, key: &str, tfs: bool) -> Answer {
-    let file = remove(options, key);
-    let name = file.as_str().unwrap_or_default();
-    let path = Path::new(name);
-    if !path.is_absolute() {
-        return Err(format!("{key} is an absolute path, not '{name}'"));
-    }
-    if tfs
-        && !path
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("tfs"))
-    {
-        return Err("path names a .tfs file".into());
-    }
-    Ok(file)
 }
 
 pub(super) fn automation_error(error: Value) -> String {

@@ -97,7 +97,7 @@ pub(super) fn save(args: &[Value], catalogs: &Catalogs) -> CallResult {
     }
 }
 
-fn embed_catalog_records(design: &mut Value, catalogs: &Catalogs) {
+pub(in crate::automation) fn embed_catalog_records(design: &mut Value, catalogs: &Catalogs) {
     let mut seen = HashSet::new();
     let ids: Vec<String> = material_ids(design)
         .filter_map(Value::as_str)

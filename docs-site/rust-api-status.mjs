@@ -10,6 +10,7 @@ const categories = {
   Environments: ['Environments', '环境'],
   Optics: ['Materials and spectra', '材料和光谱'],
   OpticalReports: ['Optical analysis', '光学分析'],
+  Appearance: ['Appearance Simulator', '外观模拟器'],
   AnalysisReports: ['Spectral, stack and pulse reports', '光谱、膜系和脉冲报告'],
   Scoring: ['Merit and specification', '评价函数与技术指标'],
   Production: ['Monitoring, process and film analysis', '监控、工艺与薄膜分析'],

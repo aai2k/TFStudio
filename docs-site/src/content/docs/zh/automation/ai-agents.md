@@ -21,6 +21,27 @@ ribbonIcon: interactive
 
 要操作运行中的 TFStudio 窗口，请再添加 `--live`。在**优化**选项卡上打开**交互模式**，或在**设置 → 自动化**中启用监听并批准连接。这会增加六项工具，用于列出、读取、应用、选择、添加和删除设计。只有当打开的设计仍与客户端读取时的版本一致，才能应用修改。修改可一次撤销。点击**终止**即可结束访问。
 
+## 通过 MCP 预览镀膜
+
+在 TFStudio 2.3.0 中，将 `openDesign` 或 `newDesign` 返回的 `designId` 传给 `renderAppearance`。启用 `--live` 后，也可以用 `readAppDesign` 将已打开的设计复制到会话中。渲染使用该副本和传入的场景参数，不会更改模拟器窗口。
+
+请将 `d1` 替换为会话中设计的 ID，将[渲染选项](/zh/automation/api-reference/#renderappearance--render_appearance)与 `designId` 放在同一层。下例仅显示 D65 照明下的反射光。
+
+```json
+{
+  "designId": "d1",
+  "width": 480,
+  "height": 360,
+  "illuminant": "D65",
+  "sampleTiltDeg": 15,
+  "reflectionOnly": true
+}
+```
+
+省略 `path` 时，MCP 响应中直接包含 PNG 图像。若要保存文件，请传入 `.png` 文件的绝对路径，此时返回文件路径和渲染信息。仅在需要覆盖已有文件时设置 `overwrite: true`。
+
+对于 STEP 零件，请用 `stepPath` 指定绝对路径，并用 `assignments` 分配膜系，例如 `{"1":"front","2":"ground"}`。可通过 `listAppearanceCoatings` 查询内置膜系 ID。需要 CIE 颜色坐标时，请调用 `color`。
+
 ## 已记录的蒙特卡洛试验
 
 调用 `sampleMonteCarlo` 并传入当前会话的 `designId`，即可对各膜层的误差进行一次抽样。结果包含试验次数、随机种子、设置和规格合格率。在抽样调用或 `jobStatus` 中传入 `values: true`，可读取每次试验的误差。

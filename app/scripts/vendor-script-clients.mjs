@@ -99,6 +99,10 @@ export function environmentMode(design, id, baseMode) {
         throw new Error('The JS console bundle references a non-bundled module');
     }
     await cp(path('src/apiServer/wire.js'), join(root, 'javascript/wire.mjs'));
+    const pythonDesign = await read('python/tfstudio/_design.py');
+    await write('python/tfstudio/_design.py', pythonDesign
+        .replace('from ._admittance import Admittance', 'from ._admittance import Admittance\nfrom ._appearance import Appearance')
+        .replace('class Design:', 'class Design(Appearance):'));
     const studio = await read('python/tfstudio/_studio.py');
     await write('python/tfstudio/_studio.py', studio
         .replace('from ._refusals import Words, refuse_arguments, worded',

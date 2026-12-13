@@ -6,6 +6,14 @@ import vm from 'node:vm';
 import { Design, TFStudio as StudioObjects } from './objects.mjs';
 import { call, finish, startup } from './wire-client.mjs';
 
+// The console, openDesign, newDesign and copy all construct the same bundled Design.
+Object.defineProperty(Design.prototype, 'renderAppearance', {
+    configurable: true, writable: true,
+    value(options = {}) {
+        return call('renderAppearance', [this._data, options]);
+    },
+});
+
 function opticalReport(name, options, design) {
     if (design !== null && !(design instanceof Design)) {
         throw new Error(`${name}: design must be a Design`);
@@ -14,6 +22,10 @@ function opticalReport(name, options, design) {
 }
 
 class TFStudio extends StudioObjects {
+    listAppearanceCoatings() {
+        return call('listAppearanceCoatings', []);
+    }
+
     antireflectionLimit(options = {}, design = null) {
         return opticalReport('antireflectionLimit', options, design);
     }

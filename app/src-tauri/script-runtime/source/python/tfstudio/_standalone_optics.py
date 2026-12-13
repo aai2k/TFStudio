@@ -7,6 +7,10 @@ from ._refusals import Words, worded
 
 
 class StandaloneOptics:
+    def list_appearance_coatings(self):
+        """Return the built-in coatings available for face assignments as a list of dicts with id and name."""
+        return self._calls._call("listAppearanceCoatings")
+
     def _optical_report(self, call, method, options, design):
         if design is not None and not isinstance(design, Design):
             raise TFStudioError("{}: design must be a Design".format(method))

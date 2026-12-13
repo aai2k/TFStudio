@@ -21,6 +21,27 @@ If your client uses an `mcpServers` JSON configuration, add an entry like this a
 
 To work with a running TFStudio window, add `--live` to the MCP arguments. Open **Interactive** on the **Optimization** tab or enable listening under **Settings → Automation** and approve the connection. This adds six tools for listing, reading, applying, selecting, adding and deleting designs. Applying to an open design is one Undo step and requires that the design still has the revision the client read. Click **Terminate** to end access.
 
+## Preview a coating with MCP
+
+In TFStudio 2.3.0, give `renderAppearance` the `designId` from `openDesign` or `newDesign`. With `--live`, use `readAppDesign` to copy an open design into the session. Rendering uses that copy and the supplied scene options. It leaves the simulator window unchanged.
+
+Replace `d1` with the session ID and pass the [render options](/automation/api-reference/#renderappearance--render_appearance) alongside `designId`. For example, these arguments show only the reflected light under D65.
+
+```json
+{
+  "designId": "d1",
+  "width": 480,
+  "height": 360,
+  "illuminant": "D65",
+  "sampleTiltDeg": 15,
+  "reflectionOnly": true
+}
+```
+
+Omit `path` to receive the PNG image in the MCP response. To save a file, supply an absolute `.png` path. The response then gives the path and render metadata. Set `overwrite: true` only to replace an existing file.
+
+For a STEP part, supply an absolute `stepPath` and set `assignments` to a map such as `{"1":"front","2":"ground"}`. Use `listAppearanceCoatings` to find built-in coating IDs. For numerical CIE coordinates, call `color`.
+
 ## Recorded Monte Carlo trials
 
 Call `sampleMonteCarlo` with a session `designId` to record layer errors once. The result gives the trial count, seed, settings and specification yield. To read every trial's errors, pass `values: true` to the sampling call or to `jobStatus`.

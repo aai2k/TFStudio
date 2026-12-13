@@ -18,6 +18,7 @@ The detailed signatures below are generated from the JavaScript and Python clien
 | Environments | `environments`, `addEnvironment`, `setEnvironment`, `removeEnvironment` |
 | Materials and spectra | `findMaterials`, `materialNK`, `spectrum` |
 | Optical analysis | `admittance`, `antireflectionLimit`, `tiltedAdmittances`, `electricField`, `color`, `colorDifference`, `integrals`, `ellipsometry`, `ellipsometryVsAngle`, `groupDelay`, `materialDispersion` |
+| Appearance Simulator | `renderAppearance`, `listAppearanceCoatings` |
 | Spectral, stack and pulse reports | `summarize`, `bandFeature`, `edgeShift`, `indexProfile`, `layerThicknesses`, `designFacts`, `pulseAnalysis`, `setPulseSpectrum` |
 | Merit and specification | `setMerit`, `merit`, `setSpecification`, `checkSpecification`, `layerSensitivity` |
 | Monitoring, process and film analysis | `processSteps`, `exportProcess`, `monitorWorksheet`, `inhomogeneities`, `roughness`, `stress` |
@@ -176,6 +177,22 @@ ar = tf.antireflection_limit(400, 1200, clusters=10)
 print(ar["rows"][9]["willeyPercent"])
 tilt = tf.tilted_admittances(materials=["SiO2", "TiO2"], angle=45)
 print(tilt["wavelength"][0], tilt["series"][0]["s"]["re"][0])
+```
+
+### listAppearanceCoatings / list_appearance_coatings
+
+| JavaScript | Python |
+| --- | --- |
+| `tf.listAppearanceCoatings()` | `tf.list_appearance_coatings()` |
+
+Returns the built-in coatings as a list of `{id, name}` entries. No design is required. Pass an entry's `id` to [renderAppearance](#renderappearance--render_appearance) in `assignments`. The `--api` call is `listAppearanceCoatings()`.
+
+```js
+console.log(tf.listAppearanceCoatings()[0]);
+```
+
+```python
+print(tf.list_appearance_coatings()[0])
 ```
 
 ### newDesign / new_design
@@ -1954,6 +1971,63 @@ design.environments.add(name="Under water", incident_medium="H2O")
 for one in design.electric_field(1064, env="all"):
     print(one.environment["number"], one.environment["name"], "peak |E|², s:", round(max(one.s.e2), 4))
 ```
+
+### renderAppearance / render_appearance
+
+| JavaScript | Python |
+| --- | --- |
+| `design.renderAppearance(options)` | `design.render_appearance(**options)` |
+
+TFStudio 2.3.0 can render a PNG without opening a window. The installed application uses the [Appearance Simulator](/analysis/coating-appearance/) CPU renderer with the supplied design and options. It neither reads nor changes the current simulator view. For numerical CIE coordinates, use [color](#color).
+
+The `--api` call is `renderAppearance(design, options)`. Omit `options` for the defaults, or put each option directly in that object. A nested `settings` field is rejected. Python takes keyword arguments in snake_case. Both languages return `width`, `height`, `quality`, `backend` (`"cpu"`) and `pngBase64` (the Base64-encoded PNG). With `path`, TFStudio writes the PNG and returns `path` in place of `pngBase64`.
+
+```js
+const design = tf.newDesign('Mirror');
+design.stack('(HL)^4 H');
+const image = design.renderAppearance({
+    illuminant: 'D65', sampleTiltDeg: 15, reflectionOnly: true
+});
+console.log(image.width, image.height, image.pngBase64.length);
+```
+
+```python
+design = tf.new_design("Mirror")
+design.stack("(HL)^4 H")
+image = design.render_appearance(
+    illuminant="D65", sample_tilt_deg=15, reflection_only=True,
+    path="mirror-D65.png",
+)
+print(image["path"])
+```
+
+| JavaScript and `--api` | Python | Meaning |
+| --- | --- | --- |
+| `width`, `height` | `width`, `height` | Integer pixels from 16 to 2048 per side. Default 320 × 240. |
+| `quality` | `quality` | `draft`, `balanced` (default) or `high`. |
+| `path`, `overwrite` | `path`, `overwrite` | A `.png` file in an existing folder. Replacing a file requires `overwrite` set to true. |
+| `illuminant` | `illuminant` | `LED-B3` (default), `LED-B1`, `LED-B5`, `D65`, `D50`, `A`, `E`, `FL2`, `FL7`, `FL11` or a custom spectrum. |
+| `observer` | `observer` | CIE observer in degrees, as a string, `"2"` (default) or `"10"`. |
+| `surround` | `surround` | `softbox` (default), `studio`, `room` or `dark`. |
+| `body` | `body` | `transparent` (default) or `black` for an ideal absorber. |
+| `reflectionOnly` | `reflection_only` | Set to true to exclude transmitted scene light. Default false. |
+| `shape` | `shape` | `flat` (default), `b6`, `b8`, `base`, `custom` (spherical), `asphere` or `cad`. |
+| `stepPath` | `step_path` | Path to a `.step` or `.stp` file. Selects `cad` and is required for that shape. |
+| `assignments` | `assignments` | Map `front` and `back` for a plate or lens, or numbered STEP faces, to coatings or finishes. |
+| `diameterMm`, `thicknessMm` | `diameter_mm`, `thickness_mm` | Diameter (default 50 mm) and center thickness in mm (defaults to the design substrate thickness). |
+| `baseCurveD` | `base_curve_d` | Base curve in diopters for `base`. |
+| `frontRadiusMm`, `backRadiusMm` | `front_radius_mm`, `back_radius_mm` | Signed radii in mm. Zero means a plane. |
+| `frontConic`, `backConic` | `front_conic`, `back_conic` | Aspheric conic constants. |
+| `frontA4Mm3`, `backA4Mm3`, `frontA6Mm5`, `backA6Mm5` | `front_a4_mm3`, `back_a4_mm3`, `front_a6_mm5`, `back_a6_mm5` | Fourth- and sixth-order sag coefficients in mm⁻³ and mm⁻⁵. |
+| `frontHigherTerms`, `backHigherTerms` | `front_higher_terms`, `back_higher_terms` | Up to seven even coefficients A8 through A20, in order, in mm to the power 1 − order. |
+| `yawDeg`, `pitchDeg`, `rollDeg`, `sampleTiltDeg` | `yaw_deg`, `pitch_deg`, `roll_deg`, `sample_tilt_deg` | Camera orientation and separate sample tilt in degrees. |
+| `zoom`, `panX`, `panY` | `zoom`, `pan_x`, `pan_y` | Zoom from 0.1 to 50. Pan right and up in units of the shorter image side before zoom. |
+| `lampAzimuthDeg`, `lampElevationDeg`, `lampSizeDeg` | `lamp_azimuth_deg`, `lamp_elevation_deg`, `lamp_size_deg` | Lamp azimuth, elevation (−90° to 90°) and angular width (above 0° through 179°). |
+| `lampIntensity`, `exposureEv` | `lamp_intensity`, `exposure_ev` | Nonnegative lamp intensity (0 turns off the separate lamp) and exposure in EV. |
+
+For a custom `illuminant`, pass an object such as `{"name":"Flat","power":[[380,1],[780,1]]}`. Use increasing wavelengths in nm covering 380–780 nm, with nonnegative relative power and some visible light. Supply the points explicitly, even if a spectrum is attached in the simulator.
+
+In `assignments`, values can be the design's `front` or `back` stack, `bare` (polished), `ground`, or an ID from [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings). For example, `{"back":"ground"}` frosts the rear of a plate. STEP face numbers start at 1 and use string keys. With a STEP file, `{"1":"front","2":"bare"}` puts the design's front stack on face 1 and leaves face 2 polished.
 
 ### color
 

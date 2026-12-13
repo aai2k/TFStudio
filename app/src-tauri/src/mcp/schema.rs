@@ -28,10 +28,14 @@ impl Catalog {
             live_tools,
             apply_to_app,
         } = serde_json::from_str(include_str!("legacy.json"))?;
-        tools.extend(serde_json::from_str::<Vec<Value>>(include_str!(
-            "standalone-optics.json"
-        ))?);
+        for additions in [
+            include_str!("standalone-optics.json"),
+            include_str!("appearance.json"),
+        ] {
+            tools.extend(serde_json::from_str::<Vec<Value>>(additions)?);
+        }
         instructions.push_str("\nUse antireflectionLimit for empirical broadband AR estimates in percent and tiltedAdmittances for individual material admittances. Both work without a design.");
+        instructions.push_str("\nUse renderAppearance for a PNG of a design. Omit path unless the user asks for a saved file. listAppearanceCoatings gives the built-in ids for face assignments.");
         if live {
             instructions.push('\n');
             instructions.push_str(&live_instructions);

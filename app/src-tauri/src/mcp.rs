@@ -6,6 +6,9 @@ mod reports;
 mod schema;
 mod tools;
 
+#[cfg(test)]
+mod appearance_tests;
+
 use std::io::{self, BufRead, Write};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -264,8 +267,14 @@ fn tool_reply(id: &Value, name: &str, result: Result<Value, String>) -> Value {
         id,
         match result {
             Ok(mut value) => {
+                let png =
+                    (name == "renderAppearance").then(|| reports::take(&mut value, "pngBase64"));
                 automation::json_compatible(&mut value);
-                json!({"content": [{"type": "text", "text": value.to_string()}], "structuredContent": value})
+                let mut content = vec![json!({"type": "text", "text": value.to_string()})];
+                if let Some(Value::String(data)) = png {
+                    content.push(json!({"type": "image", "mimeType": "image/png", "data": data}));
+                }
+                json!({"content": content, "structuredContent": value})
             }
             Err(problem) => {
                 json!({"content": [{"type": "text", "text": format!("{name}: {problem}")}], "isError": true})

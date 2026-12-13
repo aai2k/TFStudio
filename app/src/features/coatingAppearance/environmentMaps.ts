@@ -55,8 +55,13 @@ export async function loadAppearanceEnvironment(surround: BuiltInPanorama, quali
       offset += chunk.value.length;
     }
   } finally { await reader.cancel(); }
-  if (offset !== bytes.length) throw new Error('Environment asset size does not match its resolution.');
-  const data = new Uint32Array(bytes.buffer);
+  return decodeEnvironment(bytes.subarray(0, offset), quality);
+}
+
+export function decodeEnvironment(bytes: Uint8Array, quality: AppearanceQuality): RadianceMap {
+  const width = widths[quality], height = width / 2;
+  if (bytes.length !== width * height * 4) throw new Error('Environment asset size does not match its resolution.');
+  const data = new Uint32Array(bytes.buffer, bytes.byteOffset, width * height);
   restoreRows(data, width);
   return { width, height, data };
 }

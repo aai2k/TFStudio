@@ -50,6 +50,13 @@ fn embed_script_runtime() {
     println!("cargo:rerun-if-changed=script-runtime/source");
     let mut files = Vec::new();
     read_tree(&root.join("source"), "", &mut files);
+    // The Tauri staging hook builds the headless renderer alongside Node.
+    // Plain Cargo checks can run before either asset group exists.
+    let appearance = root.join("staged/appearance");
+    if appearance.is_dir() {
+        println!("cargo:rerun-if-changed={}", appearance.display());
+        read_tree(&appearance, "appearance", &mut files);
+    }
     std::fs::write(out.join("script-sources.bin"), seed_archive::pack(&files))
         .expect("write the packaged script sources");
 

@@ -15,7 +15,7 @@ mod file;
 mod layer;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) use file::write_new;
+pub(super) use file::{embed_catalog_records, write_new};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn call(name: &str, args: &[Value], catalogs: &Arc<Catalogs>) -> CallResult {
