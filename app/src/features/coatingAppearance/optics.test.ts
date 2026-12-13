@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeDefaultDesign } from '../../utils/io/newDesign.js';
+import { appearanceWavelengths } from './illuminants.js';
 import { appearanceColorimetry, buildAppearanceRequest, integrateAppearance, PLATE_ENGINE_MISMATCH, sampleOpticalTable } from './optics.js';
 import { traceSurface } from './transport.js';
 import { sampleBulkTransmission, tabulateBulkTransmission } from './bulkTransmission.js';
@@ -71,6 +72,29 @@ describe('angles and spectra in the coating appearance window', () => {
         expect(faceIndices.slice(0, 3)).toEqual([0, 0, 0]);
     });
 
+    it('rejects infrared-only films on either side or a STEP face, including on an ideal absorber', () => {
+        const sample = makeDefaultDesign();
+        const film = { material: 'test:Ge', thickness: 1500 };
+        const coated = { ...sample, frontLayers: [film], materials: {
+            'test:Ge': { formulaNum: -1, tabData: [[1900, 4, 0], [18000, 4, 0]] },
+        } };
+        const rear = { ...coated, frontLayers: [], backLayers: [film], surfaceMode: 'both_independent' };
+        for (const body of ['transparent', 'black'] as const) {
+            expect(() => buildAppearanceRequest(coated, [], 1, body)).toThrow('NO_VISIBLE_DATA');
+            expect(() => buildAppearanceRequest(rear, [], 1, body)).toThrow('NO_VISIBLE_DATA');
+            expect(() => buildAppearanceRequest(sample, [coated], undefined, body)).toThrow('NO_VISIBLE_DATA');
+        }
+    });
+
+    it('checks the actual backing and keeps partially covered stacks usable', () => {
+        const ir = { ...makeDefaultDesign(), substrate: { material: 'test:ir', thickness: 1 },
+            materials: { 'test:ir': { formulaNum: -1, tabData: [[1900, 4, 0], [18000, 4, 0]] } } };
+        expect(() => buildAppearanceRequest(ir)).toThrow('NO_VISIBLE_DATA');
+        expect(() => buildAppearanceRequest(ir, [], 1, 'black')).not.toThrow();
+        const partial = { ...ir, materials: { 'test:ir': { formulaNum: -1, tabData: [[400, 2, 0], [1000, 2, 0]] } } };
+        expect(() => buildAppearanceRequest(partial)).not.toThrow();
+    });
+
     it('interpolates linear powers and clamps grazing rays to the last computed incidence', () => {
         const table = new Float32Array(273);
         table.set([0, 0.1, 0.2, 1, 0.9, 0.8], 3 * 89);
@@ -132,15 +156,15 @@ describe('angles and spectra in the coating appearance window', () => {
         expect(clear).toBe(1);
     });
 
-    // Independent 5 nm trapezoids over the CIE tables, Bradford adaptation and
+    // Independent 1 nm trapezoids over the CIE tables, Bradford adaptation and
     // an RGB matrix derived from the IEC 61966-2-1 primaries. Values are linear.
     const cases: [AppearanceIlluminant, AppearanceObserver, number[]][] = [
-        ['D65', '2', [0.65965618, 0.32220292, 0.12002155]],
-        ['LED-B3', '2', [0.67450892, 0.36066975, 0.11278870]],
-        ['A', '10', [0.65770419, 0.34756753, 0.10974197]],
+        ['D65', '2', [0.65900124, 0.32228145, 0.12003988]],
+        ['LED-B3', '2', [0.67396109, 0.36078106, 0.11279237]],
+        ['A', '10', [0.65687858, 0.34777933, 0.10974207]],
     ];
     it.each(cases)('integrates a color-selective reflectance under %s, observer %s°', (source, observer, expected) => {
-        const curve = Array.from({ length: 81 }, (_, i) => 0.15 + 0.5 * Math.exp(-0.5 * ((380 + 5 * i - 595) / 32) ** 2));
+        const curve = appearanceWavelengths.map(nm => 0.15 + 0.5 * Math.exp(-0.5 * ((nm - 595) / 32) ** 2));
         const integrate = appearanceColorimetry(source, observer);
         integrate(curve).forEach((value, i) => expect(value).toBeCloseTo(expected[i]!, 4));
         expect(integrate(curve.map(() => 1))).toEqual([1, 1, 1]);

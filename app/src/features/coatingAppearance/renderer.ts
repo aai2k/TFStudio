@@ -43,6 +43,7 @@ export interface AppearanceScene {
   groundFaces?: ReadonlySet<string>;
   background?: ImageData | null;
   environment?: RadianceMap | null;
+  environmentPending?: boolean;
 }
 
 const intersectors = new WeakMap<CadModel, Intersect>();
@@ -131,8 +132,8 @@ function quickFrame(target: CanvasRenderingContext2D, width: number, height: num
   target.drawImage(canvas, 0, 0, width, height);
 }
 
-function renderRows(ctx: CanvasRenderingContext2D, image: ImageData,
-  draw: (row: number, start: number, end: number) => void, done?: () => void, columnsPerBatch = image.width) {
+function renderRows(ctx: CanvasRenderingContext2D | null, image: ImageData,
+  draw: (row: number, start: number, end: number) => void, done: () => void, columnsPerBatch = image.width) {
   let row = 0, column = 0;
   function refine() {
     const deadline = performance.now() + 8;
@@ -143,9 +144,10 @@ function renderRows(ctx: CanvasRenderingContext2D, image: ImageData,
       column = end;
       if (column === image.width) { row++; column = 0; }
     } while (row < image.height && performance.now() < deadline);
-    if (row > first) ctx.putImageData(image, 0, 0, 0, first, image.width, row - first);
+    // The subpixel pass draws in small batches and publishes the whole image in done().
+    if (row > first) ctx?.putImageData(image, 0, 0, 0, first, image.width, row - first);
     if (row < image.height) handle = requestAnimationFrame(refine);
-    else done?.();
+    else done();
   }
   let handle = requestAnimationFrame(refine);
   return () => cancelAnimationFrame(handle);
@@ -159,17 +161,22 @@ function renderCpuAppearance(canvas: HTMLCanvasElement, scene: AppearanceScene):
   const { exposureEv: exposure, quality } = scene.settings;
   const handle = requestAnimationFrame(() => {
     quickFrame(ctx, width, height, sample, exposure);
+    if (scene.environmentPending) return;
     const frame = ctx.createImageData(width, height);
     const mask = quality === 'balanced' ? new Uint8Array(width * height) : undefined;
+    const complete = () => { canvas.dataset.renderedQuality = quality; };
     stop = renderRows(ctx, frame, row => {
       sampleRow(frame, row, [1, 1], sample, exposure);
       if (mask) markRowEdges(frame, mask, row);
     }, () => {
-      if (mask) stop = renderRows(ctx, frame, row => smoothRowEdges(frame, mask, row, sample, exposure));
-      if (quality === 'high') {
+      if (mask) stop = renderRows(ctx, frame, row => smoothRowEdges(frame, mask, row, sample, exposure), complete);
+      else if (quality === 'high') {
         // Yield inside long rows when ray tracing at full resolution.
-        stop = renderRows(ctx, frame, (row, start, end) => sampleHighRow(frame, row, [start, end], sample, exposure), undefined, 64);
-      }
+        stop = renderRows(null, frame, (row, start, end) => sampleHighRow(frame, row, [start, end], sample, exposure), () => {
+          ctx.putImageData(frame, 0, 0);
+          complete();
+        }, 64);
+      } else complete();
     });
   });
   let stop = () => cancelAnimationFrame(handle);

@@ -38,7 +38,8 @@ function useRayCanvas(scene: AppearanceScene | null, onBackend: Props['onBackend
         function measure() {
             const { width, height } = element!.getBoundingClientRect();
             const dpr = element!.ownerDocument.defaultView?.devicePixelRatio ?? 1;
-            setSize(appearanceResolution(width, height, dpr, quality));
+            const next = appearanceResolution(width, height, dpr, quality);
+            setSize(previous => previous.width === next.width && previous.height === next.height ? previous : next);
         }
         measure();
         const observer = new ResizeObserver(measure);

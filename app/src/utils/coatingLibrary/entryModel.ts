@@ -1,5 +1,5 @@
 import type { CoatingEntry } from './types.js';
-import type { RangeDesign } from '../materials/materialRange.js';
+import type { RangeDesign, RangeNm } from '../materials/materialRange.js';
 type EntryDesign = NonNullable<RangeDesign> & { id: string; name: string; surfaceMode: string; mfEvalMode: string; referenceWavelength: number; substrate: { material: string; thickness: number }; frontLayers: { id: string; material: string; thickness: number; locked: boolean }[]; backLayers: never[] };
 type RawEntry = { id?: string; name?: string; type?: string; tags?: unknown[]; use?: string; limitations?: string; source?: string; incidentMedium?: string; substrate?: string; referenceWavelength?: number | string; bands?: unknown[]; band?: unknown[]; aoi?: number | string; polarization?: string; preview?: unknown[] | null; layers?: { material?: string; thickness?: number | string }[]; materials?: Record<string, unknown> | null; spec?: unknown[]; created?: string | null };
 type Design = { id?: string | number | null; name?: string; frontLayers?: readonly { material?: string; thickness?: number }[]; backLayers?: readonly { material?: string; thickness?: number }[]; incidentMedium?: string; exitMedium?: string; substrate?: { material?: string; thickness?: number }; referenceWavelength?: number; materials?: Record<string, unknown> | null };
@@ -267,14 +267,21 @@ export function requestedPreviewRange(entry: CoatingEntry) {
     return [Math.max(1, from - margin), to + margin];
 }
 
-/** Pull back the entry's default preview to where all its materials have data. */
+/** Clip the plot to known optical data on the substrate actually being previewed. */
+export function coveredPreviewRange(design: RangeDesign, requested: readonly number[], bands: number[][]) {
+    const { covered, offenders } = designRangeCoverage(design, requested, 'front');
+    const start = Math.max(requested[0]!, covered?.[0] ?? -Infinity);
+    const end = Math.min(requested[1]!, covered?.[1] ?? Infinity);
+    // A null intersection can also mean no material declares limits.
+    if ((!covered && offenders.length) || !(end > start)) return { range: null, offenders, missed: bands };
+    const missed = bands.filter(band => band[1]! <= start || band[0]! >= end);
+    // A plot showing only the margins around the design bands would mislead.
+    const range: RangeNm | null = missed.length > 0 && missed.length === bands.length ? null : [start, end];
+    return { range, offenders, missed };
+}
+
 export function previewRange(entry: CoatingEntry) {
-    const widened = requestedPreviewRange(entry);
-    if (entry.preview) return widened;
-    const { covered } = designRangeCoverage(entryDesign(entry), widened);
-    if (!covered) return widened;
-    const clamped: [number, number] = [Math.max(widened[0]!, covered[0]), Math.min(widened[1]!, covered[1])];
-    return clamped[1] > clamped[0] ? clamped : widened;
+    return coveredPreviewRange(entryDesign(entry), requestedPreviewRange(entry), entry.bands).range;
 }
 
 // One design per entry object. Entries are immutable once built, so the design
@@ -325,10 +332,12 @@ export function totalThickness(entry: CoatingEntry) {
  * two curves it is specified by (entrySpectrumOf).
  */
 export function entrySpectrumRequest(entry: CoatingEntry, points = PREVIEW_POINTS) {
-    const [lambdaStart, lambdaEnd] = previewRange(entry);
+    const range = previewRange(entry);
+    if (!range) return null;
+    const [lambdaStart, lambdaEnd] = range;
     return {
         designs: [entryDesign(entry)], evalModes: ['front'],
-        params: { lambdaStart, lambdaEnd, lambdaStep: (lambdaEnd! - lambdaStart!) / (points - 1), thetas: [entry.aoi] },
+        params: { lambdaStart, lambdaEnd, lambdaStep: (lambdaEnd - lambdaStart) / (points - 1), thetas: [entry.aoi] },
     };
 }
 

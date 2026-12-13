@@ -58,6 +58,8 @@ it('fills the final image in bounded bands and cancels pending rows on a view ch
   const screen = document.createElement('canvas');
   screen.width = 1000;
   screen.height = 200;
+  const draws = vi.fn();
+  Object.defineProperty(screen, 'getContext', { value: () => ({ drawImage: draws }) });
   const bands: { top: number; height: number }[] = [];
   gpu.renderGpuAppearance.mockImplementation((canvas: HTMLCanvasElement, _scene, quality, rows) => {
     if (quality === 'high') {
@@ -72,6 +74,8 @@ it('fills the final image in bounded bands and cancels pending rows on a view ch
   await nextFrame();
   await vi.advanceTimersByTimeAsync(76);
   expect(bands).toEqual([{ top: 0, height: 65 }]);
+  expect(screen.dataset.renderedQuality).toBeUndefined();
+  expect(draws).toHaveBeenCalledTimes(2); // Draft and balanced only.
   presentScene(screen, scene, cpu);
   await nextFrame();
   await vi.advanceTimersByTimeAsync(85);
@@ -79,7 +83,20 @@ it('fills the final image in bounded bands and cancels pending rows on a view ch
     { top: 0, height: 65 }, { top: 0, height: 65 }, { top: 65, height: 65 },
     { top: 130, height: 65 }, { top: 195, height: 5 },
   ]);
+  expect(screen.dataset.renderedQuality).toBe('high');
+  expect(draws).toHaveBeenCalledTimes(5);
   expect(cpu).not.toHaveBeenCalled();
+  releaseAppearanceRenderer(screen);
+  expect(screen.dataset.renderedQuality).toBeUndefined();
+});
+
+it('does not spend a High pass or signal completion while the environment is loading', async () => {
+  const screen = document.createElement('canvas');
+  presentScene(screen, { ...scene, environmentPending: true }, vi.fn(() => vi.fn()));
+  await nextFrame();
+  await vi.advanceTimersByTimeAsync(110);
+  expect(gpu.renderGpuAppearance.mock.calls.map(args => args[2])).toEqual(['draft']);
+  expect(screen.dataset.renderedQuality).toBeUndefined();
   releaseAppearanceRenderer(screen);
 });
 

@@ -14,7 +14,7 @@ import { emptyFaceSelection, selectCadFaces, type FaceGesture, type FaceSelectio
 import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { prepareFaceCoatings, cadFaceOptics, type SourceLookup } from './coatingSourcesFaces.js';
 import { useAppearanceOptics } from './opticsHook.js';
-import { INVALID_ILLUMINANT_WHITE, PLATE_ENGINE_MISMATCH } from './optics.js';
+import { INVALID_ILLUMINANT_WHITE, NoVisibleDataError, PLATE_ENGINE_MISMATCH } from './optics.js';
 import { IlluminantEditor, useIlluminantImport } from './illuminantControl.js';
 import type { AppearanceIlluminant } from './illuminants.js';
 import type { LampAttachment } from './illuminantImport.js';
@@ -86,8 +86,8 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const scene = useMemo<AppearanceScene | null>(() => {
         if (!result.optics || issue || selected.missing) return null;
         return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, settings, cad,
-            background: state.picture?.pixels, environment };
-    }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment]);
+            background: state.picture?.pixels, environment, environmentPending: room.pending };
+    }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment, room.pending]);
     const displayed = useRetainedResult(cad ?? settings.shape, scene, result.busy && !issue && !selected.missing);
     return { scene: displayed, issue, busy: result.busy && !displayed, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };
@@ -109,12 +109,17 @@ function useSample(design: SavedDesign, state: Session) {
     return { sample, settings };
 }
 
+function opticalError(w: typeof en.coatingAppearance, error: ReturnType<typeof useScene>['error']) {
+    if (error instanceof NoVisibleDataError) return w.noVisibleData(error.materials);
+    if (error === INVALID_ILLUMINANT_WHITE) return w.illuminantWhiteError;
+    return error === PLATE_ENGINE_MISMATCH ? w.plateEngineMismatch : error;
+}
+
 function sceneError(w: typeof en.coatingAppearance, view: ReturnType<typeof useScene>) {
     if (view.issue) return w[view.issue];
     if (view.missing) return w.unavailable;
     if (view.roomUnavailable) return w.environmentError;
-    if (view.error === INVALID_ILLUMINANT_WHITE) return w.illuminantWhiteError;
-    return view.error === PLATE_ENGINE_MISMATCH ? w.plateEngineMismatch : view.error;
+    return opticalError(w, view.error);
 }
 
 function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, state: Session) {

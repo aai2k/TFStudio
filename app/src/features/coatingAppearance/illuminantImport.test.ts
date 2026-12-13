@@ -4,7 +4,7 @@ import { appearanceColorimetry, INVALID_ILLUMINANT_WHITE } from './optics.js';
 import { emptyTable } from '../../components/windows/dataExchange/curveEditor/curveTable.js';
 import { tableFromText } from '../../components/windows/dataExchange/curveEditor/tableText.js';
 import { illuminantFromTable } from './illuminantImport.js';
-import { appearanceWavelengths, type StandardIlluminant } from './illuminants.js';
+import { appearanceWavelengths, appearanceSource, type StandardIlluminant } from './illuminants.js';
 
 function parseIlluminantFile(text: string, name: string) {
     const read = tableFromText(text, emptyTable('weight'), name);
@@ -13,6 +13,13 @@ function parseIlluminantFile(text: string, name: string) {
 }
 
 describe('Appearance illuminant files', () => {
+    it('resolves the CIE FL11 lines between the former 5 nm samples', () => {
+        const lamp = appearanceSource('FL11');
+        if (typeof lamp !== 'function') throw new Error('Expected the FL11 power table');
+        expect(lamp(436)).toBeCloseTo(150.8507165, 6);
+        expect(lamp(546)).toBeCloseTo(109.3171858, 6);
+    });
+
     it.each([
         'wavelength (nm),relative SPD\n780,5e1\n380,1e2',
         '# Lamp spectrum\nwavelength_um\tSPD\n0.78\t0.5\n0.38\t1.0',
@@ -24,10 +31,10 @@ describe('Appearance illuminant files', () => {
     ])('resolves and interpolates a relative power table (%s)', text => {
         const source = parseIlluminantFile(text, 'lamp.dat');
         expect(source.name).toBe('lamp.dat');
-        expect(source.power).toHaveLength(81);
+        expect(source.power).toHaveLength(401);
         expect(source.power[0]).toBe(1);
-        expect(source.power[40]).toBe(.75);
-        expect(source.power[80]).toBe(.5);
+        expect(source.power[200]).toBe(.75);
+        expect(source.power[400]).toBe(.5);
     });
 
     it('uses the editor unit for the grid and preserves the original, unnormalized points', () => {
@@ -54,10 +61,10 @@ describe('Appearance illuminant files', () => {
     });
 
     it('keeps a spectral line between grid nodes and preserves its centroid', () => {
-        const { power } = parseIlluminantFile('380,0\n501,0\n502,1\n503,0\n780,0', 'line.csv');
+        const { power } = parseIlluminantFile('380,0\n502.2,0\n502.4,1\n502.6,0\n780,0', 'line.csv');
         expect(power.filter(v => v > 0)).toHaveLength(2);
-        expect(power[appearanceWavelengths.indexOf(500)]).toBe(1);
-        expect(power[appearanceWavelengths.indexOf(505)]).toBeCloseTo(2 / 3, 12);
+        expect(power[appearanceWavelengths.indexOf(502)]).toBe(1);
+        expect(power[appearanceWavelengths.indexOf(503)]).toBeCloseTo(2 / 3, 12);
     });
 
     it.each(['1e-300', '1', '1e300'])('weights lines by their areas at scale %s, including uneven spacing', scale => {
@@ -65,7 +72,7 @@ describe('Appearance illuminant files', () => {
             '370,0', '501,0', '502,' + scale, '504,0', '609,0', '610,' + scale, '611,0', '795,0',
         ].join('\n'), 'lines.csv');
         const at = (nm: number) => power[appearanceWavelengths.indexOf(nm)]!;
-        expect(at(500) + at(505)).toBeCloseTo(1.5 * at(610), 12);
+        expect(at(502) + at(503)).toBeCloseTo(1.5 * at(610), 12);
         expect(at(610)).toBe(1);
     });
 

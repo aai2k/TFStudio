@@ -1,6 +1,6 @@
 import { useAnalysisEvaluation } from '../../components/windows/analysis/useAnalysisEvaluation.js';
 import { useCatalogRevision } from '../../utils/materials/useCatalogRevision.js';
-import { buildAppearanceRequest, integrateAppearance } from './optics.js';
+import { buildAppearanceRequest, integrateAppearance, NoVisibleDataError } from './optics.js';
 import type { SavedDesign } from '../../utils/io/newDesign.js';
 import type { AppearanceBody, AppearanceIlluminant, AppearanceObserver, AppearanceOptics, AppearanceSpectrum } from './optics.js';
 
@@ -9,12 +9,12 @@ const noExtra: readonly SavedDesign[] = [];
 
 export function useAppearanceOptics(design: SavedDesign, illuminant: AppearanceIlluminant, observer: AppearanceObserver,
     extra: readonly SavedDesign[] = noExtra, options: { plateThicknessMm?: number; body?: AppearanceBody } = {}):
-    { optics: AppearanceOptics | null; busy: boolean; error: string | null } {
+    { optics: AppearanceOptics | null; busy: boolean; error: string | NoVisibleDataError | null } {
     const { plateThicknessMm, body } = options;
     const revision = useCatalogRevision();
     const prepared = React.useMemo(() => {
         try { return { request: buildAppearanceRequest(design, extra, plateThicknessMm, body), error: null }; }
-        catch (err) { return { request: null, error: String(err) }; }
+        catch (err) { return { request: null, error: err instanceof NoVisibleDataError ? err : String(err) }; }
     }, [design, extra, plateThicknessMm, body, revision]);
     const payload = prepared.request?.payload ?? null;
     const answer = useAnalysisEvaluation<AppearanceSpectrum[], typeof payload>(!!payload, 'opticalSpectra', payload);

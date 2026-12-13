@@ -3,10 +3,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { drawChart } from '../../components/ui/plotSurface.js';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
+import { BUILTIN_COATINGS } from '../../utils/coatingLibrary/builtin/index.js';
 import { makeCoatingEntry } from '../../utils/coatingLibrary/entryModel.js';
 import { makeDefaultDesign } from '../../utils/io/newDesign.js';
+import { CoatingDesignChooser } from './CoatingDesignChooser.js';
 import { coatingSources, projectCoatingSource, type CoatingSource } from './coatingSources.js';
 import { CoatingStackPreview, type CoatingPreviewDestination } from './coatingStackPreview.js';
+import { projectCoatingBrowser } from './projectCoatingBrowser.js';
 
 vi.mock('../../components/ui/plotSurface.js', () => ({ drawChart: vi.fn(), useChartTeardown: vi.fn() }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.unstubAllGlobals(); });
@@ -16,6 +19,97 @@ const sample = makeDefaultDesign('Receiving design', 'receiving');
 const form = (source?: CoatingSource, destination?: CoatingPreviewDestination) =>
     <CoatingStackPreview source={source} c={c} t={en} destination={destination}/>;
 const spectrum = [{ lambda: [450, 700], series: [{ R: [.04, .05], T: [.95, .95], A: [.01, 0] }] }];
+
+function builtIn(id: string) {
+    const entry = BUILTIN_COATINGS.find(candidate => candidate.id === id)!;
+    return coatingSources(sample, [entry], [], []).find(candidate => candidate.libraryEntry === entry)!;
+}
+
+it('previews the original LWIR germanium data without replacing the BK7 part', async () => {
+    const source = builtIn('ar-lwir-8-12um-ge-zns-germanium-6l');
+    const evaluate = vi.fn(async () => [{ ...spectrum[0], lambda: [7000, 13000] }]);
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    if (!HTMLDialogElement.prototype.showModal) HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    if (!HTMLDialogElement.prototype.close) HTMLDialogElement.prototype.close = function () { this.open = false; };
+    const catalog = { sources: [source], getSource: () => source, projectBrowser: projectCoatingBrowser(null),
+        loadLibrary: vi.fn(), importTfs: vi.fn(), libraryLoading: false, error: null };
+    const apply = vi.fn();
+    render(<CoatingDesignChooser c={c} t={en} catalog={catalog} initialId={source.id} onApply={apply} onCancel={vi.fn()}/>);
+    const w = en.coatingChooser;
+    const part = screen.getByRole('button', { name: w.partPreview('BK7 (Schott)'), pressed: true });
+    expect(screen.getByText(en.materialRange.materialLine('BK7 (Schott)', 310, 2500))).toBeTruthy();
+    expect(evaluate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: w.libraryPreview('Ge (crystal, 293 K)') }));
+    expect(await screen.findByRole('img')).toBeTruthy();
+    expect(screen.getByText(w.applyLayersOnly)).toBeTruthy();
+    expect(screen.getByText('Substrate · Ge (crystal, 293 K)')).toBeTruthy();
+    expect(evaluate).toHaveBeenCalledExactlyOnceWith('opticalSpectra', expect.objectContaining({
+        designs: [expect.objectContaining({ substrate: { material: 'rii:Ge-Li', thickness: 1 },
+            materials: expect.objectContaining({ 'rii:Ge-Li': expect.objectContaining({ lambdaMin: 1.9, lambdaMax: 18 }) }) })],
+        params: expect.objectContaining({ lambdaStart: 7000, lambdaEnd: 13000 }),
+    }));
+    expect(apply).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: en.coatingLibrary.apply }));
+    expect(apply).toHaveBeenCalledExactlyOnceWith(source);
+    expect(source.design.substrate).toBe(sample.substrate);
+
+    fireEvent.click(part);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('Substrate · BK7 (Schott)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: w.visibleNormal }));
+    expect(screen.getByText(en.materialRange.materialLine('Ge (crystal, 293 K)', 1900, 18000))).toBeTruthy();
+    expect(evaluate).toHaveBeenCalledTimes(1);
+});
+
+it('rejects a preview that covers only the margin of a MWIR design and still allows a visible plot', async () => {
+    const source = builtIn('ar-mwir-3-5um-mgf2-sapphire-1l');
+    const substrate = { material: 'custom:Part', thickness: 1 };
+    const design = { ...source.design, substrate, materials: {
+        'custom:Part': { name: 'Glass', formulaNum: -1, tabData: [[350, 1.5, 0], [2700, 1.4, 0]] },
+    } };
+    const evaluate = vi.fn(async () => spectrum);
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    render(form({ ...source, design }));
+    expect(screen.getByText(en.materialRange.materialLine('Glass', 350, 2700))).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe(en.coatingChooser.noCoverage);
+    expect(evaluate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: en.coatingChooser.visibleNormal }));
+    expect(await screen.findByRole('img')).toBeTruthy();
+    expect(evaluate).toHaveBeenCalledExactlyOnceWith('opticalSpectra', expect.objectContaining({
+        params: expect.objectContaining({ lambdaStart: 380, lambdaEnd: 780 }),
+    }));
+});
+
+it('names fully missed bands and treats legacy and catalog names for BK7 as the same part', async () => {
+    const entry = makeCoatingEntry({ name: 'Dual band', bands: [[400, 700], [3000, 5000]], layers: [{ material: 'MgF2', thickness: 40 }] });
+    const source = coatingSources(sample, [entry], [], []).find(candidate => candidate.libraryEntry === entry)!;
+    vi.stubGlobal('electronAPI', { analysisEvaluate: vi.fn(async () => spectrum) });
+    render(form(source));
+    expect(await screen.findByRole('img')).toBeTruthy();
+    expect(screen.getByText(en.coatingChooser.missingBands('3000–5000 nm'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.coatingChooser.libraryPreview('BK7 (Schott)') })).toBeNull();
+});
+
+it('keeps the original medium and spectrum through rerenders when comparing with a matched black backing', async () => {
+    const entry = makeCoatingEntry({ name: 'Window', layers: [{ material: 'MgF2', thickness: 100 }] });
+    const source = coatingSources(sample, [], [entry], []).find(candidate => candidate.libraryEntry === entry)!;
+    const evaluate = vi.fn(async () => spectrum);
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    const renderPreview = () => form(source, { exterior: 'H2O', blackBacking: true });
+    const view = render(renderPreview());
+    expect(await screen.findByRole('img')).toBeTruthy();
+    expect(vi.mocked(drawChart).mock.lastCall?.[2]?.series).toContainEqual(expect.objectContaining({ name: 'R' }));
+    fireEvent.click(screen.getByRole('button', { name: en.coatingChooser.libraryPreview('Air → BK7 (Schott)') }));
+    expect(await screen.findByText('Substrate · BK7 (Schott)')).toBeTruthy();
+    view.rerender(renderPreview());
+    expect(screen.getByRole('img')).toBeTruthy();
+    expect(evaluate).toHaveBeenCalledTimes(2);
+    expect(evaluate).toHaveBeenLastCalledWith('opticalSpectra', expect.objectContaining({
+        designs: [expect.objectContaining({ incidentMedium: 'builtin:Air', substrate: { material: 'builtin:BK7', thickness: 1 } })],
+    }));
+    expect(vi.mocked(drawChart).mock.lastCall?.[2]?.series).toContainEqual(expect.objectContaining({ name: 'T' }));
+});
 
 it('shows a rear stack in substrate-first order and evaluates the actual films on the receiving substrate', async () => {
     const design = {

@@ -62,30 +62,32 @@ export function buildPreviewOption(spectrum: Spectrum, entry: PreviewPlotSpec, c
     });
 }
 
-export function PreviewPlot({ entry, c, ts, lambdaAxis, height = 240 }: { entry: Entry; c: Colors; ts: Strings; lambdaAxis: string; height?: number }) {
+export function PreviewPlot({ entry, c, ts, lambdaAxis, noCoverage, height = 240 }: {
+    entry: Entry; c: Colors; ts: Strings; lambdaAxis: string; noCoverage: string; height?: number;
+}) {
     const divRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<EChartsType>(null);
     // A material the entry uses computes from its catalog when one holds it, so
     // a catalog edit changes the spectrum while the entry stays the same.
     const catalogRevision = useCatalogRevision();
     const request = useMemo(() => entrySpectrumRequest(entry), [entry, catalogRevision]);
-    const answer = useAnalysisEvaluation<Parameters<typeof entrySpectrumOf>[0]>(true, 'opticalSpectra', request);
-    const spectrum = useMemo<Spectrum | { error: string; pending?: boolean }>(
-        () => entrySpectrumOf(answer.data) || (answer.error ? { error: answer.error } : { error: 'pending', pending: true }),
-        [answer]);
+    const answer = useAnalysisEvaluation<Parameters<typeof entrySpectrumOf>[0]>(!!request, 'opticalSpectra', request);
+    const message = !request ? noCoverage : answer.error ? ts.noPreview : null;
     useEffect(() => {
-        if ('error' in spectrum) disposeChart(divRef.current, chartRef);
-        else drawChart(divRef.current, chartRef, buildPreviewOption(spectrum, entry, c, ts, lambdaAxis));
+        if (request && answer.payload !== request) return;
+        const spectrum = request && entrySpectrumOf(answer.data);
+        if (spectrum) drawChart(divRef.current, chartRef, buildPreviewOption(spectrum, entry, c, ts, lambdaAxis));
+        else disposeChart(divRef.current, chartRef);
     });
     useChartTeardown(divRef, chartRef);
     return h('div', { style: { position: 'relative', width: '100%', height } },
         h('div', { ref: divRef, style: { width: '100%', height } }),
-        'error' in spectrum && !spectrum.pending && h('div', {
+        message && h('div', {
             style: {
                 position: 'absolute', inset: 0, display: 'flex', alignItems: 'center',
                 justifyContent: 'center', color: c.textDim, fontSize: 12, fontStyle: 'italic',
                 background: c.panel, pointerEvents: 'none', padding: 12, textAlign: 'center',
             },
-        }, ts.noPreview),
+        }, message),
     );
 }

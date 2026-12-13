@@ -1,4 +1,4 @@
-// Threaded bounds and indexed triangles share the CPU intersector's median-split tree and face order.
+// Threaded bounds and indexed triangles share the CPU intersector's tree and face order.
 export const gpuCadShader = /* glsl */ `
 uniform highp sampler2D uCadGeometry;
 uniform highp usampler2D uCadTriangles;

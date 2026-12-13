@@ -88,18 +88,29 @@ function settledGpuFrame(target: GpuTarget, canvas: HTMLCanvasElement, scene: Ap
   const { width, height } = canvas;
   const scale = high ? Math.min(1, resolution.balanced.longSide / Math.max(width, height)) : 1;
   if (!gpuFrame(target, canvas, scene, 'balanced', { scale })) { fallback(); return; }
-  if (!high) return;
+  if (!high) { canvas.dataset.renderedQuality = 'balanced'; return; }
+  // Keep the entire balanced frame on screen until every high-quality row
+  // belongs to this view. A cancelled job never shows a half-refined image.
+  const staging = document.createElement('canvas');
+  staging.width = width;
+  staging.height = height;
   // CAD rays can cross many triangles. Limit both the rays and the temporary
   // drawing buffer per frame so a new view can replace this job quickly.
   const pixels = scene.settings.shape === 'cad' ? 16_384 : 65_536;
   const count = Math.max(1, Math.floor(pixels / width));
+  const context = canvas.getContext('2d', { alpha: false });
+  if (!context) { fallback(); return; }
   let top = 0;
   function refine() {
     if (canvas.width !== width || canvas.height !== height) return;
     const rowCount = Math.min(count, height - top);
-    if (!gpuFrame(target, canvas, scene, 'high', { rows: { top, height: rowCount } })) { fallback(); return; }
+    if (!gpuFrame(target, staging, scene, 'high', { rows: { top, height: rowCount } })) { fallback(); return; }
     top += rowCount;
     if (top < height) requestFrame(refine);
+    else {
+      context!.drawImage(staging, 0, 0);
+      canvas.dataset.renderedQuality = 'high';
+    }
   }
   requestFrame(refine);
 }
@@ -140,7 +151,8 @@ export function presentScene(canvas: HTMLCanvasElement, scene: AppearanceScene, 
     stopCpu?.();
     stopCpu = undefined;
     onBackend?.('webgl2');
-    if (scene.settings.quality !== 'draft') {
+    if (scene.settings.quality === 'draft' && !scene.environmentPending) canvas.dataset.renderedQuality = 'draft';
+    else if (!scene.environmentPending) {
       // Dragging replaces this job before the expensive full-resolution draw.
       idle = window.setTimeout(() => {
         requestFrame(() => settledGpuFrame(target, canvas, scene, requestFrame, fallback));
@@ -148,6 +160,7 @@ export function presentScene(canvas: HTMLCanvasElement, scene: AppearanceScene, 
     }
   }
   function prepare() {
+    delete canvas.dataset.renderedQuality;
     const revision = ++generation;
     const current = () => revision === generation;
     cancelFrames();
@@ -162,6 +175,7 @@ export function presentScene(canvas: HTMLCanvasElement, scene: AppearanceScene, 
   }
   function cancel() {
     if (target.cancel !== cancel) return;
+    delete canvas.dataset.renderedQuality;
     generation++;
     cancelFrames();
     stopCpu?.();

@@ -22,18 +22,33 @@
 
 .coating-stack-preview-status {
     margin: 0;
-    padding: 8px 0;
+    padding-top: 8px;
+}
+
+.coating-stack-preview-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+}
+
+.coating-stack-preview-controls [role="group"] {
+    max-width: 100%;
+}
+
+.coating-stack-preview-controls button {
+    overflow: hidden;
+    white-space: nowrap;
 }
 
 .coating-stack-preview-chart {
     position: relative;
-    height: 190px;
     min-width: 0;
 }
 
 .coating-stack-preview-plot {
     min-width: 0;
-    height: 100%;
+    height: 190px;
 }
 
 .coating-stack-preview-updating {

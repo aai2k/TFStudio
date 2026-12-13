@@ -1,4 +1,6 @@
 import { designMaterialLookup } from '../../utils/materials/designMaterials.js';
+import { designRangeCoverage } from '../../utils/materials/materialRange.js';
+import { RANGE_MIN, RANGE_MAX } from '../../utils/physics/colorimetry/tables.js';
 import { indexAt } from '../../utils/materials/materialIndexAt.js';
 import { effectiveBackLayers } from '../../utils/physics/optimizer.js';
 import { tristimulusWeights } from '../../utils/physics/colorimetry/colorSpaces.js';
@@ -25,6 +27,19 @@ type SpectrumRow = { theta: number; R: number[]; T: number[] } & Partial<PlatePo
 export type AppearanceSpectrum = { mode?: string; lambda: number[]; series: SpectrumRow[] };
 export { PLATE_ENGINE_MISMATCH };
 export const INVALID_ILLUMINANT_WHITE = 'INVALID_ILLUMINANT_WHITE';
+
+export class NoVisibleDataError extends Error {
+    constructor(readonly materials: string) { super('NO_VISIBLE_DATA'); }
+}
+
+// An infrared table held at its nearest endpoint cannot predict visible color.
+// Check the receiving materials after transfer, including matched black backings.
+function requireVisibleData(design: SavedDesign) {
+    const { covered, offenders } = designRangeCoverage(design, [RANGE_MIN, RANGE_MAX]);
+    if (!offenders.length) return;
+    if (covered && covered[0] < RANGE_MAX && covered[1] > RANGE_MIN) return;
+    throw new NoVisibleDataError(offenders.map(o => o.name).join(', '));
+}
 
 const lastAngle = 89.99;
 const angles = Array.from({ length: 91 }, (_, i) => Math.min(i, lastAngle));
@@ -79,6 +94,7 @@ export function buildAppearanceRequest(sample: SavedDesign, extra: readonly Save
         const key = JSON.stringify([face.frontLayers, face.incidentMedium, face.substrate!.material, face.materials]);
         const existing = seen.get(key);
         if (existing !== undefined) return existing;
+        requireVisibleData(face);
         const index = designs.length;
         seen.set(key, index);
         designs.push(face);
@@ -93,10 +109,13 @@ export function buildAppearanceRequest(sample: SavedDesign, extra: readonly Save
     if (transparent && plateThicknessMm !== undefined) {
         if (!Number.isFinite(plateThicknessMm) || plateThicknessMm <= 0) throw new Error('Invalid plate thickness.');
         plateIndex = designs.length;
-        designs.push(plateDesign(front, back, plateThicknessMm), plateDesign(back, front, plateThicknessMm));
+        const plate = plateDesign(front, back, plateThicknessMm);
+        requireVisibleData(plate);
+        designs.push(plate, plateDesign(back, front, plateThicknessMm));
         evalModes.push('platePaths', 'platePaths');
     }
-    return { payload: { designs, evalModes, params: { lambdas: wavelengths, thetas: angles } }, faceIndices, plateIndex, body };
+    const params = { lambdas: wavelengths, thetas: angles, faceRtOnly: true };
+    return { payload: { designs, evalModes, params }, faceIndices, plateIndex, body };
 }
 
 function weightedSum(weights: Float64Array, values: number[]) {

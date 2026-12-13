@@ -42,6 +42,20 @@ function calculate(plate?: number) {
     return integrateAppearance(sample, request, evaluate(request), 'D65', '2');
 }
 
+// Single-film Airy reflectance for s and p, integrated at 0.25 nm under D65
+// with Colour 0.4.7. A 5 nm grid produces a spurious green peak at 54°.
+it('resolves rapid spectral oscillations without false angular bands', () => {
+    const film = { ...sample, frontLayers: [{ material: 'test:H', thickness: 13800 }],
+        materials: { ...sample.materials, 'test:H': constantIndex(2.4) } };
+    const request = buildAppearanceRequest(film);
+    const { front } = integrateAppearance(film, request, evaluate(request), 'D65', '2');
+    const expected = [[.222776, .222751, .222738], [.224456, .224440, .224451], [.226283, .226289, .226301]];
+    expected.forEach((rgb, i) => {
+        const actual = sampleOpticalTable(front.outside.reflection, 53 + i);
+        actual.forEach((v, j) => expect(Math.abs(v - rgb[j]!)).toBeLessThan(.001));
+    });
+});
+
 it('matches Byrnes from each side of an asymmetric absorbing coating and across bare glass', () => {
     const optics = calculate();
     expect(optics.front.substrateIor).toBe(1.5);

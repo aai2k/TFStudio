@@ -9,7 +9,7 @@ import type en from '../../constants/locales/en.js';
 import { bandsText, entrySpectrumOf, requestedPreviewRange } from '../../utils/coatingLibrary/entryModel.js';
 import type { SavedDesign } from '../../utils/io/newDesign.js';
 import { designMaterialName } from '../../utils/materials/designMaterials.js';
-import { spectrumPlan, validPreviewSpectrum } from './previewSpectrum.js';
+import { libraryComparison, spectrumPlan, validPreviewSpectrum, type PreviewDesign } from './previewSpectrum.js';
 import { useCatalogRevision } from '../../utils/materials/useCatalogRevision.js';
 import type { CoatingSource } from './coatingSources.js';
 import './coatingStackPreview.css';
@@ -34,7 +34,7 @@ function SpectrumPlot({ spectrum, spec, c, t }: Theme & { spectrum: Spectrum; sp
     return <div ref={element} className="coating-stack-preview-plot" role="img" aria-label={t.coatingLibrary.previewHeading}/>;
 }
 
-function StackTable({ design, blackBacking, t }: Pick<Theme, 't'> & { design: SavedDesign; blackBacking?: boolean }) {
+function StackTable({ design, blackBacking, t }: Pick<Theme, 't'> & { design: PreviewDesign; blackBacking?: boolean }) {
     const ts = t.coatingLibrary;
     // The staged stack starts at the incident medium. The table numbers layers from the substrate.
     const layers = [...design.frontLayers].reverse();
@@ -83,15 +83,35 @@ function previewStatus(t: typeof en, issue: ReturnType<typeof spectrumPlan>['iss
     return pending ? t.analysisEvaluation.computing : t.spectrumExchange.previewErrors.evaluation;
 }
 
-function usePreviewFrame({ source, destination, t }: Props, visible: boolean) {
+function SubstrateChoice({ comparison, original, onChange, c, t }: Theme & {
+    comparison: NonNullable<ReturnType<typeof libraryComparison>>; original: boolean; onChange: (original: boolean) => void;
+}) {
+    const w = t.coatingChooser;
+    function materials(design: PreviewDesign, black?: boolean) {
+        const substrate = black ? t.coatingAppearance.black : designMaterialName(design, design.substrate?.material);
+        return comparison.differentMedium ? `${designMaterialName(design, design.incidentMedium)} → ${substrate}` : substrate;
+    }
+    const part = w.partPreview(materials(comparison.part, comparison.blackBacking));
+    const library = w.libraryPreview(materials(comparison.library));
+    return <ChoiceGroup c={c} ariaLabel={t.coatingAppearance.preview} activeId={original ? 'library' : 'part'}
+        items={[{ id: 'part', label: part, title: part }, { id: 'library', label: library, title: library }]}
+        onSelect={id => onChange(id === 'library')}/>;
+}
+
+function usePreviewFrame({ source, destination, t }: Props, visible: boolean, originalId?: string) {
     const revision = useCatalogRevision();
-    const { exterior, blackBacking } = destination ?? {};
-    const design = useMemo(() => previewDesign(source?.design, exterior, blackBacking), [source, exterior, blackBacking]);
+    const { exterior, blackBacking: black } = destination ?? {};
+    const part = useMemo(() => previewDesign(source?.design, exterior, black), [source, exterior, black]);
+    const comparison = useMemo(() => libraryComparison(part, source?.libraryEntry, black),
+        [part, source?.libraryEntry, black, revision]);
+    const original = !!comparison && originalId === source?.id;
+    const design = original ? comparison.library : part;
+    const blackBacking = !original && black;
     const entry = visible ? undefined : source?.libraryEntry;
     const spec = useMemo(() => ({ ...(entry ?? visiblePlot), reflectionOnly: blackBacking }), [entry, blackBacking]);
-    const { issue, clipped, request = null } = useMemo(() =>
-        spectrumPlan(design, entry ? requestedPreviewRange(entry) : visibleRange, spec.aoi),
-        [design, entry, spec.aoi, revision]);
+    const { issue, clipped, missed, offenders, request = null } = useMemo(() =>
+        spectrumPlan(design, entry ? requestedPreviewRange(entry) : visibleRange, spec),
+        [design, entry, spec, revision]);
     const answer = useAnalysisEvaluation<Parameters<typeof entrySpectrumOf>[0], typeof request>(!!request, 'opticalSpectra', request);
     const pending = !!request && answer.payload !== request;
     const spectrum = useMemo(() => request && answer.payload === request && !answer.error
@@ -100,7 +120,7 @@ function usePreviewFrame({ source, destination, t }: Props, visible: boolean) {
     const coverage = clipped && request ? t.coatingChooser.partialCoverage(
         `${request.params.lambdaStart}–${request.params.lambdaEnd} ${t.units.nm}`,
     ) : undefined;
-    const frame = { source, design, spec, spectrum, message, coverage, blackBacking };
+    const frame = { source, design, spec, spectrum, message, coverage, blackBacking, comparison, original, visible, missed, offenders };
     // Keep the curve and the stack that produced it together until the next calculation settles.
     const lastDrawn = useRef<typeof frame | null>(null);
     useLayoutEffect(() => { if (!pending) lastDrawn.current = spectrum ? frame : null; });
@@ -111,7 +131,8 @@ function usePreviewFrame({ source, destination, t }: Props, visible: boolean) {
 export function CoatingStackPreview(props: Props) {
     const { c, t, onSwitching } = props;
     const [visible, setVisible] = useState(false);
-    const { frame, pending, switching } = usePreviewFrame(props, visible);
+    const [originalId, setOriginalId] = useState<string>();
+    const { frame, pending, switching } = usePreviewFrame(props, visible, originalId);
     useLayoutEffect(() => { onSwitching?.(switching); }, [onSwitching, switching]);
     const colors = { color: c.text, '--coating-preview-dim': c.textDim, '--coating-preview-border': c.border,
         '--coating-preview-bg': c.panel } as CSSProperties;
@@ -119,15 +140,22 @@ export function CoatingStackPreview(props: Props) {
     return <section className="coating-stack-preview" aria-label={t.coatingAppearance.preview} aria-busy={pending} style={colors}>
         {frame.source && frame.design ? <>
             <PreviewHeading source={frame.source} t={t}/>
-            {props.source?.libraryEntry && <ChoiceGroup c={c} ariaLabel={t.coatingLibrary.previewHeading} activeId={visible ? 'visible' : 'band'}
-                items={[{ id: 'band', label: w.designBands }, { id: 'visible', label: w.visibleNormal }]}
-                onSelect={id => setVisible(id === 'visible')}/>}
+            {frame.source.libraryEntry && <div className="coating-stack-preview-controls">
+                {frame.comparison && <SubstrateChoice comparison={frame.comparison} c={c} t={t} original={frame.original}
+                    onChange={original => setOriginalId(original ? frame.source?.id : undefined)}/>}
+                <ChoiceGroup c={c} ariaLabel={t.coatingLibrary.previewHeading} activeId={frame.visible ? 'visible' : 'band'}
+                    items={[{ id: 'band', label: w.designBands }, { id: 'visible', label: w.visibleNormal }]}
+                    onSelect={id => setVisible(id === 'visible')}/>
+            </div>}
             <div className="coating-stack-preview-chart">
                 {frame.spectrum ? <SpectrumPlot spectrum={frame.spectrum} spec={frame.spec} c={c} t={t}/>
                     : <p className="coating-stack-preview-status" role="status">{frame.message}</p>}
                 {pending && frame.spectrum && <span className="coating-stack-preview-updating" role="status">{t.analysisEvaluation.computing}</span>}
             </div>
             {frame.coverage && <div className="coating-stack-preview-detail">{frame.coverage}</div>}
+            {frame.missed?.length ? <div>{w.missingBands(`${frame.missed.map(band => band.join('–')).join(', ')} ${t.units.nm}`)}</div> : null}
+            {frame.offenders?.map(({ id, name, rangeNm }) =>
+                <div key={id}>{t.materialRange.materialLine(name, rangeNm[0], rangeNm[1])}</div>)}
             <StackTable design={frame.design} blackBacking={frame.blackBacking} t={t}/>
         </> : <p className="coating-stack-preview-status" role="status">{t.coatingLibrary.selectHint}</p>}
     </section>;

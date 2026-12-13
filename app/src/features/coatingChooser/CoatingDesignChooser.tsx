@@ -136,6 +136,7 @@ export function CoatingDesignChooser(props: Props) {
         </div>
         <footer>
             {catalog.error && <small role="alert">{catalog.error}</small>}
+            {!catalog.error && model.selection?.libraryEntry && <span>{w.applyLayersOnly}</span>}
             <ActionButton c={c} label={t.riiDatabase.cancel} onClick={onCancel}/>
             <SolidButton c={c} color={c.accent} label={t.coatingLibrary.apply} disabled={!model.selection || reading || switchingPreview}
                 onClick={() => { if (model.selection) onApply(model.selection); }}/>

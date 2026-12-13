@@ -15,7 +15,7 @@ import { CadSelectionOverlay } from './cadSelectionOverlay.js';
 
 vi.mock('./opticsHook.js', () => ({ useAppearanceOptics: vi.fn(() => ({ optics: null, busy: true, error: null })) }));
 vi.mock('./cadSelectionOverlay.js', () => ({ CadSelectionOverlay: vi.fn(() => null) }));
-vi.mock('./useEnvironment.js', () => ({ useEnvironment: vi.fn(() => ({ image: null, error: false })) }));
+vi.mock('./useEnvironment.js', () => ({ useEnvironment: vi.fn(() => ({ image: null, error: false, pending: false })) }));
 vi.mock('./cad.js', async original => ({ ...await original<typeof import('./cad.js')>(), importStep: vi.fn() }));
 vi.mock('./renderer.js', async original => ({ ...await original<typeof import('./renderer.js')>(),
     createAppearancePicker: vi.fn(), renderAppearance: vi.fn() }));
@@ -295,7 +295,7 @@ describe('Coating Appearance window', () => {
 
     it('can display a lower resolution when the selected HDR map fails to load', async () => {
         const image = { width: 2, height: 1, data: new Uint32Array(2) };
-        await vi.mocked(useEnvironment).withImplementation(() => ({ image, error: true }), async () => {
+        await vi.mocked(useEnvironment).withImplementation(() => ({ image, error: true, pending: false }), async () => {
             mount();
             expect(screen.getByText(w.environmentReduced).getAttribute('role')).toBe('status');
             expect(screen.queryByRole('alert')).toBeNull();

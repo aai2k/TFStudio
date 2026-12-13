@@ -182,7 +182,8 @@ export function CoatingLibrary({ c, t }: { c: Palette; t: typeof en }) {
             }),
             h('div', { style: { flex: 1, minWidth: 0, overflow: 'auto' } },
                 selected
-                    ? h(EntryDetail, { entry: selected, c, ts, summaries: t.specification.summaries, lambdaAxis: t.spectralAxis.lambdaShort, units: t.units })
+                    ? h(EntryDetail, { entry: selected, c, ts, summaries: t.specification.summaries, lambdaAxis: t.spectralAxis.lambdaShort,
+                        noCoverage: t.coatingChooser.noCoverage, units: t.units })
                     : h('div', { style: { padding: 24, fontSize: 12, color: c.textDim, fontStyle: 'italic' } }, ts.selectHint))),
         h(ApplyBar, { session, setField, selected, hasActiveDesign, onApply: apply, onDelete: remove, message, c, ts }),
         saving && h(SaveCoatingDialog, {

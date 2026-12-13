@@ -6,6 +6,9 @@ use std::collections::HashMap;
 use tf_design::Design;
 use tmmcore::{GridLayer, GridStack, Layer, Polarization, PolarizedSpectrum, Rta, Spectrum, Stack};
 
+mod batch;
+pub use batch::CollimatedBatch;
+
 /// R, T and A of `design` at every wavelength of `wavelengths_nm`, in s and p light, at
 /// one angle of incidence, for one of the three evaluations of [`EvalMode`]. Natural
 /// light is the mean of s and p: [`Spectrum::average`].
@@ -42,6 +45,26 @@ pub struct PlatePathSpectrum {
     pub round_trip: [Vec<f64>; 2],
 }
 
+impl PlatePathSpectrum {
+    fn new(count: usize) -> Self {
+        let rows = || std::array::from_fn(|_| Vec::with_capacity(count));
+        Self {
+            rear_return: rows(),
+            direct_transmission: rows(),
+            round_trip: rows(),
+        }
+    }
+
+    fn push(&mut self, s: Plate, p: Plate) {
+        for (index, plate) in [s, p].iter().enumerate() {
+            let (rear, direct) = plate.first_paths();
+            self.rear_return[index].push(rear);
+            self.direct_transmission[index].push(direct);
+            self.round_trip[index].push(plate.round_trip);
+        }
+    }
+}
+
 /// Trace each collimated incident ray through both coatings and the substrate.
 /// The returned beams exclude the initial reflection and later internal returns.
 pub fn first_plate_paths(
@@ -53,19 +76,9 @@ pub fn first_plate_paths(
     angles_deg
         .iter()
         .map(|&theta| {
-            let rows = || std::array::from_fn(|_| Vec::with_capacity(wavelengths_nm.len()));
-            let mut paths = PlatePathSpectrum {
-                rear_return: rows(),
-                direct_transmission: rows(),
-                round_trip: rows(),
-            };
+            let mut paths = PlatePathSpectrum::new(wavelengths_nm.len());
             stacks.visit_plates(design, wavelengths_nm, theta, |s, p| {
-                for (index, plate) in [s, p].iter().enumerate() {
-                    let (rear, direct) = plate.first_paths();
-                    paths.rear_return[index].push(rear);
-                    paths.direct_transmission[index].push(direct);
-                    paths.round_trip[index].push(plate.round_trip);
-                }
+                paths.push(s, p);
             })?;
             Ok(paths)
         })
@@ -199,10 +212,18 @@ impl Stacks {
         design: &Design,
         wavelengths_nm: &[f64],
         angle_deg: f64,
-        mut visit: impl FnMut(Plate, Plate),
+        visit: impl FnMut(Plate, Plate),
     ) -> Result<(), OpticsError> {
         let forward = tmmcore::spectrum(wavelengths_nm, &[angle_deg], &self.front_pass())?;
-        let slabs: Vec<_> = wavelengths_nm
+        let slabs = self.slabs(design, wavelengths_nm, angle_deg);
+        let reverse = internal_spectrum(wavelengths_nm, &slabs, &self.reverse_pass())?;
+        let back = internal_spectrum(wavelengths_nm, &slabs, &self.inner_back_pass())?;
+        visit_spectra(&slabs, &forward, &reverse, &back, visit);
+        Ok(())
+    }
+
+    fn slabs(&self, design: &Design, wavelengths_nm: &[f64], angle_deg: f64) -> Vec<SubstratePass> {
+        wavelengths_nm
             .iter()
             .enumerate()
             .map(|(i, &lambda)| {
@@ -214,37 +235,43 @@ impl Stacks {
                     lambda,
                 )
             })
-            .collect();
-        let reverse = internal_spectrum(
-            wavelengths_nm,
-            &slabs,
-            &GridStack {
-                incident: self.substrate.clone(),
-                substrate: self.incident.clone(),
-                layers: self.front.iter().rev().cloned().collect(),
-            },
-        )?;
-        let back = internal_spectrum(
-            wavelengths_nm,
-            &slabs,
-            &GridStack {
-                incident: self.substrate.clone(),
-                substrate: self.exit.clone(),
-                layers: self.back.clone(),
-            },
-        )?;
-        for (i, slab) in slabs.iter().enumerate() {
-            let pass = |from: &PolarizedSpectrum| Rta {
-                reflectance: from.reflectance[i],
-                transmittance: from.transmittance[i],
-                absorptance: from.absorptance[i],
-            };
-            visit(
-                slab.plate(pass(&forward.s), pass(&reverse.s), pass(&back.s)),
-                slab.plate(pass(&forward.p), pass(&reverse.p), pass(&back.p)),
-            );
+            .collect()
+    }
+
+    fn reverse_pass(&self) -> GridStack {
+        GridStack {
+            incident: self.substrate.clone(),
+            substrate: self.incident.clone(),
+            layers: self.front.iter().rev().cloned().collect(),
         }
-        Ok(())
+    }
+
+    fn inner_back_pass(&self) -> GridStack {
+        GridStack {
+            incident: self.substrate.clone(),
+            substrate: self.exit.clone(),
+            layers: self.back.clone(),
+        }
+    }
+}
+
+fn visit_spectra(
+    slabs: &[SubstratePass],
+    forward: &Spectrum,
+    reverse: &Spectrum,
+    back: &Spectrum,
+    mut visit: impl FnMut(Plate, Plate),
+) {
+    for (i, slab) in slabs.iter().enumerate() {
+        let pass = |from: &PolarizedSpectrum| Rta {
+            reflectance: from.reflectance[i],
+            transmittance: from.transmittance[i],
+            absorptance: from.absorptance[i],
+        };
+        visit(
+            slab.plate(pass(&forward.s), pass(&reverse.s), pass(&back.s)),
+            slab.plate(pass(&forward.p), pass(&reverse.p), pass(&back.p)),
+        );
     }
 }
 

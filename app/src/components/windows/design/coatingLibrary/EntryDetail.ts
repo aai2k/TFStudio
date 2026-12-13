@@ -157,7 +157,9 @@ export function useEntrySpec(entry: CoatingEntry, catalogRevision: number) {
     return useMemo(() => (fine ? { ...quick, results: fine, verdict: aggregateVerdict(fine) } : quick), [quick, fine]);
 }
 
-export function EntryDetail({ entry, c, ts, summaries, lambdaAxis, units }: EntryProps & { summaries: typeof en.specification.summaries; lambdaAxis: string }) {
+export function EntryDetail({ entry, c, ts, summaries, lambdaAxis, noCoverage, units }: EntryProps & {
+    summaries: typeof en.specification.summaries; lambdaAxis: string; noCoverage: string;
+}) {
     // A material the entry uses computes from its catalog when one holds it, so
     // a catalog edit changes the checks, the numbers and the colours while the
     // entry stays the same.
@@ -195,7 +197,7 @@ export function EntryDetail({ entry, c, ts, summaries, lambdaAxis, units }: Entr
         entry.limitations && h('div', null, h(SectionTitle, { c }, ts.limitationsHeading), h(Paragraph, { c }, entry.limitations)),
 
         h(SectionTitle, { c }, ts.previewHeading),
-        h(PreviewPlot, { entry, c, ts, lambdaAxis }),
+        h(PreviewPlot, { entry, c, ts, lambdaAxis, noCoverage }),
 
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '0 40px' } },
             h('div', null,

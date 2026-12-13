@@ -16,7 +16,7 @@ Appearance Simulator shows **what a coated part looks like as you turn it under 
 | **Scene** | Light reflected by the coatings and light transmitted through the part, including absorption along its path. Display brightness is relative. |
 | **Reflection only** | The first surface reflection and light that returns to the viewer after reflecting inside the part. A polished rear face can produce a second image of the lamp. |
 | **Viewing angle** | The angle between the local surface normal and the line to the camera. Point at the sample to read the face and angle, or focus the preview and press Enter to probe its center. At 0° you are looking straight at that surface. |
-| **Coating preview** | Layer thicknesses and the stack spectrum on the receiving substrate, in the exterior medium of the assigned face. Library entries open at their specified angle and mark the design bands. **Visible at 0°** shows the part of 380–780 nm covered by the materials. |
+| **Coating preview** | Layer thicknesses and the stack spectrum. When the materials differ, switch between **Part** and **Library** to compare the selected face with the original substrate and incident medium. **Design bands** uses the specified angle. **Visible at 0°** shows the part of 380–780 nm covered by the materials. |
 
 ## Controls and settings
 
@@ -42,6 +42,8 @@ Plates and lenses start with the design's front and rear stacks. For a STEP part
 - **Bare polished face** retains the reflection at the interface with the substrate. **Bare ground-glass face** softens the reflected lamp and blurs detail seen through the part.
 - **Browse coating library…** opens the coatings by class. Search by name, use, tag or material. **Choose TFS design…** opens the project folders. Pick the design's **Front** or **Back** stack. **Open TFS file…** also accepts a design from disk.
 - **Apply** assigns the previewed stack to the selected faces. The folder button beside the assigned coating, **Preview or change coating**, reopens that library entry or that exact side of the design. Inspect its layers and spectrum, then close the chooser or apply a replacement.
+
+For example, the 3–5 µm antireflection coating on silicon has no design-band plot on BK7. The BK7 data in this catalog end at 2500 nm. Select **Library** to inspect the design on its original silicon. **Apply** transfers only the layers and leaves the part material unchanged. If the stack has no shared visible data, the simulator names the limiting materials and leaves the view blank. Partial coverage can still make the displayed color uncertain.
 
 ### Lighting
 
@@ -71,7 +73,7 @@ For a bench comparison with a flat sample, choose **Overhead lamp**. It sets the
 
 ## Theory
 
-At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples the coating every 5 nm from 380 to 780 nm and adapts the illuminant white to the display white. Importing a finer lamp spectrum distributes the power between neighboring samples. A line at 502 nm therefore contributes at 500 and 505 nm. The grid can still miss a narrow feature in the coating. Ray directions use the refractive index near 587.6 nm.
+At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples the coating every 1 nm from 380 to 780 nm and adapts the illuminant white to the display white. A lamp line at 502 nm contributes directly at 502 nm. A line at 502.4 nm contributes at 502 and 503 nm. Very narrow coating features can still fall between samples. Ray directions use the refractive index near 587.6 nm.
 
 On a flat plate with two polished faces, each successive reflection can produce a shifted image of the lamp. The simulator calculates each beam through both coatings and the substrate, wavelength by wavelength, separately for s and p polarization. It adds the beam colors in linear light before fitting the result to the display. It follows up to 32 crossings of the plate. On highly reflecting plates, light remaining after that limit can cause a difference from the full sum in **Optical Evaluation**.
 
@@ -82,5 +84,5 @@ The surround supplies RGB radiance from each direction. The custom room omits li
 ## References
 
 - H. A. Macleod, *Thin-Film Optical Filters*, 5th ed., §12.2, pp. 457–463, on color from a coating spectrum.
-- CIE reference spectra for [LED illuminants](https://doi.org/10.25039/CIE.DS.vgssnyfg) and [fluorescent illuminants](https://doi.org/10.25039/CIE.DS.ukaymjdn).
+- CIE reference spectra at 1 nm intervals for [LED illuminants](https://doi.org/10.25039/CIE.DS.dhcw57sd) and [fluorescent illuminants](https://doi.org/10.25039/CIE.DS.54hy6srn).
 - M. Pharr, W. Jakob and G. Humphreys, *Physically Based Rendering*, 4th ed., [Diffuse Reflection](https://pbr-book.org/4ed/Reflection_Models/Diffuse_Reflection).

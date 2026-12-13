@@ -31,8 +31,8 @@ pub(crate) use monte_carlo::progress_frame as monte_carlo_progress;
 
 use crate::merit_view::{MeritRequest, MeritView};
 use tf_design::Design;
-use tf_optics::cone::spectrum_in_cone;
-use tf_optics::{EvalMode, PlatePathSpectrum, first_plate_paths, wavelength_grid_up_to, wavenumber_grid};
+use tf_optics::cone::{ConeSpec, spectrum_in_cone};
+use tf_optics::{CollimatedBatch, EvalMode, PlatePathSpectrum, first_plate_paths, wavelength_grid_up_to, wavenumber_grid};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tf_materials::Catalogs;
@@ -191,6 +191,70 @@ fn plate_path_series(theta: f64, paths: PlatePathSpectrum) -> Value {
                            "roundTripS": round_trip_s, "roundTripP": round_trip_p })
 }
 
+fn spectrum_wavelengths(params: &Value, angle_count: usize) -> Result<Vec<f64>, String> {
+    let (start, end) = (number(params.get("lambdaStart"), 400.0), number(params.get("lambdaEnd"), 800.0));
+    let listed: Option<Vec<f64>> = params
+        .get("lambdas")
+        .and_then(Value::as_array)
+        .map(|list| list.iter().filter_map(Value::as_f64).collect());
+    let limit = MAX_POINTS / angle_count;
+    if let Some(list) = listed {
+        if list.is_empty() {
+            return Err("The list of wavelengths is empty.".into());
+        }
+        if list.len() > limit {
+            return Err(format!("That range and step give more than {MAX_POINTS} points, counting every angle. Use a larger step."));
+        }
+        Ok(list)
+    } else if params.get("evenIn").and_then(Value::as_str) == Some("wavenumber") {
+        wavenumber_grid(start, end, number(params.get("wavenumberStep"), 100.0), limit).map_err(|e| e.to_string())
+    } else {
+        let step = number(params.get("lambdaStep"), 5.0);
+        wavelength_grid_up_to(start, end, step, limit).map_err(|e| e.to_string())
+    }
+}
+
+fn face_series(theta: f64, average: &tf_optics::PolarizedSpectrum) -> Value {
+    json!({ "theta": theta, "T": average.transmittance, "R": average.reflectance })
+}
+
+fn spectrum_series(
+    design: &Design, lambdas: &[f64], thetas: &[f64], requested_mode: Option<&str>,
+    batch: Option<&mut CollimatedBatch<'_>>,
+) -> Result<Vec<Value>, tf_optics::OpticsError> {
+    if requested_mode == Some("platePaths") {
+        let paths = match batch {
+            Some(batch) => batch.plate_paths(design)?,
+            None => first_plate_paths(design, lambdas, thetas)?,
+        };
+        return Ok(thetas.iter().zip(paths).map(|(&theta, paths)| plate_path_series(theta, paths)).collect());
+    }
+    let compact = batch.is_some() && requested_mode == Some("front");
+    if let (Some(batch), Some("front")) = (batch, requested_mode)
+        && !ConeSpec::from_json(design.other.get("cone")).is_active()
+    {
+        let faces = batch.front(design)?;
+        return Ok(thetas.iter().zip(faces.iter()).map(|(&theta, s)| face_series(theta, &s.average())).collect());
+    }
+    let mode = match requested_mode {
+        Some("back") => EvalMode::Back,
+        Some("total") => EvalMode::Total,
+        _ => EvalMode::Front,
+    };
+    thetas.iter().map(|&theta| {
+        let result = spectrum_in_cone(design, lambdas, theta, mode)?;
+        if compact {
+            return Ok(face_series(theta, &result.average));
+        }
+        Ok(json!({
+            "theta": theta,
+            "T": result.average.transmittance, "R": result.average.reflectance, "A": result.average.absorptance,
+            "Ts": result.s.transmittance, "Rs": result.s.reflectance, "As": result.s.absorptance,
+            "Tp": result.p.transmittance, "Rp": result.p.reflectance, "Ap": result.p.absorptance,
+        }))
+    }).collect()
+}
+
 /// R, T and A of designs over a wavelength range at each angle, as `computeOpticalSpectrum` of
 /// the JavaScript app gives them: for each design its wavelengths and one series per angle, with
 /// natural light and the s and p parts, in fractions. A design lit by a cone of angles gives the
@@ -205,53 +269,29 @@ fn optical_spectra(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Va
         .map(|a| a.iter().filter_map(Value::as_f64).collect())
         .filter(|t: &Vec<f64>| !t.is_empty())
         .unwrap_or_else(|| vec![0.0]);
-    let (start, end) = (number(params.get("lambdaStart"), 400.0), number(params.get("lambdaEnd"), 800.0));
-    let listed: Option<Vec<f64>> = params
-        .get("lambdas")
-        .and_then(Value::as_array)
-        .map(|list| list.iter().filter_map(Value::as_f64).collect());
-    let limit = MAX_POINTS / thetas.len();
-    let lambdas = if let Some(list) = listed {
-        if list.is_empty() {
-            return Err("The list of wavelengths is empty.".into());
-        }
-        if list.len() > limit {
-            return Err(format!("That range and step give more than {MAX_POINTS} points, counting every angle. Use a larger step."));
-        }
-        list
-    } else if params.get("evenIn").and_then(Value::as_str) == Some("wavenumber") {
-        wavenumber_grid(start, end, number(params.get("wavenumberStep"), 100.0), limit).map_err(|e| e.to_string())?
-    } else {
-        let step = number(params.get("lambdaStep"), 5.0);
-        wavelength_grid_up_to(start, end, step, limit).map_err(|e| e.to_string())?
-    };
+    let lambdas = spectrum_wavelengths(params, thetas.len())?;
+    // Appearance needs polarization channels only for plate paths, which can
+    // reuse the same collimated solutions as the two individual faces.
+    let face_rt_only = params.get("faceRtOnly").and_then(Value::as_bool) == Some(true);
+    let has_plate = modes.is_some_and(|m| m.iter().any(|mode| mode == "platePaths"));
+    let mut shared = CollimatedBatch::new(&lambdas, &thetas);
     let mut answers = Vec::new();
     for (k, raw) in designs.iter().enumerate() {
         let mut design = Design::from_json(&raw.to_string()).map_err(|e| e.to_string())?;
         design.catalogs = catalogs.clone();
         let requested_mode = modes.and_then(|m| m.get(k)).and_then(Value::as_str);
-        if requested_mode == Some("platePaths") {
-            let paths = first_plate_paths(&design, &lambdas, &thetas).map_err(|e| e.to_string())?;
-            let series: Vec<_> = thetas.iter().zip(paths).map(|(&theta, paths)| plate_path_series(theta, paths)).collect();
-            answers.push(json!({ "mode": "platePaths", "lambda": lambdas, "series": series }));
-            continue;
-        }
-        let mode = match requested_mode {
-            Some("back") => EvalMode::Back,
-            Some("total") => EvalMode::Total,
-            _ => EvalMode::Front,
+        // CAD faces without plate paths only need the current face in memory.
+        let mut single = CollimatedBatch::new(&lambdas, &thetas);
+        let batch = face_rt_only.then_some(if has_plate { &mut shared } else { &mut single });
+        let series = spectrum_series(&design, &lambdas, &thetas, requested_mode, batch)
+            .map_err(|e| e.to_string())?;
+        let mut answer = if requested_mode == Some("platePaths") {
+            json!({ "mode": "platePaths", "lambda": lambdas })
+        } else {
+            json!({ "lambda": lambdas })
         };
-        let mut series = Vec::new();
-        for &theta in &thetas {
-            let result = spectrum_in_cone(&design, &lambdas, theta, mode).map_err(|e| e.to_string())?;
-            series.push(json!({
-                "theta": theta,
-                "T": result.average.transmittance, "R": result.average.reflectance, "A": result.average.absorptance,
-                "Ts": result.s.transmittance, "Rs": result.s.reflectance, "As": result.s.absorptance,
-                "Tp": result.p.transmittance, "Rp": result.p.reflectance, "Ap": result.p.absorptance,
-            }));
-        }
-        answers.push(json!({ "lambda": lambdas, "series": series }));
+        answer["series"] = Value::Array(series);
+        answers.push(answer);
     }
     Ok(Value::Array(answers))
 }
@@ -284,6 +324,44 @@ mod tests {
         let (t, r, a) = (series[0]["T"][0].as_f64().unwrap(), series[0]["R"][0].as_f64().unwrap(), series[0]["A"][0].as_f64().unwrap());
         assert!((t + r + a - 1.0).abs() < 1e-12);
         assert!(series[1]["Rs"][2].as_f64().unwrap() > series[1]["Rp"][2].as_f64().unwrap());
+    }
+
+    #[test]
+    fn appearance_can_omit_unused_face_channels_without_changing_plate_paths() {
+        let mut payload = json!({
+            "designs": [coated(100.0), coated(100.0)], "evalModes": ["front", "platePaths"],
+            "params": { "lambdas": [450, 600], "thetas": [0, 55] },
+        });
+        let full = evaluate("opticalSpectra", payload.clone(), None).unwrap();
+        payload["params"]["faceRtOnly"] = json!(true);
+        let compact = evaluate("opticalSpectra", payload, None).unwrap();
+        assert_eq!(compact[1], full[1]);
+        assert_eq!(compact[0]["lambda"], full[0]["lambda"]);
+        for i in 0..2 {
+            let row = &full[0]["series"][i];
+            assert_eq!(compact[0]["series"][i], json!({ "theta": row["theta"], "R": row["R"], "T": row["T"] }));
+        }
+    }
+
+    #[test]
+    fn compact_faces_keep_cone_averaging_and_leave_other_modes_unchanged() {
+        let mut lit = coated(90.0);
+        lit["cone"] = json!({ "enabled": true, "halfAngleDeg": 12 });
+        let mut payload = json!({
+            "designs": [lit, lit, lit, lit], "evalModes": ["front", "total", "back", "platePaths"],
+            "params": { "lambdas": [450, 600], "thetas": [0, 55] },
+        });
+        let full = evaluate("opticalSpectra", payload.clone(), None).unwrap();
+        payload["params"]["faceRtOnly"] = json!(true);
+        let compact = evaluate("opticalSpectra", payload, None).unwrap();
+        for i in 0..2 {
+            for channel in ["R", "T"] {
+                assert_eq!(compact[0]["series"][i][channel], full[0]["series"][i][channel]);
+            }
+        }
+        for i in 1..4 {
+            assert_eq!(compact[i], full[i]);
+        }
     }
 
     #[test]
