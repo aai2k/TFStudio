@@ -48,6 +48,8 @@
 .appearance-file { position: relative; justify-content: center; }
 .appearance-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .appearance-picture { display: grid; gap: 7px; }
+.appearance-lamp-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.appearance-lamp-actions > button { flex: 1 0 auto; }
 .appearance-face-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .appearance-face-heading h3 { margin: 0; font-size: 12px; font-weight: 600; }
 .appearance-face-actions { display: flex; flex-wrap: wrap; gap: 6px; }

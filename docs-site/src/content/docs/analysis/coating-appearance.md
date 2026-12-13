@@ -47,7 +47,9 @@ Plates and lenses start with the design's front and rear stacks. For a STEP part
 
 **Light source** sets the reference spectrum for coating color. Choose CIE daylight (D50 or D65), A, E, an LED or a fluorescent source, and the CIE 1931 2° or 1964 10° observer. Set the lamp's azimuth, elevation, angular width and intensity to match the lamp as seen from the part.
 
-**Import light spectrum…** accepts two unquoted columns in CSV, TSV, TXT or DAT, separated by commas, tabs, spaces or semicolons. Give distinct positive wavelengths covering 380–780 nm, followed by nonnegative relative power. Wavelengths default to nm. For µm, use a column heading such as `wavelength_um`. Importing the same filename again replaces its spectrum.
+**Import light spectrum…** opens the selected file in the [curve editor](/data-exchange/measured-spectra/#typing-a-curve-or-changing-its-points). Use a CSV or text table with wavelength in the first column and nonnegative relative spectral power in the second. For example, a row of `550,0.8` gives a relative power of 0.8 at 550 nm. Use distinct wavelengths covering 380–780 nm. The same reader as Measured Spectra detects separators, decimal marks and units. Check the horizontal unit in the editor and correct the points if needed.
+
+**Apply** attaches the light spectrum to this Appearance window for the current design. **Edit spectrum…** reopens the points and units you applied. **Replace…** opens a different file for review. **Cancel** keeps the previous light and edits. Choosing a built-in lamp leaves the attachment available under **Light source**. Only one spectrum is attached at a time. The original file and the design's Measured Spectra list stay unchanged.
 
 New scenes open in **Softbox studio**. Four softboxes light the sample against a charcoal background. The preset uses −0.6 EV and leaves the separate lamp off. Choose another **Scene setup** under **Lighting** to change it.
 

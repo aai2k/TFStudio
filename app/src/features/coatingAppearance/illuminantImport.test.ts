@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { illuminantSPD } from '../../utils/physics/colorimetry/tables.js';
 import { appearanceColorimetry, INVALID_ILLUMINANT_WHITE } from './optics.js';
-import { parseIlluminantFile } from './illuminantImport.js';
+import { emptyTable } from '../../components/windows/dataExchange/curveEditor/curveTable.js';
+import { tableFromText } from '../../components/windows/dataExchange/curveEditor/tableText.js';
+import { illuminantFromTable } from './illuminantImport.js';
 import { appearanceWavelengths, type StandardIlluminant } from './illuminants.js';
+
+function parseIlluminantFile(text: string, name: string) {
+    const read = tableFromText(text, emptyTable('weight'), name);
+    if (!read.table) throw new Error('Missing spectrum table');
+    return illuminantFromTable(read.table);
+}
 
 describe('Appearance illuminant files', () => {
     it.each([
@@ -11,6 +19,8 @@ describe('Appearance illuminant files', () => {
         'Wavelength [µm];SPD\n0,78;0,5\n0,38;1,0',
         '// Lamp spectrum\nlambda (µm) SPD\n0.780 0.500\n0.380 1.000',
         '780 0.5\n380 1.0',
+        '0.38,1\n0.78,0.5',
+        'Wavelength (nm),power,other\n380,1,7\n780,0.5,8',
     ])('resolves and interpolates a relative power table (%s)', text => {
         const source = parseIlluminantFile(text, 'lamp.dat');
         expect(source.name).toBe('lamp.dat');
@@ -20,23 +30,27 @@ describe('Appearance illuminant files', () => {
         expect(source.power[80]).toBe(.5);
     });
 
+    it('uses the editor unit for the grid and preserves the original, unnormalized points', () => {
+        const lamp = parseIlluminantFile('Energy (eV);Power\n1.5;2\n3.5;1', 'lamp.csv');
+        expect(lamp.table.rows).toEqual([[1.5, 2], [3.5, 1]]);
+        expect(lamp.table.xUnit).toBe('eV');
+        expect(lamp.power.at(-1)).toBe(1);
+        expect(lamp.power[0]).toBeLessThan(1);
+    });
+
     it.each([
-        ['380,1\n500,2\n780,1,2', 'illuminantFileFormat'],
-        ['380,1\n380,2\n780,1', 'illuminantFileFormat'],
-        ['NaN,1\n380,2\n780,1', 'illuminantFileFormat'],
-        ['380,1\n-780,1', 'illuminantFileFormat'],
-        ['380,1\n500,NaN\n780,1', 'illuminantFilePower'],
-        ['380,1\n780,Infinity', 'illuminantFilePower'],
-        ['380,1\n780,1e309', 'illuminantFilePower'],
-        ['380,-1\n780,1', 'illuminantFilePower'],
-        ['380,0\n780,0', 'illuminantFilePower'],
-        ['400,1\n780,1', 'illuminantFileRange'],
-        ['380,1\n779,1', 'illuminantFileRange'],
-        ['0.38,1\n0.78,1', 'illuminantFileRange'],
-        ['Wavelength (Å),SPD\n3800,1\n7800,1', 'illuminantFileUnits'],
-        ['Wavelength (eV);SPD\n1.5;2\n3.5;1', 'illuminantFileUnits'],
-    ])('rejects invalid data (%s)', (text, code) => {
-        expect(() => parseIlluminantFile(text, 'lamp.csv')).toThrow(code);
+        { rows: [[380, 1], [380, 2], [780, 1]], code: 'illuminantFileFormat' },
+        { rows: [[NaN, 1], [380, 2], [780, 1]], code: 'illuminantFileFormat' },
+        { rows: [[380, 1], [-780, 1]], code: 'illuminantFileFormat' },
+        { rows: [[380, 1], [500, NaN], [780, 1]], code: 'illuminantFileFormat' },
+        { rows: [[380, 1], [780, Infinity]], code: 'illuminantFileFormat' },
+        { rows: [[380, -1], [780, 1]], code: 'illuminantFilePower' },
+        { rows: [[380, 0], [780, 0]], code: 'illuminantFilePower' },
+        { rows: [[400, 1], [780, 1]], code: 'illuminantFileRange' },
+        { rows: [[380, 1], [779, 1]], code: 'illuminantFileRange' },
+    ])('validates edited data on Apply ($rows)', ({ rows, code }) => {
+        const table = { ...emptyTable('weight'), rows, source: 'lamp.csv' };
+        expect(() => illuminantFromTable(table)).toThrow(code);
     });
 
     it('keeps a spectral line between grid nodes and preserves its centroid', () => {

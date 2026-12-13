@@ -4,21 +4,22 @@ import { useId, useMemo, type ReactNode } from 'react';
 import { NumberField } from '../../components/ui/numberField.js';
 import { SubstrateMaterialPicker, type SubstrateSelection } from './substrateMaterialPicker.js';
 import type en from '../../constants/locales/en.js';
-import type { AppearanceSettings } from './renderer.js';
+import type { AppearanceBackend, AppearanceScene, AppearanceSettings } from './renderer.js';
 import type { CadModel } from './cad.js';
 import type { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { CoatingPicker } from './coatingPicker.js';
 import { CadFaceList } from './cadFaceList.js';
 import type { FaceSelection, SelectFace } from './cadFaceSelection.js';
 import { selectedSetup, type SceneSetup } from './sceneSetup.js';
-import type { useAppearanceFiles } from './appearanceFiles.js';
-import type { usePanoramaFile } from './usePanoramaFile.js';
+import type { BackdropPicture, useAppearanceFiles } from './appearanceFiles.js';
+import type { PanoramaFile, usePanoramaFile } from './usePanoramaFile.js';
 import { panoramaFileTypes } from './panoramaImport.js';
 import { appearanceZoomLimits } from './camera.js';
 import { baseCurvePower } from './geometry.js';
 import { SurfaceControls } from './surfaceControls.js';
 import { IlluminantControl, type useIlluminantImport } from './illuminantControl.js';
-import type { AppearanceIlluminant, ImportedIlluminant } from './illuminants.js';
+import type { AppearanceIlluminant } from './illuminants.js';
+import type { LampAttachment } from './illuminantImport.js';
 import cadNotices from './cadNotices.txt?url';
 
 type Words = typeof en.coatingAppearance;
@@ -130,12 +131,12 @@ export function CoatingControls({ c, t, catalog, cad, assignments, assign, media
 }
 
 export function LightingControls({ c, w, settings, change, chooseSetup, observer, illuminant, onObserver, onIlluminant, files, picture, sourceWords,
-    importedIlluminants, illuminantImport, panorama, panoramaName }: Common & {
+    attachedIlluminant, illuminantImport, panorama, panoramaFile }: Common & {
     observer: Observer; illuminant: AppearanceIlluminant; onObserver: (value: Observer) => void;
-    onIlluminant: (value: AppearanceIlluminant) => void; importedIlluminants: readonly ImportedIlluminant[];
+    onIlluminant: (value: AppearanceIlluminant) => void; attachedIlluminant: LampAttachment | null;
     illuminantImport: ReturnType<typeof useIlluminantImport>;
-    files: Files; picture?: string; sourceWords: typeof en.illuminants;
-    panorama: ReturnType<typeof usePanoramaFile>; panoramaName?: string;
+    files: Files; picture: BackdropPicture | null; sourceWords: typeof en.illuminants;
+    panorama: ReturnType<typeof usePanoramaFile>; panoramaFile: PanoramaFile | null;
     chooseSetup: (id: SceneSetup) => void;
 }) {
     const fields: Numeric[] = [
@@ -160,8 +161,8 @@ export function LightingControls({ c, w, settings, change, chooseSetup, observer
                 onChange={event => change({ roomColors: { ...settings.roomColors, [surface]: event.target.value } })}/></Field>)}
         {settings.surround === 'panorama' && <>
             <FileButton c={c} label={w.choosePanorama} accept={panoramaFileTypes} onFile={panorama.load}/>
-            {panoramaName && <small>{panoramaName}</small>}
-            {(panoramaName || panorama.loading) && <ActionButton c={c} label={w.clearPanorama} onClick={panorama.clear}/>}
+            {panoramaFile && <small>{panoramaFile.name}</small>}
+            {(panoramaFile || panorama.loading) && <ActionButton c={c} label={w.clearPanorama} onClick={panorama.clear}/>}
             {panorama.loading && <small role="status">{w.loadingPanorama}</small>}
             {panorama.error && <small role="alert">{w[panorama.error]}</small>}
             <small>{w.panoramaHint}</small>
@@ -170,10 +171,8 @@ export function LightingControls({ c, w, settings, change, chooseSetup, observer
         <hr/>
         <section className="appearance-group" aria-label={w.lampAndObserver}>
             <h3>{w.lampAndObserver}</h3>
-            <IlluminantControl c={c} w={w} sourceWords={sourceWords} selected={illuminant} imported={importedIlluminants}
-                onSelect={onIlluminant}/>
-            <FileButton c={c} label={w.importIlluminant} accept=".csv,.tsv,.txt,.dat" onFile={illuminantImport.load}/>
-            {illuminantImport.status && <small role={illuminantImport.status === 'illuminantLoading' ? 'status' : 'alert'}>{w[illuminantImport.status]}</small>}
+            <IlluminantControl c={c} w={w} sourceWords={sourceWords} selected={illuminant} attached={attachedIlluminant}
+                onSelect={onIlluminant} editor={illuminantImport}/>
             <Select c={c} label={w.observer} value={observer}
                 options={[{ id: '2', label: 'CIE 1931 · 2°' }, { id: '10', label: 'CIE 1964 · 10°' }]}
                 onChange={v => onObserver(v as Observer)}/>
@@ -182,7 +181,7 @@ export function LightingControls({ c, w, settings, change, chooseSetup, observer
         <hr/>
         <div className="appearance-picture" role="group" aria-labelledby={localId}>
             <strong id={localId}>{w.background}</strong>
-            {picture && <small>{picture}</small>}
+            {picture && <small>{picture.name}</small>}
             <FileButton c={c} label={w.chooseImage} accept="image/png,image/jpeg,image/webp,image/avif" onFile={files.loadPicture}/>
             {picture && <ActionButton c={c} onClick={files.clearPicture} label={w.clearImage}/>}
             {files.pictureError && <small role="alert">{w.imageError}</small>}
@@ -190,7 +189,10 @@ export function LightingControls({ c, w, settings, change, chooseSetup, observer
     </>;
 }
 
-export function RenderingControls({ c, w, settings, change, active }: Common & { active: 'webgl2' | 'cpu' | null }) {
+export function RenderingControls({ c, w, settings, change, viewport, backend }: Common & {
+    viewport: { scene: AppearanceScene | null; error: boolean }; backend: AppearanceBackend | null;
+}) {
+    const active = viewport.scene && !viewport.error ? backend : null;
     const camera: Numeric[] = [
         { name: 'yawDeg', label: w.viewYaw, unit: '°', min: -180, max: 180, step: 1 },
         { name: 'pitchDeg', label: w.viewPitch, unit: '°', min: -89, max: 89, step: 1 },

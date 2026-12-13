@@ -20,7 +20,7 @@ import {
 import { editorKeyDown } from './editorKeys.js';
 import { commitTable, redoTable, startHistory, undoTable } from './history.js';
 import {
-    applyTable, changeSelected, dragPoint, fillSelected, importFile, resampleAll, smoothSelected,
+    applyTable, changeSelected, dragPoint, fillSelected, importFile, resampleAll, smoothSelected, type ApplyCurve,
 } from './toolActions.js';
 import type { Editor } from './editorActions.js';
 import type { Table } from './curveTable.js';
@@ -130,10 +130,10 @@ function useFillHandle(ed: ToolEditor) {
 /**
  * @param {object} props
  *   initialTable  the table the editor opens with (curveTable.js)
- *   onApply(table, { rebuild })  the applied table, rows by wavelength
+ *   onApply(table, { rebuild, reportError })  the applied table, rows by wavelength
  *   ce            t.curveEditor
  */
-export function useCurveEditor({ initialTable, onApply, ce }: { initialTable: Table; onApply: (table: Table, options: { rebuild: boolean }) => void; ce: typeof en.curveEditor }) {
+export function useCurveEditor({ initialTable, onApply, ce }: { initialTable: Table; onApply: ApplyCurve; ce: typeof en.curveEditor }) {
     const [history, setHistory] = useState(() => startHistory(initialTable));
     const [editCell, setEditCell] = useState<EditCell | null>(null);
     const [status, setStatus] = useState<{ tone: string; text: string } | null>(null);

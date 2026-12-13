@@ -15,10 +15,11 @@ import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { prepareFaceCoatings, cadFaceOptics, type SourceLookup } from './coatingSourcesFaces.js';
 import { useAppearanceOptics } from './opticsHook.js';
 import { INVALID_ILLUMINANT_WHITE, PLATE_ENGINE_MISMATCH } from './optics.js';
-import { useIlluminantImport } from './illuminantControl.js';
-import type { AppearanceIlluminant, ImportedIlluminant } from './illuminants.js';
+import { IlluminantEditor, useIlluminantImport } from './illuminantControl.js';
+import type { AppearanceIlluminant } from './illuminants.js';
+import type { LampAttachment } from './illuminantImport.js';
 import type { SubstrateSelection } from './substrateMaterialPicker.js';
-import { defaultAppearanceSettings, type AppearanceScene, type AppearanceSettings } from './renderer.js';
+import { defaultAppearanceSettings, type AppearanceBackend, type AppearanceScene, type AppearanceSettings } from './renderer.js';
 import { useEnvironment } from './useEnvironment.js';
 import { usePanoramaFile, type PanoramaFile } from './usePanoramaFile.js';
 import { geometryIssue } from './geometry.js';
@@ -52,7 +53,7 @@ interface Session {
     substrateSelection: SubstrateSelection;
     observer: Observer;
     illuminant: AppearanceIlluminant;
-    importedIlluminants: readonly ImportedIlluminant[];
+    attachedIlluminant: LampAttachment | null;
     cad: CadModel | null;
     selection: FaceSelection;
     highlightFace: boolean;
@@ -65,7 +66,7 @@ interface Session {
 }
 const appearanceSession = createWindowSession<Session>({
     settings: defaultAppearanceSettings, customPose: null, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
-    importedIlluminants: [],
+    attachedIlluminant: null,
     cad: null, selection: emptyFaceSelection, highlightFace: true, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
 }, { scope: 'design' });
 type Props = { c: Palette; t: typeof en };
@@ -116,10 +117,12 @@ function sceneError(w: typeof en.coatingAppearance, view: ReturnType<typeof useS
     return view.error === PLATE_ENGINE_MISMATCH ? w.plateEngineMismatch : view.error;
 }
 
-function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, needsPanorama: boolean) {
+function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, state: Session) {
     const w = t.coatingAppearance;
     const error = sceneError(w, view);
-    if (!error && needsPanorama) return { scene: null, error: false, message: w.panoramaPrompt };
+    if (!error && state.settings.surround === 'panorama' && !state.panorama) {
+        return { scene: null, error: false, message: w.panoramaPrompt };
+    }
     const notice = view.lowerResolution ? w.environmentReduced : view.busy ? t.analysisEvaluation.computing : null;
     return { scene: view.scene, error: !!error, message: error || notice };
 }
@@ -139,7 +142,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
     const w = t.coatingAppearance;
     const inspectorId = useId();
     const [state, setField, patch] = useWindowSession(appearanceSession, design);
-    const [activeBackend, setActiveBackend] = useState<'webgl2' | 'cpu' | null>(null);
+    const [activeBackend, setActiveBackend] = useState<AppearanceBackend | null>(null);
     const [facePickCount, setFacePickCount] = useState(0);
     const { sample, settings } = useSample(design, state);
     const change = (changes: Partial<AppearanceSettings>) => patch(previous => ({
@@ -152,10 +155,10 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
         if (Object.values(state.assignments).some(id => id.startsWith('user/'))) loadLibrary();
     }, [state.assignments, loadLibrary]);
     const view = useScene(sample, state, settings, catalog.getSource);
-    const illuminantImport = useIlluminantImport(source => patch(previous => ({
-        illuminant: source, importedIlluminants: [...previous.importedIlluminants.filter(file => file.name !== source.name), source],
+    const illuminantImport = useIlluminantImport(w, source => patch(() => ({
+        illuminant: source, attachedIlluminant: source,
     })));
-    const viewport = viewportStatus(t, view, settings.surround === 'panorama' && !state.panorama);
+    const viewport = viewportStatus(t, view, state);
     const selectIlluminant = (source: AppearanceIlluminant) => {
         illuminantImport.clear();
         setField('illuminant', source);
@@ -214,15 +217,16 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                         setHighlighted: value => setField('highlightFace', value),
                     } : null} catalog={catalog} assignments={state.assignments} assign={assign}
                         media={sample} blackBacking={state.substrateSelection === 'black'}/>}
-                    {state.tab === 'rendering' && <RenderingControls {...shared} active={viewport.scene && !viewport.error ? activeBackend : null}/>}
-                    {state.tab === 'lighting' && <LightingControls {...shared} chooseSetup={chooseSetup} files={files} picture={state.picture?.name}
-                        panorama={panorama} panoramaName={state.panorama?.name}
+                    {state.tab === 'rendering' && <RenderingControls {...shared} viewport={viewport} backend={activeBackend}/>}
+                    {state.tab === 'lighting' && <LightingControls {...shared} chooseSetup={chooseSetup} files={files}
+                        picture={state.picture} panorama={panorama} panoramaFile={state.panorama}
                         observer={state.observer} illuminant={state.illuminant} sourceWords={t.illuminants}
-                        importedIlluminants={state.importedIlluminants} illuminantImport={illuminantImport}
+                        attachedIlluminant={state.attachedIlluminant} illuminantImport={illuminantImport}
                         onObserver={value => setField('observer', value)} onIlluminant={selectIlluminant}/>}
                 </div>
             </aside>}
         </div>
+        <IlluminantEditor c={c} t={t} editor={illuminantImport}/>
     </section>;
 }
 

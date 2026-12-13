@@ -69,7 +69,7 @@ export function tableFromText(text: string, base: Table, fileName = '') {
     }));
     const columns = base.fixed
         ? base.columns.map((column, index) => ({
-            ...column, unit: unitForQuantity(column.quantity, read[index]?.unit ?? column.unit),
+            ...column, unit: unitForQuantity(column.quantity, read[index]?.unit ?? column.unit) ?? column.unit,
         }))
         : read;
     const taken = usable.slice(0, columns.length);

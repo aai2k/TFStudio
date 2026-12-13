@@ -52,30 +52,46 @@ export function dragPoint(ed: ToolEditor, meta: { opId: string }, result: { y0: 
     ed.edit(table => setCells(table, [{ rowIdx, colKey: colKey!, value }]));
 }
 
-/** A file read into the table through the importers' file picker. */
-export async function importFile(ed: ToolEditor) {
-    const result = await (window as unknown as { electronAPI?: { spectrumPickFile?: () => Promise<{ success?: boolean; canceled?: boolean; error?: string; text?: string; fileName?: string }> } }).electronAPI?.spectrumPickFile?.();
-    if (!result?.success) {
-        if (result && !result.canceled) ed.notify('error', ed.ce.loadError(result.error || ''));
-        return;
+type SpectrumFile = { success?: boolean; canceled?: boolean; error?: string; text?: string; fileName?: string };
+type Host = Window & { electronAPI?: { spectrumPickFile?: () => Promise<SpectrumFile> } };
+type PickedCurve = { table: Table } | { error: 'parse' } | { error: 'read'; message: string };
+
+/** Pick and parse a draft without touching the editor or the design's measured curves. */
+export async function pickCurveFile(base: Table): Promise<PickedCurve | null> {
+    try {
+        const result = await (window as Host).electronAPI?.spectrumPickFile?.();
+        if (result?.canceled) return null;
+        if (!result?.success) return { error: 'read', message: result?.error || '' };
+        const { table } = tableFromText(result.text || '', base, result.fileName || '');
+        return table ? { table } : { error: 'parse' };
+    } catch (error) {
+        return { error: 'read', message: error instanceof Error ? error.message : String(error) };
     }
-    const read = tableFromText(result.text || '', ed.table, result.fileName || '');
-    if (read.error) {
-        ed.notify('error', ed.ce.parseError);
-        return;
-    }
-    const table = read.table as Table;
-    ed.edit(() => table);
-    ed.sel.clearCells();
-    ed.notify('info', ed.ce.loaded(result.fileName || '', table.rows.length));
 }
 
+export async function importFile(ed: ToolEditor) {
+    const read = await pickCurveFile(ed.table);
+    if (!read) return;
+    if ('error' in read) {
+        ed.notify('error', read.error === 'read' ? ed.ce.loadError(read.message) : ed.ce.parseError);
+        return;
+    }
+    const table = read.table;
+    ed.edit(() => table);
+    ed.sel.clearCells();
+    ed.notify('info', ed.ce.loaded(table.source || '', table.rows.length));
+}
+
+export type ApplyCurve = (table: Table, options: { rebuild: boolean; reportError: (message: string) => void }) => void;
+
 /** The table handed to the window that opened the editor, rows by wavelength. */
-export function applyTable(ed: ToolEditor, onApply: (table: Table, options: { rebuild: boolean }) => void, options: { rebuild: boolean }) {
+export function applyTable(ed: ToolEditor, onApply: ApplyCurve, options: { rebuild: boolean }) {
     const problem = applyProblem(ed.table);
     if (problem) {
         ed.notify('error', ed.ce[problem]);
         return;
     }
-    onApply({ ...ed.table, rows: sortedRows(ed.table.rows) }, options);
+    onApply({ ...ed.table, rows: sortedRows(ed.table.rows) }, {
+        ...options, reportError: message => ed.notify('error', message),
+    });
 }

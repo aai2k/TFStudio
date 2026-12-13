@@ -22,20 +22,29 @@ vi.mock('./renderer.js', async original => ({ ...await original<typeof import('.
 
 const sample = makeDefaultDesign('Mirror', 'appearance-test');
 const designs = { [sample.id]: sample };
+const changeDesign = vi.fn();
 const w = en.coatingAppearance;
 function mount(copyId = 'appearance-copy', active = sample) {
     const available = { ...designs, [active.id]: active };
     return render(<WindowCopyProvider copyId={copyId}><DesignProvider activeDesignId={active.id} designs={available}
-        getDesignState={() => ({ activeDesignId: active.id, designs: available })} onDesignChange={() => {}}>
+        getDesignState={() => ({ activeDesignId: active.id, designs: available })} onDesignChange={changeDesign}>
         <CoatingAppearance c={getPalette()} t={en}/>
     </DesignProvider></WindowCopyProvider>);
 }
 const click = (name: string) => fireEvent.click(screen.queryByRole('tab', { name }) ?? screen.getByRole('button', { name }));
 const select = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } });
-function uploadIlluminant(name: string, text: string) {
-    const file = new File([text], name);
-    Object.defineProperty(file, 'text', { value: async () => text });
-    fireEvent.change(screen.getByLabelText(w.importIlluminant), { target: { files: [file] } });
+const pickSpectrum = vi.fn();
+async function openIlluminant(fileName: string, text: string, action = w.importIlluminant) {
+    pickSpectrum.mockResolvedValueOnce({ success: true, fileName, text });
+    click(action);
+    return within(await screen.findByRole('dialog', { name: w.illuminantEditor }));
+}
+function editCell(from: string, to: string) {
+    const dialog = within(screen.getByRole('dialog', { name: w.illuminantEditor }));
+    fireEvent.doubleClick(dialog.getByText(from, { selector: 'td' }));
+    const input = dialog.getByDisplayValue(from);
+    fireEvent.change(input, { target: { value: to } });
+    fireEvent.keyDown(input, { key: 'Enter' });
 }
 function cad(name: string): CadModel {
     return { name, positions: new Float64Array(), normals: new Float32Array(), indices: new Uint32Array(),
@@ -57,6 +66,7 @@ describe('Coating Appearance window', () => {
 
     beforeEach(() => {
         vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+        vi.stubGlobal('electronAPI', { spectrumPickFile: pickSpectrum.mockReset() });
         vi.clearAllMocks();
     });
     afterEach(() => {
@@ -88,24 +98,33 @@ describe('Coating Appearance window', () => {
         expect(request()[4]?.plateThicknessMm).toBeDefined();
     });
 
-    it('imports and reselects light spectra and keeps them with the window copy and design', async () => {
+    it('keeps one editable light spectrum with the Appearance copy and design', async () => {
         const first = mount();
         click(w.lighting);
-        uploadIlluminant('lamp.csv', '380,1\n780,2');
+        expect(screen.getByText(w.illuminantFormatHelp)).toBeTruthy();
+        await openIlluminant('lamp.csv', 'wavelength (µm);SPD\n0,38;11\n0,502;15\n0,78;22');
+        expect(screen.queryByRole('option', { name: 'lamp.csv' })).toBeNull();
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.[1]).toBe('LED-B3');
+        editCell('15', '16');
+        click(en.curveEditor.apply);
         await screen.findByRole('option', { name: 'lamp.csv', selected: true });
         select(w.observer, '10');
         expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual([
-            expect.objectContaining({ name: 'lamp.csv', power: expect.arrayContaining([.5, 1]) }), '10',
+            expect.objectContaining({ name: 'lamp.csv', power: expect.arrayContaining([.5, 1]),
+                table: expect.objectContaining({ rows: [[.38, 11], [.502, 16], [.78, 22]] }) }), '10',
         ]);
-        uploadIlluminant('second.tsv', '380\t2\n780\t1');
-        await screen.findByRole('option', { name: 'second.tsv', selected: true });
         select(w.source, 'FL11');
         expect(vi.mocked(useAppearanceOptics).mock.lastCall?.slice(1, 3)).toEqual(['FL11', '10']);
         select(w.source, 'file:lamp.csv');
         first.unmount();
         const reopened = mount();
         expect(screen.getByRole('option', { name: 'lamp.csv', selected: true })).toBeTruthy();
-        expect(screen.getByRole('option', { name: 'second.tsv', selected: false })).toBeTruthy();
+        click(w.editIlluminant);
+        editCell('16', '19');
+        click(en.curveEditor.apply);
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.[1]).toMatchObject({
+            name: 'lamp.csv', table: { rows: [[.38, 11], [.502, 19], [.78, 22]] },
+        });
         reopened.unmount();
         const otherCopy = mount('appearance-alternate-copy');
         click(w.lighting);
@@ -114,6 +133,64 @@ describe('Coating Appearance window', () => {
         mount('appearance-copy', makeDefaultDesign('Other design', 'appearance-other'));
         click(w.lighting);
         expect(screen.queryByRole('option', { name: 'lamp.csv' })).toBeNull();
+    });
+
+    it('does not save edits or replace the lamp attachment until Apply', async () => {
+        mount();
+        click(w.lighting);
+        const cancel = () => fireEvent.click(screen.getByText(en.curveEditor.cancel, { selector: 'button' }));
+        await openIlluminant('first.csv', '380,12\n780,34');
+        cancel();
+        expect(screen.queryByRole('button', { name: w.editIlluminant })).toBeNull();
+        await openIlluminant('first.csv', '380,12\n780,34');
+        click(en.curveEditor.apply);
+        const original = vi.mocked(useAppearanceOptics).mock.lastCall?.[1];
+        click(w.editIlluminant);
+        editCell('12', '24');
+        cancel();
+        await openIlluminant('another.tsv', '380\t20\n780\t10', w.replaceIlluminant);
+        cancel();
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall?.[1]).toBe(original);
+        click(w.editIlluminant);
+        expect(screen.getByText('12', { selector: 'td' })).toBeTruthy();
+        cancel();
+        await openIlluminant('another.tsv', '380\t20\n780\t10', w.replaceIlluminant);
+        click(en.curveEditor.apply);
+        expect(screen.getByRole('option', { name: 'another.tsv', selected: true })).toBeTruthy();
+        expect(screen.queryByRole('option', { name: 'first.csv' })).toBeNull();
+        expect(changeDesign).not.toHaveBeenCalled();
+    });
+
+    it('keeps an invalid lamp file open for correction and supports loading another file in the editor', async () => {
+        mount();
+        click(w.lighting);
+        const dialog = await openIlluminant('first.csv', '380,12\n780,-3');
+        click(en.curveEditor.apply);
+        expect(dialog.getByRole('alert').textContent).toBe(w.illuminantFilePower);
+        editCell('-3', '4');
+        expect(dialog.queryByRole('alert')).toBeNull();
+        pickSpectrum.mockResolvedValueOnce({ success: true, fileName: 'new.dat', text: '380 7\n780 18' });
+        click(en.curveEditor.importFile);
+        await dialog.findByText('18', { selector: 'td' });
+        click(en.curveEditor.apply);
+        expect(screen.getByRole('option', { name: 'new.dat', selected: true })).toBeTruthy();
+        expect(changeDesign).not.toHaveBeenCalled();
+    });
+
+    it('retains the lamp attachment if the file chooser is canceled or the file is unreadable', async () => {
+        mount();
+        click(w.lighting);
+        await openIlluminant('first.csv', '380,12\n780,34');
+        click(en.curveEditor.apply);
+        pickSpectrum.mockResolvedValueOnce({ success: false, canceled: true });
+        click(w.replaceIlluminant);
+        await waitFor(() => expect(screen.queryByText(w.illuminantLoading)).toBeNull());
+        expect(screen.queryByRole('alert')).toBeNull();
+        pickSpectrum.mockResolvedValueOnce({ success: true, fileName: 'blank.txt', text: 'no values' });
+        click(w.replaceIlluminant);
+        expect((await screen.findByRole('alert')).textContent).toBe(w.illuminantFileFormat);
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.getByRole('option', { name: 'first.csv', selected: true })).toBeTruthy();
     });
 
     it('preserves the displayed light source and scene when a replacement spectrum is invalid', async () => {
@@ -125,11 +202,13 @@ describe('Coating Appearance window', () => {
             click(w.lighting);
             const canvas = screen.getByLabelText<HTMLCanvasElement>(w.preview, { selector: 'canvas' });
             expect(canvas.style.visibility).toBe('visible');
-            uploadIlluminant('partial.csv', '450,1\n700,2');
+            await openIlluminant('partial.csv', '450,1\n700,2');
+            click(en.curveEditor.apply);
             expect((await screen.findByRole('alert')).textContent).toBe(w.illuminantFileRange);
             expect(canvas.style.visibility).toBe('visible');
             expect((screen.getByLabelText(w.source) as HTMLSelectElement).value).toBe('LED-B3');
             expect(screen.queryByRole('option', { name: 'partial.csv' })).toBeNull();
+            fireEvent.click(screen.getByText(en.curveEditor.cancel, { selector: 'button' }));
             select(w.source, 'D50');
             expect(screen.queryByRole('alert')).toBeNull();
             expect(canvas.style.visibility).toBe('visible');
