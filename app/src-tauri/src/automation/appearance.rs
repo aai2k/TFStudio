@@ -1,3 +1,4 @@
+mod resources;
 mod runner;
 
 use super::{CallResult, design, error, parse_design};

@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "src/host/seed_archive.rs"]
 mod seed_archive;
+#[path = "build/node_archive.rs"]
+mod node_archive;
 
 const SEED_VARIABLE: &str = "TFSTUDIO_SEED_DIR";
 
@@ -55,7 +57,16 @@ fn embed_script_runtime() {
     let appearance = root.join("staged/appearance");
     if appearance.is_dir() {
         println!("cargo:rerun-if-changed={}", appearance.display());
-        read_tree(&appearance, "appearance", &mut files);
+        // Only dev builds use a server instead of the embedded desktop assets.
+        // In a package the renderer shares the window's panoramas and STEP importer.
+        if tauri_build::is_dev() {
+            read_tree(&appearance, "appearance", &mut files);
+        } else {
+            for name in ["renderer.cjs", "occt.cjs"] {
+                let bytes = std::fs::read(appearance.join(name)).expect("staged appearance script");
+                files.push((format!("appearance/{name}"), bytes));
+            }
+        }
     }
     std::fs::write(out.join("script-sources.bin"), seed_archive::pack(&files))
         .expect("write the packaged script sources");
@@ -101,6 +112,7 @@ fn staged_node_files(dir: &Path, windows: bool) -> Vec<(String, Vec<u8>)> {
                     path.display()
                 )
             });
+            let bytes = if windows { node_archive::trim(&bytes) } else { bytes };
             (name.to_owned(), bytes)
         })
         .collect()

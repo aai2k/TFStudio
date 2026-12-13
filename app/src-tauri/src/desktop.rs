@@ -27,6 +27,11 @@ fn come_forward(app: &tauri::AppHandle, open: Option<PathBuf>) {
     }
 }
 
+// The API can read the same embedded assets without starting a webview.
+pub(crate) fn context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
 pub fn run() {
     if mcp::start_if_requested() || automation::start_if_requested() {
         return;
@@ -226,7 +231,7 @@ pub fn run() {
             commands::benchmark::stop_benchmark,
             commands::merit::merit_values,
         ])
-        .run(tauri::generate_context!())
+        .run(context())
         .expect("the Tauri runtime failed to start");
 }
 

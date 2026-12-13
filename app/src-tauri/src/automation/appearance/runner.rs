@@ -10,13 +10,15 @@ fn failure(reason: impl std::fmt::Display) -> Value {
     error(format!("Appearance renderer: {reason}"))
 }
 
-fn command(assets: &Assets) -> io::Result<Command> {
-    let entry = assets.stage("appearance")?.join("renderer.cjs");
+fn command(assets: &Assets, request: &Value) -> io::Result<Command> {
+    let dir = assets.stage("appearance")?;
+    let entry = dir.join("renderer.cjs");
     if !entry.is_file() {
         return Err(io::Error::other(
             "The packaged appearance renderer is missing",
         ));
     }
+    super::resources::stage(&dir, request)?;
     let mut command = Command::new(assets.node()?);
     hidden(&mut command)
         .env_clear()
@@ -34,7 +36,7 @@ fn command(assets: &Assets) -> io::Result<Command> {
 
 pub(super) fn invoke(request: &Value, catalogs: Option<&Arc<Catalogs>>) -> CallResult {
     let assets = Assets::create().map_err(failure)?;
-    let child = command(&assets)
+    let child = command(&assets, request)
         .and_then(|mut cmd| cmd.spawn())
         .map_err(failure)?;
     // The guard reaps the child on the final record and on all protocol errors.
