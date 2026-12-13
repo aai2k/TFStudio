@@ -1,4 +1,4 @@
-# Render the installer artwork at double the normal wizard size for scaled displays.
+# Render the native-size header and the double-size welcome and finish banner.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 

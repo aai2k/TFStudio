@@ -1,3 +1,5 @@
+import json
+import struct
 import subprocess
 from pathlib import Path
 import runpy
@@ -9,6 +11,30 @@ from unittest.mock import Mock, patch
 
 from upgrade_files import NATIVE_PREDECESSOR, newer_than
 from windows_upgrade_host import LEGACY_VERSION, candidate_version, desktop, installed
+
+
+class WindowsInstallerArtworkTests(unittest.TestCase):
+    source = Path(__file__).resolve().parents[1] / "app" / "src-tauri"
+    nsis = json.loads((source / "tauri.windows.conf.json").read_text(encoding="utf-8"))["bundle"]["windows"]["nsis"]
+
+    def test_setup_and_uninstall_use_the_application_icon(self):
+        icons = json.loads((self.source / "tauri.conf.json").read_text(encoding="utf-8"))["bundle"]["icon"]
+        icon = next(path for path in icons if path.endswith(".ico"))
+        for key in ("installerIcon", "uninstallerIcon"):
+            with self.subTest(key=key):
+                self.assertEqual(self.nsis.get(key), icon)
+
+    def test_scaled_header_uses_full_resolution_artwork(self):
+        layout = (self.source / "windows/splash-layout.nsh").read_text(encoding="utf-8")
+        self.assertIn("!define MUI_CUSTOMFUNCTION_GUIINIT TFStudioHeader", layout)
+        self.assertIn("!define MUI_CUSTOMFUNCTION_UNGUIINIT un.TFStudioHeader", layout)
+        banner = self.source.parents[1] / "assets/banner-on-light.png"
+        self.assertIn(banner.name, layout)
+        bitmap = (self.source / self.nsis["headerImage"]).read_bytes()
+        self.assertEqual(struct.unpack_from("<ii", bitmap, 18), (150, 57))
+        width, height = struct.unpack_from(">II", banner.read_bytes(), 16)
+        self.assertGreaterEqual(width, 2 * 144)
+        self.assertGreaterEqual(height, 2 * 38)
 
 
 class WindowsUpgradeVersionTests(unittest.TestCase):

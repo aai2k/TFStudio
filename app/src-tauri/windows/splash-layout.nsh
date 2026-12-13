@@ -17,6 +17,62 @@
   LangString TFStudioInstalledIn ${LANG_SIMPCHINESE} "安装文件夹$\r$\n$INSTDIR"
 !macroend
 
+; The 150 x 57 MUI bitmap fits at 96 DPI. At larger sizes, render the original
+; artwork at the width of the dialog control and keep its aspect ratio.
+!macro TFStudioHeader PREFIX
+Function ${PREFIX}TFStudioHeader
+  System::Store "s"
+  System::Call 'user32::GetClientRect(p $mui.Header.Image, @r0)'
+  System::Call '*$0(i, i, i.r1, i)'
+  ${If} $1 > 150
+    File "/oname=$PLUGINSDIR\banner.png" "${TFSTUDIO_SETUP_SOURCE}\..\..\..\assets\banner-on-light.png"
+    System::Call '*(i 1, p 0, i 0, i 0) p.r0'
+    System::Call 'gdiplus::GdiplusStartup(*p.r2, p r0, p 0) i.r3'
+    System::Free $0
+    ${If} $3 == 0
+      Call ${PREFIX}TFStudioScaleHeader
+      System::Call 'gdiplus::GdiplusShutdown(p r2)'
+    ${EndIf}
+  ${EndIf}
+  System::Store "l"
+FunctionEnd
+
+; $1 is the control width. Keep the MUI bitmap if image decoding fails.
+Function ${PREFIX}TFStudioScaleHeader
+  System::Call 'gdiplus::GdipCreateBitmapFromFile(w "$PLUGINSDIR\banner.png", *p.r4) i.r3'
+  ${If} $3 != 0
+    Return
+  ${EndIf}
+
+  ; Match the 144 pixels of artwork in the native 150-pixel header.
+  System::Call 'kernel32::MulDiv(i r1, i 144, i 150) i.r1'
+  System::Call 'gdiplus::GdipGetImageWidth(p r4, *i.r5)'
+  System::Call 'gdiplus::GdipGetImageHeight(p r4, *i.r6)'
+  System::Call 'kernel32::MulDiv(i r1, i r6, i r5) i.r6'
+  System::Call 'gdiplus::GdipGetImageThumbnail(p r4, i r1, i r6, *p.r7, p 0, p 0) i.r3'
+  System::Call 'gdiplus::GdipDisposeImage(p r4)'
+  ${If} $3 != 0
+    Return
+  ${EndIf}
+
+  System::Call 'gdiplus::GdipCreateHBITMAPFromBitmap(p r7, *p.r8, i 0xFFFFFFFF) i.r3'
+  System::Call 'gdiplus::GdipDisposeImage(p r7)'
+  ${If} $3 != 0
+    Return
+  ${EndIf}
+
+  SetCtlColors $mui.Header.Image "" "FFFFFF"
+  ${NSD_AddStyle} $mui.Header.Image ${SS_CENTERIMAGE}
+  SendMessage $mui.Header.Image ${STM_SETIMAGE} ${IMAGE_BITMAP} $8 $9
+  ${NSD_FreeImage} $9
+FunctionEnd
+!macroend
+
+!define MUI_CUSTOMFUNCTION_GUIINIT TFStudioHeader
+!define MUI_CUSTOMFUNCTION_UNGUIINIT un.TFStudioHeader
+!insertmacro TFStudioHeader ""
+!insertmacro TFStudioHeader "un."
+
 ; Map distances through the active dialog font so the artwork and controls scale together.
 !macro TFStudioWizardRow PAGE CONTROL INSET TOP HEIGHT
   System::Store "s"

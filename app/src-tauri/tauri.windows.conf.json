@@ -12,6 +12,8 @@
     "windows": {
       "nsis": {
         "installMode": "both",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "headerImage": "windows/header.bmp",
         "sidebarImage": "windows/splash-banner.bmp",
         "languages": ["English", "Russian", "Italian", "SimpChinese"],
