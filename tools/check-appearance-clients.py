@@ -35,7 +35,8 @@ def check_javascript(node, calls, design, coatings, image):
         const entries = tf.listAppearanceCoatings();
         if (!entries[0].id) throw Error('Expected built-in coatings');
         const result = tf.design.copy().renderAppearance({
-            width: 32, height: 24, quality: 'draft', sampleTiltDeg: 15, reflectionOnly: true, assignments: {rim: 'front'}
+            width: 32, height: 24, quality: 'draft', sampleTiltDeg: 15, reflectionOnly: true,
+            assignments: {rim: 'front'}, exteriorMedium: 'H2O'
         });
         if (!result.pngBase64) throw Error('Expected a PNG');
     """
@@ -71,6 +72,7 @@ def check_mcp(exe, design_path, coatings, image):
         design_id = json.loads(opened["content"][0]["text"])["designId"]
         options = dict(designId=design_id, width=32, height=24, quality="draft", sampleTiltDeg=15, reflectionOnly=True)
         options["assignments"] = {"rim": "front"}
+        options["exteriorMedium"] = "H2O"
         result = request(4, "tools/call", name="renderAppearance", arguments=options)
         assert result["structuredContent"]["designId"] == design_id
         pictures = [item for item in result["content"] if item["type"] == "image"]
@@ -99,10 +101,16 @@ def check_clients(node, folder, tf):
     assert coatings and all(item["id"] and item["name"] for item in coatings)
     design = tf.new_design("Appearance")
     design.stack("(HL)^4 H")
+    design.exit_medium = "BK7"
     design.save(Path(folder) / "Appearance.tfs")
     options = dict(width=32, height=24, quality="draft", sample_tilt_deg=15, reflection_only=True)
     options["assignments"] = {"rim": "front"}
+    air = design.render_appearance(**options)
+    assert design.render_appearance(exterior_medium="Air", **options) == air
+    options["exterior_medium"] = "H2O"
     image = design.render_appearance(**options)
+    assert image["pngBase64"] != air["pngBase64"]
+    assert design.exit_medium == "BK7"
     assert (image["width"], image["height"], image["backend"], image["quality"]) == (32, 24, "cpu", "draft")
     png = base64.b64decode(image["pngBase64"], validate=True)
     assert png[:8] == bytes.fromhex("89504e470d0a1a0a")

@@ -32,6 +32,7 @@
           ]
         },
         "observer": {"type": "string", "enum": ["2", "10"], "description": "CIE standard observer in degrees."},
+        "exteriorMedium": {"type": "string", "minLength": 1, "default": "Air", "description": "Material id surrounding every face, including the rim and STEP faces. Use H2O for water. The design's incident and exit media are ignored."},
         "body": {"type": "string", "enum": ["transparent", "black"]},
         "shape": {"type": "string", "enum": ["flat", "b6", "b8", "base", "custom", "asphere", "cad"]},
         "stepPath": {"type": "string", "description": "Absolute path to the STEP model for shape cad."},

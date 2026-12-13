@@ -88,6 +88,7 @@ const locale: LocaleShape<typeof en> = {
     overheadLamp: "顶灯",
     overheadTip: "将灯的仰角设为 80°，相机仰角设为 40°，前表面法线的仰角设为 60°，三者位于同一竖直平面内。",
     exterior: "外部介质",
+    exteriorHint: "此介质包围零件的所有表面，仅用于本视图。设计编辑器中的介质保持不变。",
     unavailable: "此膜系来源不可用，请选择其他膜系。",
     environmentError: "无法加载光照环境。",
     environmentReduced: "正在使用较低分辨率的光照环境。",

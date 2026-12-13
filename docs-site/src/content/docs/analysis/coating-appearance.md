@@ -35,9 +35,11 @@ Enter the diameter and center thickness in mm for a **Flat plate** or a lens. **
 
 **Solid material** starts with the design substrate. Choose another catalog material or a measured *n,k* table from a user catalog. **Use design substrate** restores the link. **Ideal black absorber** absorbs all light reaching a bare face. A coating applied to that backing can still reflect.
 
+**Exterior medium** sets the material around the entire part, including the rim and every STEP face. It starts at **Air** in each view. Choose **H2O (Water)** to see how immersion changes refraction and coating colors. The simulator ignores the Design Editor’s incident and exit media. Your design and its Total T/R/A results stay unchanged.
+
 ### Coatings
 
-Plates and lenses start with the design's front and rear stacks and a bare, polished rim. Use **Rim** in **Coatings** to give the cylindrical edge its own coating or a ground finish. The rim faces the same medium as the front. Turn the part nearly edge-on to inspect it.
+Plates and lenses start with the design's front and rear stacks and a bare, polished rim. Use **Rim** in **Coatings** to give the cylindrical edge its own coating or a ground finish. Turn the part nearly edge-on to inspect it.
 
 For a STEP part, select a face in the preview or in the **STEP faces** list. Check several faces to give them the same coating. Ctrl-click (Cmd-click on macOS) toggles one face and Shift-click selects a range. **Mixed assignments** means the selected faces currently differ. **Clear selection** or Escape deselects them.
 

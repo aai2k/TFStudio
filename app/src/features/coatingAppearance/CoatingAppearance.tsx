@@ -5,14 +5,14 @@ import { ControlRow } from '../../components/windows/analysis/chrome/layout.js';
 import { useRetainedResult } from '../../components/windows/analysis/useRetainedResult.js';
 import { TabBtn } from '../../components/ui/tabBtn.js';
 import { createWindowSession, useWindowSession } from '../../components/windows/windowSession.js';
-import { designMaterialName } from '../../utils/materials/designMaterials.js';
 import type { SavedDesign } from '../../utils/io/newDesign.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
 import { type CadModel } from './cad.js';
 import { emptyFaceSelection, selectCadFaces, type FaceGesture, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
 import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
-import { analyticFaceIds, prepareFaceCoatings, assignedFaceOptics, hasGroundPlateFace, type SourceLookup } from './coatingSourcesFaces.js';
+import { analyticFaceIds, prepareFaceCoatings, assignedFaceOptics, defaultExteriorMedium, hasGroundPlateFace,
+    sampleInMedium, type SourceLookup } from './coatingSourcesFaces.js';
 import { useAppearanceOptics } from './opticsHook.js';
 import { INVALID_ILLUMINANT_WHITE, NoVisibleDataError, PLATE_ENGINE_MISMATCH } from './optics.js';
 import { IlluminantEditor, useIlluminantImport } from './illuminantControl.js';
@@ -51,6 +51,7 @@ interface Session {
     customPose: ScenePose | null;
     thicknessOverride: number | null;
     substrateSelection: SubstrateSelection;
+    exteriorMedium: string;
     observer: Observer;
     illuminant: AppearanceIlluminant;
     attachedIlluminant: LampAttachment | null;
@@ -66,7 +67,7 @@ interface Session {
 }
 const appearanceSession = createWindowSession<Session>({
     settings: defaultAppearanceSettings, customPose: null, thicknessOverride: null, substrateSelection: null, observer: '2', illuminant: 'LED-B3',
-    attachedIlluminant: null,
+    attachedIlluminant: null, exteriorMedium: defaultExteriorMedium,
     cad: null, selection: emptyFaceSelection, highlightFace: true, assignments: {}, picture: null, panorama: null, tab: 'substrate', inspectorOpen: true, orbitAxis: 'free',
 }, { scope: 'design' });
 type Props = { c: Palette; t: typeof en };
@@ -102,10 +103,14 @@ function useSample(design: SavedDesign, state: Session) {
     const settings = useMemo(() => ({ ...state.settings,
         thicknessMm: state.thicknessOverride ?? design.substrate?.thickness ?? state.settings.thicknessMm }),
         [state.settings, state.thicknessOverride, design.substrate?.thickness]);
-    const selection = state.substrateSelection;
-    const sample = useMemo(() => selection && selection !== 'black' ? {
-        ...design, substrate: { material: selection.id, thickness: settings.thicknessMm },
-    } : design, [design, selection, settings.thicknessMm]);
+    const { substrateSelection: selection, exteriorMedium } = state;
+    const sample = useMemo(() => {
+        const part = sampleInMedium(design, exteriorMedium);
+        if (selection && selection !== 'black') {
+            part.substrate = { material: selection.id, thickness: settings.thicknessMm };
+        }
+        return part;
+    }, [design, selection, settings.thicknessMm, exteriorMedium]);
     return { sample, settings };
 }
 
@@ -212,16 +217,16 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                         onClick={() => setField('tab', id)}>{w[id]}</TabBtn>)}
                 </div>
                 <div className="appearance-controls" id={inspectorId} role="tabpanel" aria-labelledby={inspectorId + state.tab} key={state.tab}>
-                    {state.tab === 'substrate' && <SubstrateControls {...shared} cad={state.cad} files={files} units={t.units}
-                        exterior={String(designMaterialName(design, design.incidentMedium || 'Air'))}>
+                    {state.tab === 'substrate' && <SubstrateControls {...shared} cad={state.cad} files={files} units={t.units}>
                         <BodyControls c={c} t={t} material={design.substrate?.material ?? 'BK7'} selection={state.substrateSelection}
+                            exterior={state.exteriorMedium} setExterior={value => setField('exteriorMedium', value)}
                             setMaterial={value => setField('substrateSelection', value)}/>
                     </SubstrateControls>}
                     {state.tab === 'coatings' && <CoatingControls c={c} t={t} cad={settings.shape === 'cad' && state.cad ? {
                         model: state.cad, selection: state.selection, onFace: selectFace, pickCount: facePickCount, highlighted: state.highlightFace,
                         setHighlighted: value => setField('highlightFace', value),
                     } : null} catalog={catalog} assignments={state.assignments} assign={assign}
-                        media={sample} blackBacking={state.substrateSelection === 'black'}/>}
+                        exterior={state.exteriorMedium} blackBacking={state.substrateSelection === 'black'}/>}
                     {state.tab === 'rendering' && <RenderingControls {...shared} viewport={viewport} backend={activeBackend}/>}
                     {state.tab === 'lighting' && <LightingControls {...shared} chooseSetup={chooseSetup} files={files}
                         picture={state.picture} panorama={panorama} panoramaFile={state.panorama}

@@ -1,7 +1,8 @@
 import type { SavedDesign } from '../../../utils/io/newDesign.js';
 import { BUILTIN_COATINGS } from '../../../utils/coatingLibrary/builtin/index.js';
 import { coatingSources } from '../../coatingChooser/coatingSources.js';
-import { analyticFaceIds, assignedFaceOptics, groundGlassSource, hasGroundPlateFace, prepareFaceCoatings } from '../coatingSourcesFaces.js';
+import { analyticFaceIds, assignedFaceOptics, groundGlassSource, hasGroundPlateFace, prepareFaceCoatings,
+    sampleInMedium } from '../coatingSourcesFaces.js';
 import type { CadModel } from '../cadModel.js';
 import type { RadianceMap } from '../environmentMaps.js';
 import { buildAppearanceRequest, integrateAppearance, type AppearanceSpectrum } from '../optics.js';
@@ -42,7 +43,7 @@ function coatings(design: SavedDesign, assignments: unknown = {}, cad?: CadModel
 // requests, path integration and CPU sampler. Rust evaluates the two-sided stacks.
 export function prepareRender(design: SavedDesign, options: Options, assignments?: unknown, cad?: CadModel) {
     const { settings, body, illuminant, observer } = options;
-    const selected = coatings(design, assignments, cad);
+    const selected = coatings(sampleInMedium(design, options.exteriorMedium), assignments, cad);
     const plate = settings.shape === 'flat' && !hasGroundPlateFace(selected.groundFaces) ? settings.thicknessMm : undefined;
     const request = buildAppearanceRequest(selected.design, selected.extras, plate, body);
     function scene(spectra: AppearanceSpectrum[], environment?: RadianceMap): AppearanceScene {

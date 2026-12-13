@@ -12,7 +12,9 @@ class Appearance:
         width and height are pixels (16 to 2048 each, default 320 by 240).
         quality can be "draft", "balanced" or "high". Use snake_case for
         scene settings such as sample_tilt_deg, lamp_azimuth_deg, exposure_ev,
-        reflection_only and step_path. illuminant accepts a standard ID or a
+        reflection_only and step_path. exterior_medium is one material ID
+        for all faces, default "Air". Use "H2O" for immersion in water.
+        illuminant accepts a standard ID or a
         dict with name and power, a list of [wavelength_nm, relative_power] pairs.
 
         The result gives width, height, quality, backend and pngBase64. Pass

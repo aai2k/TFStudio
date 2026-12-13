@@ -23,6 +23,7 @@ describe('headless Appearance', () => {
         { yawDeg: '20' }, { reflectionOnly: 1 }, { quality: 'automatic' }, { surround: '../room' }, { illuminant: 'F10' },
         { illuminant: { power: [[380, 0], [780, -1]] } }, { illuminant: { power: [[400, 1], [700, 1]] } },
         { stepPath: 'file.txt' }, { shape: 'cad' }, { shape: 'flat', stepPath: 'part.step' }, { misspelled: 1 },
+        { exteriorMedium: 1.33 }, { exteriorMedium: '  ' }, { exteriorMedium: null },
     ])('refuses invalid options before starting a calculation (%j)', options => {
         expect(() => renderOptions(options)).toThrow();
     });
@@ -37,6 +38,21 @@ describe('headless Appearance', () => {
         expect(() => prepareRender(design, renderOptions({}), { 1: 'bare' })).toThrow('Invalid face');
         expect(() => prepareRender(design, renderOptions({}), { back: 'invalid' })).toThrow('Unknown coating');
         expect(JSON.stringify(design)).toBe(original);
+    });
+
+    it('uses the scene medium on both plate paths and the rim even for a matched single-surface import', () => {
+        const plate = { ...makeDefaultDesign(), incidentMedium: 'EVA', exitMedium: 'BK7' };
+        for (const exteriorMedium of [undefined, 'H2O']) {
+            const medium = exteriorMedium ?? 'Air';
+            const { payload } = prepareRender(plate, renderOptions({ exteriorMedium }), { rim: listAppearanceCoatings()[0]!.id });
+            expect(payload.evalModes.slice(-2)).toEqual(['platePaths', 'platePaths']);
+            for (const design of payload.designs.slice(-2)) {
+                expect(design).toMatchObject({ incidentMedium: medium, exitMedium: medium, substrate: { material: 'BK7' } });
+            }
+            const rim = payload.designs.find(d => d.frontLayers.length > 0);
+            expect(rim?.incidentMedium).toBe(medium);
+        }
+        expect(plate).toMatchObject({ incidentMedium: 'EVA', exitMedium: 'BK7' });
     });
 
     it('supports independent rim assignments without changing the plate calculation', () => {

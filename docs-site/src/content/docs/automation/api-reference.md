@@ -2010,6 +2010,7 @@ print(image["path"])
 | `observer` | `observer` | CIE observer in degrees, as a string, `"2"` (default) or `"10"`. |
 | `surround` | `surround` | `softbox` (default), `studio`, `room` or `dark`. |
 | `body` | `body` | `transparent` (default) or `black` for an ideal absorber. |
+| `exteriorMedium` | `exterior_medium` | Material ID around the whole part, including the rim and all STEP faces. Defaults to `Air` regardless of the design's media. Use `H2O` for water. |
 | `reflectionOnly` | `reflection_only` | Set to true to exclude transmitted scene light. Default false. |
 | `shape` | `shape` | `flat` (default), `b6`, `b8`, `base`, `custom` (spherical), `asphere` or `cad`. |
 | `stepPath` | `step_path` | Path to a `.step` or `.stp` file. Selects `cad` and is required for that shape. |

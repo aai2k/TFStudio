@@ -9,14 +9,42 @@ fn png() -> Value {
     })
 }
 
-#[test]
-fn renderer_uses_registered_materials_and_receives_the_native_spectra() {
+fn glass_catalogs() -> Arc<Catalogs> {
     let mut catalogs = Catalogs::new();
     catalogs.insert(Catalog::from_value(json!({
         "id": "test", "source": "user", "uid": "local",
         "materials": { "Glass": { "id": "Glass", "name": "Glass", "formulaNum": 102, "coefficients": [1.5] } }
     })).unwrap());
-    let catalogs = Arc::new(catalogs);
+    Arc::new(catalogs)
+}
+
+#[test]
+fn exterior_medium_applies_to_both_faces_only_in_the_render_copy() {
+    let catalogs = glass_catalogs();
+    let design = json!({
+        "incidentMedium": "missing:OldMedium", "exitMedium": "builtin:BK7",
+        "substrate": {"material": "builtin:BK7", "thickness": 1}
+    });
+    let defaults = prepare(std::slice::from_ref(&design), &catalogs).unwrap();
+    assert_eq!(defaults["design"]["incidentMedium"], "Air");
+    assert_eq!(defaults["design"]["exitMedium"], "Air");
+    for id in ["H2O", "builtin:H2O", "test:Glass"] {
+        let args = [design.clone(), json!({"exteriorMedium": id})];
+        let request = prepare(&args, &catalogs).unwrap();
+        assert_eq!(args[0], design);
+        assert_eq!(request["options"]["exteriorMedium"], id);
+        assert_eq!(request["design"]["incidentMedium"], id);
+        assert_eq!(request["design"]["exitMedium"], id);
+        assert_eq!(request["design"]["substrate"], design["substrate"]);
+        if id == "test:Glass" {
+            assert_eq!(request["design"]["materials"][id]["catalogUid"], "local");
+        }
+    }
+}
+
+#[test]
+fn renderer_uses_registered_materials_and_receives_the_native_spectra() {
+    let catalogs = glass_catalogs();
     let design = json!({"substrate":{"material":"test:Glass"}});
     let request = prepare(&[design.clone()], &catalogs).unwrap();
     assert_eq!(
@@ -108,6 +136,10 @@ fn rejects_bad_inputs_before_launching_the_renderer() {
         json!({"height":2049}),
         json!({"width":17.5}),
         json!({"quality":"auto"}),
+        json!({"exteriorMedium": null}),
+        json!({"exteriorMedium": 1.33}),
+        json!({"exteriorMedium": " "}),
+        json!({"exteriorMedium": "missing:Liquid"}),
     ] {
         assert!(prepare(&[glass.clone(), options], &catalogs).is_err());
     }

@@ -7,6 +7,13 @@ type Face = { id: string };
 export type SourceLookup = (id: string) => CoatingSource | undefined;
 export const groundGlassSource = 'ground';
 export const analyticFaceIds: readonly string[] = ['front', 'back', 'rim'];
+export const defaultExteriorMedium = 'Air';
+
+// The finite part has one surrounding material. The design's exit medium
+// can stand for a semi-infinite substrate in a single-surface calculation.
+export function sampleInMedium(design: SavedDesign, exterior: string) {
+    return { ...design, incidentMedium: exterior, exitMedium: exterior };
+}
 
 // Paths between polished faces stay exact until a ray actually hits the rim.
 export function hasGroundPlateFace(ground?: ReadonlySet<string>) {

@@ -86,6 +86,7 @@ export default {
     overheadLamp: "Overhead lamp",
     overheadTip: "Place the lamp at 80°, the camera at 40° and the front surface normal at 60° in the same vertical plane.",
     exterior: "Exterior medium",
+    exteriorHint: "This material surrounds every face in this view. The Design Editor keeps its own media.",
     unavailable: "This coating source is unavailable. Select another coating.",
     environmentError: "Could not load the lighting environment.",
     environmentReduced: "Using a lower-resolution lighting environment.",

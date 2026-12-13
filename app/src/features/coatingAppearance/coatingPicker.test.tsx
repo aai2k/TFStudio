@@ -36,7 +36,7 @@ function mount(sources: CoatingSource[] = [], useControls = false, value: string
         projectBrowser, libraryLoading: false, error: null };
     const props = { t: en, c: getPalette(), catalog, assign };
     render(useControls ? <CoatingControls {...props} cad={null} assignments={{}}
-        media={{ incidentMedium: 'EVA', exitMedium: 'H2O' }} blackBacking/>
+        exterior="H2O" blackBacking/>
         : <CoatingPicker {...props} label={w.rearFace} value={value}/>);
     const trigger = screen.getByLabelText(w.rearFace) as HTMLSelectElement;
     const open = (id: string) => fireEvent.change(trigger, {target: {value: id}});
@@ -104,14 +104,14 @@ it('assigns the bare ground-glass finish to the chosen face directly', () => {
 });
 
 it.each([
-    [w.rearFace, 'back', 'H2O'], [w.rim, 'rim', 'EVA'],
-])('uses the medium and backing of the %s for a front source stack', (label, id, exterior) => {
+    [w.frontFace, 'front'], [w.rearFace, 'back'], [w.rim, 'rim'],
+])('uses the common exterior medium and backing for the %s', (label, id) => {
     const { assign } = mount([], true);
     fireEvent.change(screen.getByLabelText(label), { target: { value: 'designs' } });
     const dialog = within(screen.getByRole('dialog'));
     fireEvent.click(dialog.getByRole('button', { name: 'Mirror Optics/A' }));
     const preview = dialog.getByText(projectCoatingId(row, 'front'));
-    expect(preview.getAttribute('data-exterior')).toBe(exterior);
+    expect(preview.getAttribute('data-exterior')).toBe('H2O');
     expect(preview.getAttribute('data-black-backing')).toBe('true');
     fireEvent.click(dialog.getByRole('button', { name: en.coatingLibrary.apply }));
     expect(assign).toHaveBeenCalledWith([id], projectCoatingId(row, 'front'));

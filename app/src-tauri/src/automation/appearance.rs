@@ -40,6 +40,12 @@ fn prepare(args: &[Value], catalogs: &Arc<Catalogs>) -> CallResult {
     if let Some(reason) = crate::host::design_file::validate_design(&mut design) {
         return Err(error(reason));
     }
+    let options = render_options(args.get(1))?;
+    // The renderer surrounds the entire solid with one medium. Resolve and
+    // embed that material even when it is absent from the source design.
+    let exterior = exterior_medium(&options)?;
+    design["incidentMedium"] = Value::from(exterior);
+    design["exitMedium"] = Value::from(exterior);
     let missing = parse_design(&design, catalogs)?.unresolved_materials();
     if !missing.is_empty() {
         return Err(error(format!(
@@ -48,11 +54,20 @@ fn prepare(args: &[Value], catalogs: &Arc<Catalogs>) -> CallResult {
         )));
     }
     design::embed_catalog_records(&mut design, catalogs);
-    let options = render_options(args.get(1))?;
     let mut request = json!({});
     request["design"] = design;
     request["options"] = options;
     Ok(request)
+}
+
+fn exterior_medium(options: &Value) -> Result<&str, Value> {
+    let Some(value) = options.get("exteriorMedium") else {
+        return Ok("Air");
+    };
+    value
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
+        .ok_or_else(|| design::bad_value(RENDER, "exteriorMedium", "a material id", value))
 }
 
 fn render_options(argument: Option<&Value>) -> CallResult {

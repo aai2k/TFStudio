@@ -414,6 +414,42 @@ describe('Coating Appearance window', () => {
         expect(tab(w.substrate).getAttribute('aria-selected')).toBe('true');
     });
 
+    it('sets one exterior for the entire part, independently in each window and without editing the design', async () => {
+        const source = { ...sample, incidentMedium: 'EVA', exitMedium: 'BK7' };
+        const original = JSON.stringify(source);
+        const media = () => {
+            const [part] = vi.mocked(useAppearanceOptics).mock.lastCall!;
+            return [part.incidentMedium, part.exitMedium];
+        };
+        const air = ['Air', 'Air'], water = ['builtin:H2O', 'builtin:H2O'];
+        const view = mount('appearance-copy', source);
+        expect(media()).toEqual(air);
+        click(w.exterior + ' Air');
+        fireEvent.change(screen.getByPlaceholderText(en.materialPicker.searchPlaceholder), { target: { value: 'water' } });
+        fireEvent.click(await screen.findByText('H2O (Water)'));
+        expect(media()).toEqual(water);
+        select(w.shape, 'base');
+        expect(media()).toEqual(water);
+        click(w.coatings);
+        select(w.rim, 'front');
+        expect(vi.mocked(useAppearanceOptics).mock.lastCall![3]?.[0]?.incidentMedium).toBe(water[0]);
+        click(w.substrate);
+        vi.mocked(importStep).mockResolvedValueOnce(cad('glass.step'));
+        upload('glass.step');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        expect(media()).toEqual(water);
+        click(w.substrate);
+        expect(screen.getByRole('button', { name: w.exterior + ' H2O (Water)' })).toBeTruthy();
+        view.unmount();
+        const other = mount('appearance-alternate-copy', source);
+        expect(media()).toEqual(air);
+        other.unmount();
+        mount('appearance-copy', source);
+        expect(media()).toEqual(water);
+        expect(JSON.stringify(source)).toBe(original);
+        expect(changeDesign).not.toHaveBeenCalled();
+    });
+
     it('uses the material picker for finite solids and the ideal absorber without changing the design', async () => {
         mount();
         expect(screen.queryByText('Body model')).toBeNull();

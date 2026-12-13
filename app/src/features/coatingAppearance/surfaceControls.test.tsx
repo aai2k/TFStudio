@@ -18,7 +18,7 @@ function mount(shape: GeometrySettings['shape'], baseCurveD?: number) {
     function Editor() {
         const [settings, setSettings] = useState({ ...defaultAppearanceSettings, ...initial, shape, baseCurveD });
         const files = useAppearanceFiles(() => {}, () => {});
-        return <SubstrateControls c={getPalette()} w={w} units={en.units} settings={settings} cad={null} exterior="Air"
+        return <SubstrateControls c={getPalette()} w={w} units={en.units} settings={settings} cad={null}
             files={files} children={null} change={patch => {
             changes(patch);
             setSettings(previous => ({ ...previous, ...patch }));

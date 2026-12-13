@@ -1,5 +1,6 @@
 import { emptyTable } from '../../../components/windows/dataExchange/curveEditor/curveTable.js';
 import { appearanceZoomLimits } from '../camera.js';
+import { defaultExteriorMedium } from '../coatingSourcesFaces.js';
 import { geometryIssue } from '../geometry.js';
 import { illuminantFromTable } from '../illuminantImport.js';
 import type { AppearanceIlluminant, StandardIlluminant } from '../illuminants.js';
@@ -20,7 +21,7 @@ const numeric = [
 const higher = ['frontHigherTerms', 'backHigherTerms'] as const;
 const supported = new Set<string>([
     ...numeric, ...higher, 'width', 'height', 'quality', 'shape', 'stepPath', 'assignments', 'surround',
-    'body', 'reflectionOnly', 'illuminant', 'observer', 'path', 'overwrite',
+    'body', 'exteriorMedium', 'reflectionOnly', 'illuminant', 'observer', 'path', 'overwrite',
 ]);
 
 function choice<const T extends string>(value: unknown, key: string, values: readonly T[], fallback: T): T {
@@ -92,7 +93,8 @@ export function renderOptions(raw: Input, thicknessMm?: number) {
     for (const key of Object.keys(raw)) {
         if (!supported.has(key)) throw new Error(`Unknown Appearance option '${key}'.`);
     }
-    const { reflectionOnly = false } = raw;
+    const { reflectionOnly = false, exteriorMedium = defaultExteriorMedium } = raw;
+    if (typeof exteriorMedium !== 'string' || !exteriorMedium.trim()) throw new Error('exteriorMedium must be a material ID.');
     if (typeof reflectionOnly !== 'boolean') throw new Error('reflectionOnly must be a boolean.');
     const settings: AppearanceSettings = {
         ...defaultAppearanceSettings, engine: 'cpu', reflectionOnly,
@@ -105,7 +107,7 @@ export function renderOptions(raw: Input, thicknessMm?: number) {
     configureNumbers(settings, raw);
     validate(settings);
     return {
-        settings, stepPath: stepFile(raw.stepPath, settings.shape),
+        settings, exteriorMedium, stepPath: stepFile(raw.stepPath, settings.shape),
         width: dimension(raw.width, 'width', 320), height: dimension(raw.height, 'height', 240),
         observer: choice(raw.observer, 'observer', ['2', '10'], '2'),
         body: choice(raw.body, 'body', ['transparent', 'black'], 'transparent'),

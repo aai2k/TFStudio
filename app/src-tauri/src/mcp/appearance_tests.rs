@@ -12,7 +12,7 @@ fn appearance_tools_are_available_in_both_session_modes() {
             "designId": "d1", "width": 160, "height": 120, "quality": "draft",
             "illuminant": {"name": "Lamp", "power": [[380, 0.1], [780, 1]]},
             "assignments": {"1": "front", "2": "bare"}, "observer": "10",
-            "shape": "cad", "reflectionOnly": true, "yawDeg": 30
+            "shape": "cad", "reflectionOnly": true, "yawDeg": 30, "exteriorMedium": "H2O"
         });
         assert!(schema::problem(schema, &args, "args").is_none());
         for invalid in [
@@ -20,6 +20,7 @@ fn appearance_tools_are_available_in_both_session_modes() {
             json!({"designId": "d1", "settings": {"yawDeg": 30}}),
             json!({"designId": "d1", "frontHigherTerms": ["bad"]}),
             json!({"designId": "d1", "quality": "automatic"}),
+            json!({"designId": "d1", "exteriorMedium": 1.33}),
         ] {
             assert!(schema::problem(schema, &invalid, "args").is_some());
         }

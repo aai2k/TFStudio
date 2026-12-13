@@ -1995,6 +1995,7 @@ print(image["path"])
 | `observer` | `observer` | CIE 标准观察者的视场角（度），使用字符串 `"2"`（默认）或 `"10"`。 |
 | `surround` | `surround` | `softbox`（默认）、`studio`、`room` 或 `dark`。 |
 | `body` | `body` | `transparent`（默认）或 `black`（理想黑色吸收体）。 |
+| `exteriorMedium` | `exterior_medium` | 整个零件（包括侧边和所有 STEP 面）周围的材料 ID。默认使用 `Air`，与设计中的介质无关。浸入水中时使用 `H2O`。 |
 | `reflectionOnly` | `reflection_only` | 设为真时只显示反射，排除透过样品的场景光。默认为假。 |
 | `shape` | `shape` | `flat`（默认）、`b6`、`b8`、`base`、`custom`（球面透镜）、`asphere` 或 `cad`。 |
 | `stepPath` | `step_path` | `.step` 或 `.stp` 文件路径。传入后自动选择 `cad`。使用 `cad` 时此项必填。 |

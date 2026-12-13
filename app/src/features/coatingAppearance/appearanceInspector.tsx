@@ -2,6 +2,8 @@ import { ActionButton, CheckField, rowButtonStyle, SelectField } from '../../com
 import type { Palette } from '../../constants/colorPalettes.js';
 import { useId, useMemo, type ReactNode } from 'react';
 import { NumberField } from '../../components/ui/numberField.js';
+import { PickerDropdown } from '../../components/ui/PickerDropdown.js';
+import { useMaterialPickerOptions } from '../../components/ui/MaterialPicker.js';
 import { SubstrateMaterialPicker, type SubstrateSelection } from './substrateMaterialPicker.js';
 import type en from '../../constants/locales/en.js';
 import type { AppearanceBackend, AppearanceScene, AppearanceSettings } from './renderer.js';
@@ -54,20 +56,25 @@ function FileButton({ c, label, accept, onFile }: { c: Palette; label: string; a
     </label>;
 }
 
-export function BodyControls({ c, t, material, selection, setMaterial }: {
+export function BodyControls({ c, t, material, selection, setMaterial, exterior, setExterior }: {
     c: Palette; t: typeof en; material: string; selection: SubstrateSelection; setMaterial: (value: SubstrateSelection) => void;
+    exterior: string; setExterior: (id: string) => void;
 }) {
     const w = t.coatingAppearance;
+    const options = useMaterialPickerOptions(exterior, t);
     return <>
         <div className="appearance-material"><span>{w.bodyMaterial}</span>
             <SubstrateMaterialPicker c={c} t={t} substrate={material} selection={selection} onChange={setMaterial}/></div>
         {selection && <ActionButton c={c} label={w.useDesignMaterial} onClick={() => setMaterial(null)}/>}
         {selection === 'black' && <small>{w.blackHint}</small>}
+        <div className="appearance-material"><span>{w.exterior}</span>
+            <PickerDropdown {...options} c={c} buttonLabel={w.exterior} onChange={setExterior}/></div>
+        <small>{w.exteriorHint}</small>
     </>;
 }
 
-export function SubstrateControls({ c, w, settings, change, cad, files, units, children, exterior }: Common & {
-    cad: CadModel | null; files: Files; units: typeof en.units; children: ReactNode; exterior: string;
+export function SubstrateControls({ c, w, settings, change, cad, files, units, children }: Common & {
+    cad: CadModel | null; files: Files; units: typeof en.units; children: ReactNode;
 }) {
     const { mm } = units;
     const power = baseCurvePower(settings);
@@ -79,7 +86,6 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
         { name: 'thicknessMm', label: w.thickness, unit: mm, positive: true, step: .1 }];
     return <>
         {children}
-        {settings.shape === 'cad' && <div className="appearance-material"><span>{w.exterior}</span><strong>{exterior}</strong></div>}
         <Select c={c} label={w.shape} value={selectedShape} options={shapeOptions} onChange={value => {
             const shape = value as AppearanceSettings['shape'];
             change(selectedShape === settings.shape ? { shape } : { shape, baseCurveD: power });
@@ -110,30 +116,30 @@ function cadCoatingTarget(model: CadModel | undefined, ids: FaceSelection['ids']
     return { label, value };
 }
 
-export function CoatingControls({ c, t, catalog, cad, assignments, assign, media, blackBacking }: {
+export function CoatingControls({ c, t, catalog, cad, assignments, assign, exterior, blackBacking }: {
     c: Palette; t: typeof en; catalog: ReturnType<typeof useCoatingSources>; cad: CadCoatings | null;
     assignments: Record<string, string>; assign: (faces: Iterable<string>, id: string) => void;
-    media: { incidentMedium?: string; exitMedium?: string }; blackBacking: boolean;
+    exterior: string; blackBacking: boolean;
 }) {
     const w = t.coatingAppearance;
     const model = cad?.model, ids = cad?.selection.ids;
     const target = useMemo(() => cadCoatingTarget(model, ids, assignments, w), [ids, model, assignments, w]);
     if (!cad) {
         const faces = [
-            { id: 'front', label: w.frontFace, exterior: media.incidentMedium },
-            { id: 'back', label: w.rearFace, exterior: media.exitMedium },
-            { id: 'rim', label: w.rim, exterior: media.incidentMedium },
+            { id: 'front', label: w.frontFace },
+            { id: 'back', label: w.rearFace },
+            { id: 'rim', label: w.rim },
         ];
-        return <>{faces.map(({ id, label, exterior }) => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
+        return <>{faces.map(({ id, label }) => <CoatingPicker key={id} c={c} t={t} catalog={catalog}
             label={label} value={assignments[id] ?? (id === 'rim' ? 'bare' : id)} assign={source => assign([id], source)}
-            destination={{ exterior: exterior || 'Air', blackBacking }}/>)}</>;
+            destination={{ exterior, blackBacking }}/>)}</>;
     }
     return <>
         <CadFaceList c={c} w={w} faces={cad.model.faces} selection={cad.selection} onSelect={cad.onFace} pickCount={cad.pickCount}
             assignments={assignments} getSource={catalog.getSource}/>
         <CheckField c={c} label={w.highlightFace} checked={cad.highlighted} onChange={event => cad.setHighlighted(event.target.checked)}/>
         {target && <div className="appearance-face-assignment"><CoatingPicker c={c} t={t} catalog={catalog} {...target}
-            assign={source => assign(cad.selection.ids, source)} destination={{ exterior: media.incidentMedium || 'Air', blackBacking }}/></div>}
+            assign={source => assign(cad.selection.ids, source)} destination={{ exterior, blackBacking }}/></div>}
     </>;
 }
 

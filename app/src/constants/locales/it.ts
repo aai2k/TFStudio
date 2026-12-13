@@ -89,6 +89,7 @@ const locale: LocaleShape<typeof en> = {
     overheadLamp: "Lampada dall’alto",
     overheadTip: "Posiziona la lampada a 80°, la camera a 40° e la normale alla superficie anteriore a 60° nello stesso piano verticale.",
     exterior: "Mezzo esterno",
+    exteriorHint: "In questa vista un solo mezzo circonda tutte le superfici. I mezzi nell’editor del progetto restano invariati.",
     unavailable: "Il rivestimento non è disponibile. Scegline un altro.",
     environmentError: "Impossibile caricare l’ambiente di illuminazione.",
     environmentReduced: "È in uso un ambiente di illuminazione a risoluzione inferiore.",

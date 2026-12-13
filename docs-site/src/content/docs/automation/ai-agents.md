@@ -40,6 +40,8 @@ Replace `d1` with the session ID and pass the [render options](/automation/api-r
 
 Omit `path` to receive the PNG image in the MCP response. To save a file, supply an absolute `.png` path. The response then gives the path and render metadata. Set `overwrite: true` only to replace an existing file.
 
+The entire part is in air by default. Pass `"exteriorMedium": "H2O"` to immerse it in water. The design keeps its original incident and exit media.
+
 For a plate or lens, `"assignments": {"rim":"ground"}` gives just the edge a ground finish. For a STEP part, supply an absolute `stepPath` and set `assignments` to a map such as `{"1":"front","2":"ground"}`. Use `listAppearanceCoatings` to find built-in coating IDs. For numerical CIE coordinates, call `color`.
 
 ## Recorded Monte Carlo trials

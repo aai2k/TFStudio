@@ -40,6 +40,8 @@ ribbonIcon: interactive
 
 省略 `path` 时，MCP 响应中直接包含 PNG 图像。若要保存文件，请传入 `.png` 文件的绝对路径，此时返回文件路径和渲染信息。仅在需要覆盖已有文件时设置 `overwrite: true`。
 
+整个零件默认置于空气中。传入 `"exteriorMedium": "H2O"` 可模拟浸入水中的效果。设计中的入射介质和出射介质保持不变。
+
 对于平板和透镜，`"assignments": {"rim":"ground"}` 仅将侧边设为磨砂面。对于 STEP 零件，请用 `stepPath` 指定绝对路径，并用 `assignments` 分配膜系，例如 `{"1":"front","2":"ground"}`。可通过 `listAppearanceCoatings` 查询内置膜系 ID。需要 CIE 颜色坐标时，请调用 `color`。
 
 ## 已记录的蒙特卡洛试验
