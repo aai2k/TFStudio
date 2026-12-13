@@ -12,11 +12,33 @@ describe('angles and spectra in the coating appearance window', () => {
         const { lambdas: lambda, thetas } = request.payload.params;
         const series = thetas.map(theta => ({ theta, R: lambda.map(() => .04), T: lambda.map(() => .96) }));
         const legacy = request.payload.designs.map(() => ({ lambda, series }));
-        const tagged = legacy.map((s, i) => request.payload.evalModes[i] === 'platePaths' ? { ...s, mode: 'platePaths' } : s);
+        const plateRows = series.map(s => ({ ...s, Rs: s.R, Rp: s.R, Ts: s.T, Tp: s.T,
+            roundTripS: lambda.map(() => .0016), roundTripP: lambda.map(() => .0016) }));
+        const tagged = legacy.map((s, i) => request.payload.evalModes[i] === 'platePaths'
+            ? { ...s, mode: 'platePaths', series: plateRows } : s);
         const read = (results: typeof legacy) => integrateAppearance(sample, request, results, 'D65', '2');
         expect(() => read(legacy)).toThrow(PLATE_ENGINE_MISMATCH);
+        expect(() => read(tagged.map(s => ({ ...s, series })))).toThrow(PLATE_ENGINE_MISMATCH);
         expect(() => read(tagged.map((s, i) => i === request.plateIndex! + 1 ? legacy[i]! : s))).toThrow(PLATE_ENGINE_MISMATCH);
         expect(read(tagged).plate!.back.reflection[0]).toBeCloseTo(.04, 6);
+    });
+
+    it('keeps complementary beams neutral even when their individual colors lie outside sRGB', () => {
+        const sample = makeDefaultDesign();
+        const request = buildAppearanceRequest(sample, [], 3);
+        const { designs, evalModes, params: { lambdas: lambda, thetas } } = request.payload;
+        const R = lambda.map(nm => Number(nm >= 500 && nm < 560)), T = R.map(r => 1 - r);
+        const zero = lambda.map(() => 0);
+        const series = thetas.map(theta => ({ theta, R, T }));
+        const paths = thetas.map(theta => ({ theta, R: zero, T, Rs: zero, Rp: zero, Ts: T, Tp: T,
+            roundTripS: zero, roundTripP: zero }));
+        const spectra = designs.map((_, i) => ({ lambda, mode: evalModes[i],
+            series: evalModes[i] === 'platePaths' ? paths : series }));
+        const { primary, exits, counts } = integrateAppearance(sample, request, spectra, 'D65', '2').plate!.front;
+        expect(counts[0]).toBe(2);
+        expect(primary[0]).toBeLessThan(0);
+        expect(exits[0]![0]).toBeGreaterThan(1);
+        for (let i = 0; i < 3; i++) expect(primary[i]! + exits[0]![i]!).toBeCloseTo(1, 6);
     });
 
     it('sends each stack in the order light meets it, including a symmetric rear coating', () => {

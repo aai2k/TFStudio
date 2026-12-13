@@ -129,21 +129,24 @@ fn first_plate_paths_match_byrnes_with_different_coatings_and_absorbing_media() 
     // tmm 0.2.0 coh_tmm on the forward, reversed front and rear stacks with
     // the same real transverse index. The glass crosses 230 nm per axial pass.
     let rows = tf_optics::first_plate_paths(&coated_lossy_plate(), &[550.0], &[0.0, 58.0]).unwrap();
-    for (row, rear, direct) in [
+    for (row, rear, direct, round_trip) in [
         (
             &rows[0],
             [0.00023594385360299104; 2],
             [0.13933586250189486; 2],
+            [2.1655629048539246e-5; 2],
         ),
         (
             &rows[1],
             [7.096468673344448e-6, 1.1424326214023043e-5],
             [0.005498648285587718, 0.005072975466413597],
+            [3.882411705899163e-6, 1.9081017949081933e-6],
         ),
     ] {
         for pol in 0..2 {
             assert!((row.rear_return[pol][0] - rear[pol]).abs() < 1e-14);
             assert!((row.direct_transmission[pol][0] - direct[pol]).abs() < 1e-14);
+            assert!((row.round_trip[pol][0] - round_trip[pol]).abs() < 1e-16);
         }
     }
 }

@@ -63,6 +63,34 @@ it('matches the first transmitted beam and spatially separated first rear return
     rgbNear(plate!.back.transmission, 42, [0.69336458, 0.67140464, 0.68300036]);
 });
 
+// Byrnes tmm 0.2.0, coh_tmm at 5 nm under D65, integrated with Colour 0.4.7.
+// For identical lossless faces each polarization contributes (1-R)^2 R^j
+// at exit j, starting with j=0 on the far face (Macleod 5e, Eq. 2.165, p. 61).
+it('preserves the separate colors of later beams and light balance in a two-sided mirror', () => {
+    const pair = [{ material: 'test:H', thickness: 530 / (4 * 2.3) }, { material: 'test:L', thickness: 530 / (4 * 1.45) }];
+    const mirror = { ...sample, surfaceMode: 'symmetric', frontLayers: Array(5).fill(pair).flat(),
+        materials: { ...sample.materials, 'test:H': constantIndex(2.3), 'test:L': constantIndex(1.45) } };
+    const request = buildAppearanceRequest(mirror, [], 3);
+    const optics = integrateAppearance(mirror, request, evaluate(request), 'D65', '2');
+    const intersect = createLensIntersector({ ...defaultAppearanceSettings, diameterMm: 300, thicknessMm: 3 });
+    const angle = 70 * Math.PI / 180;
+    const dir: Vec3 = [Math.sin(angle), 0, -Math.cos(angle)];
+    const entry = intersect([-100 * dir[0], 0, -100 * dir[2]], dir, 1e-8)!;
+    function beam(number?: number) {
+        let index = 0;
+        return traceSurface({ intersect, epsilon: 1e-8, plate: optics.plate, reflectionOnly: false,
+            coating: id => id === 'front' ? optics.front : optics.back,
+            radiance: () => number === undefined || index++ === number ? [1, 1, 1] : [0, 0, 0],
+        }, dir, entry);
+    }
+    // At 70° the 32 transmitted and returned beams still fit on this plate.
+    const near = (actual: Vec3, expected: Vec3) =>
+        actual.forEach((v, i) => expect(v).toBeCloseTo(expected[i]!, 4));
+    near(beam(3), [.0189122, .0160537, .0264782]);
+    near(beam(4), [.0101805, .0059891, .0176749]);
+    near(beam(), [1.000704, .996276, .999151]);
+});
+
 const metal = {
     ...sample, exitMedium: 'test:W', materials: { ...sample.materials, 'test:G': constantIndex(.25, 3.8), 'test:W': constantIndex(1.33) },
 };

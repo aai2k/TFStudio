@@ -74,8 +74,11 @@ vec3 traceInternal(vec3 origin,vec3 dir,vec3 weight,Hit entry,vec3 normal,float 
                    int sampleIndex,inout bool scattered) {
     vec3 result=vec3(0.);
     bool exact=uPlateRow>=0 && entry.face<2;
+    int plateRow=uPlateRow+entry.face;
+    int limit=uEncounters;
+    if (exact) limit=int(texelFetch(uOptics,ivec2(min(89,int(angle)),plateRow),0).a);
     int previousFace=entry.face;
-    for (int i=0;i<uEncounters;i++) {
+    for (int i=0;i<(exact ? limit : uEncounters);i++) {
         if (!exact && max(weight.x,max(weight.y,weight.z))<.0001) break;
         Hit hit=intersectPart(origin,dir,uMinT,previousFace);
         if (hit.face<0) break;
@@ -98,11 +101,11 @@ vec3 traceInternal(vec3 origin,vec3 dir,vec3 weight,Hit entry,vec3 normal,float 
         vec3 exitRay=refract(dir,n,ri.a/ti.a);
 #endif
         weight*=bulkTransmission(hit.t);
-        exact=exact && i<2 && hit.face==(i==0 ? 1-entry.face : entry.face);
+        exact=exact && hit.face==((i&1)==0 ? 1-entry.face : entry.face);
         if (dot(exitRay,exitRay)>0.) {
             if (!uReflectionOnly || (i>0 && dot(exitRay,normal)>0.)) {
                 vec3 path=weight*ti.rgb;
-                if (exact) path=lookup(uPlateRow+2*entry.face+(i==0 ? 1:0),angle).rgb;
+                if (exact) path=lookup(plateRow+2*(i+1),angle).rgb;
                 float ratio=outsideIor/ti.a;
                 result+=path*radiance(origin,exitRay,scattered)*ratio*ratio;
             }
@@ -127,6 +130,7 @@ vec3 trace(vec2 pixel) {
     float angle=incidence(dir,normal);
     int data=faceData(entry.face), row=data&~3;
     vec4 r=lookup(row,angle), t=lookup(row+1,angle);
+    if (uPlateRow>=0 && entry.face<2) r.rgb=lookup(uPlateRow+entry.face,angle).rgb;
 #ifdef GROUND_GLASS
     bool ground=(data&1)!=0 && r.a!=t.a;
     if (ground) groundPower(row,r,t);

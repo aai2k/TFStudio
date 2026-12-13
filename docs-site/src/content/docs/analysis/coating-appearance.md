@@ -71,7 +71,9 @@ For a bench comparison with a flat sample, choose **Overhead lamp**. It sets the
 
 At each incidence angle the simulator weights the coating's reflectance and transmittance by the illuminant spectrum and the observer's color-matching functions. It samples 380–780 nm every 5 nm and adapts the illuminant white to the display white. Narrow spectral peaks can fall between samples. Ray directions use the refractive index near 587.6 nm.
 
-For a polished transmitting plate, direct transmission and the first rear reflection are calculated wavelength by wavelength through both coatings and the substrate. Curved faces and later internal returns combine the optical responses in RGB. A ground face uses angle-averaged Fresnel power and Lambertian scatter to approximate a coarse finish. Its grain scale is illustrative. A measured scattering distribution is needed to reproduce a particular grit.
+On a flat plate with two polished faces, each successive reflection can produce a shifted image of the lamp. The simulator calculates each beam through both coatings and the substrate, wavelength by wavelength, separately for s and p polarization. It adds the beam colors in linear light before fitting the result to the display. It follows up to 32 crossings of the plate. On highly reflecting plates, light remaining after that limit can cause a difference from the full sum in **Optical Evaluation**.
+
+On curved faces and after a ray reaches the rim, the simulator combines surface responses in RGB. A ground face uses angle-averaged Fresnel power and Lambertian scatter to approximate a coarse finish. Its grain scale is illustrative. A measured scattering distribution is needed to reproduce a particular grit.
 
 The surround supplies RGB radiance from each direction. The custom room omits light bouncing between walls. For STEP parts, a ray that exits the solid samples the surround directly, so a separate part or an exterior concave face beyond that exit contributes no further reflection.
 

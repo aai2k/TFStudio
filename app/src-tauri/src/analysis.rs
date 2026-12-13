@@ -185,8 +185,10 @@ fn plate_path_series(theta: f64, paths: PlatePathSpectrum) -> Value {
     };
     let [rs, rp] = paths.rear_return;
     let [ts, tp] = paths.direct_transmission;
+    let [round_trip_s, round_trip_p] = paths.round_trip;
     json!({ "theta": theta, "R": mean(&rs, &rp), "Rs": rs, "Rp": rp,
-                           "T": mean(&ts, &tp), "Ts": ts, "Tp": tp })
+                           "T": mean(&ts, &tp), "Ts": ts, "Tp": tp,
+                           "roundTripS": round_trip_s, "roundTripP": round_trip_p })
 }
 
 /// R, T and A of designs over a wavelength range at each angle, as `computeOpticalSpectrum` of
@@ -304,9 +306,10 @@ mod tests {
             assert_eq!(row["theta"].as_f64(), Some(*angle));
             for wavelength in 0..2 {
                 let mut mean = [0.0; 2];
-                for (rk, tk) in [("Rs", "Ts"), ("Rp", "Tp")] {
+                for (rk, tk, qk) in [("Rs", "Ts", "roundTripS"), ("Rp", "Tp", "roundTripP")] {
                     let r = result[1]["series"][i][rk][wavelength].as_f64().unwrap();
                     let direct = (1.0 - r).powi(2);
+                    assert!((row[qk][wavelength].as_f64().unwrap() - r * r).abs() < 1e-12);
                     assert!((row[rk][wavelength].as_f64().unwrap() - direct * r).abs() < 1e-12);
                     assert!((row[tk][wavelength].as_f64().unwrap() - direct).abs() < 1e-12);
                     mean[0] += 0.5 * direct * r;

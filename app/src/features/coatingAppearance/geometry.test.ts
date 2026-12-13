@@ -81,7 +81,9 @@ describe('coating transport', () => {
 
   it('uses the integrated plate paths once and isolates the returned beam in reflection view', () => {
     const scene = clearScene();
-    const paths = rgbTable([.125, .25, .375], [.375, .25, .125]);
+    const first = rgbTable([.125, .25, .375], [.375, .25, .125]);
+    const paths = { ...first, primary: new Float32Array(273), exits: [first.transmission, first.reflection],
+      counts: new Uint8Array(91).fill(2) };
     scene.optics.plate = { front: paths, back: paths };
     const sampleCenter = () => createAppearanceSampler(scene, 100, 100)(50, 50);
     expect(sampleCenter()).toEqual([.006, .006, .006]);

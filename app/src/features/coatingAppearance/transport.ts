@@ -2,6 +2,7 @@ import type { Intersect, SurfaceHit } from './geometry.js';
 import { angleDegrees, difference, dot, reflect, refract, scale, type Vec3 } from './rays.js';
 import type { Radiance } from './environment.js';
 import { sampleOpticalTable, type AppearanceOptics, type OpticalResponse } from './optics.js';
+import type { PlateBeams } from './plateBeams.js';
 import { sampleBulkTransmission, type BulkTransmission } from './bulkTransmission.js';
 import { groundDirection, groundNormal, groundPower, groundSampleCount } from './groundGlass.js';
 
@@ -26,7 +27,14 @@ function addScaled(result: Vec3, value: Vec3, factor: number) {
 }
 
 interface InternalRay { origin: Vec3; direction: Vec3; weight: Vec3 }
-interface Entry { normal: Vec3; grain: Vec3 | undefined; outsideIor: number; faceId: string; angle: number }
+interface Entry {
+  normal: Vec3;
+  grain: Vec3 | undefined;
+  outsideIor: number;
+  faceId: string;
+  angle: number;
+  plate: PlateBeams | undefined;
+}
 
 interface Crossing {
   hit: SurfaceHit;
@@ -80,28 +88,37 @@ function exitRadiance(ctx: TraceContext, entry: Entry, cross: Crossing, diffuse:
   return scale(product(power, ctx.radiance(cross.hit.point, exit, diffuse)), factor);
 }
 
-function platePaths(ctx: TraceContext, entry: Entry) {
-  if (!ctx.plate || (entry.faceId !== 'front' && entry.faceId !== 'back')) return undefined;
-  const table = ctx.plate[entry.faceId];
-  return [{ faceId: entry.faceId === 'front' ? 'back' : 'front', table: table.transmission },
-    { faceId: entry.faceId, table: table.reflection }];
+function crossesPlate(entry: Entry, cross: Crossing) {
+  const opposite = entry.faceId === 'front' ? 'back' : 'front';
+  return cross.hit.faceId === (cross.encounter % 2 ? entry.faceId : opposite);
+}
+
+function reflectedRay(ray: InternalRay, cross: Crossing, sample: number): InternalRay {
+  const direction = cross.grain ? groundDirection(cross.normal, cross.grain, sample, 3 + 2 * cross.encounter)
+    : reflect(ray.direction, cross.normal);
+  return { origin: cross.hit.point, direction, weight: product(cross.weight, cross.reflection) };
+}
+
+const generalRayLimit = 8;
+
+function rayLimit(entry: Entry) {
+  return entry.plate?.counts[Math.min(89, Math.floor(entry.angle))] ?? generalRayLimit;
 }
 
 function traceInternal(ctx: TraceContext, initial: InternalRay, entry: Entry, result: Vec3, sample: number) {
   let ray = initial;
-  let paths = platePaths(ctx, entry);
+  let plate = entry.plate;
+  const limit = rayLimit(entry);
   let scattered = !!entry.grain;
-  for (let encounter = 0; encounter < 8; encounter++) {
-    if (!paths && Math.max(...ray.weight) < .0001) break;
+  for (let encounter = 0; encounter < (plate ? limit : generalRayLimit); encounter++) {
+    if (!plate && Math.max(...ray.weight) < .0001) break;
     const cross = nextCrossing(ctx, ray, encounter, sample);
     if (!cross) break;
-    if (cross.hit.faceId !== paths?.[encounter]?.faceId) paths = undefined;
+    if (plate && !crossesPlate(entry, cross)) plate = undefined;
     scattered ||= !!cross.grain;
-    const exiting = exitRadiance(ctx, entry, cross, scattered, paths?.[encounter]?.table);
+    const exiting = exitRadiance(ctx, entry, cross, scattered, plate?.exits[encounter]);
     if (exiting) addScaled(result, exiting, 1);
-    const reflection = cross.grain ? groundDirection(cross.normal, cross.grain, sample, 3 + 2 * encounter)
-      : reflect(ray.direction, cross.normal);
-    ray = { origin: cross.hit.point, direction: reflection, weight: product(cross.weight, cross.reflection) };
+    ray = reflectedRay(ray, cross, sample);
   }
   return scattered;
 }
@@ -134,8 +151,11 @@ export function traceSurface(ctx: TraceContext, direction: Vec3, entryHit: Surfa
   const ground = coating.outsideIor !== coating.substrateIor && ctx.groundFaces?.has(entryHit.faceId) === true;
   const { reflection, transmission: weight } = surfacePower(coating.outside, angle, ground);
   const grain = ground ? facingGrain(ctx, entryHit, normal) : undefined;
-  const entry = { normal, grain, outsideIor: coating.outsideIor, faceId: entryHit.faceId, angle };
-  const result = product(entryReflection(ctx, entryHit.point, reflect(direction, normal), entry), reflection);
+  const faceId = entryHit.faceId;
+  const plate = faceId === 'front' || faceId === 'back' ? ctx.plate?.[faceId] : undefined;
+  const entry = { normal, grain, outsideIor: coating.outsideIor, faceId, angle, plate };
+  const reflected = plate ? sampleOpticalTable(plate.primary, angle) : reflection;
+  const result = product(entryReflection(ctx, entryHit.point, reflect(direction, normal), entry), reflected);
   const inside = ground ? direction : refract(direction, normal, coating.outsideIor / coating.substrateIor);
   if (inside) {
     const transmission = entryTransmission(ctx, { direction: inside, origin: entryHit.point, weight }, entry);

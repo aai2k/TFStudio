@@ -34,11 +34,12 @@ pub fn spectrum(
     Stacks::new(design, wavelengths_nm)?.at(design, wavelengths_nm, angle_deg, mode)
 }
 
-/// Powers in the first two spatially distinct beams to leave a parallel plate
-/// after entering it. Rows follow the input wavelength grid, with s then p.
+/// First two escaping beams and the power fraction retained per further round
+/// trip (Macleod, 5th ed., Eqs. 2.165 and 2.169, pp. 61-63). Rows are s then p.
 pub struct PlatePathSpectrum {
     pub rear_return: [Vec<f64>; 2],
     pub direct_transmission: [Vec<f64>; 2],
+    pub round_trip: [Vec<f64>; 2],
 }
 
 /// Trace each collimated incident ray through both coatings and the substrate.
@@ -56,12 +57,14 @@ pub fn first_plate_paths(
             let mut paths = PlatePathSpectrum {
                 rear_return: rows(),
                 direct_transmission: rows(),
+                round_trip: rows(),
             };
             stacks.visit_plates(design, wavelengths_nm, theta, |s, p| {
                 for (index, plate) in [s, p].iter().enumerate() {
                     let (rear, direct) = plate.first_paths();
                     paths.rear_return[index].push(rear);
                     paths.direct_transmission[index].push(direct);
+                    paths.round_trip[index].push(plate.round_trip);
                 }
             })?;
             Ok(paths)

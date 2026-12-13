@@ -58,13 +58,14 @@ impl SubstratePass {
 
     /// Sum the two coated faces with this single-pass bulk attenuation.
     pub fn plate(self, forward: Rta, reverse: Rta, back: Rta) -> Plate {
-        let denominator = 1.0 - reverse.reflectance * back.reflectance * self.bulk.powi(2);
+        let round_trip = reverse.reflectance * back.reflectance * self.bulk.powi(2);
         Plate {
             forward,
             reverse,
             back,
             bulk: self.bulk,
-            denominator,
+            round_trip,
+            denominator: 1.0 - round_trip,
             absorbing_entrance: self.incident.im != 0.0,
         }
     }
@@ -79,6 +80,7 @@ pub struct Plate {
     reverse: Rta,
     back: Rta,
     bulk: f64,
+    pub(crate) round_trip: f64,
     denominator: f64,
     absorbing_entrance: bool,
 }

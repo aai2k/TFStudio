@@ -26,14 +26,14 @@ function opticalRows(coatings: OpticalResponse[], plate: AppearanceScene['optics
     const width = hasGround ? 92 : 91;
     const values = new Float32Array(width * 4 * rows);
     let offset = 0;
-    function append(rgb: Float32Array, index: number, diffuse?: Vec3) {
+    function append(rgb: Float32Array, index: number | Uint8Array, diffuse?: Vec3) {
         for (let j = 0; j < rgb.length; j += 3) {
             values[offset++] = rgb[j]!;
             values[offset++] = rgb[j + 1]!;
             values[offset++] = rgb[j + 2]!;
-            values[offset++] = index;
+            values[offset++] = typeof index === 'number' ? index : index[j / 3]!;
         }
-        if (diffuse) {
+        if (diffuse && typeof index === 'number') {
             values.set(diffuse, offset);
             values[offset + 3] = index;
             offset += 4;
@@ -48,8 +48,13 @@ function opticalRows(coatings: OpticalResponse[], plate: AppearanceScene['optics
         append(coating.inside.transmission, coating.outsideIor, inside?.transmission);
     }
     if (plate) {
-        append(plate.front.reflection, 0); append(plate.front.transmission, 0);
-        append(plate.back.reflection, 0); append(plate.back.transmission, 0);
+        // Front and back rows alternate. The primary rows also carry the ray count per angle interval.
+        append(plate.front.primary, plate.front.counts);
+        append(plate.back.primary, plate.back.counts);
+        plate.front.exits.forEach((beam, i) => {
+            append(beam, 0);
+            append(plate.back.exits[i]!, 0);
+        });
     }
     return { width, values };
 }
@@ -132,7 +137,7 @@ export class GpuTextures {
         const faces = faceIds.map(id => maps[id] ?? defaults[id] ?? bare);
         const coatings = [...new Set(faces)];
         this.plateRow = plate ? 4 * coatings.length : -1;
-        const rows = 4 * (coatings.length + (plate ? 1 : 0));
+        const rows = 4 * coatings.length + (plate ? 2 * (1 + plate.front.exits.length) : 0);
         if (rows > this.limit || faces.length > this.limit ** 2) throw new RangeError('Optical table exceeds the WebGL texture size.');
         const { width: opticsWidth, values } = opticalRows(coatings, plate, !!scene.groundFaces?.size, rows);
         const indices = new Map<OpticalResponse, number>(coatings.map((c, i) => [c, i]));

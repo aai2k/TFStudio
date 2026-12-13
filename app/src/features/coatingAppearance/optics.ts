@@ -5,6 +5,7 @@ import { tristimulusWeights } from '../../utils/physics/colorimetry/colorSpaces.
 import { xyzToLinearSRGB } from '../../utils/physics/colorimetry/srgb.js';
 import { appearanceSource, appearanceWavelengths as wavelengths, type AppearanceIlluminant } from './illuminants.js';
 import { tabulateBulkTransmission, type BulkTransmission } from './bulkTransmission.js';
+import { plateBeams, PLATE_ENGINE_MISMATCH, type PlateBeams, type PlatePowers } from './plateBeams.js';
 import type { SavedDesign, SavedLayer } from '../../utils/io/newDesign.js';
 
 export type { AppearanceIlluminant } from './illuminants.js';
@@ -18,11 +19,11 @@ export type OpticalResponse = {
 export type AppearanceOptics = {
     front: OpticalResponse; back: OpticalResponse; bare: OpticalResponse; extra: OpticalResponse[];
     bulkTransmission?: BulkTransmission;
-    /** For this plate only, reflection is the first rear return, transmission the first transmitted beam. */
-    plate?: { front: OpticalTable; back: OpticalTable };
+    plate?: { front: PlateBeams; back: PlateBeams };
 };
-export type AppearanceSpectrum = { mode?: string; lambda: number[]; series: {theta: number; R: number[]; T: number[]}[] };
-export const PLATE_ENGINE_MISMATCH = 'PLATE_ENGINE_MISMATCH';
+type SpectrumRow = { theta: number; R: number[]; T: number[] } & Partial<PlatePowers>;
+export type AppearanceSpectrum = { mode?: string; lambda: number[]; series: SpectrumRow[] };
+export { PLATE_ENGINE_MISMATCH };
 export const INVALID_ILLUMINANT_WHITE = 'INVALID_ILLUMINANT_WHITE';
 
 const lastAngle = 89.99;
@@ -111,21 +112,24 @@ export function appearanceColorimetry(source: AppearanceIlluminant, observer: Ap
     if (!(white.Y > 0) || !reference.every(value => Number.isFinite(value) && value > 0)) {
         throw new Error(INVALID_ILLUMINANT_WHITE);
     }
-    return (values: number[], upperLimit = 1): LinearRgb => {
+    return (values: number[], upperLimit = 1, lowerLimit = 0): LinearRgb => {
         if (values.length !== wavelengths.length || !values.every(Number.isFinite)) throw new Error('Invalid visible spectrum.');
         const rgb = xyzToLinearSRGB(integrate(values), white);
-        return rgb.map((v, i) => Math.max(0, Math.min(upperLimit, v / reference[i]!))) as LinearRgb;
+        return rgb.map((v, i) => Math.max(lowerLimit, Math.min(upperLimit, v / reference[i]!))) as LinearRgb;
     };
+}
+
+function checkGrid(spectrum: AppearanceSpectrum) {
+    if (spectrum?.series.length !== angles.length || spectrum.lambda.length !== wavelengths.length ||
+        !spectrum.series.every((row, i) => row.theta === angles[i]) ||
+        !spectrum.lambda.every((nm, i) => nm === wavelengths[i])) throw new Error('Unexpected optical sampling grid.');
 }
 
 function angleTable(spectrum: AppearanceSpectrum, color: ReturnType<typeof appearanceColorimetry>, transparent: boolean,
     noInternalPower?: boolean[]): OpticalTable {
-    if (spectrum?.series.length !== angles.length || spectrum.lambda.length !== wavelengths.length ||
-        !spectrum.lambda.every((nm, i) => nm === wavelengths[i])) throw new Error('Unexpected optical sampling grid.');
     const reflection = new Float32Array(angles.length * 3);
     const transmission = new Float32Array(reflection.length);
     spectrum.series.forEach((row, i) => {
-        if (row.theta !== angles[i]) throw new Error('Unexpected optical incidence angle.');
         const power = (values: number[]) => noInternalPower
             ? color(values.map((v, j) => noInternalPower[j] ? 0 : v), Infinity) : color(values);
         reflection.set(power(row.R), i * 3);
@@ -156,10 +160,8 @@ export function integrateAppearance(sample: SavedDesign, request: ReturnType<typ
     if (spectra.length !== request.payload.designs.length) throw new Error('Missing coating spectra.');
     const substrate = transparent ? finiteSubstrate(sample, color) : undefined;
     const internalFaces = new Set(request.faceIndices.map(i => i + 1));
-    const tables = spectra.map((s, i) => {
-        if (request.payload.evalModes[i] === 'platePaths' && s?.mode !== 'platePaths') {
-            throw new Error(PLATE_ENGINE_MISMATCH);
-        }
+    spectra.forEach(checkGrid);
+    const tables = spectra.slice(0, request.plateIndex ?? spectra.length).map((s, i) => {
         // Reverse transmittance in an absorbing entrance medium is normalized
         // to the incident wave alone and can exceed one (Macleod Eq. 2.83).
         return angleTable(s, color, transparent, internalFaces.has(i) ? substrate?.noInternalPower : undefined);
@@ -176,6 +178,12 @@ export function integrateAppearance(sample: SavedDesign, request: ReturnType<typ
         return { outsideIor, substrateIor: substrate?.substrateIor ?? outsideIor, outside, inside };
     });
     const plate = request.plateIndex;
+    const beams = (slot: number, index: number) => {
+        const spectrum = spectra[index]!;
+        if (spectrum.mode !== 'platePaths') throw new Error(PLATE_ENGINE_MISMATCH);
+        // A single beam can fall outside sRGB while the sum is in gamut.
+        return plateBeams(spectra[request.faceIndices[slot]!]!, spectrum, values => color(values, Infinity, -Infinity));
+    };
     return { front: faces[0]!, back: faces[1]!, bare: faces[2]!, extra: faces.slice(3), bulkTransmission: substrate?.bulkTransmission,
-        ...(plate === null ? {} : { plate: { front: tables[plate]!, back: tables[plate + 1]! } }) };
+        ...(plate === null ? {} : { plate: { front: beams(0, plate), back: beams(1, plate + 1) } }) };
 }
