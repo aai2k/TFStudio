@@ -11,11 +11,12 @@
 
 import { resolveColor } from '../../../../utils/materials/catalogManager.js';
 import { DESIGN_CATALOG_ID } from '../../../../utils/materials/designCatalog.js';
-import { dotStyle, smallBtn, formatNm } from './materialEditorUI.js';
+import { rowButtonStyle, SelectField } from '../../analysis/chrome/controls.js';
+import { dotStyle, materialField, formatNm } from './materialEditorUI.js';
 import { ActionMenu } from './actionMenu.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { catalogLabel } from '../../../materials/catalogLabel.js';
-import type { CSSProperties, Dispatch, SetStateAction, RefObject } from 'react';
+import type { Dispatch, SetStateAction, RefObject } from 'react';
 import type en from '../../../../constants/locales/en.js';
 import type { MaterialDraft } from './materialDraft.js';
 import type { EditorColors } from './materialEditorUI.js';
@@ -35,14 +36,6 @@ type State = { c: EditorColors & { hover: string }; me: typeof en.materialEditor
 const { createElement: h } = React;
 
 const PANEL_WIDTH = 244;
-
-const fieldStyle = (c: State['c']): CSSProperties => ({
-    height: 24, boxSizing: 'border-box',
-    backgroundColor: c.bg, color: c.text,
-    border: `1px solid ${c.border}`, borderRadius: 3,
-    fontSize: 12, padding: '0 6px', outline: 'none',
-    fontFamily: 'inherit',
-});
 
 // The ⋯ menu: what acts on the selected catalog, under its name, then the two
 // ways of making a catalog. An AGF file always becomes a catalog of its own,
@@ -89,16 +82,14 @@ function renderCatalogRow(s: State) {
     const total = browseCatalogs.reduce((sum, cat) => sum + Object.keys(cat.materials || {}).length, 0);
     return h('div', { style: { position: 'relative', display: 'flex', alignItems: 'center', gap: 6, padding: '8px 8px 4px' } },
         h('span', { style: { fontSize: 11, color: c.textDim, flexShrink: 0 } }, me.catalogLabel),
-        h('select', {
-            value: catFilter,
-            onChange: (e: React.ChangeEvent<HTMLSelectElement>) => handleCatalogChange(e.target.value),
-            title: catFilter === 'all' ? me.allCatalogs : (currentCatalog ? catalogLabel(currentCatalog) : ''),
-            style: { ...fieldStyle(c), flex: 1, minWidth: 0, cursor: 'pointer' }
-        },
-            h('option', { value: 'all' }, `${me.allCatalogs} (${total})`),
-            browseCatalogs.map(cat =>
-                h('option', { key: cat.id, value: cat.id },
-                    `${catalogLabel(cat)} (${Object.keys(cat.materials || {}).length})`))
+        h('div', { style: { flex: 1, minWidth: 0 } },
+            h(SelectField, {
+                c, width: '100%', value: catFilter, onChange: handleCatalogChange, ariaLabel: me.catalogLabel,
+                title: catFilter === 'all' ? me.allCatalogs : (currentCatalog ? catalogLabel(currentCatalog) : ''),
+                options: [{ id: 'all', label: `${me.allCatalogs} (${total})` }, ...browseCatalogs.map(cat => ({
+                    id: cat.id, label: `${catalogLabel(cat)} (${Object.keys(cat.materials || {}).length})`,
+                }))],
+            })
         ),
         h('button', {
             ref: menuTriggerRef,
@@ -106,12 +97,8 @@ function renderCatalogRow(s: State) {
             // keyboard sends no mouse press for the open menu to close on.
             onClick: () => { setAddMenuOpen(false); setMenuOpen(v => !v); },
             title: me.catalogMenuTip,
-            style: smallBtn(c, {
-                flexShrink: 0, padding: '2px 6px', lineHeight: '16px',
-                backgroundColor: menuOpen ? c.accent + '22' : c.panel,
-                color: menuOpen ? c.accent : c.text,
-                borderColor: menuOpen ? c.accent + '88' : c.border,
-            })
+            'aria-expanded': menuOpen, 'aria-label': me.catalogMenuTip,
+            style: rowButtonStyle(c, { active: menuOpen }),
         }, '⋯'),
         menuOpen && h(ActionMenu, { items: catalogMenuItems(s), onClose: () => setMenuOpen(false), c, triggerRef: menuTriggerRef })
     );
@@ -123,7 +110,7 @@ function renderSearchRow(s: State) {
         h('input', {
             value: query, onChange: e => setQuery(e.target.value),
             placeholder: me.searchPlaceholder,
-            style: { ...fieldStyle(c), width: '100%' }
+            style: { ...materialField(c), width: '100%' }
         })
     );
 }
@@ -139,14 +126,12 @@ function renderCountRow(s: State) {
             ref: addMenuTriggerRef,
             onClick: () => { setMenuOpen(false); setAddMenuOpen(v => !v); },
             title: me.addMaterialsTip,
-            style: smallBtn(c, {
-                display: 'inline-flex', alignItems: 'center', gap: 5,
-                backgroundColor: c.accent + (addMenuOpen ? '33' : '22'), color: c.accent, borderColor: c.accent + '66',
-            })
+            'aria-expanded': addMenuOpen,
+            style: rowButtonStyle(c, { active: addMenuOpen }),
         },
             tablerIcon('plus', 12),
             me.addMaterials,
-            h('span', { className: addMenuOpen ? 'tf-caret tf-caret-open' : 'tf-caret', style: { backgroundColor: c.accent } })
+            h('span', { className: addMenuOpen ? 'tf-caret tf-caret-open' : 'tf-caret', style: { backgroundColor: c.textDim } })
         ),
         addMenuOpen && h(ActionMenu, { items: addMenuItems(s), onClose: () => setAddMenuOpen(false), c, triggerRef: addMenuTriggerRef })
     );

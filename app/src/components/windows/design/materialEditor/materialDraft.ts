@@ -24,10 +24,11 @@ import type en from '../../../../constants/locales/en.js';
 type Row = { _key?: number; lam: string; n: string; k: string };
 type KRow = { _key?: number; lam: string; k: string };
 type Fit = { rangeNm: [number, number]; active?: boolean; complex?: { kind?: string }; n?: { kind?: string }; [key: string]: unknown };
-export type MaterialDraft = { catalogId: string; isNew: boolean; id: string; name: string; color: string; lambdaMinNm: string; lambdaMaxNm: string; type: string; interp: string; rows: Row[]; formulaNum: number; coeffs: string[]; coeffSlots: number; kRows: KRow[]; dispersionFit: Fit | null; fitModel: string; fitTerms?: number; fitRangeMinNm: string; fitRangeMaxNm: string; mechanical: Record<string, string>; _rowSeq: number; originalId?: string; dataPath?: string | null; sourceUrl?: string | null; comment?: string; rangeDeclared?: boolean; isRii?: boolean };
+export type MaterialDraft = { catalogId: string; isNew: boolean; id: string; name: string; color: string; lambdaMinNm: string; lambdaMaxNm: string; type: string; interp: string; rows: Row[]; formulaNum: number; coeffs: string[]; coeffSlots: number; kRows: KRow[]; dispersionFit: Fit | null; fitModel: string; fitTerms?: number; fitRangeMinNm: string; fitRangeMaxNm: string; mechanical: Record<string, string>; _rowSeq: number; originalId?: string; extrapolatedFromNm?: number[]; dataPath?: string | null; sourceUrl?: string | null; comment?: string; rangeDeclared?: boolean; isRii?: boolean };
 type Sampler = ((nm: number) => [number, number]) & { tabData?: number[][]; rangeNm?: [number, number]; interp?: string };
-type Material = { id?: string; originalId?: string; name?: string; formulaNum?: number; getNK?: Sampler; tabData?: number[][]; kTable?: { lam_um: number; k: number }[]; coefficients?: number[]; dispersionFit?: Fit | null; dataPath?: string | null; sourceUrl?: string | null; comment?: string; rangeDeclared?: boolean; color?: string; lambdaMin?: number; lambdaMax?: number; interp?: string; mechanical?: Record<string, unknown> | null };
+type Material = { id?: string; originalId?: string; extrapolatedFromNm?: number[]; name?: string; formulaNum?: number; getNK?: Sampler; tabData?: number[][]; kTable?: { lam_um: number; k: number }[]; coefficients?: number[]; dispersionFit?: Fit | null; dataPath?: string | null; sourceUrl?: string | null; comment?: string; rangeDeclared?: boolean; color?: string; lambdaMin?: number; lambdaMax?: number; interp?: string; mechanical?: Record<string, unknown> | null };
 
+import { originalBand } from '../../../../utils/materials/materialExtrapolation.js';
 export { buildNKFromDraft, draftRangeNm } from './nkSamplers.js';
 import { buildNKFromDraft, draftRangeNm, parsedRows, readOnce } from './nkSamplers.js';
 
@@ -268,6 +269,7 @@ export function materialToDraft(catalogId: string, mat: Material): MaterialDraft
         isNew: false,
         id: storedId,
         originalId: mat.id,         // the key in catalog.materials
+        extrapolatedFromNm: originalBand(mat.extrapolatedFromNm),
         dataPath:  mat.dataPath  || null,
         sourceUrl: mat.sourceUrl || null,
         // Not shown in the form, so saving writes back what was stored.
@@ -306,7 +308,7 @@ function draftRangeUm(draft: MaterialDraft) {
 // Where an imported material came from, and whether its source stated its
 // range, which the form does not edit: saving keeps them, so an edited import
 // keeps its link and the range notice still reads its range.
-const SOURCE_FIELDS = ['dataPath', 'sourceUrl', 'rangeDeclared'] as const;
+const SOURCE_FIELDS = ['dataPath', 'sourceUrl', 'rangeDeclared', 'extrapolatedFromNm'] as const;
 const sourceOf = (draft: MaterialDraft) => Object.fromEntries(SOURCE_FIELDS.filter(key => draft[key]).map(key => [key, draft[key]]));
 
 // A table material. Its range comes from the data rather than from the stated

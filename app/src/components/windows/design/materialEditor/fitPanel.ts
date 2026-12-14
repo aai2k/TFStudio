@@ -20,8 +20,8 @@ import { dispersionFitEdges } from '../../../../utils/materials/materialDispersi
 import {
     draftToMaterial, effectiveFitModel, fitModelsForRows, fitRangeNm, fitRows, fitWavelengths, tableRangeNm,
 } from './materialDraft.js';
-import { smallBtn } from './materialEditorUI.js';
-import { stepKeys } from '../../../ui/numberField.js';
+import { ActionButton, SelectField } from '../../analysis/chrome/controls.js';
+import { MaterialNumber } from './MaterialNumber.js';
 import type { CSSProperties, ReactNode } from 'react';
 import type en from '../../../../constants/locales/en.js';
 import type { MaterialDraft } from './materialDraft.js';
@@ -238,8 +238,8 @@ function renderBandNote({ draft, workingNm, suggestion, onSuggest, onApplySugges
     return h('div', { style: { fontSize: 11, color: '#e6a23c', lineHeight: 1.4 } },
         me.fitWideBand(photonEnergyDecades(band).toFixed(1)),
         anchored && ' ',
-        anchored && !shown && h('button', {
-            type: 'button', onClick: onSuggest, style: smallBtn(c),
+        anchored && !shown && h(ActionButton, {
+            c, onClick: onSuggest,
         }, me.fitTryRange(rangeText(anchored[0]!), rangeText(anchored[1]!))),
         shown && h('div', { style: { marginTop: 4, color: c.text } },
             me.fitSuggestion(
@@ -248,7 +248,7 @@ function renderBandNote({ draft, workingNm, suggestion, onSuggest, onApplySugges
                 shown.fit.residuals!.n!.rms.toExponential(3),
             ),
             ' ',
-            h('button', { type: 'button', onClick: onApplySuggestion, style: smallBtn(c) }, me.fitUseRange),
+            h(ActionButton, { c, onClick: onApplySuggestion }, me.fitUseRange),
         ),
     );
 }
@@ -257,18 +257,14 @@ function renderBandNote({ draft, workingNm, suggestion, onSuggest, onApplySugges
 // would use anyway, so it stands in the box as a placeholder rather than being
 // typed in for the user, and a fit writes the band it used into both. What is
 // typed is kept as text; fitRangeNm reads it with either decimal separator.
-function renderFitRange({ draft, set, me, inputStyle, labelStyle }: PanelContext, fitBand: number[] | null) {
+function renderFitRange({ draft, set, me, inputStyle, labelStyle, c }: PanelContext, fitBand: number[] | null) {
     const band = fitBand || tableRangeNm(draft.rows) || [0, 0];
-    const box = (field: 'fitRangeMinNm' | 'fitRangeMaxNm', value: number, label: string) => h('div', { style: { display: 'flex', alignItems: 'center', gap: 4 } },
-        h('span', { style: labelStyle }, label),
-        h('input', {
-            type: 'text', inputMode: 'decimal',
-            value: draft[field] ?? '',
-            placeholder: rangeText(value),
-            onChange: event => set(field, event.target.value),
-            onKeyDown: stepKeys(draft[field] ?? '', text => set(field, text), { min: 1 }),
-            style: { ...inputStyle, width: '100%', boxSizing: 'border-box' },
-        }),
+    const box = (field: 'fitRangeMinNm' | 'fitRangeMaxNm', value: number, label: string) => h('label', {
+        style: { display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 2, minWidth: 0 },
+    },
+        h('span', { style: { ...labelStyle, whiteSpace: 'normal' } }, label),
+        h(MaterialNumber, { c, label, style: inputStyle, positive: true, value: draft[field] ?? '',
+            placeholder: rangeText(value), onChange: text => set(field, text) }),
     );
     return h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px' } },
         box('fitRangeMinNm', band[0]!, me.fitRangeMin),
@@ -277,7 +273,7 @@ function renderFitRange({ draft, set, me, inputStyle, labelStyle }: PanelContext
 }
 
 export function renderFitPanel(ctx: PanelContext) {
-    const { draft, set, runFit, fitError, workingNm, me, fitWords, units, c, sectionLabel, inputStyle } = ctx;
+    const { draft, set, runFit, fitError, workingNm, me, fitWords, units, c, sectionLabel } = ctx;
     const fit = draft.dispersionFit as Fit | null;
     const models = fitModelsForRows(draft.rows);
     // The band both the boxes and the note are about, read once: it walks the
@@ -292,21 +288,13 @@ export function renderFitPanel(ctx: PanelContext) {
             },
         },
             renderFitRange(ctx, band),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
-                h('select', {
-                    value: effectiveFitModel(draft),
-                    onChange: (event: React.ChangeEvent<HTMLSelectElement>) => set('fitModel', event.target.value),
-                    style: { ...inputStyle, padding: '3px 6px' },
-                },
-                    models.map(id => h('option', { key: id, value: id }, (fitWords.models as Record<string, string>)[id])),
-                ),
-                h('button', { type: 'button', onClick: () => runFit(), style: smallBtn(c) },
-                    fit ? me.refit : me.fit),
-                fit && h('button', {
-                    type: 'button',
-                    onClick: () => set('dispersionFit', null),
-                    style: { ...smallBtn(c), color: '#ec7063' },
-                }, me.removeFit),
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } },
+                h(SelectField, {
+                    c, value: effectiveFitModel(draft)!, onChange: value => set('fitModel', value),
+                    options: models.map(id => ({ id, label: (fitWords.models as Record<string, string>)[id] })),
+                }),
+                h(ActionButton, { c, onClick: () => runFit(), label: fit ? me.refit : me.fit }),
+                fit && h(ActionButton, { c, onClick: () => set('dispersionFit', null), label: me.removeFit }),
             ),
             h('div', { style: { color: c.textDim, fontSize: 10, lineHeight: 1.4 } }, me.fitHint),
             renderBandNote(ctx, band),

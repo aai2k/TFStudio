@@ -89,6 +89,20 @@ Each tabulated n and k column carries its own rule for the wavelengths between p
 
 Neither rule adds information the table lacks. Where the answer depends on the curvature of $n(\lambda)$ between measurements, a smooth fit is the honest model.
 
+## Extrapolate to a wider range
+
+Select a material and choose **Extrapolate…**. Extend either or both wavelength limits, check the shaded regions in the preview, then choose a name and a catalog and click **Save as new material**. Existing designs keep using the original. If you have unsaved edits, the copy includes them and the draft stays open.
+
+- **Table**. Choose the transparent part of the spectrum near each end you extend. Each fit starts with the nearest five rows, or all rows if there are fewer. Adjust **Short-wave fit up to** or **Long-wave fit from** to include at least two rows. **New row spacing** defaults to 10 nm. The last new row lands on the requested limit.
+- **Formula**. The copy keeps the equation and its coefficients. Check for resonances before using the formula beyond its stated range. The preview samples the curve and can miss a narrow pole.
+- **Tabulated k**. Added values hold the nearest endpoint constant, including for a k table beside a formula. All original rows stay in place. With cubic interpolation the curve between the two outermost original rows can change at an extended end.
+
+For a table, each end gets a separate two-term Cauchy fit anchored to the last original point on that side,
+
+$$n(\lambda)=n_e+B\left(\lambda^{-2}-\lambda_e^{-2}\right).$$
+
+Here $\lambda_e$ and $n_e$ are the endpoint wavelength and index. The fit uses wavelengths in micrometres and least squares over the selected rows. **RMS Δn** measures the residual on those rows. It cannot tell you the error beyond them. Use this estimate in a transparent band with normal dispersion. It cannot predict an absorption edge. The editor marks values outside the original range in the copy.
+
 ## Smooth dispersion fit
 
 An editable table can carry a smooth fit for calculations that need higher derivatives: Cauchy or a one- to three-term Sellmeier for n, with a non-negative Urbach k when the table has enough positive values and $k = 0$ otherwise, or for a metal a Drude or Drude-Lorentz model fitting n and k together.

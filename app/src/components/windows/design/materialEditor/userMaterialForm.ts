@@ -17,17 +17,18 @@ import {
     buildNKFromDraft, PRESET_COLORS, nextPresetColor, draftRangeNm, negativeKRowCount,
     coefficientSlots, fitRows, withFormula, withAddedTerm,
 } from './materialDraft.js';
+import { ActionButton, ChoiceGroup, SolidButton, WashButton } from '../../analysis/chrome/controls.js';
 import { fitActions, renderFitPanel } from './fitPanel.js';
 import { parseNumber, parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
 import { INTERPOLATION_RULES, interpolationRuleOf } from '../../../../utils/materials/pchip.js';
 import { renderMechanicalTab } from './mechanicalTab.js';
-import { KaTeXSpan, NkProbe, detailTabStrip, dotStyle, catTabStyle, smallBtn } from './materialEditorUI.js';
+import { KaTeXSpan, NkProbe, detailTabStrip, dotStyle, materialField } from './materialEditorUI.js';
 import { readOnlyNkTable } from './materialEditorReadOnly.js';
 import { useChartTeardown } from '../../../ui/plotSurface.js';
 import { draftSaveId } from './materialEditorMaterialActions.js';
 import { evaluateDispersionFit } from '../../../../utils/materials/dispersionFits.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
-import { stepKeys } from '../../../ui/numberField.js';
+import { MaterialNumber } from './MaterialNumber.js';
 import type { CSSProperties, ReactNode } from 'react';
 import type en from '../../../../constants/locales/en.js';
 import type { MaterialDraft } from './materialDraft.js';
@@ -39,7 +40,7 @@ type Words = typeof en.materialEditor;
 type Preview = ReturnType<typeof sampleDraftPreview>;
 type SetField = (field: string, value: unknown) => void;
 type FormProps = { draft: MaterialDraft; onChange: (draft: MaterialDraft) => void; onSave: () => void; onRevert: () => void;
-    onDelete: () => void; onCopy?: () => void; dirty: boolean; catalogs: unknown[]; workingNm: number[] | null;
+    onDelete: () => void; onCopy?: () => void; onExtrapolate?: () => void; dirty: boolean; catalogs: unknown[]; workingNm: number[] | null;
     detailTab: string | null; setDetailTab: (tab: string) => void; tableHeight: number | null; setTableHeight: (height: number) => void;
     c: EditorColors; t: typeof en };
 type Context = { draft: MaterialDraft; set: SetField; me: Words; c: EditorColors; inputStyle: CSSProperties; labelStyle: CSSProperties;
@@ -98,7 +99,7 @@ function drawDraftChart(chartEl: HTMLDivElement | null, draft: MaterialDraft, c:
     }
 
     drawIndexChart(chartEl, {
-        wavelengths: lams,
+        wavelengths: lams, sourceRange: draft.extrapolatedFromNm,
         n: ns as number[],
         k: ks as number[],
         hasK: ks.some(value => value != null && value > 0),
@@ -153,22 +154,18 @@ function computeDraftAutoColor(draft: MaterialDraft) {
 
 // ── Render sections (module scope so their branches don't roll up) ────────────
 
-function renderFormHeader({ draft, shownColor, set, setName, onCopy, onDelete, me, c, inputStyle }: Pick<Context, 'draft' | 'set' | 'me' | 'c' | 'inputStyle'> & { shownColor: string; setName: (name: string) => void; onCopy?: () => void; onDelete: () => void }) {
-    return h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: `1px solid ${c.border}`, flexShrink: 0 } },
+function renderFormHeader({ draft, shownColor, set, setName, onCopy, onDelete, onExtrapolate, me, c, inputStyle }: Pick<Context, 'draft' | 'set' | 'me' | 'c' | 'inputStyle'> & { shownColor: string; setName: (name: string) => void; onCopy?: () => void; onDelete: () => void; onExtrapolate?: () => void }) {
+    return h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', padding: '8px 0', borderBottom: `1px solid ${c.border}`, flexShrink: 0 } },
         h('span', { style: { ...dotStyle(shownColor, 14), cursor: 'pointer' }, onClick: () => set('color', nextPresetColor(draft.color)), title: me.colorTip }),
         h('input', {
             value: draft.name, onChange: e => setName(e.target.value),
-            placeholder: me.materialName, style: { ...inputStyle, flex: 1, fontSize: 14, fontWeight: 600, padding: '2px 6px' }
+            placeholder: me.materialName, style: { ...inputStyle, flex: '1 1 150px', fontSize: 14, fontWeight: 600, padding: '2px 6px' }
         }),
-        !draft.isNew && onCopy && h('button', {
-            onClick: onCopy,
-            title: me.copyMaterialTip || me.copyMaterial,
-            style: { ...smallBtn(c), flexShrink: 0 }
-        }, me.copyMaterial),
-        !draft.isNew && h('button', {
-            onClick: onDelete,
-            style: { ...smallBtn(c), color: '#ec7063', borderColor: '#ec7063' + '88', flexShrink: 0 }
-        }, me.deleteMaterial)
+        h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+            onExtrapolate && h(ActionButton, { c, label: me.extrapolate.action, onClick: onExtrapolate }),
+            !draft.isNew && onCopy && h(ActionButton, { c, onClick: onCopy, title: me.copyMaterialTip, label: me.copyMaterial }),
+            !draft.isNew && h(WashButton, { c, color: '#dc4646', onClick: onDelete, label: me.deleteMaterial })
+        )
     );
 }
 
@@ -207,12 +204,24 @@ function renderColorField({ draft, set, me, c, colorIsAuto, autoColor, labelStyl
     );
 }
 
+function extensionNotice({ draft, me, c }: Context, nm: string) {
+    const band = draft.extrapolatedFromNm;
+    return band && h('div', { style: { fontSize: 11, color: c.textDim, paddingTop: 6 } },
+        me.extrapolate.estimate, ' ', band.join('–'), ' ', nm);
+}
+
 function renderPropertiesGrid(ctx: Context) {
     const { draft, set, me, c, inputStyle, labelStyle } = ctx;
     // The ID is shown, never typed: a new material's comes from its name, so
     // it reads as blank until there is a name to make it from.
     const shownId = draft.isNew && !draft.name.trim() ? '' : draftSaveId(draft);
-    return h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px', padding: '8px 0', flexShrink: 0 } },
+    const limit = (field: 'lambdaMinNm' | 'lambdaMaxNm', label: string) =>
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+            h('span', { style: labelStyle }, label),
+            h(MaterialNumber, { c, label, positive: true, style: inputStyle,
+                value: draft[field], onChange: text => set(field, text) })
+        );
+    return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '4px 8px', padding: '8px 0', flexShrink: 0 } },
         h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
             h('span', { style: labelStyle }, me.materialId),
             h('span', {
@@ -224,27 +233,8 @@ function renderPropertiesGrid(ctx: Context) {
             }, shownId)
         ),
         renderColorField(ctx),
-        // λ min. The stated range is kept as typed; draftRangeNm reads it with
-        // either decimal separator.
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
-            h('span', { style: labelStyle }, me.lambdaMinLabel),
-            h('input', {
-                type: 'text', inputMode: 'decimal', value: draft.lambdaMinNm,
-                onChange: e => set('lambdaMinNm', e.target.value),
-                onKeyDown: stepKeys(draft.lambdaMinNm, text => set('lambdaMinNm', text)),
-                style: { ...inputStyle, width: '100%', boxSizing: 'border-box' }
-            })
-        ),
-        // λ max
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
-            h('span', { style: labelStyle }, me.lambdaMaxLabel),
-            h('input', {
-                type: 'text', inputMode: 'decimal', value: draft.lambdaMaxNm,
-                onChange: e => set('lambdaMaxNm', e.target.value),
-                onKeyDown: stepKeys(draft.lambdaMaxNm, text => set('lambdaMaxNm', text)),
-                style: { ...inputStyle, width: '100%', boxSizing: 'border-box' }
-            })
-        )
+        limit('lambdaMinNm', me.lambdaMinLabel),
+        limit('lambdaMaxNm', me.lambdaMaxLabel)
     );
 }
 
@@ -253,19 +243,11 @@ function renderPropertiesGrid(ctx: Context) {
 // 'formula' stores ONLY a dispersion formula (n) + an optional λ/k table (absorption).
 function renderTypeToggle({ draft, set, me, c, sectionLabel }: Context) {
     return h('div', null,
-        sectionLabel(me.dataTypeLabel || 'Data type'),
-        h('div', { style: { display: 'flex', gap: 6 } },
-            ['tabular', 'formula'].map(type =>
-                h('button', {
-                    key: type,
-                    onClick: () => set('type', type),
-                    style: catTabStyle(draft.type === type, c)
-                }, type === 'tabular' ? me.typeTabular : me.typeFormula)
-            )
-        ),
+        sectionLabel(me.dataTypeLabel),
+        h(ChoiceGroup, { c, ariaLabel: me.dataTypeLabel, activeId: draft.type, onSelect: value => set('type', value),
+            items: [{ id: 'tabular', label: me.typeTabular }, { id: 'formula', label: me.typeFormula }] }),
         h('div', { style: { fontSize: 10, color: c.textDim, marginTop: 3, fontStyle: 'italic' } },
-            draft.type === 'tabular' ? (me.dataTypeHintTabular || 'λ / n / k table only')
-                                     : (me.dataTypeHintFormula || 'Formula for n + optional λ / k table'))
+            draft.type === 'tabular' ? me.dataTypeHintTabular : me.dataTypeHintFormula)
     );
 }
 
@@ -276,6 +258,16 @@ const negativeKCell = (me: Words) => (row: { [field: string]: string | number | 
 function negativeKNote(rows: KRow[], me: Words) {
     const count = negativeKRowCount(rows as Row[]);
     return count > 0 && h('div', { style: { fontSize: 10, color: '#e6a23c', marginTop: 3 } }, me.negativeKRows(count));
+}
+
+function tableCellWarning(draft: MaterialDraft, me: Words) {
+    const warning = negativeKCell(me);
+    const band = draft.extrapolatedFromNm;
+    return (row: Parameters<typeof warning>[0], key: string) => {
+        if (key !== 'lam' || !band) return warning(row, key);
+        const nm = parseNumberStrict(row.lam);
+        return nm < band[0]! || nm > band[1]! ? me.extrapolate.estimate + ' ' + band.join('–') : null;
+    };
 }
 
 function renderTabularEditor({
@@ -294,13 +286,13 @@ function renderTabularEditor({
             onDelete: delRow,
             onAdd: addRow,
             onPasteRows: pasteRows,
-            cellWarning: negativeKCell(me),
+            cellWarning: tableCellWarning(draft, me),
             addLabel: me.addRow,
             emptyLabel: me.noRows,
             height: tableHeight,
             onHeightChange: setTableHeight,
             sortBtn: draft.rows.length > 1
-                ? h('button', { onClick: sortRows, style: { padding: '2px 8px', fontSize: 11, border: `1px solid ${c.border}`, borderRadius: 3, background: c.panel, color: c.text, cursor: 'pointer', fontFamily: 'inherit' } }, me.sortRows)
+                ? h(ActionButton, { c, onClick: sortRows, label: me.sortRows })
                 : null,
             c,
         }),
@@ -317,11 +309,8 @@ function renderInterpolationField({ draft, set, me, c, sectionLabel }: Context) 
     const rule = interpolationRuleOf(draft);
     return h('div', null,
         sectionLabel(me.interpLabel),
-        h('div', { style: { display: 'flex', gap: 6 } },
-            INTERPOLATION_RULES.map(value =>
-                h('button', { key: value, onClick: () => set('interp', value), style: catTabStyle(rule === value, c) }, (labels as Record<string, string>)[value])
-            )
-        ),
+        h(ChoiceGroup, { c, ariaLabel: me.interpLabel, activeId: rule, onSelect: value => set('interp', value),
+            items: INTERPOLATION_RULES.map(id => ({ id, label: (labels as Record<string, string>)[id] })) }),
         h('div', { style: { fontSize: 10, color: c.textDim, marginTop: 3, fontStyle: 'italic' } }, me.interpHint)
     );
 }
@@ -356,12 +345,12 @@ function renderFormulaEditor(ctx: Context) {
             Array.from({ length: coeffCount }, (_, i) =>
                 h('div', { key: i, style: { display: 'flex', alignItems: 'center', gap: 4 } },
                     h('span', { style: { ...labelStyle, width: 28, textAlign: 'right', fontFamily: 'monospace' } }, coeffLabels[i]),
-                    h('input', {
-                        type: 'text',
+                    h(MaterialNumber, {
+                        c, label: coeffLabels[i]!, step: 0.001,
                         value: draft.coeffs[i] || '',
-                        onChange: e => {
+                        onChange: text => {
                             const newCoeffs = [...draft.coeffs];
-                            newCoeffs[i] = e.target.value;
+                            newCoeffs[i] = text;
                             set('coeffs', newCoeffs);
                         },
                         placeholder: '0',
@@ -371,10 +360,7 @@ function renderFormulaEditor(ctx: Context) {
             )
         ),
         formulaInfo?.termSize && h('div', { style: { marginTop: 4 } },
-            h('button', {
-                onClick: addTerm,
-                style: smallBtn(c, { display: 'inline-flex', alignItems: 'center', gap: 4 }),
-            }, tablerIcon('plus', 12), me.addTerm)
+            h(ActionButton, { c, onClick: addTerm, label: me.addTerm }, tablerIcon('plus', 13))
         ),
 
         // k table for formula mode
@@ -389,7 +375,7 @@ function renderFormulaEditor(ctx: Context) {
             onDelete: delKRow,
             onAdd: addKRow,
             onPasteRows: pasteKRows,
-            cellWarning: negativeKCell(me),
+            cellWarning: tableCellWarning(draft, me),
             addLabel: me.addRow,
             emptyLabel: me.noRows,
             height: tableHeight,
@@ -441,23 +427,8 @@ function renderFormFooter({ onSave, onRevert, dirty, me, c }: Pick<FormProps, 'o
     },
         h('span', { style: { fontSize: 11, color: c.textDim } }, dirty ? me.unsavedChanges : ''),
         h('div', { style: { display: 'flex', gap: 6, flexShrink: 0 } },
-            h('button', {
-                onClick: dirty ? onRevert : undefined,
-                disabled: !dirty,
-                style: smallBtn(c, {
-                    padding: '4px 12px', fontSize: 12,
-                    opacity: dirty ? 1 : 0.45, cursor: dirty ? 'pointer' : 'default'
-                })
-            }, me.revert),
-            h('button', {
-                onClick: onSave,
-                style: {
-                    padding: '4px 14px', fontSize: 12,
-                    backgroundColor: c.accent, color: '#fff', border: 'none',
-                    borderRadius: 3, cursor: 'pointer',
-                    fontFamily: 'system-ui, -apple-system, sans-serif'
-                }
-            }, me.saveMaterial)
+            h(ActionButton, { c, onClick: onRevert, disabled: !dirty, label: me.revert }),
+            h(SolidButton, { c, onClick: onSave, color: c.accent, label: me.saveMaterial })
         )
     );
 }
@@ -465,7 +436,7 @@ function renderFormFooter({ onSave, onRevert, dirty, me, c }: Pick<FormProps, 'o
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function UserMaterialForm({
-    draft, onChange, onSave, onRevert, onDelete, onCopy, dirty, catalogs, workingNm,
+    draft, onChange, onSave, onRevert, onDelete, onCopy, onExtrapolate, dirty, catalogs, workingNm,
     detailTab, setDetailTab, tableHeight, setTableHeight, c, t,
 }: FormProps) {
     void catalogs;
@@ -524,11 +495,7 @@ export function UserMaterialForm({
     const autoColor = computeDraftAutoColor(draft);
     const shownColor = colorIsAuto ? autoColor : draft.color;
 
-    const inputStyle: CSSProperties = {
-        backgroundColor: c.bg, color: c.text, border: `1px solid ${c.border}`,
-        borderRadius: 3, fontSize: 11, padding: '1px 4px', outline: 'none',
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-    };
+    const inputStyle = materialField(c);
     const labelStyle: CSSProperties = { color: c.textDim, fontSize: 11, whiteSpace: 'nowrap' };
     const sectionLabel = (text: string) => h('div', {
         style: { fontSize: 10, color: c.textDim, textTransform: 'uppercase', letterSpacing: 1, margin: '8px 0 4px' }
@@ -548,7 +515,8 @@ export function UserMaterialForm({
     // below it, so both are reachable from either page.
     const tab = detailTab || 'nk';
     return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden', padding: '0 12px' } },
-        renderFormHeader({ draft, shownColor, set, setName, onCopy, onDelete, me, c, inputStyle }),
+        renderFormHeader({ draft, shownColor, set, setName, onCopy, onDelete, onExtrapolate, me, c, inputStyle }),
+        extensionNotice(ctx, t.units.nm),
         renderPropertiesGrid(ctx),
         detailTabStrip({ tab, setTab: setDetailTab, me, c, wrapStyle: { margin: '0 -12px', padding: '0 12px' } }),
         h('div', { style: { flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column' } },

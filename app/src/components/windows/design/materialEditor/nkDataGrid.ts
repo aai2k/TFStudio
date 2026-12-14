@@ -25,6 +25,7 @@ import { ResizeBar } from '../../../ui/resizeBar.js';
 import { useVirtualRows, virtualBody } from '../../../ui/virtualRows.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import type { CSSProperties, ReactNode, KeyboardEvent, RefObject, Dispatch, SetStateAction } from 'react';
+import { ActionButton } from '../../analysis/chrome/controls.js';
 import type { EditorColors } from './materialEditorUI.js';
 declare const React: typeof import('react');
 type Column = { key: string; label: string; width: string };
@@ -229,7 +230,7 @@ export function NKDataGrid({
 
     return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
         h('div', { style: { display: 'flex', gap: 4, alignItems: 'center' } },
-            h('button', { onClick: addRow, style: { display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px', fontSize: 11, border: `1px solid ${c.border}`, borderRadius: 3, background: c.panel, color: c.text, cursor: 'pointer', fontFamily: 'inherit' } }, tablerIcon('plus', 12), addLabel || 'Add'),
+            h(ActionButton, { c, onClick: addRow, label: addLabel }, tablerIcon('plus', 13)),
             sortBtn,
         ),
         rows.length === 0

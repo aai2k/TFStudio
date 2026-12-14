@@ -17,6 +17,7 @@
  * presentational atoms (materialEditorUI.js).
  */
 
+import { ExtrapolationDialog } from './ExtrapolationDialog.js';
 import { RIIBrowser } from './RIIBrowser.js';
 import { useMaterialEditor } from './useMaterialEditor.js';
 import { renderReadOnlyMaterial } from './materialEditorReadOnly.js';
@@ -45,6 +46,8 @@ export function MaterialEditor({ c, t, setInputDialog }: Parameters<typeof useMa
         editDraft
             ? h(UserMaterialForm, {
                 draft: editDraft,
+                onExtrapolate: s.openExtension,
+                key: JSON.stringify([editDraft.catalogId, editDraft.originalId]),
                 onChange: s.updateDraft,
                 onSave: handleSaveMaterial,
                 onRevert: s.handleRevertMaterial,
@@ -65,7 +68,7 @@ export function MaterialEditor({ c, t, setInputDialog }: Parameters<typeof useMa
                 : renderReadOnlyMaterial({
                     selectedMat: selectedMat as unknown as Parameters<typeof renderReadOnlyMaterial>[0]['selectedMat'], sampledTable, chartRef,
                     openCopyPicker: openCopyPicker as unknown as Parameters<typeof renderReadOnlyMaterial>[0]['openCopyPicker'],
-                    designOnly: s.designOnly,
+                    designOnly: s.designOnly, onExtrapolate: s.openExtension,
                     detailTab: s.detailTab, setDetailTab: s.setDetailTab, me, t, c,
                 })
     );
@@ -75,6 +78,10 @@ export function MaterialEditor({ c, t, setInputDialog }: Parameters<typeof useMa
     },
         renderLeftPanel(s as unknown as Parameters<typeof renderLeftPanel>[0]),
         rightPanel,
+        s.extension && h(ExtrapolationDialog, {
+            source: s.extension, catalogs, catalogId: editDraft?.catalogId ?? s.catFilter, dirty: s.isDirty,
+            onClose: () => s.setExtension(null), onSave: s.saveExtension, c, t,
+        }),
         showRii && h(RIIBrowser, { c, t, onClose: () => setShowRii(false), onAdded: handleRiiAdded }),
         // Destination-catalog picker (shown when there are ≥2 user catalogs).
         copyPickerFor && renderCopyPickerModal({ copyPickerFor, catalogs, doCopyToCatalog, setCopyPickerFor, me, c }),

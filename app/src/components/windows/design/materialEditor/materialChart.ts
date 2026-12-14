@@ -1,7 +1,7 @@
 import { disposeChart, setChartOption } from '../../../ui/plotSurface.js';
 import { cartesianOption, horizontalLegend, lineSeries, valueAxis } from '../../../ui/chartOptions.js';
 type Colors = { bg: string; border: string; text: string; textDim: string };
-type IndexOptions = { wavelengths: number[]; n: number[]; k: number[]; hasK: boolean; c: Colors; xLabel: string; nLabel?: string; kLabel?: string };
+type IndexOptions = { sourceRange?: number[]; wavelengths: number[]; n: number[]; k: number[]; hasK: boolean; c: Colors; xLabel: string; nLabel?: string; kLabel?: string };
 type ResidualOptions = { wavelength: number[]; nResidual: number[]; kResidual: number[]; c: Colors; xLabel: string; yLabel: string };
 
 // The axis spans the data's own wavelength range, so a material stated from
@@ -22,8 +22,15 @@ export function clearMaterialChart(element: HTMLElement | null) {
     if (element) disposeChart(element);
 }
 
-export function buildIndexOption({ wavelengths, n, k, hasK, c, xLabel, nLabel = 'n', kLabel = 'k' }: IndexOptions) {
+export function buildIndexOption({ sourceRange, wavelengths, n, k, hasK, c, xLabel, nLabel = 'n', kLabel = 'k' }: IndexOptions) {
     const series = [lineSeries({ x: wavelengths, y: n, name: nLabel, color: '#5dade2', width: 2 })];
+    if (sourceRange && wavelengths.length) {
+        const [low, high] = sourceRange;
+        const data = [];
+        if (wavelengths[0]! < low!) data.push([{ xAxis: wavelengths[0] }, { xAxis: low }]);
+        if (wavelengths.at(-1)! > high!) data.push([{ xAxis: high }, { xAxis: wavelengths.at(-1) }]);
+        Object.assign(series[0]!, { markArea: { silent: true, itemStyle: { color: '#e6a23c', opacity: 0.15 }, data } });
+    }
     if (hasK) series.push(lineSeries({
         x: wavelengths, y: k, name: kLabel, color: '#e74c3c', width: 1.5, dash: 'dash', yAxisIndex: 1,
     }));

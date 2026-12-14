@@ -1,0 +1,188 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import en from '../../../../constants/locales/en.js';
+import { getPalette } from '../../../../constants/colorPalettes.js';
+import { getCatalog, initCatalogs } from '../../../../utils/materials/catalogManager.js';
+import { materialEditorSession } from './sessionState.js';
+import { MaterialEditor } from './MaterialEditor.js';
+
+vi.mock('../../../../state/DesignContext.js', () => ({
+    useDesign: () => ({ design: null, designs: {}, hasActiveDesign: false }),
+}));
+vi.mock('./materialChart.js', () => ({
+    clearMaterialChart: vi.fn(), drawIndexChart: vi.fn(), drawResidualChart: vi.fn(),
+}));
+
+const me = en.materialEditor;
+const words = me.extrapolate;
+const source = { name: 'Test glass', id: 'test', formulaNum: -1, lambdaMin: 0.4, lambdaMax: 0.8,
+    tabData: [[400, 1.53, 0], [600, 1.51, 0], [800, 1.5, 0]] };
+
+afterEach(() => {
+    cleanup();
+    materialEditorSession.reset();
+    initCatalogs();
+});
+
+function editor() {
+    initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: { test: structuredClone(source) } } });
+    render(<MaterialEditor c={getPalette()} t={en} />);
+    fireEvent.click(screen.getByText(source.name));
+}
+
+function open() {
+    fireEvent.click(screen.getByRole('button', { name: words.action }));
+    return within(screen.getByRole('dialog', { name: words.title }));
+}
+
+function focusField(field: HTMLElement) {
+    fireEvent.pointerDown(field, { button: 0 });
+    field.focus();
+}
+
+it('steps a focused wavelength with the wheel and hover arrows, keeping typed decimals live', () => {
+    editor();
+    const high = screen.getByLabelText<HTMLInputElement>(me.lambdaMaxLabel);
+    expect(fireEvent.wheel(high, { deltaY: -100 })).toBe(true);
+    expect(high.value).toBe('800');
+    focusField(high);
+    expect(fireEvent.wheel(high, { deltaY: -100, shiftKey: true })).toBe(false);
+    expect(high.value).toBe('810');
+    fireEvent.wheel(high, { deltaY: 100, ctrlKey: true });
+    expect(high.value).toBe('809.9');
+    fireEvent.change(high, { target: { value: '800,25' } });
+    fireEvent.mouseEnter(high);
+    const down = screen.getByRole('button', { name: en.numberField.stepDown });
+    fireEvent.pointerDown(down, { button: 0 });
+    fireEvent.pointerUp(down);
+    expect(high.value).toBe('799.25');
+    fireEvent.keyDown(high, { key: 'ArrowUp', ctrlKey: true });
+    expect(high.value).toBe('799.35');
+    fireEvent.change(high, { target: { value: '1e-' } });
+    expect(fireEvent.wheel(high, { deltaY: 100 })).toBe(true);
+    expect(high.value).toBe('1e-');
+});
+
+it('steps from the fit placeholder and updates extrapolation limits and spacing before saving', () => {
+    editor();
+    const fit = screen.getByLabelText<HTMLInputElement>(me.fitRangeMin);
+    const initial = Number(fit.placeholder);
+    focusField(fit);
+    fireEvent.wheel(fit, { deltaY: -100 });
+    expect(fit.value).toBe(String(initial + 1));
+    const modal = open();
+    const high = modal.getByLabelText<HTMLInputElement>(me.lambdaMaxLabel);
+    focusField(high);
+    fireEvent.wheel(high, { deltaY: -200, shiftKey: true });
+    expect(high.value).toBe('820');
+    const spacing = modal.getByLabelText<HTMLInputElement>(words.spacing + ' (nm)');
+    focusField(spacing);
+    fireEvent.wheel(spacing, { deltaY: 100, shiftKey: true });
+    expect(spacing.value).toBe('10');
+    fireEvent.wheel(spacing, { deltaY: -100 });
+    expect(spacing.value).toBe('11');
+    const start = modal.getByLabelText<HTMLInputElement>(words.long + ' (nm)');
+    focusField(start);
+    fireEvent.wheel(start, { deltaY: -100 });
+    expect(start.value).toBe('401');
+    fireEvent.click(modal.getByRole('button', { name: words.copy }));
+    const saved = Object.values(getCatalog('lab')!.materials).find(m => m.id !== source.id);
+    expect(saved?.tabData?.slice(-2).map(row => row[0])).toEqual([811, 820]);
+});
+
+it('steps the live probe, coefficients and mechanical constants without populating unknowns', () => {
+    editor();
+    const probe = screen.getByLabelText<HTMLInputElement>(me.nkAtLabel);
+    focusField(probe);
+    fireEvent.wheel(probe, { deltaY: 100 });
+    expect(probe.value).toBe('549');
+    fireEvent.click(screen.getByRole('button', { name: me.typeFormula }));
+    const coefficient = screen.getAllByPlaceholderText<HTMLInputElement>('0')[0]!;
+    fireEvent.change(coefficient, { target: { value: '1,5' } });
+    focusField(coefficient);
+    fireEvent.wheel(coefficient, { deltaY: -100 });
+    expect(coefficient.value).toBe('1.501');
+    fireEvent.click(screen.getByText(me.mechanicalTab));
+    const ratio = screen.getByLabelText<HTMLInputElement>(me.mechanicalFields.poissonsRatio);
+    focusField(ratio);
+    expect(fireEvent.wheel(ratio, { deltaY: -100 })).toBe(true);
+    expect(ratio.value).toBe('');
+    fireEvent.change(ratio, { target: { value: '0.49' } });
+    focusField(ratio);
+    fireEvent.wheel(ratio, { deltaY: -100 });
+    expect(ratio.value).toBe('0.49');
+    fireEvent.wheel(ratio, { deltaY: 100 });
+    expect(ratio.value).toBe('0.48');
+});
+
+it('leaves the wavelength, n and k cells to scroll and navigate as a table', () => {
+    editor();
+    const grid = within(screen.getByDisplayValue('1.53').closest('table')!);
+    for (const cell of grid.getAllByRole('textbox').slice(0, 3)) {
+        const previous = (cell as HTMLInputElement).value;
+        focusField(cell);
+        fireEvent.mouseEnter(cell);
+        expect(grid.queryByRole('button', { name: en.numberField.stepUp })).toBeNull();
+        expect(fireEvent.wheel(cell, { deltaY: -100 })).toBe(true);
+        expect((cell as HTMLInputElement).value).toBe(previous);
+        fireEvent.keyDown(cell, { key: 'ArrowDown' });
+        expect(document.activeElement).not.toBe(cell);
+    }
+});
+
+it('previews without writing, cancels and then saves a distinct material with its source range', () => {
+    editor();
+    const modal = open();
+    expect(modal.getByRole('button', { name: words.copy }).hasAttribute('disabled')).toBe(true);
+    fireEvent.change(modal.getByLabelText(me.lambdaMaxLabel), { target: { value: '1500' } });
+    fireEvent.click(modal.getByRole('button', { name: me.importCancel }));
+    const materials = getCatalog('lab')!.materials;
+    expect(Object.keys(materials)).toEqual(['test']);
+    const again = open();
+    fireEvent.change(again.getByLabelText(me.lambdaMaxLabel), { target: { value: '1600,5' } });
+    fireEvent.change(again.getByLabelText(me.materialName), { target: { value: source.name } });
+    fireEvent.click(again.getByRole('button', { name: words.copy }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(materials.test).toMatchObject(source);
+    expect(materials.Test_glass).toMatchObject({ name: 'Test glass (2)', extrapolatedFromNm: [400, 800], lambdaMax: 1.6005 });
+    expect(screen.getByText(/Extrapolated values outside/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: me.saveMaterial }));
+    expect(materials.Test_glass?.extrapolatedFromNm).toEqual([400, 800]);
+});
+
+it('copies current edits to a new catalog and keeps the unsaved source open', () => {
+    editor();
+    const input = screen.getByPlaceholderText(me.materialName);
+    fireEvent.change(input, { target: { value: 'Unsaved name' } });
+    const modal = open();
+    fireEvent.change(modal.getByLabelText(me.lambdaMinLabel), { target: { value: '370' } });
+    fireEvent.change(modal.getByLabelText(me.importInto), { target: { value: '' } });
+    fireEvent.change(modal.getByLabelText(me.importNewCatalogName), { target: { value: 'Copies' } });
+    fireEvent.click(modal.getByRole('button', { name: words.copy }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByPlaceholderText(me.materialName)).toBe(input);
+    expect(getCatalog('lab')!.materials.test?.name).toBe(source.name);
+    expect(screen.getByText(me.unsavedChanges)).toBeTruthy();
+    expect(screen.getByText(/Copies \(1\)/)).toBeTruthy();
+});
+
+it('does not silently replace an unfinished extinction coefficient with zero', () => {
+    editor();
+    fireEvent.change(screen.getAllByDisplayValue('0')[0]!, { target: { value: '1e-' } });
+    fireEvent.click(screen.getByRole('button', { name: words.action }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(words.invalidSource)).toBeTruthy();
+    expect(getCatalog('lab')!.materials.test).toMatchObject(source);
+});
+
+it('offers the native formula for a built-in even with no user catalog', () => {
+    initCatalogs();
+    render(<MaterialEditor c={getPalette()} t={en} />);
+    fireEvent.click(screen.getByText('BK7 (Schott)'));
+    const modal = open();
+    expect(modal.getByText(words.formula, { exact: false })).toBeTruthy();
+    fireEvent.change(modal.getByLabelText(me.lambdaMaxLabel), { target: { value: '3000' } });
+    fireEvent.click(modal.getByRole('button', { name: words.copy }));
+    expect(screen.getByRole('button', { name: me.typeFormula, pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: me.interpPchip, pressed: true })).toBeTruthy();
+});

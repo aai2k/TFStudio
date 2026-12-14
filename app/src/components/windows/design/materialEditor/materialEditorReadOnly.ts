@@ -12,8 +12,9 @@ import { FORMULA_LATEX, coefficientNames, formulaLatex } from '../../../../utils
 import { MECHANICAL_FIELDS, MECHANICAL_UNITS, mechanicalToDisplay } from '../../../../utils/materials/mechanical.js';
 import {
     KaTeXSpan, NkProbe, detailTabStrip, dotStyle, statusBadge, propRow,
-    coefficientChips, formatNm, formatK, formatN, smallBtn, unitLabel,
+    coefficientChips, formatNm, formatK, formatN, unitLabel,
 } from './materialEditorUI.js';
+import { ActionButton } from '../../analysis/chrome/controls.js';
 import { useVirtualRows, virtualBody } from '../../../ui/virtualRows.js';
 import { computeReadOnlyCurves, sampleReadOnlyTable } from './readOnlySampling.js';
 import type { CSSProperties, RefObject } from 'react';
@@ -26,7 +27,7 @@ type Material = Parameters<typeof computeReadOnlyCurves>[0] & { id: string; name
     tabData?: number[][]; nd?: number; vd?: number; density?: number; comment?: string; status?: number; shiftOf?: unknown;
     mechanical?: Record<string, number> | null; color?: string };
 type TableOptions = { c: EditorColors; units: Units; wrapStyle?: CSSProperties; fill?: boolean };
-type ViewProps = { selectedMat: Material; sampledTable: number[][]; chartRef: RefObject<HTMLDivElement | null>;
+type ViewProps = { onExtrapolate?: () => void; selectedMat: Material; sampledTable: number[][]; chartRef: RefObject<HTMLDivElement | null>;
     openCopyPicker: (material: Material) => void; designOnly?: { conflict?: string | null } | null; detailTab?: string | null;
     setDetailTab: (tab: string) => void; me: Words; t: typeof en; c: EditorColors };
 
@@ -158,23 +159,21 @@ export function readOnlyNkTable(title: string, rows: number[][], { c, units, wra
 }
 
 export function renderReadOnlyMaterial({
-    selectedMat, sampledTable, chartRef, openCopyPicker, designOnly,
+    selectedMat, sampledTable, chartRef, openCopyPicker, onExtrapolate, designOnly,
     detailTab, setDetailTab, me, t, c,
 }: ViewProps) {
     const hasStoredTab = selectedMat.formulaNum === -1 && selectedMat.tabData?.length! > 0;
     const tab = detailTab || 'nk';
     return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' } },
         // Header
-        h('div', { style: { padding: '8px 12px', borderBottom: `1px solid ${c.border}`, display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, position: 'relative' } },
+        h('div', { style: { padding: '8px 12px', borderBottom: `1px solid ${c.border}`, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0, position: 'relative', overflowWrap: 'anywhere' } },
             h('span', { style: { ...dotStyle(resolveColor(selectedMat as unknown as Parameters<typeof resolveColor>[0])), width: 14, height: 14 } }),
             h('span', { style: { fontSize: 15, fontWeight: 600 } }, selectedMat.name || selectedMat.id),
             selectedMat.status != null && statusBadge(selectedMat.status, t),
-            h('div', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 } },
+            h('div', { style: { marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } },
                 selectedMat.nd && h('span', { style: { fontSize: 12, color: c.textDim } }, `n_d = ${selectedMat.nd.toFixed(5)}`),
-                !selectedMat.shiftOf && h('button', {
-                    onClick: () => openCopyPicker(selectedMat),
-                    style: smallBtn(c, { whiteSpace: 'nowrap' })
-                }, me.copyToCatalog)
+                onExtrapolate && h(ActionButton, { c, label: me.extrapolate.action, onClick: onExtrapolate }),
+                !selectedMat.shiftOf && h(ActionButton, { c, onClick: () => openCopyPicker(selectedMat), label: me.copyToCatalog })
             )
         ),
         // Where the material came from and what identifies it stay above the

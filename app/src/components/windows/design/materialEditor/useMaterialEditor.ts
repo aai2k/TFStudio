@@ -8,7 +8,7 @@
  * state and forwards calls to them through a shared `ctx` bundle.
  */
 
-import { getCatalog, getCatalogs, getMaterialById, searchMaterials } from '../../../../utils/materials/catalogManager.js';
+import { createUserCatalog, getCatalog, getCatalogs, getMaterialById, searchMaterials } from '../../../../utils/materials/catalogManager.js';
 import {
     DESIGN_CATALOG_ID, buildDesignCatalog, searchDesignCatalog,
     designSelectionTarget,
@@ -23,18 +23,20 @@ import {
     duplicateCatalogWithPrompt,
 } from './materialEditorActions.js';
 import {
-    newMaterial, startBlankMaterial, selectMaterial, saveMaterial, deleteMaterialWithConfirm, confirmLeavingDraft,
+    newMaterial, startBlankMaterial, selectMaterial, saveMaterial, deleteMaterialWithConfirm, confirmLeavingDraft, draftSaveId,
     copyUserMaterialDraft, copyToCatalog, openCopyPicker as openCopyPickerAction,
 } from './materialEditorMaterialActions.js';
 import { sampleReadOnlyChart } from './materialEditorReadOnly.js';
 import { clearMaterialChart } from './materialChart.js';
-import { draftFingerprint } from './materialDraft.js';
+import { parseNumberStrict } from '../../../../utils/misc/numberParsing.js';
+import { extensionSource } from '../../../../utils/materials/materialExtrapolation.js';
+import { draftFingerprint, draftToMaterial, validateDraft } from './materialDraft.js';
 import { materialEditorSession } from './sessionState.js';
 import { evalParamsSession } from '../../../../state/evalParamsSession.js';
 import { useWatchedSession, useWindowSession } from '../../windowSession.js';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import type en from '../../../../constants/locales/en.js';
-import type { Catalog } from '../../../../utils/materials/catalogManager/state.js';
+import type { Catalog, CatalogMaterial } from '../../../../utils/materials/catalogManager/state.js';
 import type { MaterialDraft } from './materialDraft.js';
 import type { EditorColors } from './materialEditorUI.js';
 import type { MaterialImportDialog } from './materialImportDialog.js';
@@ -69,6 +71,37 @@ function updateReadOnlySampledTable({ editDraft, chartRef, selectedMat, c, me, s
     if (editDraft) return;
     if (!chartRef.current || !selectedMat?.getNK) { setSampledTable([]); return; }
     setSampledTable(sampleReadOnlyChart(chartRef.current, selectedMat, c, me));
+}
+
+// A partial edit must not disappear or turn into zero in the generated copy.
+function completeOpticalData(draft: MaterialDraft) {
+    const number = (s: string) => Number.isFinite(parseNumberStrict(s));
+    const optional = (s: string) => !s.trim() || number(s);
+    const validRow = (r: { lam: string; k: string }) => parseNumberStrict(r.lam) > 0 && optional(r.k);
+    if (draft.type === 'tabular') return draft.rows.every(r => validRow(r) && number(r.n));
+    return draft.coeffs.every(optional) && draft.kRows.every(validRow);
+}
+
+function useExtrapolation(ctx: ActionContext, selected: CatalogMaterial | null | undefined, dirty: boolean, setQuery: (s: string) => void) {
+    const [extension, setExtension] = useState<CatalogMaterial | null>(null);
+    const { editDraft, catalogs, me, notify } = ctx;
+    const readOnlySource = selected ? extensionSource(selected) : null;
+    function open() {
+        if (!editDraft) return setExtension(readOnlySource);
+        const err = validateDraft({ ...editDraft, id: draftSaveId(editDraft) }, catalogs, me);
+        if (err) return notify('error', err);
+        if (!completeOpticalData(editDraft)) return notify('error', me.extrapolate.invalidSource);
+        const saved = !dirty && getCatalog(editDraft.catalogId)?.materials[editDraft.id];
+        setExtension(extensionSource(saved || draftToMaterial(editDraft)));
+    }
+    function saveExtension(record: CatalogMaterial, target: string, newName: string) {
+        const catalogId = target || createUserCatalog(newName).id;
+        if (copyToCatalog(record as Material, catalogId, ctx, dirty)) {
+            if (!dirty) setQuery('');
+            setExtension(null);
+        }
+    }
+    return { extension, setExtension, saveExtension, openExtension: readOnlySource || editDraft ? open : undefined };
 }
 
 export function useMaterialEditor({ c, t, setInputDialog }: Props) {
@@ -197,6 +230,7 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
     const handleNewMaterialIn = (catalogId: string) => leavingDraft(() => startBlankMaterial(catalogId, ctx));
     const handleSelectMaterial = (compId: string, catalogId: string, mat: Material) => leavingDraft(() => selectMaterial(compId, catalogId, mat, ctx));
     const handleCatalogChange = (catalogId: string) => leavingDraft(() => { setCatFilter(catalogId); setEditDraft(null); });
+    const extrapolation = useExtrapolation(ctx, selectedMat, isDirty, setQuery);
     const handleSaveMaterial = () => saveMaterial(ctx);
     const handleDeleteMaterial = () => deleteMaterialWithConfirm(ctx);
     const handleCopyUserMaterial = () => copyUserMaterialDraft(ctx);
@@ -228,6 +262,7 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
         selectedId, importing, showRii, setShowRii, notification,
         menuOpen, setMenuOpen, menuTriggerRef, addMenuOpen, setAddMenuOpen, addMenuTriggerRef,
         editDraft, setEditDraft, updateDraft, isDirty, handleRevertMaterial,
+        ...extrapolation,
         detailTab, setDetailTab, tableHeight, setTableHeight,
         results, selectedMat, currentCatalog, isUserCatalog,
         browseCatalogs, designOnly, workingNm,

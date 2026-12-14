@@ -137,17 +137,20 @@ export function copyUserMaterialDraft(ctx: Context) {
     openCopyPicker(draftToMaterial(editDraft), ctx);
 }
 
-export function copyToCatalog(srcMat: Material, targetCatId: string, ctx: Context) {
+export function copyToCatalog(srcMat: Material, targetCatId: string, ctx: Context, keepDraft = false) {
     const { loadCatalogs, setSelectedId, setCatFilter, setEditDraft, notify, me, setCopyPickerFor } = ctx;
     setCopyPickerFor(null);
     const saved = copyMaterialToCatalog(srcMat as Parameters<typeof copyMaterialToCatalog>[0], targetCatId);
-    if (!saved) { notify('error', me.duplicateError || 'Copy failed'); return; }
+    if (!saved) { notify('error', me.duplicateError); return false; }
     loadCatalogs();
-    setSelectedId(null);
-    setCatFilter(targetCatId);
     const cat = getCatalogs().find(cc => cc.id === targetCatId);
-    if (cat?.materials?.[saved.id!]) setEditDraft(materialToDraft(targetCatId, { ...cat.materials[saved.id!] } as Material));
+    if (!keepDraft && cat?.materials?.[saved.id!]) {
+        setSelectedId(null);
+        setCatFilter(targetCatId);
+        setEditDraft(materialToDraft(targetCatId, cat.materials[saved.id!] as Material));
+    }
     notify('ok', me.copyMaterialDone(saved.name, cat?.name || targetCatId));
+    return true;
 }
 
 export function deleteMaterialWithConfirm(ctx: Context) {

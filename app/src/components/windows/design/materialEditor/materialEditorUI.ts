@@ -7,11 +7,13 @@
  */
 
 import { parseNumber } from '../../../../utils/misc/numberParsing.ts';
+import { MaterialNumber } from './MaterialNumber.js';
 import { TabBtn } from '../../../ui/tabBtn.js';
 import type { CSSProperties, ReactNode } from 'react';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
-export type EditorColors = { bg: string; text: string; textDim: string; border: string; panel: string; accent: string };
+export type EditorColors = Pick<import('../../../../constants/colorPalettes.js').Palette,
+    'bg' | 'text' | 'textDim' | 'border' | 'panel' | 'accent' | 'field' | 'light'>;
 type Words = typeof en.materialEditor;
 type KatexHost = Window & { katex?: { render: (latex: string, element: HTMLElement, options: { displayMode: boolean; throwOnError: boolean; strict: boolean }) => void } };
 
@@ -78,9 +80,8 @@ export function NkProbe({ getNK, rangeNm, c, me }: { getNK: ((nm: number) => num
     const outside = !!rangeNm && Number.isFinite(lam) && lam > 0 && (lam < rangeNm[0]! || lam > rangeNm[1]!);
     return h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, flexWrap: 'wrap' } },
         h('span', { style: { color: c.textDim, fontSize: 11, whiteSpace: 'nowrap' } }, me.nkAtLabel),
-        h('input', {
-            value: text,
-            onChange: e => setText(e.target.value),
+        h(MaterialNumber, {
+            c, label: me.nkAtLabel, positive: true, value: text, onChange: setText,
             style: { width: 84, height: 22, boxSizing: 'border-box', backgroundColor: c.bg, color: c.text,
                      border: `1px solid ${c.border}`, borderRadius: 3, fontSize: 12, padding: '0 6px',
                      outline: 'none', fontFamily: 'monospace' },
@@ -153,21 +154,9 @@ export function coefficientChips(names: string[], values: number[], c: EditorCol
     );
 }
 
-export function catTabStyle(active: boolean, c: EditorColors): CSSProperties {
+export function materialField(c: EditorColors): CSSProperties {
     return {
-        padding: '2px 7px', fontSize: 11,
-        border: `1px solid ${active ? c.accent : c.border}`, borderRadius: 3,
-        backgroundColor: active ? c.accent + '33' : 'transparent',
-        color: active ? c.accent : c.textDim,
-        cursor: 'pointer', outline: 'none',
-        fontFamily: 'system-ui, -apple-system, sans-serif'
-    };
-}
-
-export function smallBtn(c: EditorColors, extra?: CSSProperties): CSSProperties {
-    return {
-        padding: '2px 7px', fontSize: 11, border: `1px solid ${c.border}`, borderRadius: 3,
-        backgroundColor: c.panel, color: c.text, cursor: 'pointer', outline: 'none',
-        fontFamily: 'system-ui, -apple-system, sans-serif', ...extra
+        height: 24, minWidth: 0, boxSizing: 'border-box', fontSize: 12, fontFamily: 'inherit',
+        padding: '0 6px', borderRadius: 3, border: `1px solid ${c.border}`, backgroundColor: c.field, color: c.text,
     };
 }
