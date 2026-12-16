@@ -208,6 +208,18 @@ it('keeps the probe wavelength when switching materials and reopening the optica
     expect(screen.getByText(me.nkAtOutOfRange)).toBeTruthy();
 });
 
+it('keeps material names and subtitles out of text selections while leaving the search field editable', () => {
+    editor();
+    const list = screen.getByRole('list');
+    expect(list.style.userSelect).toBe('none');
+    expect(within(list).getByText(source.name)).toBeTruthy();
+    const search = screen.getByPlaceholderText(me.searchPlaceholder);
+    expect(list.contains(search)).toBe(false);
+    fireEvent.change(search, { target: { value: 'Schott' } });
+    expect(within(list).queryByText(source.name)).toBeNull();
+    expect(within(list).getByText('BK7 (Schott)')).toBeTruthy();
+});
+
 it('duplicates and deletes the chosen row without discarding another draft', () => {
     editor();
     const actions = (name: string) => screen.getByRole('button', { name: me.materialActions(name) });

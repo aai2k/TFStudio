@@ -173,7 +173,7 @@ function MaterialList({ s }: { s: State }) {
         const open = (parent: HTMLElement, x: number, y: number) =>
             setMenu({ id: compId, parent, x, y, ariaLabel, items: s.materialMenuItems(catalogId, material) });
         return h('div', {
-            key: compId,
+            key: compId, role: 'listitem',
             onContextMenu: e => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -229,6 +229,7 @@ export function renderLeftPanel(s: State) {
             style: { padding: '4px 8px', fontSize: 11, borderBottom: `1px solid ${c.border}`,
                      color: notification.type === 'ok' ? '#2fa84f' : '#e6194b' }
         }, notification.msg),
-        h('div', { style: { flex: 1, overflowY: 'auto' } }, h(MaterialList, { s }))
+        h('div', { role: 'list', style: { flex: 1, overflowY: 'auto', userSelect: 'none', WebkitUserSelect: 'none' } },
+            h(MaterialList, { s }))
     );
 }
