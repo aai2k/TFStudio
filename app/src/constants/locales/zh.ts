@@ -2600,6 +2600,7 @@ const locale: LocaleShape<typeof en> = {
     reduceHint: '保留首尾两行，并在其间按行号等间隔取样。可能会丢失窄峰。',
     fillSelectionHint: '输入数值并按 Enter 填充选区。',
     pasteInvalidNumber: (row: number, column: number) => `未粘贴数据。请检查剪贴板中第 ${row} 行、第 ${column} 列的数值。`,
+    pasteMismatch: '未粘贴数据。请检查复制的行列是否与选区匹配。',
     selectCellsHint: '选中单元格后输入数值或粘贴数据块。',
     copyMaterialFailed: '无法复制材料',
     noRows: '无数据。添加行以构建表格材料。',

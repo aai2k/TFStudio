@@ -72,7 +72,8 @@ function SheetTools({ sheet, props }: { sheet: Sheet; props: Props }) {
         </div>
         {reducing && rows.length > 2 && <ReduceRows sheet={sheet} props={props} close={() => setReducing(false)}/>}
         {pasteProblem
-            ? <small role="alert" style={{ color: '#ef5350' }}>{me.pasteInvalidNumber(pasteProblem.row, pasteProblem.column)}</small>
+            ? <small role="alert" style={{ color: '#ef5350' }}>{pasteProblem === 'mismatch'
+                ? me.pasteMismatch : me.pasteInvalidNumber(pasteProblem.row, pasteProblem.column)}</small>
             : <small style={{ color: c.textDim }}>{rows.length ? (multiple ? me.fillSelectionHint : me.selectCellsHint) : me.noRows}</small>}
     </>;
 }

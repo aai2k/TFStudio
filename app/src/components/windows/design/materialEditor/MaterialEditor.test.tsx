@@ -374,6 +374,41 @@ it('rejects a malformed clipboard block without changing any sample or undo hist
     expect(rows()).toBe(before);
 });
 
+it('pastes only into Ctrl-selected cells, in the same row order as Copy', () => {
+    editor();
+    const { select, paste, rows, shell } = sheet();
+    select(2, 2);
+    select(0, 2, true);
+    const values = () => rows().map(row => row.k);
+    paste('0.08');
+    expect(values()).toEqual(['0.08', '0', '0.08']);
+    const before = rows();
+    paste('0.05\t0.07');
+    expect(rows()).toBe(before);
+    expect(screen.getByRole('alert').textContent).toBe(me.pasteMismatch);
+    paste('0.03\n0.04');
+    expect(values()).toEqual(['0.03', '0', '0.04']);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const setData = vi.fn();
+    fireEvent.copy(shell, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith('text/plain', '0.03\n0.04');
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true });
+    expect(rows()).toBe(before);
+});
+
+it('rejects uneven or oversized clipboard blocks before they can overwrite a partial row', () => {
+    editor();
+    const { select, paste, rows } = sheet();
+    const before = rows();
+    select(0, 0);
+    paste('400\t1.5\t0.09\n500\t1.4');
+    expect(rows()).toBe(before);
+    select(0, 2);
+    paste('0.05\t0.07');
+    expect(rows()).toBe(before);
+    expect(screen.getByRole('alert').textContent).toBe(me.pasteMismatch);
+});
+
 it('keeps Undo and Redo together with space at the end of the toolbar', () => {
     editor();
     const group = screen.getByRole('button', { name: en.curveEditor.undo }).parentElement!;

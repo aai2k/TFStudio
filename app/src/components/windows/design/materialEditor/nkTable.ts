@@ -27,7 +27,7 @@ export function changeCells(rows: NkRow[], edits: Edit[], nextKey: () => number)
     return result;
 }
 
-export type PasteProblem = { row: number; column: number };
+export type PasteProblem = { row: number; column: number } | 'mismatch';
 const columnHeading = /^(?:n|k|nm|(?:λ|lam(?:bda)?|wavelength)(?:\s*(?:\(нм\)|\(nm\)|\[nm\]|,?\s*nm))?)$/i;
 
 // Validate the clipboard before mapping any cells. Skipping one invalid index
@@ -41,12 +41,34 @@ export function pasteEdits(grid: Grid, rows: NkRow[], selection: Selection, text
         const bad = line.findIndex(value => !Number.isFinite(parseNumberStrict(value)));
         if (bad >= 0) return { row: i + (header ? 2 : 1), column: bad + 1 };
     }
+    if (selection.extraCells?.size) return pasteSelected(grid.selectedCells(selection), block);
     return pasteBlock(grid, rows, selection, block);
 }
 
-function pasteBlock(grid: Grid, rows: NkRow[], selection: Selection, block: string[][]) {
+// Copy packs disjoint cells by row, omitting the gaps. Match that shape exactly
+// unless the clipboard holds one value to fill the whole selection.
+function pasteSelected(cells: Cell[], block: string[][]): Edit[] | PasteProblem {
+    if (block.length === 1 && block[0]!.length === 1) return cells.map(cell => ({ ...cell, text: block[0]![0]! }));
+    const edits: Edit[] = [];
+    for (const line of block) {
+        const row = cells[edits.length]?.rowIdx;
+        for (const text of line) {
+            const cell = cells[edits.length];
+            if (!cell || cell.rowIdx !== row) return 'mismatch';
+            edits.push({ ...cell, text });
+        }
+        if (cells[edits.length]?.rowIdx === row) return 'mismatch';
+    }
+    return edits.length === cells.length ? edits : 'mismatch';
+}
+
+function pasteBlock(grid: Grid, rows: NkRow[], selection: Selection, block: string[][]): Edit[] | PasteProblem {
     const focus = selection.focus ?? { rowIdx: 0, colKey: 'lam' };
     const range = selection.range;
+    const width = block[0]!.length;
+    const available = range ? range.colKeys.length : grid.columns.length - grid.columns.indexOf(focus.colKey);
+    if (width > available || block.some(line => line.length !== width)) return 'mismatch';
+    if (range && block.length > range.rowEnd - range.rowStart + 1) return 'mismatch';
     // Let the shared grid map past the end. Only actual edits allocate new draft rows.
     const extra = range ? 0 : Math.max(0, focus.rowIdx + block.length - rows.length);
     const target = extra ? rows.concat(Array(extra).fill({ lam: '', n: '', k: '0' })) : rows;
