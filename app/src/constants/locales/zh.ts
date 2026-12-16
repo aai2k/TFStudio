@@ -2535,6 +2535,7 @@ const locale: LocaleShape<typeof en> = {
     selectMaterial: '选择材料以查看详情',
     colorLabel: '颜色',
     colorAuto: '自动',
+    colorBlack: '黑色',
     colorAutoTip: '自动 — 颜色由折射率派生',
     colorTip: '点击更改颜色',
     formula: '色散公式',

@@ -110,7 +110,10 @@ export function KaTeXSpan({ latex, displayMode }: { latex: string; displayMode?:
 }
 
 export function dotStyle(color: string | null | undefined, size = 10): CSSProperties {
-    return { width: size, height: size, borderRadius: '50%', backgroundColor: color || '#888', flexShrink: 0, display: 'inline-block' };
+    return {
+        width: size, height: size, borderRadius: '50%', backgroundColor: color || '#888', flexShrink: 0, display: 'inline-block',
+        boxShadow: color === '#000000' ? 'inset 0 0 0 1px #888' : undefined,
+    };
 }
 
 export function statusBadge(status: number, t: typeof en) {

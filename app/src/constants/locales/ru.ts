@@ -2146,6 +2146,7 @@ const locale: LocaleShape<typeof en> = {
     selectMaterial: 'Выберите материал для просмотра',
     colorLabel: 'Цвет',
     colorAuto: 'Авто',
+    colorBlack: 'Чёрный',
     colorAutoTip: 'Автоматически — цвет по показателю преломления',
     colorTip: 'Нажмите, чтобы изменить цвет',
     formula: 'Формула дисперсии',

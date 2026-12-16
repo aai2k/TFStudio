@@ -117,17 +117,16 @@ export function fitRangeNm(draft: MaterialDraft, workingNm: number[] | null | un
 
 // ── Preset dot colors for user materials ──────────────────────────────────────
 
-// Saturated and widely spaced in hue so two materials never read as the same
-// dot. The first eight are the row offered in the editor.
+// The header dot cycles through the visible swatches and a few extra hues.
 export const PRESET_COLORS = [
     '#e6194b','#f58231','#e8a600','#2fa84f','#00968a',
-    '#00a5c8','#2c7be5','#8e2fc0','#d6289b','#a0522d',
-    '#7f9c00','#c0392b','#0f6fd1','#12a150','#5c6b7a',
+    '#00a5c8','#2c7be5','#8e2fc0','#000000',
 ];
+const colorCycle = [...PRESET_COLORS, '#d6289b','#a0522d','#7f9c00','#c0392b','#0f6fd1','#12a150','#5c6b7a'];
 
 export function nextPresetColor(current: string) {
-    const idx = PRESET_COLORS.indexOf(current);
-    return PRESET_COLORS[(idx + 1) % PRESET_COLORS.length];
+    const idx = colorCycle.indexOf(current);
+    return colorCycle[(idx + 1) % colorCycle.length];
 }
 
 /**

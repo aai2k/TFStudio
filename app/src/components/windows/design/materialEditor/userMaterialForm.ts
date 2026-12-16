@@ -155,13 +155,14 @@ function renderColorField({ draft, set, me, c, colorIsAuto, autoColor, labelStyl
         h('span', { style: labelStyle }, me.colorLabel),
         h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'center' } },
             // Automatic (index-derived) — selected when no preset is picked.
-            h('span', {
+            h('button', {
+                type: 'button', 'aria-pressed': colorIsAuto,
                 onClick: () => set('color', 'auto'),
                 title: me.colorAutoTip,
                 style: {
                     display: 'inline-flex', alignItems: 'center', gap: 3,
                     cursor: 'pointer', padding: '1px 6px 1px 3px', borderRadius: 9,
-                    fontSize: 10, lineHeight: 1.6,
+                    fontSize: 10, lineHeight: 1.6, fontFamily: 'inherit', background: 'transparent',
                     border: colorIsAuto ? `1px solid ${c.accent}` : `1px solid ${c.border}`,
                     color: colorIsAuto ? c.accent : c.textDim,
                 }
@@ -169,13 +170,13 @@ function renderColorField({ draft, set, me, c, colorIsAuto, autoColor, labelStyl
                 h('span', { style: dotStyle(autoColor, 11) }),
                 me.colorAuto
             ),
-            PRESET_COLORS.slice(0, 8).map(col =>
-                h('span', {
-                    key: col,
+            PRESET_COLORS.map(col =>
+                h('button', {
+                    key: col, type: 'button', title: col === '#000000' ? me.colorBlack : col, 'aria-pressed': draft.color === col,
                     onClick: () => set('color', col),
                     style: {
                         ...dotStyle(col, 14),
-                        cursor: 'pointer',
+                        cursor: 'pointer', padding: 0, border: 'none',
                         outline: draft.color === col ? `2px solid ${c.accent}` : 'none',
                         outlineOffset: 1,
                     }

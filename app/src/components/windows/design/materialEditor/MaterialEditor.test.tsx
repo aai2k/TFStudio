@@ -263,6 +263,20 @@ it('limits rendered rows, opens the last material and returns to the top when fi
     expect(within(list).getByText('zzz0001')).toBeTruthy();
 });
 
+it('saves pure black as a material color and restores it when reopening the material', () => {
+    editor();
+    const black = () => screen.getByRole('button', { name: me.colorBlack });
+    expect(black().style.boxShadow).toContain('inset');
+    fireEvent.click(black());
+    fireEvent.click(screen.getByRole('button', { name: me.saveMaterial }));
+    expect(getCatalog('lab')!.materials.test).toMatchObject({ color: '#000000', tabData: source.tabData });
+    fireEvent.click(screen.getByText('BK7 (Schott)'));
+    fireEvent.click(screen.getByText(source.name));
+    expect(black().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: me.colorAuto }));
+    expect(black().getAttribute('aria-pressed')).toBe('false');
+});
+
 it('duplicates and deletes the chosen row without discarding another draft', () => {
     editor();
     const actions = (name: string) => screen.getByRole('button', { name: me.materialActions(name) });

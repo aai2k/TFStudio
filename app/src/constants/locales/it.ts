@@ -2556,6 +2556,7 @@ const locale: LocaleShape<typeof en> = {
     selectMaterial: 'Seleziona un materiale per vederne i dettagli',
     colorLabel: 'Colore',
     colorAuto: 'Auto',
+    colorBlack: 'Nero',
     colorAutoTip: 'Automatico: colore ricavato dall\'indice di rifrazione',
     colorTip: 'Clicca per cambiare colore',
     formula: 'Formula di dispersione',

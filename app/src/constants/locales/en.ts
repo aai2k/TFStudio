@@ -2184,6 +2184,7 @@ export default {
     selectMaterial: 'Select a material to view details',
     colorLabel: 'Color',
     colorAuto: 'Auto',
+    colorBlack: 'Black',
     colorAutoTip: 'Automatic: color derived from the refractive index',
     colorTip: 'Click to change color',
     formula: 'Dispersion formula',
