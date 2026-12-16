@@ -5,6 +5,12 @@ import { draftToMaterial, emptyDraft, validateDraft } from './materialDraft.js';
 
 const blank = { ...emptyDraft('test'), id: 'my_glass', name: 'My glass' };
 
+it('starts a new material with one editable sample and no absorption', () => {
+    expect(draftToMaterial(blank).tabData).toEqual([[400, 1.5, 0]]);
+    expect(validateDraft(blank, [], en.materialEditor)).toBeNull();
+    expect(emptyDraft('test').rows[0]).not.toBe(blank.rows[0]);
+});
+
 it('rejects tabulated materials with no usable wavelength and index pair', () => {
     const unusable = { ...blank, rows: [{ lam: '500', n: 'oops', k: '0' }] };
     expect(validateDraft(unusable, [], en.materialEditor)).toBe(en.materialEditor.validationNoNkRows);

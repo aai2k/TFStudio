@@ -161,7 +161,7 @@ export function emptyDraft(catalogId: string): MaterialDraft {
         lambdaMaxNm: '2500',
         type: 'tabular',
         interp: TABULATED_INTERPOLATION,
-        rows: [],
+        rows: [{ _key: 1, lam: '400', n: '1.5', k: '0' }],
         formulaNum: 2,
         coeffs: Array(10).fill(''),
         coeffSlots: seriesSlotCount(2, []),
@@ -172,7 +172,7 @@ export function emptyDraft(catalogId: string): MaterialDraft {
         fitRangeMinNm: '',
         fitRangeMaxNm: '',
         mechanical: emptyMechanicalDraft(),
-        _rowSeq: 0,
+        _rowSeq: 1,
     };
 }
 
