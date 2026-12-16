@@ -11,12 +11,11 @@ import { addedRow, cellText, changeCells, kGrid, nkGrid, pasteEdits, reduceRows,
 import type { MaterialDraft } from './materialDraft.js';
 
 type Snapshot = { rows: NkRow[]; fit: MaterialDraft['dispersionFit'] };
-export type SheetProps = {
-    draft: MaterialDraft; onChange: (draft: MaterialDraft) => void; nextKey: () => number;
-};
+export type SheetProps = { history: Sheet; nextKey: () => number };
 
-// Keep the fit with the table it describes. Save and Revert replace the rows from outside the grid.
-function useTableHistory({ draft, onChange }: SheetProps) {
+// The material form owns the history so it survives a visit to Mechanical.
+// Save and Revert replace the rows. A fit belongs to the rows it describes.
+export function useNkHistory(draft: MaterialDraft, onChange: (draft: MaterialDraft) => void) {
     const tabular = draft.type === 'tabular';
     const rows = tabular ? draft.rows : draft.kRows;
     const fit = tabular ? draft.dispersionFit : null;
@@ -37,12 +36,13 @@ function useTableHistory({ draft, onChange }: SheetProps) {
         if (result !== previous) install(commitTable(history.current, { rows: result, fit: null }));
     };
     return {
-        rows, edit, canUndo: !!history.current.past.length, canRedo: !!history.current.future.length,
+        grid: tabular ? nkGrid : kGrid, rows, edit,
+        canUndo: !!history.current.past.length, canRedo: !!history.current.future.length,
         undo: () => install(undoTable(history.current)), redo: () => install(redoTable(history.current)),
     };
 }
 
-type Sheet = ReturnType<typeof useTableHistory>;
+type Sheet = ReturnType<typeof useNkHistory>;
 type Selection = ReturnType<typeof useGridSelection>;
 type Grid = typeof nkGrid;
 const selected = (sel: Selection) => ({ range: sel.range, extraCells: sel.extraCells, focus: sel.focusCell });
@@ -125,11 +125,8 @@ function useSheetSelection(grid: Grid, count: number) {
     return sel;
 }
 
-export function useNkSheet(props: SheetProps) {
-    const { nextKey } = props;
-    const sheet = useTableHistory(props);
-    const { rows, edit } = sheet;
-    const grid = props.draft.type === 'tabular' ? nkGrid : kGrid;
+export function useNkSheet({ history: sheet, nextKey }: SheetProps) {
+    const { rows, edit, grid } = sheet;
     const [editCell, setEditCell] = useState<EditCell | null>(null);
     const sel = useSheetSelection(grid, rows.length);
     const fill = useDragFill(sheet, grid, sel, nextKey);
@@ -160,5 +157,5 @@ export function useNkSheet(props: SheetProps) {
     };
     const onKeyDown = spreadsheetKeys(sel, grid.columns, rows.length, editCell, actions);
     const clipboard = useClipboard(sheet, grid, sel, nextKey, clear);
-    return { ...sheet, grid, sel, editCell, fill, actions, onKeyDown, multiple, ...clipboard };
+    return { ...sheet, sel, editCell, fill, actions, onKeyDown, multiple, ...clipboard };
 }

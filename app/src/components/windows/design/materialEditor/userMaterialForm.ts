@@ -13,6 +13,7 @@ import {
     FORMULA_LATEX, coefficientNames, formulaLatex, formulasBySource,
 } from '../../../../utils/materials/dispersionFormulas.js';
 import { NKDataGrid } from './nkDataGrid.js';
+import { useNkHistory } from './useNkSheet.js';
 import {
     buildNKFromDraft, PRESET_COLORS, nextPresetColor, draftRangeNm, negativeKRowCount,
     coefficientSlots, fitRows, withFormula, withAddedTerm,
@@ -46,7 +47,7 @@ type FormProps = { draft: MaterialDraft; onChange: (draft: MaterialDraft) => voi
     c: EditorColors; t: typeof en };
 type Context = { draft: MaterialDraft; set: SetField; me: Words; c: EditorColors; inputStyle: CSSProperties; labelStyle: CSSProperties;
     sectionLabel: (text: string) => ReactNode; colorIsAuto: boolean; autoColor: string; lambdaAxis: string;
-    onChange: FormProps['onChange']; nextKey: () => number; ce: typeof en.curveEditor;
+    history: ReturnType<typeof useNkHistory>; nextKey: () => number; ce: typeof en.curveEditor;
     addTerm: () => void; changeFormula: (num: number) => void;
     tableHeight: number | null; setTableHeight: (height: number) => void; formulaInfo: (typeof FORMULA_LATEX)[number] | undefined; coeffCount: number;
     preview: Preview; units: typeof en.units; fitWords: typeof en.dispersionFit; workingNm: number[] | null;
@@ -253,9 +254,9 @@ function tableCellWarning(draft: MaterialDraft, me: Words) {
 }
 
 function renderDataGrid(ctx: Context) {
-    const { c, draft, me, ce, lambdaAxis, tableHeight, setTableHeight, onChange, nextKey } = ctx;
+    const { c, draft, me, ce, lambdaAxis, tableHeight, setTableHeight, history, nextKey } = ctx;
     return h(NKDataGrid, {
-        c, draft, me, ce, lambdaAxis, cellWarning: tableCellWarning(draft, me), onChange, nextKey,
+        c, me, ce, lambdaAxis, cellWarning: tableCellWarning(draft, me), history, nextKey,
         height: tableHeight, onHeightChange: setTableHeight,
     });
 }
@@ -392,6 +393,7 @@ export function UserMaterialForm({
     const me = t.materialEditor;
     const seqRef = useRef(draft._rowSeq || (draft.rows.length + draft.kRows.length + 100));
     const nextKey = () => ++seqRef.current;
+    const history = useNkHistory(draft, onChange);
     const [fitError, setFitError] = useState<{ code?: string; message?: string } | null>(null);
     const [suggestion, setSuggestion] = useState<Context['suggestion']>(null);
 
@@ -427,7 +429,7 @@ export function UserMaterialForm({
         draft, set, me, fitWords: t.dispersionFit, units: t.units, c, inputStyle, labelStyle, sectionLabel, preview,
         lambdaAxis: t.spectralAxis.lambdaShort,
         formulaInfo, coeffCount, colorIsAuto, autoColor,
-        onChange, nextKey, ce: t.curveEditor,
+        history, nextKey, ce: t.curveEditor,
         ...fitHandlers, fitError, workingNm, suggestion,
         addTerm, changeFormula,
         tableHeight, setTableHeight,

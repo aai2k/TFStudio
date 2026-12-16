@@ -448,6 +448,33 @@ it('keeps keyboard undo in the table after toolbar edits, undo and redo', () => 
     expect(rows()).toHaveLength(2);
 });
 
+it('keeps table history across Mechanical visits without undoing mechanical values', () => {
+    editor([[400, 1.53, 0.1]]);
+    const { click, rows } = sheet();
+    const mechanical = () => fireEvent.click(screen.getByText(me.mechanicalTab));
+    const optical = () => fireEvent.click(screen.getByText(me.nkTab));
+    const ratio = () => screen.getByLabelText<HTMLInputElement>(me.mechanicalFields.poissonsRatio);
+    const undo = () => screen.getByRole<HTMLButtonElement>('button', { name: en.curveEditor.undo });
+    click('k = 0');
+    mechanical();
+    fireEvent.change(ratio(), { target: { value: '0.35' } });
+    optical();
+    expect(undo().disabled).toBe(false);
+    click(en.curveEditor.undo);
+    expect(rows()[0]!.k).toBe('0.1');
+    mechanical();
+    expect(ratio().value).toBe('0.35');
+    optical();
+    click(en.curveEditor.redo);
+    expect(rows()[0]!.k).toBe('0');
+    click(me.revert);
+    expect(rows()[0]!.k).toBe('0.1');
+    expect(undo().disabled).toBe(true);
+    click('k = 0');
+    click(me.saveMaterial);
+    expect(undo().disabled).toBe(true);
+});
+
 it('fills a one-sample column without appending a row, but still appends on ordinary Enter', () => {
     editor([[400, 1.53, 0.1]]);
     const { click, header, rows, select, shell, table } = sheet();
