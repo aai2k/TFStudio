@@ -15,6 +15,7 @@ export interface TraceContext {
   reflectionOnly: boolean;
   plate?: AppearanceOptics['plate'];
   groundFaces?: ReadonlySet<string>;
+  blackenedFaces?: ReadonlySet<string>;
   partCenter?: Vec3;
 }
 
@@ -63,7 +64,8 @@ function facingGrain(ctx: TraceContext, hit: SurfaceHit, normal: Vec3): Vec3 {
 
 function nextCrossing(ctx: TraceContext, ray: InternalRay, encounter: number, sample: number): Crossing | null {
   const hit = ctx.intersect(ray.origin, ray.direction, ctx.epsilon);
-  if (!hit) return null;
+  // An ideal blackened surface absorbs the entire beam, including a precomputed plate path.
+  if (!hit || ctx.blackenedFaces?.has(hit.faceId)) return null;
   const normal = facing(ray.direction, hit.normal);
   const coating = ctx.coating(hit.faceId);
   const ground = coating.outsideIor !== coating.substrateIor && ctx.groundFaces?.has(hit.faceId) === true;
@@ -145,6 +147,7 @@ function entryTransmission(ctx: TraceContext, initial: InternalRay, entry: Entry
 }
 
 export function traceSurface(ctx: TraceContext, direction: Vec3, entryHit: SurfaceHit): Vec3 {
+  if (ctx.blackenedFaces?.has(entryHit.faceId)) return [0, 0, 0];
   const coating = ctx.coating(entryHit.faceId);
   const normal = facing(direction, entryHit.normal);
   const angle = angleDegrees(direction, normal);

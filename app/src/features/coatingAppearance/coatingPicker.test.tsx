@@ -46,7 +46,9 @@ function mount(sources: CoatingSource[] = [], useControls = false, value: string
 it('keeps the face menu short and pages library names without resolving coatings', () => {
     const n = 50_000;
     const { assign, catalog, trigger, open } = mount(Array.from({ length: n }, (_, i) => source('user/' + i, 'Mirror ' + i, 'user')));
-    expect(trigger.options).toHaveLength(6);
+    expect(Array.from(trigger.options, option => option.value)).toEqual([
+        'front', 'back', 'bare', 'ground', 'blackened', 'library', 'designs',
+    ]);
     expect(screen.queryByTitle(w.previewOrChangeCoating)).toBeNull();
     expect(catalog.loadLibrary).not.toHaveBeenCalled();
     open('library');

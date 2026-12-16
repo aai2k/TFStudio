@@ -176,6 +176,7 @@ const locale: LocaleShape<typeof en> = {
     backStack: "当前设计的后表面膜系",
     bare: "未镀膜抛光面",
     groundGlass: '未镀膜磨砂面',
+    blackenedFace: '涂黑面',
     importTfs: "加载 TFS 膜系…",
     activeDesign: "当前设计",
     faceCoating: (number: number) => `面 ${number} 的膜系`,

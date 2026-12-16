@@ -6,8 +6,13 @@ type PreparedCoatings = { design: SavedDesign; extras: SavedDesign[]; faceSlots:
 type Face = { id: string };
 export type SourceLookup = (id: string) => CoatingSource | undefined;
 export const groundGlassSource = 'ground';
+export const blackenedSource = 'blackened';
 export const analyticFaceIds: readonly string[] = ['front', 'back', 'rim'];
 export const defaultExteriorMedium = 'Air';
+
+export function isFaceFinish(id: string) {
+    return id === groundGlassSource || id === blackenedSource;
+}
 
 // The finite part has one surrounding material. The design's exit medium
 // can stand for a semi-infinite substrate in a single-surface calculation.
@@ -23,8 +28,8 @@ export function hasGroundPlateFace(ground?: ReadonlySet<string>) {
 function analyticCoatings(sample: SavedDesign, getSource: SourceLookup, assignments: Record<string, string>): SavedDesign | undefined {
     const frontId = assignments.front ?? 'front', backId = assignments.back ?? 'back';
     if (frontId === 'front' && backId === 'back') return sample;
-    const front = getSource(frontId === groundGlassSource ? 'bare' : frontId)?.design;
-    const back = getSource(backId === groundGlassSource ? 'bare' : backId)?.design;
+    const front = getSource(isFaceFinish(frontId) ? 'bare' : frontId)?.design;
+    const back = getSource(isFaceFinish(backId) ? 'bare' : backId)?.design;
     if (!front || !back) return undefined;
     return {
         ...sample, surfaceMode: 'both_independent', frontLayers: front.frontLayers,
@@ -39,7 +44,7 @@ function additionalFaces(sample: SavedDesign, getSource: SourceLookup, assignmen
     let missing = false;
     for (const face of ids) {
         const id = assignments[face];
-        if (!id || id === 'bare' || id === groundGlassSource) continue;
+        if (!id || id === 'bare' || isFaceFinish(id)) continue;
         const source = getSource(id);
         if (!source) { missing = true; continue; }
         let index = sourceSlots.get(id);
@@ -60,7 +65,8 @@ export function prepareFaceCoatings(sample: SavedDesign, getSource: SourceLookup
         : analyticCoatings(sample, getSource, assignments);
     const extra = additionalFaces(sample, getSource, assignments, cad ? faceIds : ['rim']);
     const groundFaces = new Set(faceIds.filter(id => assignments[id] === groundGlassSource));
-    return { ...extra, design: design ?? sample, missing: !design || extra.missing, groundFaces };
+    const blackenedFaces = new Set(faceIds.filter(id => assignments[id] === blackenedSource));
+    return { ...extra, design: design ?? sample, missing: !design || extra.missing, groundFaces, blackenedFaces };
 }
 
 export function assignedFaceOptics(prepared: PreparedCoatings, optics: AppearanceOptics): Record<string, OpticalResponse> {

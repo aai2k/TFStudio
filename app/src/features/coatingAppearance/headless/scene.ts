@@ -1,7 +1,7 @@
 import type { SavedDesign } from '../../../utils/io/newDesign.js';
 import { BUILTIN_COATINGS } from '../../../utils/coatingLibrary/builtin/index.js';
 import { coatingSources } from '../../coatingChooser/coatingSources.js';
-import { analyticFaceIds, assignedFaceOptics, groundGlassSource, hasGroundPlateFace, prepareFaceCoatings,
+import { analyticFaceIds, assignedFaceOptics, hasGroundPlateFace, isFaceFinish, prepareFaceCoatings,
     sampleInMedium } from '../coatingSourcesFaces.js';
 import type { CadModel } from '../cadModel.js';
 import type { RadianceMap } from '../environmentMaps.js';
@@ -32,8 +32,8 @@ function coatings(design: SavedDesign, assignments: unknown = {}, cad?: CadModel
     const selected: Record<string, string> = {};
     for (const [face, name] of Object.entries(assignments)) {
         if (typeof name !== 'string') throw new Error(`Expected a coating ID for face ${face}.`);
-        const id = sources.has(name) || name === groundGlassSource ? name : 'builtin/' + name;
-        if (!sources.has(id) && id !== groundGlassSource) throw new Error(`Unknown coating '${name}'. See listAppearanceCoatings.`);
+        const id = sources.has(name) || isFaceFinish(name) ? name : 'builtin/' + name;
+        if (!sources.has(id) && !isFaceFinish(id)) throw new Error(`Unknown coating '${name}'. See listAppearanceCoatings.`);
         selected[resolveFace(face, cad)] = id;
     }
     return prepareFaceCoatings(design, id => sources.get(id), selected, cad ?? null);
@@ -48,7 +48,7 @@ export function prepareRender(design: SavedDesign, options: Options, assignments
     const request = buildAppearanceRequest(selected.design, selected.extras, plate, body);
     function scene(spectra: AppearanceSpectrum[], environment?: RadianceMap): AppearanceScene {
         const optics = integrateAppearance(selected.design, request, spectra, illuminant, observer);
-        return { settings, optics, environment, cad, groundFaces: selected.groundFaces,
+        return { settings, optics, environment, cad, groundFaces: selected.groundFaces, blackenedFaces: selected.blackenedFaces,
             faceOptics: assignedFaceOptics(selected, optics) };
     }
     return { payload: request.payload, scene };

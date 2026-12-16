@@ -174,6 +174,7 @@ export default {
     backStack: "Design rear stack",
     bare: "Bare polished face",
     groundGlass: 'Bare ground-glass face',
+    blackenedFace: 'Blackened face',
     importTfs: "Load TFS coatings…",
     activeDesign: "Active design",
     faceCoating: (number: number) => `Coating for face ${number}`,

@@ -94,6 +94,27 @@ describe('coating transport', () => {
     expect(reflected[2]).toBeCloseTo(.012 * .375, 12);
   });
 
+  it.each(['flat', 'b6'] as const)('ends both transmitted and reflected paths at a blackened %s rear face', shape => {
+    const scene = clearScene();
+    scene.settings.shape = shape;
+    const face = rgbTable([.125, .25, .375], [.875, .75, .625]);
+    scene.optics.front.outside = face;
+    if (shape === 'flat') {
+      const paths = { ...face, primary: face.reflection, exits: [face.transmission, face.reflection],
+        counts: new Uint8Array(91).fill(2) };
+      scene.optics.plate = { front: paths, back: paths };
+    }
+    const center = () => createAppearanceSampler(scene, 100, 100)(50, 50);
+    const primary = [.012 * .125, .012 * .25, .012 * .375];
+    expect(center()[0]).toBeGreaterThan(primary[0]!);
+    scene.blackenedFaces = new Set(['back']);
+    expect(center()).toEqual(primary);
+    scene.settings.reflectionOnly = true;
+    expect(center()).toEqual(primary);
+    scene.settings.yawDeg = 180;
+    expect(center()).toEqual([0, 0, 0]);
+  });
+
   it('attenuates the transmitted image with the actual distance inside the solid', () => {
     const scene = clearScene();
     scene.settings.shape = 'b6';

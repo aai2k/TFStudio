@@ -86,9 +86,9 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
     const issue = geometryIssue(settings);
     const scene = useMemo<AppearanceScene | null>(() => {
         if (!result.optics || issue || selected.missing) return null;
-        return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, settings, cad,
+        return { optics: result.optics, faceOptics, groundFaces: selected.groundFaces, blackenedFaces: selected.blackenedFaces, settings, cad,
             background: state.picture?.pixels, environment, environmentPending: room.pending };
-    }, [result.optics, faceOptics, issue, selected.missing, selected.groundFaces, settings, cad, state.picture, environment, room.pending]);
+    }, [result.optics, faceOptics, issue, selected, settings, cad, state.picture, environment, room.pending]);
     const displayed = useRetainedResult(cad ?? settings.shape, scene, result.busy && !issue && !selected.missing);
     return { scene: displayed, issue, busy: result.busy && !displayed, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };

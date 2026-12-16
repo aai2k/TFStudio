@@ -115,6 +115,21 @@ describe('Coating Appearance window', () => {
         expect([face(w.frontFace), face(w.rearFace), face(w.rim)]).toEqual(['front', 'back', 'bare']);
     });
 
+    it('blackens the rear face while retaining the glass and front coating, then restores the rear stack', () => {
+        const frontLayers = [{ material: 'MgF2', thickness: 100 }];
+        const backLayers = [{ material: 'SiO2', thickness: 80 }];
+        mount('appearance-copy', { ...sample, frontLayers, backLayers, surfaceMode: 'both_independent' });
+        click(w.coatings);
+        select(w.rearFace, 'blackened');
+        expect(screen.getByRole('option', { name: w.blackenedFace, selected: true })).toBeTruthy();
+        const request = () => vi.mocked(useAppearanceOptics).mock.lastCall!;
+        expect(request()[0]).toMatchObject({ substrate: sample.substrate, frontLayers, backLayers: [] });
+        expect(request()[4]?.body).toBe('transparent');
+        select(w.rearFace, 'back');
+        expect(request()[0].backLayers).toEqual(backLayers);
+        expect(changeDesign).not.toHaveBeenCalled();
+    });
+
     it('keeps a ground rim independent of plate reflections and imported STEP faces', async () => {
         vi.mocked(importStep).mockResolvedValueOnce(cad('plate.step'));
         mount();

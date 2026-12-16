@@ -177,6 +177,7 @@ const locale: LocaleShape<typeof en> = {
     backStack: "Rivestimento posteriore del progetto",
     bare: "Faccia lucida senza rivestimento",
     groundGlass: 'Faccia smerigliata senza rivestimento',
+    blackenedFace: 'Faccia annerita',
     importTfs: "Carica rivestimenti TFS…",
     activeDesign: "Progetto attivo",
     faceCoating: (number: number) => `Rivestimento della faccia ${number}`,

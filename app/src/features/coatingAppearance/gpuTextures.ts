@@ -67,7 +67,7 @@ export class GpuTextures {
     private picture?: ImageData | null;
     private diffusePicture?: ImageData | null;
     private readonly limit: number;
-    private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad' | 'groundFaces'> & { isCad: boolean };
+    private previous?: Pick<AppearanceScene, 'optics' | 'faceOptics' | 'cad' | 'groundFaces' | 'blackenedFaces'> & { isCad: boolean };
     plateRow = -1;
 
     constructor(private gl: GL) {
@@ -124,7 +124,8 @@ export class GpuTextures {
         const previous = this.previous;
         const isCad = scene.settings.shape === 'cad';
         const samePart = previous?.cad === scene.cad && previous?.isCad === isCad;
-        if (previous?.optics === scene.optics && previous.faceOptics === scene.faceOptics && previous.groundFaces === scene.groundFaces && samePart) {
+        const sameFinishes = previous?.groundFaces === scene.groundFaces && previous?.blackenedFaces === scene.blackenedFaces;
+        if (samePart && sameFinishes && previous?.optics === scene.optics && previous.faceOptics === scene.faceOptics) {
             this.bind(0);
             this.bind(1);
             this.bind(4);
@@ -145,8 +146,12 @@ export class GpuTextures {
         const indices = new Map<OpticalResponse, number>(coatings.map((c, i) => [c, i]));
         const width = Math.min(this.limit, faces.length), height = Math.ceil(faces.length / width);
         const ids = new Int32Array(width * height);
-        // A coating uses four consecutive rows. The low bit marks a ground face.
-        faces.forEach((face, i) => { ids[i] = 4 * indices.get(face)! + Number(scene.groundFaces?.has(faceIds[i]!) ?? false); });
+        // A negative ID absorbs the ray. Otherwise four rows encode a coating and the low bit marks ground glass.
+        faces.forEach((face, i) => {
+            const id = faceIds[i]!;
+            const row = 4 * indices.get(face)!;
+            ids[i] = scene.blackenedFaces?.has(id) ? -1 : row + Number(scene.groundFaces?.has(id) ?? false);
+        });
         const gl = this.gl;
         this.bind(0);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, opticsWidth, rows, 0, gl.RGBA, gl.FLOAT, values);
@@ -156,7 +161,8 @@ export class GpuTextures {
         this.bind(4);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, bulk.length / 3, 1, 0, gl.RGB, gl.FLOAT, bulk);
         if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL coating data upload failed.');
-        this.previous = { optics: scene.optics, faceOptics: scene.faceOptics, cad: scene.cad, groundFaces: scene.groundFaces, isCad };
+        this.previous = { optics: scene.optics, faceOptics: scene.faceOptics, cad: scene.cad,
+            groundFaces: scene.groundFaces, blackenedFaces: scene.blackenedFaces, isCad };
     }
 
     dispose() {

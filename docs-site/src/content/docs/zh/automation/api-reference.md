@@ -2013,7 +2013,7 @@ print(image["path"])
 
 自定义 `illuminant` 时，传入形如 `{"name":"Flat","power":[[380,1],[780,1]]}` 的对象。波长以 nm 为单位，按递增顺序排列并覆盖 380–780 nm。相对功率须非负，且可见光范围内的功率不能全为零。即使已在模拟器中附加光谱，脚本仍需传入数据点。
 
-`assignments` 的值可为当前设计的前、后表面膜系 `front`、`back`，未镀膜抛光面 `bare`、未镀膜磨砂面 `ground`，或 [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings) 返回的膜系 ID。例如，`{"back":"ground"}` 将平板的后表面设为磨砂面。STEP 模型的面从 1 开始编号，键使用字符串。对于 STEP 零件，`{"1":"front","2":"bare"}` 将设计的正面膜系赋给第 1 面，并将第 2 面设为未镀膜抛光面。
+`assignments` 的值可为当前设计的前、后表面膜系 `front`、`back`，未镀膜抛光面 `bare`、未镀膜磨砂面 `ground`、涂黑面 `blackened`，或 [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings) 返回的膜系 ID。例如，`{"back":"blackened"}` 使后表面吸收全部入射光，基片仍使用原来的折射率。`{"rim":"ground"}` 仅将圆柱形侧面设为磨砂面。STEP 模型的面从 1 开始编号，键使用字符串。对于 STEP 零件，`{"1":"front","2":"bare"}` 将设计的正面膜系赋给第 1 面，并将第 2 面设为未镀膜抛光面。
 
 ### color
 

@@ -62,6 +62,7 @@ describe('headless Appearance', () => {
         const bare = prepareRender(design, plate).payload;
         expect(set('bare')).toEqual(bare);
         expect(set('ground')).toEqual(bare);
+        expect(set('blackened')).toEqual(bare);
         const coated = set(listAppearanceCoatings()[0]!.id);
         expect(coated.designs.length).toBeGreaterThan(bare.designs.length);
         expect(coated.designs.slice(-2)).toEqual(bare.designs.slice(-2));
@@ -77,6 +78,12 @@ describe('headless Appearance', () => {
         const set = (assignments: unknown) => prepareRender(design, spec, assignments, cad);
         const { id } = listAppearanceCoatings()[0]!;
         expect(set({ 1: id, 3: id }).payload).toEqual(set({ 2: id }).payload);
+        const dark = set({ 1: 'blackened', 2: 'ground', 3: 'blackened' });
+        const { lambdas: lambda, thetas } = dark.payload.params;
+        const series = thetas.map(theta => ({ theta, R: lambda.map(() => .04), T: lambda.map(() => .96) }));
+        const view = dark.scene(dark.payload.designs.map(() => ({ lambda, series })));
+        expect(view.blackenedFaces).toEqual(new Set(['0:0', '2:1']));
+        expect(view.groundFaces).toEqual(new Set(['2:0']));
         expect(() => set({ 4: id })).toThrow('Invalid face');
         expect(() => set({ rim: id })).toThrow('Invalid face');
     });

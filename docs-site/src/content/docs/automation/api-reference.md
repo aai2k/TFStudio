@@ -2028,7 +2028,7 @@ print(image["path"])
 
 For a custom `illuminant`, pass an object such as `{"name":"Flat","power":[[380,1],[780,1]]}`. Use increasing wavelengths in nm covering 380–780 nm, with nonnegative relative power and some visible light. Supply the points explicitly, even if a spectrum is attached in the simulator.
 
-In `assignments`, values can be the design's `front` or `back` stack, `bare` (polished), `ground`, or an ID from [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings). For example, `{"rim":"ground"}` frosts only the cylindrical edge. STEP face numbers start at 1 and use string keys. With a STEP file, `{"1":"front","2":"bare"}` puts the design's front stack on face 1 and leaves face 2 polished.
+In `assignments`, values can be the design's `front` or `back` stack, `bare` (polished), `ground`, `blackened`, or an ID from [listAppearanceCoatings](#listappearancecoatings--list_appearance_coatings). For example, `{"back":"blackened"}` absorbs all light at the rear face while preserving the substrate index. `{"rim":"ground"}` frosts only the cylindrical edge. STEP face numbers start at 1 and use string keys. With a STEP file, `{"1":"front","2":"bare"}` puts the design's front stack on face 1 and leaves face 2 polished.
 
 ### color
 

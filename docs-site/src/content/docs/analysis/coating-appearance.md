@@ -44,6 +44,7 @@ Plates and lenses start with the design's front and rear stacks and a bare, poli
 For a STEP part, select a face in the preview or in the **STEP faces** list. Check several faces to give them the same coating. Ctrl-click (Cmd-click on macOS) toggles one face and Shift-click selects a range. **Mixed assignments** means the selected faces currently differ. **Clear selection** or Escape deselects them.
 
 - **Bare polished face** retains the reflection at the interface with the substrate. **Bare ground-glass face** softens the reflected lamp and blurs detail seen through the part.
+- **Blackened face** absorbs all light reaching that face from either side. This ideal finish models complete absorption. Real black paint or ink can still reflect some light.
 - **Browse coating library…** opens the coatings by class. Search by name, use, tag or material. **Choose TFS design…** opens the project folders. Pick the design's **Front** or **Back** stack. **Open TFS file…** also accepts a design from disk.
 - **Apply** assigns the previewed stack to the selected faces. The folder button beside the assigned coating, **Preview or change coating**, reopens that library entry or that exact side of the design. Inspect its layers and spectrum, then close the chooser or apply a replacement.
 

@@ -82,11 +82,13 @@ vec3 traceInternal(vec3 origin,vec3 dir,vec3 weight,Hit entry,vec3 normal,float 
         if (!exact && max(weight.x,max(weight.y,weight.z))<.0001) break;
         Hit hit=intersectPart(origin,dir,uMinT,previousFace);
         if (hit.face<0) break;
+        int data=faceData(hit.face);
+        if (data<0) break;
         previousFace=hit.face;
         origin+=hit.t*dir;
         vec3 n=faceforward(hit.n,dir,hit.n);
         float a=incidence(dir,n);
-        int data=faceData(hit.face), row=data&~3;
+        int row=data&~3;
         vec4 ri=lookup(row+2,a), ti=lookup(row+3,a);
 #ifdef GROUND_GLASS
         bool ground=(data&1)!=0 && ri.a!=ti.a;
@@ -125,10 +127,12 @@ vec3 trace(vec2 pixel) {
     vec3 eye=uCamera[2]*uEyeDistance, dir=viewRay(pixel);
     Hit entry=intersectPart(eye,dir,uMinT,-1);
     if (entry.face<0) return radiance(eye,dir,false);
+    int data=faceData(entry.face);
+    if (data<0) return vec3(0.);
     vec3 origin=eye+dir*entry.t;
     vec3 normal=faceforward(entry.n,dir,entry.n);
     float angle=incidence(dir,normal);
-    int data=faceData(entry.face), row=data&~3;
+    int row=data&~3;
     vec4 r=lookup(row,angle), t=lookup(row+1,angle);
     if (uPlateRow>=0 && entry.face<2) r.rgb=lookup(uPlateRow+entry.face,angle).rgb;
 #ifdef GROUND_GLASS

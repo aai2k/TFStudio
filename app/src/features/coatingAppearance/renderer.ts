@@ -42,6 +42,7 @@ export interface AppearanceScene {
   cad?: CadModel | null;
   faceOptics?: Readonly<Record<string, OpticalResponse>>;
   groundFaces?: ReadonlySet<string>;
+  blackenedFaces?: ReadonlySet<string>;
   background?: ImageData | null;
   environment?: RadianceMap | null;
   environmentPending?: boolean;
@@ -110,7 +111,8 @@ export function createAppearanceSampler(scene: AppearanceScene, width: number, h
   const epsilon = radius * 1e-8;
   const groundFaces = scene.groundFaces?.size ? scene.groundFaces : undefined;
   const ctx: TraceContext = { intersect, epsilon, radiance, coating: id => faceCoating(scene, id),
-    bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly, groundFaces, partCenter: center,
+    bulkTransmission: scene.optics.bulkTransmission, reflectionOnly: scene.settings.reflectionOnly,
+    groundFaces, blackenedFaces: scene.blackenedFaces?.size ? scene.blackenedFaces : undefined, partCenter: center,
     plate: scene.settings.shape === 'flat' && !hasGroundPlateFace(groundFaces) ? scene.optics.plate : undefined };
   return (x: number, y: number): Vec3 => {
     const direction = ray(x, y);
