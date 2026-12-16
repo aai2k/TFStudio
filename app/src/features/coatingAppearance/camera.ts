@@ -1,4 +1,4 @@
-import { rotateLockedView, type OrbitAxis, type ViewAngles } from './orbit.js';
+import { rotateFreeView, rotateLockedView, type OrbitAxis, type ViewAngles } from './orbit.js';
 
 export interface AppearanceView extends ViewAngles {
     zoom: number;
@@ -17,8 +17,15 @@ export const softboxView = { ...defaultAppearanceView, yawDeg: -37, pitchDeg: -3
 export const appearanceZoomLimits = { min: .1, max: 50 } as const;
 const clampAppearanceZoom = (value: number) =>
     Math.max(appearanceZoomLimits.min, Math.min(appearanceZoomLimits.max, value));
-const clampPitch = (pitch: number) => Math.max(-89, Math.min(89, pitch));
-const wrapAngle = (angle: number) => ((angle + 180) % 360 + 360) % 360 - 180;
+
+const viewAzimuths = { front: 0, rear: 180, edge: 90 };
+
+export function alignedView(side: keyof typeof viewAzimuths, sampleTiltDeg: number) {
+    const view = { yawDeg: viewAzimuths[side], pitchDeg: 0, rollDeg: 0 };
+    // Cancel the scene-to-part rotation in directionFrame without moving the part under the lamp.
+    const angles = rotateLockedView(view, 'x', -sampleTiltDeg);
+    return { ...angles, panX: 0, panY: 0 };
+}
 
 export function appearanceProjection(view: AppearanceView, radius: number, { width, height }: ViewportSize) {
     const spanMm = 2.7 * radius;
@@ -49,7 +56,7 @@ export function wheelZoomFactor({ deltaMode, deltaY }: WheelEvent, pageHeight: n
 export function orbitAppearanceDrag(view: AppearanceView, axis: OrbitAxis, dx: number, dy: number) {
     const speed = .45;
     if (axis !== 'free') return rotateLockedView(view, axis, (axis === 'x' ? dy : dx) * speed);
-    return { yawDeg: wrapAngle(view.yawDeg + dx * speed), pitchDeg: clampPitch(view.pitchDeg + dy * speed) };
+    return rotateFreeView(view, dx * speed, dy * speed);
 }
 
 const arrowSteps = new Map<string, readonly [number, number]>([
@@ -68,5 +75,5 @@ export function keyboardViewChange(view: AppearanceView, axis: OrbitAxis,
     if (ctrlKey) return bounds && panAppearanceView(view, x * 16 * speed, y * 16 * speed, bounds);
     const angle = 5 * speed;
     if (axis !== 'free') return rotateLockedView(view, axis, (x - y) * angle);
-    return x ? { yawDeg: wrapAngle(view.yawDeg + x * angle) } : { pitchDeg: clampPitch(view.pitchDeg - y * angle) };
+    return rotateFreeView(view, x * angle, y * angle);
 }

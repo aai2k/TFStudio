@@ -417,6 +417,30 @@ describe('Coating Appearance window', () => {
         await waitFor(() => expect(screen.getByLabelText(w.thickness)).toBeTruthy());
     });
 
+    it('aligns the camera to the tilted sample without changing zoom, tilt or rotation lock', () => {
+        mount();
+        click(w.lighting);
+        select(w.sceneSetup, 'overhead');
+        click('X');
+        click(w.rendering);
+        const value = (name: string) => Number(screen.getByLabelText<HTMLInputElement>(name).value);
+        fireEvent.keyDown(screen.getByLabelText(w.preview, { selector: 'canvas' }), { key: '+' });
+        const zoom = value(w.zoom);
+        click(w.frontView);
+        expect(value(w.viewPitch)).toBe(60);
+        click(w.rearView);
+        expect(value(w.viewPitch)).toBe(-60);
+        expect(value(w.cameraRoll)).toBe(0);
+        click(w.edgeView);
+        expect(value(w.viewYaw)).toBe(90);
+        expect(value(w.viewPitch)).toBe(0);
+        expect(value(w.cameraRoll)).toBe(-60);
+        expect(value(w.zoom)).toBe(zoom);
+        expect(screen.getByRole('button', { name: 'X' }).getAttribute('aria-pressed')).toBe('true');
+        click(w.substrate);
+        expect(value(w.sampleTilt)).toBe(60);
+    });
+
     it('moves focus and the selected inspector panel together with the arrow keys', () => {
         mount();
         const tab = (name: string) => screen.getByRole('tab', { name });

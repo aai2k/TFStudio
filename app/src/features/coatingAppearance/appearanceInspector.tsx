@@ -208,7 +208,7 @@ export function RenderingControls({ c, w, settings, change, viewport, backend }:
     const active = viewport.scene && !viewport.error ? backend : null;
     const camera: Numeric[] = [
         { name: 'yawDeg', label: w.viewYaw, unit: '°', min: -180, max: 180, step: 1 },
-        { name: 'pitchDeg', label: w.viewPitch, unit: '°', min: -89, max: 89, step: 1 },
+        { name: 'pitchDeg', label: w.viewPitch, unit: '°', min: -90, max: 90, step: 1 },
         { name: 'rollDeg', label: w.cameraRoll, unit: '°', min: -180, max: 180, step: 1 },
         { name: 'zoom', label: w.zoom, ...appearanceZoomLimits, step: .1 }];
     return <>

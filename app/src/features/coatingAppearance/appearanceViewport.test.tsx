@@ -6,6 +6,7 @@ import en from '../../constants/locales/en.js';
 import { AppearanceViewport } from './appearanceViewport.js';
 import { appearanceZoomLimits, panAppearanceView, zoomAppearanceAt, type AppearanceView } from './camera.js';
 import { packCadModel } from './cadModel.js';
+import { directionFrame } from './orbit.js';
 import { createAppearancePicker, createAppearanceSampler, defaultAppearanceSettings, pickAppearanceFace, type AppearanceScene } from './renderer.js';
 
 vi.mock('./renderer.js', async original => ({
@@ -155,15 +156,41 @@ it('distinguishes modified clicks, empty space and Escape from pan gestures', ()
     expect(setView).not.toHaveBeenCalled();
 });
 
-it('orbits with a plain left drag and keeps selection for clicks', () => {
+it('moves the part along a diagonal drag without selecting a STEP face', () => {
     const { canvas, setView, onFace } = mountViewport();
     const start = { button: 0, pointerId: 1, isPrimary: true, clientX: 177, clientY: 203 };
     const end = { ...start, clientX: 197, clientY: 183 };
     fireEvent.pointerDown(canvas, start);
     fireEvent.pointerMove(canvas, end);
     fireEvent.pointerUp(canvas, end);
-    expect(setView).toHaveBeenLastCalledWith({ yawDeg: 9, pitchDeg: -9 });
+    const { yawDeg, pitchDeg, rollDeg } = { ...scene.settings, ...setView.mock.lastCall?.[0] };
+    const { right, up } = directionFrame(yawDeg, pitchDeg, 0, rollDeg);
+    const offset = Math.sin(Math.hypot(9, 9) * Math.PI / 180) / Math.SQRT2;
+    expect(right[2]).toBeCloseTo(offset, 12);
+    expect(up[2]).toBeCloseTo(offset, 12);
     expect(onFace).not.toHaveBeenCalled();
+});
+
+it('picks the same STEP face on the opposite side of the screen after a half turn', () => {
+    const { canvas, setView, onFace } = mountViewport();
+    const point = { button: 0, pointerId: 1, isPrimary: true, clientX: 177, clientY: 203 };
+    fireEvent.pointerDown(canvas, point);
+    fireEvent.pointerUp(canvas, point);
+    expect(onFace).toHaveBeenLastCalledWith('0:0', 'pick');
+
+    fireEvent.pointerDown(canvas, point);
+    fireEvent.pointerMove(canvas, { ...point, clientX: 260, clientY: 160 });
+    const end = { ...point, clientX: point.clientX + 400 };
+    fireEvent.pointerMove(canvas, end);
+    fireEvent.pointerUp(canvas, end);
+    const target = { ...point, clientX: 319 };
+    fireEvent.pointerMove(canvas, target);
+    expect(setView).toHaveBeenCalledTimes(2);
+    expect(onFace).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(canvas, target);
+    fireEvent.pointerUp(canvas, target);
+    expect(onFace).toHaveBeenCalledTimes(2);
+    expect(onFace).toHaveBeenLastCalledWith('0:0', 'pick');
 });
 
 it('probes the CAD face on hover and clears on a miss, leave, drag or camera change', () => {

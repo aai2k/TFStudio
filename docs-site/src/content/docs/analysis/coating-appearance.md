@@ -64,7 +64,11 @@ New scenes open in **Softbox studio**. Four softboxes light the sample against a
 
 ### Camera and rendering
 
-Drag to orbit. Under **Rotation axis**, choose X and drag vertically, or Y or Z and drag horizontally. Middle-drag or Shift-drag to pan and use the wheel to zoom around the pointer. The arrow keys rotate and Ctrl+arrow pans. **Reset view** recenters the sample. **Rendering → Camera** gives the numerical pose. Each design and window copy keeps its scene for the current session.
+With **Rotation axis** set to **Free**, drag in any direction to turn the part. Keep dragging vertically to flip it over. To lock the axis, choose X and drag vertically, or Y or Z and drag horizontally.
+
+**Front**, **Rear** and **Edge** center the part at the current zoom, even if the sample is tilted. **Reset view** restores the starting view and zoom.
+
+Middle-drag or Shift-drag to pan and use the wheel to zoom around the pointer. The arrow keys rotate and Ctrl+arrow pans. **Rendering → Camera** shows the camera angles and zoom. Each design and window copy keeps its scene for the current session.
 
 Use **Draft** while positioning the part. **Balanced** and **High** use 1K and 4K built-in HDR surrounds respectively. **High** refines edges after the camera stops, tracing 16 samples per pixel. All three use the same coating spectra. **Active renderer** identifies WebGL 2 or the CPU. Choose **CPU reference** to compare the same view.
 

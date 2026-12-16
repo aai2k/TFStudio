@@ -24,7 +24,7 @@ import { useEnvironment } from './useEnvironment.js';
 import { usePanoramaFile, type PanoramaFile } from './usePanoramaFile.js';
 import { geometryIssue } from './geometry.js';
 import { AppearanceViewport } from './appearanceViewport.js';
-import { defaultAppearanceView, softboxView } from './camera.js';
+import { alignedView, defaultAppearanceView, softboxView } from './camera.js';
 import { switchSetup, type ScenePose, type SceneSetup } from './sceneSetup.js';
 import type { OrbitAxis } from './orbit.js';
 import { BodyControls, CoatingControls, LightingControls, RenderingControls, SubstrateControls, type InspectorTab, type Observer } from './appearanceInspector.js';
@@ -206,6 +206,11 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
             <ChoiceGroup c={c} label={w.rotationAxis} activeId={state.orbitAxis}
                 items={(['free','x','y','z'] as const).map(id => ({ id, label: id === 'free' ? w.free : id.toUpperCase() }))}
                 onSelect={axis => setField('orbitAxis', axis as OrbitAxis)}/>
+            <div className="appearance-views" role="group" aria-label={w.camera}>
+                {(['front', 'rear', 'edge'] as const).map(side =>
+                    <ActionButton key={side} c={c} label={w[`${side}View`]}
+                        onClick={() => change(alignedView(side, settings.sampleTiltDeg))}/>)}
+            </div>
         </ControlRow>
         <div className="appearance-body">
             <AppearanceViewport {...viewport} view={settings} setView={change} onFace={pickFace} highlights={highlightedFaces(state)} axis={state.orbitAxis} onBackend={setActiveBackend}
