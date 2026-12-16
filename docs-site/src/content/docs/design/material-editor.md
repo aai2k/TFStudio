@@ -40,6 +40,10 @@ A material has two pages. **n & k** takes a data type:
 
 The validity range at the top bounds where the material holds and what the chart spans.
 
+In the table, drag across cells or click a column heading or row number. Type a value and press **Enter** to fill the selection. You can also paste a block from a spreadsheet or drag the small square at the corner of the selection. **k = 0** clears absorption across the whole table.
+
+To keep 100 of 1,000 measurements, choose **Reduce rows…**, enter **100** and click **Reduce**. This keeps both endpoints and picks original rows at regular intervals by row number. Check the plot for lost peaks. **Undo** restores the rows before you **Save material**.
+
 **Mechanical** holds the constants used by [Stress](/analysis/stress/) and the temperature model of [Environments](/design/environments/):
 
 | Constant | Unit | What it is |

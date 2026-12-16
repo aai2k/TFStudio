@@ -118,8 +118,11 @@ it('steps the live probe, coefficients and mechanical constants without populati
 
 it('leaves the wavelength, n and k cells to scroll and navigate as a table', () => {
     editor();
-    const grid = within(screen.getByDisplayValue('1.53').closest('table')!);
-    for (const cell of grid.getAllByRole('textbox').slice(0, 3)) {
+    const table = screen.getByText('1.53', { selector: 'td' }).closest('table')!;
+    const grid = within(table);
+    for (const td of Array.from(table.tBodies[0]!.rows[0]!.cells).slice(1, 4)) {
+        fireEvent.doubleClick(td);
+        const cell = grid.getByRole('textbox');
         const previous = (cell as HTMLInputElement).value;
         focusField(cell);
         fireEvent.mouseEnter(cell);
@@ -169,7 +172,11 @@ it('copies current edits to a new catalog and keeps the unsaved source open', ()
 
 it('does not silently replace an unfinished extinction coefficient with zero', () => {
     editor();
-    fireEvent.change(screen.getAllByDisplayValue('0')[0]!, { target: { value: '1e-' } });
+    const td = screen.getAllByText('0', { selector: 'td' })[0]!;
+    fireEvent.doubleClick(td);
+    const field = within(td).getByRole('textbox');
+    fireEvent.change(field, { target: { value: '1e-' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
     fireEvent.click(screen.getByRole('button', { name: words.action }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByText(words.invalidSource)).toBeTruthy();
@@ -233,4 +240,64 @@ it('offers Copy to and Extrapolate on a built-in without exposing write actions'
     expect(screen.getByRole('button', { name: me.importTargetNew })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Lab.*1/ }));
     expect(Object.values(getCatalog('lab')!.materials).some(m => m.name === 'BK7 (Schott)')).toBe(true);
+});
+
+function sheet() {
+    const header = screen.getByRole('button', { name: 'k' });
+    const table = header.closest('table')!;
+    const shell = table.parentElement!.parentElement!;
+    const rows = () => materialEditorSession.peek(null).editDraft!.rows;
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    return { header, table, shell, rows, click };
+}
+
+it('fills all 1000 k cells, undoes the change, then keeps 100 original samples on save', () => {
+    const tabData = Array.from({ length: 1000 }, (_, i) => [400 + i, 1.53 - i / 10000, 0.001 + i / 10000]);
+    const test = { ...source, tabData, lambdaMax: 1.399 };
+    initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: { test } } });
+    render(<MaterialEditor c={getPalette()} t={en} />);
+    fireEvent.click(screen.getByText(source.name));
+    const { header, table, shell, rows, click } = sheet();
+    expect(table.rows.length).toBeLessThan(100);
+    fireEvent.click(header);
+    expect(document.activeElement).toBe(shell);
+    fireEvent.keyDown(shell, { key: '0' });
+    fireEvent.keyDown(within(table).getByRole('textbox'), { key: 'Enter' });
+    expect(rows()).toHaveLength(1000);
+    expect(rows().every(r => r.k === '0')).toBe(true);
+    click(en.curveEditor.undo);
+    expect(rows().map(r => Number(r.k))).toEqual(tabData.map(row => row[2]));
+    click('k = 0');
+    click(me.reduceRows);
+    expect(screen.getByDisplayValue('100')).toBeTruthy();
+    click(me.reduce);
+    expect(rows()).toHaveLength(100);
+    click(en.curveEditor.undo);
+    expect(rows()).toHaveLength(1000);
+    click(en.curveEditor.redo);
+    expect(getCatalog('lab')!.materials.test?.tabData).toHaveLength(1000);
+    click(me.saveMaterial);
+    expect(getCatalog('lab')!.materials.test?.tabData).toEqual(
+        Array.from({ length: 100 }, (_, i) => [...tabData[Math.round(999 * i / 99)]!.slice(0, 2), 0]));
+});
+
+it('pastes a block across rows, copies a column and fills a selection without changing n', () => {
+    editor();
+    const { header, table, shell, rows } = sheet();
+    const paste = (text: string) => fireEvent.paste(shell, { clipboardData: { getData: () => text } });
+    fireEvent.mouseDown(table.tBodies[0]!.rows[1]!.cells[1]!, { button: 0 });
+    fireEvent.mouseUp(document);
+    paste('500\t1.52\t0.04\n600\t1.51\t0.05\n700\t1.50\t0.06');
+    expect(rows().map(r => r.lam)).toEqual(['400', '500', '600', '700']);
+    fireEvent.click(header);
+    const setData = vi.fn();
+    fireEvent.copy(shell, { clipboardData: { setData } });
+    expect(setData).toHaveBeenCalledWith('text/plain', '0\n0.04\n0.05\n0.06');
+    paste('0.01');
+    expect(rows().map(r => r.k)).toEqual(['0.01', '0.01', '0.01', '0.01']);
+    expect(rows().map(r => r.n)).toEqual(['1.53', '1.52', '1.51', '1.50']);
+    fireEvent.keyDown(shell, { key: 'Delete' });
+    expect(rows().map(r => r.k)).toEqual(['', '', '', '']);
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true });
+    expect(rows().every(r => r.k === '0.01')).toBe(true);
 });

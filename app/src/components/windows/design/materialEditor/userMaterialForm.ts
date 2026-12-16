@@ -19,7 +19,7 @@ import {
 } from './materialDraft.js';
 import { ActionButton, ChoiceGroup, SolidButton, WashButton } from '../../analysis/chrome/controls.js';
 import { fitActions, renderFitPanel } from './fitPanel.js';
-import { parseNumber, parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
+import { parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
 import { INTERPOLATION_RULES, interpolationRuleOf } from '../../../../utils/materials/pchip.js';
 import { renderMechanicalTab } from './mechanicalTab.js';
 import { KaTeXSpan, NkProbe, detailTabStrip, dotStyle, materialField } from './materialEditorUI.js';
@@ -46,10 +46,8 @@ type FormProps = { draft: MaterialDraft; onChange: (draft: MaterialDraft) => voi
     c: EditorColors; t: typeof en };
 type Context = { draft: MaterialDraft; set: SetField; me: Words; c: EditorColors; inputStyle: CSSProperties; labelStyle: CSSProperties;
     sectionLabel: (text: string) => ReactNode; colorIsAuto: boolean; autoColor: string; lambdaAxis: string;
-    editRow: (key: number | undefined, field: string, value: string) => void; delRow: (key: number | undefined) => void;
-    addRow: () => void; pasteRows: (rows: Partial<Row>[]) => void; sortRows: () => void;
-    editKRow: (key: number | undefined, field: string, value: string) => void; delKRow: (key: number | undefined) => void;
-    addKRow: () => void; pasteKRows: (rows: Partial<KRow>[]) => void; addTerm: () => void; changeFormula: (num: number) => void;
+    onChange: FormProps['onChange']; nextKey: () => number; ce: typeof en.curveEditor;
+    addTerm: () => void; changeFormula: (num: number) => void;
     tableHeight: number | null; setTableHeight: (height: number) => void; formulaInfo: (typeof FORMULA_LATEX)[number] | undefined; coeffCount: number;
     preview: Preview; units: typeof en.units; fitWords: typeof en.dispersionFit; workingNm: number[] | null;
     fitError: { code?: string; message?: string } | null; suggestion: Parameters<typeof fitActions>[0]['suggestion'];
@@ -59,13 +57,6 @@ const { createElement: h, useRef, useEffect, useState, useMemo } = React;
 
 // Rows of the sampled n,k table under the chart.
 const PREVIEW_TABLE_ROWS = 80;
-
-// A pasted cell as the grid stores it: the number it holds, with a comma decimal
-// separator resolved, or the fallback when the cell is not a number at all.
-function numberText(value: string | undefined, fallback = '') {
-    const parsed = parseNumberStrict(value);
-    return Number.isFinite(parsed) ? String(parsed) : fallback;
-}
 
 // ── Live preview chart ────────────────────────────────────────────────────────
 
@@ -260,34 +251,17 @@ function tableCellWarning(draft: MaterialDraft, me: Words) {
     };
 }
 
-function renderTabularEditor({
-    draft, editRow, delRow, addRow, pasteRows, sortRows, me, c, sectionLabel, lambdaAxis, tableHeight, setTableHeight,
-}: Context) {
-    return h('div', null,
-        sectionLabel(me.nkTable),
-        h(NKDataGrid, {
-            cols: [
-                { key: 'lam', label: lambdaAxis, width: '33%' },
-                { key: 'n',   label: 'n',       width: '33%' },
-                { key: 'k',   label: 'k',       width: '33%' },
-            ],
-            rows: draft.rows,
-            onEdit: editRow,
-            onDelete: delRow,
-            onAdd: addRow,
-            onPasteRows: pasteRows,
-            cellWarning: tableCellWarning(draft, me),
-            addLabel: me.addRow,
-            emptyLabel: me.noRows,
-            height: tableHeight,
-            onHeightChange: setTableHeight,
-            sortBtn: draft.rows.length > 1
-                ? h(ActionButton, { c, onClick: sortRows, label: me.sortRows })
-                : null,
-            c,
-        }),
-        negativeKNote(draft.rows, me)
-    );
+function renderDataGrid(ctx: Context) {
+    const { c, draft, me, ce, lambdaAxis, tableHeight, setTableHeight, onChange, nextKey } = ctx;
+    return h(NKDataGrid, {
+        c, draft, me, ce, lambdaAxis, cellWarning: tableCellWarning(draft, me), onChange, nextKey,
+        height: tableHeight, onHeightChange: setTableHeight,
+    });
+}
+
+function renderTabularEditor(ctx: Context) {
+    const { draft, me, sectionLabel } = ctx;
+    return h('div', null, sectionLabel(me.nkTable), renderDataGrid(ctx), negativeKNote(draft.rows, me));
 }
 
 // How the table is read between its points. The rule belongs to the material
@@ -306,8 +280,8 @@ function renderInterpolationField({ draft, set, me, c, sectionLabel }: Context) 
 }
 
 function renderFormulaEditor(ctx: Context) {
-    const { draft, set, me, c, sectionLabel, formulaInfo, coeffCount, inputStyle, labelStyle, lambdaAxis,
-            addKRow, delKRow, editKRow, pasteKRows, addTerm, changeFormula, tableHeight, setTableHeight } = ctx;
+    const { draft, set, me, c, sectionLabel, formulaInfo, coeffCount, inputStyle, labelStyle,
+            addTerm, changeFormula } = ctx;
     const coeffLabels = coefficientNames(draft.formulaNum, coeffCount);
     return h('div', null,
         sectionLabel(me.formulaLabel),
@@ -355,23 +329,7 @@ function renderFormulaEditor(ctx: Context) {
 
         // k table for formula mode
         sectionLabel(me.kTableLabel),
-        h(NKDataGrid as React.ComponentType<Omit<React.ComponentProps<typeof NKDataGrid>, 'sortBtn'> & { sortBtn?: ReactNode }>, {
-            cols: [
-                { key: 'lam', label: lambdaAxis, width: '50%' },
-                { key: 'k',   label: 'k',       width: '50%' },
-            ],
-            rows: draft.kRows,
-            onEdit: editKRow,
-            onDelete: delKRow,
-            onAdd: addKRow,
-            onPasteRows: pasteKRows,
-            cellWarning: tableCellWarning(draft, me),
-            addLabel: me.addRow,
-            emptyLabel: me.noRows,
-            height: tableHeight,
-            onHeightChange: setTableHeight,
-            c,
-        }),
+        renderDataGrid(ctx),
         negativeKNote(draft.kRows, me),
         draft.kRows.length > 0 && renderInterpolationField(ctx)
     );
@@ -443,36 +401,9 @@ export function UserMaterialForm({
     };
     const setName = (name: string) => set('name', name);
 
-    // Row helpers — tabular data
-    const addRow = () => {
-        const lastLam = draft.rows.length > 0 ? parseNumberStrict(draft.rows[draft.rows.length - 1]!.lam) + 50 : 400;
-        onChange({ ...draft, dispersionFit: null, rows: [...draft.rows, { _key: nextKey(), lam: String(isFinite(lastLam) ? lastLam : 400), n: '1.5', k: '0' }] });
-    };
-    const delRow = (key: number | undefined) => onChange({ ...draft, dispersionFit: null, rows: draft.rows.filter(r => r._key !== key) });
-    const editRow = (key: number | undefined, field: string, value: string) => onChange({ ...draft, dispersionFit: null, rows: draft.rows.map(r => r._key === key ? { ...r, [field]: value } : r) });
-    const sortRows = () => {
-        const sorted = draft.rows.slice().sort((a, b) => parseNumber(a.lam) - parseNumber(b.lam));
-        onChange({ ...draft, dispersionFit: null, rows: sorted });
-    };
-    const pasteRows = (parsed: Partial<Row>[]) => {
-        const newRows = parsed.map(p => ({ _key: nextKey(), lam: numberText(p.lam), n: numberText(p.n), k: numberText(p.k, '0') })).filter(r => r.lam !== '' && r.n !== '');
-        if (newRows.length > 0) onChange({ ...draft, dispersionFit: null, rows: [...draft.rows, ...newRows] });
-    };
     const fitHandlers = fitActions({
         draft, onChange, workingNm, suggestion, setFitError: setFitError as (error: unknown) => void, setSuggestion,
     });
-
-    // Row helpers — k table (formula mode)
-    const addKRow = () => {
-        const lastLam = draft.kRows.length > 0 ? parseNumberStrict(draft.kRows[draft.kRows.length - 1]!.lam) + 100 : 400;
-        onChange({ ...draft, kRows: [...draft.kRows, { _key: nextKey(), lam: String(isFinite(lastLam) ? lastLam : 400), k: '0' }] });
-    };
-    const delKRow = (key: number | undefined) => onChange({ ...draft, kRows: draft.kRows.filter(r => r._key !== key) });
-    const editKRow = (key: number | undefined, field: string, value: string) => onChange({ ...draft, kRows: draft.kRows.map(r => r._key === key ? { ...r, [field]: value } : r) });
-    const pasteKRows = (parsed: Partial<KRow>[]) => {
-        const newRows = parsed.map(p => ({ _key: nextKey(), lam: numberText(p.lam), k: numberText(p.k, '0') })).filter(r => r.lam !== '');
-        if (newRows.length > 0) onChange({ ...draft, kRows: [...draft.kRows, ...newRows] });
-    };
 
     const formulaInfo = FORMULA_LATEX[draft.formulaNum];
     const coeffCount = coefficientSlots(draft);
@@ -495,9 +426,9 @@ export function UserMaterialForm({
         draft, set, me, fitWords: t.dispersionFit, units: t.units, c, inputStyle, labelStyle, sectionLabel, preview,
         lambdaAxis: t.spectralAxis.lambdaShort,
         formulaInfo, coeffCount, colorIsAuto, autoColor,
-        addRow, delRow, editRow, sortRows, pasteRows,
+        onChange, nextKey, ce: t.curveEditor,
         ...fitHandlers, fitError, workingNm, suggestion,
-        addKRow, delKRow, editKRow, pasteKRows, addTerm, changeFormula,
+        addTerm, changeFormula,
         tableHeight, setTableHeight,
     };
 
