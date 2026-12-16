@@ -7,7 +7,7 @@ import { useGridSelection } from '../../../ui/grid/useGridSelection.js';
 import { useSpreadsheetFill } from '../../../ui/grid/useSpreadsheetFill.js';
 import type { Range } from '../../../ui/grid/gridModel.js';
 import type { EditCell } from '../../../ui/grid/Spreadsheet.js';
-import { addedRow, cellText, changeCells, kGrid, nkGrid, pasteCells, reduceRows, type NkRow } from './nkTable.js';
+import { addedRow, cellText, changeCells, kGrid, nkGrid, pasteEdits, reduceRows, type NkRow, type PasteProblem } from './nkTable.js';
 import type { MaterialDraft } from './materialDraft.js';
 
 type Snapshot = { rows: NkRow[]; fit: MaterialDraft['dispersionFit'] };
@@ -63,7 +63,9 @@ function useDragFill({ rows, edit }: Sheet, grid: Grid, sel: Selection, nextKey:
     return { ...fill, label: [] };
 }
 
-function clipboard(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => number, clear: () => void) {
+function useClipboard(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => number, clear: () => void) {
+    const [pasteProblem, setPasteProblem] = useState<PasteProblem | null>(null);
+    useEffect(() => setPasteProblem(null), [sheet.rows, sel.focusCell]);
     function copy(event: ClipboardEvent) {
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
@@ -74,9 +76,12 @@ function clipboard(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => numb
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
         const text = event.clipboardData.getData('text/plain');
-        sheet.edit(rows => pasteCells(grid, rows, selected(sel), text, nextKey));
+        const edits = pasteEdits(grid, sheet.rows, selected(sel), text);
+        if (!Array.isArray(edits)) return setPasteProblem(edits);
+        setPasteProblem(null);
+        sheet.edit(rows => changeCells(rows, edits, nextKey));
     }
-    return { onCopy: copy, onCut: copy, onPaste: paste };
+    return { pasteProblem, clipboard: { onCopy: copy, onCut: copy, onPaste: paste } };
 }
 
 function rowActions(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => number) {
@@ -149,6 +154,6 @@ export function useNkSheet(props: SheetProps) {
         },
     };
     const onKeyDown = spreadsheetKeys(sel, grid.columns, rows.length, editCell, actions);
-    return { ...sheet, grid, sel, editCell, fill, actions, onKeyDown, multiple,
-        clipboard: clipboard(sheet, grid, sel, nextKey, actions.clear) };
+    const clipboard = useClipboard(sheet, grid, sel, nextKey, clear);
+    return { ...sheet, grid, sel, editCell, fill, actions, onKeyDown, multiple, ...clipboard };
 }

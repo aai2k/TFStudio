@@ -343,8 +343,36 @@ function sheet() {
     const shell = table.parentElement!.parentElement!;
     const rows = () => materialEditorSession.peek(null).editDraft!.rows;
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-    return { header, table, shell, rows, click };
+    const paste = (text: string) => fireEvent.paste(shell, { clipboardData: { getData: () => text } });
+    const select = (row: number, column: number, ctrlKey = false) => {
+        fireEvent.mouseDown(table.tBodies[0]!.rows[row]!.cells[column + 1]!, { button: 0, ctrlKey });
+        fireEvent.mouseUp(document);
+    };
+    return { header, table, shell, rows, click, paste, select };
 }
+
+it('rejects a malformed clipboard block without changing any sample or undo history', () => {
+    editor();
+    const { select, paste, rows, click } = sheet();
+    const before = rows();
+    select(0, 0);
+    for (const invalid of ['bad', '', '1e-']) {
+        paste('λ (nm)\tn\tk\n410\t1.52\t0.02\n450\t' + invalid + '\t0.09\n');
+        expect(rows()).toBe(before);
+        expect(screen.getByRole('alert').textContent).toBe(me.pasteInvalidNumber(3, 2));
+    }
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.curveEditor.undo }).disabled).toBe(true);
+    paste('bad\n0.02');
+    expect(rows()).toBe(before);
+    expect(screen.getByRole('alert').textContent).toBe(me.pasteInvalidNumber(1, 1));
+    paste('λ (nm)\tn\tk\r\n450\t1,52\t9e-2\r\n');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(rows()[0]).toMatchObject({ lam: '450', n: '1,52', k: '9e-2' });
+    paste('470\t1.5\t');
+    expect(screen.getByRole('alert').textContent).toBe(me.pasteInvalidNumber(1, 3));
+    click(en.curveEditor.undo);
+    expect(rows()).toBe(before);
+});
 
 it('keeps Undo and Redo together with space at the end of the toolbar', () => {
     editor();
@@ -386,10 +414,8 @@ it('fills all 1000 k cells, undoes the change, then keeps 100 original samples o
 
 it('pastes a block across rows, copies a column and fills a selection without changing n', () => {
     editor();
-    const { header, table, shell, rows } = sheet();
-    const paste = (text: string) => fireEvent.paste(shell, { clipboardData: { getData: () => text } });
-    fireEvent.mouseDown(table.tBodies[0]!.rows[1]!.cells[1]!, { button: 0 });
-    fireEvent.mouseUp(document);
+    const { header, shell, rows, paste, select } = sheet();
+    select(1, 0);
     paste('500\t1.52\t0.04\n600\t1.51\t0.05\n700\t1.50\t0.06');
     expect(rows().map(r => r.lam)).toEqual(['400', '500', '600', '700']);
     fireEvent.click(header);

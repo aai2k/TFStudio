@@ -14,8 +14,9 @@ export type Paste<Row, Value extends string | number> = {
     rows: Row[];
 };
 
-export function parseCellGrid(text?: string | null) {
-    return (text || '').replace(/\s+$/, '').split(/\r?\n/).map(line => line.split('\t'));
+export function parseCellGrid(text?: string | null, { keepTrailingCells = false } = {}) {
+    const end = keepTrailingCells ? /[\r\n]+$/ : /\s+$/;
+    return (text || '').replace(end, '').split(/\r?\n/).map(line => line.split('\t'));
 }
 
 /**

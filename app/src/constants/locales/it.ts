@@ -2620,6 +2620,7 @@ const locale: LocaleShape<typeof en> = {
     reduce: 'Riduci',
     reduceHint: 'Mantiene la prima e l’ultima riga e sceglie le altre a intervalli regolari. I picchi stretti potrebbero andare persi.',
     fillSelectionHint: 'Digita un valore e premi Invio per riempire la selezione.',
+    pasteInvalidNumber: (row: number, column: number) => `Nessun dato incollato. Controlla il numero alla riga ${row}, colonna ${column} degli appunti.`,
     selectCellsHint: 'Seleziona le celle e digita un valore o incolla un blocco.',
     copyMaterialFailed: 'Impossibile copiare il materiale',
     noRows: 'Nessun dato. Aggiungi righe per costruire un materiale tabulare.',

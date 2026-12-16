@@ -2248,6 +2248,7 @@ export default {
     reduce: 'Reduce',
     reduceHint: 'Keeps the first and last samples and evenly spaced rows in between. Narrow features can be lost.',
     fillSelectionHint: 'Type a value and press Enter to fill the selection.',
+    pasteInvalidNumber: (row: number, column: number) => `Nothing pasted. Check the number in clipboard row ${row}, column ${column}.`,
     selectCellsHint: 'Select cells, then type a value or paste a block.',
     copyMaterialFailed: 'Could not copy material',
     noRows: 'No data. Add rows to build a tabular material.',

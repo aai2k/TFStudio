@@ -56,7 +56,7 @@ function headings(sheet: Sheet, { lambdaAxis, c }: Props, ref: RefObject<HTMLTab
 
 function SheetTools({ sheet, props }: { sheet: Sheet; props: Props }) {
     const { c, ce, me } = props;
-    const { actions, rows, multiple, sel } = sheet;
+    const { actions, rows, multiple, sel, pasteProblem } = sheet;
     const [reducing, setReducing] = useState(false);
     return <>
         <div style={strip}>
@@ -71,7 +71,9 @@ function SheetTools({ sheet, props }: { sheet: Sheet; props: Props }) {
             </div>
         </div>
         {reducing && rows.length > 2 && <ReduceRows sheet={sheet} props={props} close={() => setReducing(false)}/>}
-        <small style={{ color: c.textDim }}>{rows.length ? (multiple ? me.fillSelectionHint : me.selectCellsHint) : me.noRows}</small>
+        {pasteProblem
+            ? <small role="alert" style={{ color: '#ef5350' }}>{me.pasteInvalidNumber(pasteProblem.row, pasteProblem.column)}</small>
+            : <small style={{ color: c.textDim }}>{rows.length ? (multiple ? me.fillSelectionHint : me.selectCellsHint) : me.noRows}</small>}
     </>;
 }
 

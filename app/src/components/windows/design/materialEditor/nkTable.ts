@@ -27,18 +27,30 @@ export function changeCells(rows: NkRow[], edits: Edit[], nextKey: () => number)
     return result;
 }
 
-export function pasteCells(grid: Grid, rows: NkRow[], selection: Selection, text: string, nextKey: () => number) {
-    const block = parseCellGrid(text).map(line => line.map(value => value.trim()));
-    // Skip a text header, but keep empty lines within a block aligned with their neighbours.
-    if (block.length > 1 && block[0]!.every(value => !Number.isFinite(parseNumberStrict(value)))) block.shift();
+export type PasteProblem = { row: number; column: number };
+const columnHeading = /^(?:n|k|nm|(?:λ|lam(?:bda)?|wavelength)(?:\s*(?:\(нм\)|\(nm\)|\[nm\]|,?\s*nm))?)$/i;
+
+// Validate the clipboard before mapping any cells. Skipping one invalid index
+// would associate the old value with the newly pasted wavelength.
+export function pasteEdits(grid: Grid, rows: NkRow[], selection: Selection, text: string): Edit[] | PasteProblem {
+    if (!text.trim()) return [];
+    const block = parseCellGrid(text, { keepTrailingCells: true }).map(line => line.map(value => value.trim()));
+    const header = block.length > 1 && block[0]!.every(value => columnHeading.test(value));
+    if (header) block.shift();
+    for (const [i, line] of block.entries()) {
+        const bad = line.findIndex(value => !Number.isFinite(parseNumberStrict(value)));
+        if (bad >= 0) return { row: i + (header ? 2 : 1), column: bad + 1 };
+    }
+    return pasteBlock(grid, rows, selection, block);
+}
+
+function pasteBlock(grid: Grid, rows: NkRow[], selection: Selection, block: string[][]) {
     const focus = selection.focus ?? { rowIdx: 0, colKey: 'lam' };
     const range = selection.range;
     // Let the shared grid map past the end. Only actual edits allocate new draft rows.
     const extra = range ? 0 : Math.max(0, focus.rowIdx + block.length - rows.length);
     const target = extra ? rows.concat(Array(extra).fill({ lam: '', n: '', k: '0' })) : rows;
-    const edits = grid.pasteTargets({ rows: target, grid: block, focus, range })
-        .filter(cell => Number.isFinite(parseNumberStrict(cell.text)));
-    return edits.length ? changeCells(rows, edits, nextKey) : rows;
+    return grid.pasteTargets({ rows: target, grid: block, focus, range });
 }
 
 // Keep measured samples, including both endpoints. Spacing is by row, so no indices are interpolated.
