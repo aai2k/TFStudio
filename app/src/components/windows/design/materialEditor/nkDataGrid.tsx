@@ -1,8 +1,10 @@
 import { useState, type CSSProperties, type RefObject } from 'react';
+import { parseNumberStrict } from '../../../../utils/misc/numberParsing.js';
 import { Spreadsheet, ROW_HEIGHT } from '../../../ui/grid/Spreadsheet.js';
 import { ResizeBar } from '../../../ui/resizeBar.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { ActionButton } from '../../analysis/chrome/controls.js';
+import { MaterialNumber } from './MaterialNumber.js';
 import { materialField, type EditorColors } from './materialEditorUI.js';
 import { cellText, type NkRow } from './nkTable.js';
 import { useNkSheet, type SheetProps } from './useNkSheet.js';
@@ -20,13 +22,13 @@ const strip: CSSProperties = { display: 'flex', alignItems: 'center', flexWrap: 
 function ReduceRows({ sheet, props, close }: { sheet: Sheet; props: Props; close: () => void }) {
     const { c, me, ce } = props;
     const [value, setValue] = useState(String(Math.min(100, sheet.rows.length - 1)));
-    const size = Number(value);
+    const size = parseNumberStrict(value);
     const valid = Number.isInteger(size) && size >= 2 && size < sheet.rows.length;
     const apply = () => { if (valid) { sheet.actions.reduce(size); close(); } };
     return <div style={{ ...strip, padding: 8, background: c.panel, borderRadius: 4 }}>
         <label style={strip}>{me.rowsToKeep}
-            <input autoFocus type="number" min={2} max={sheet.rows.length - 1} value={value}
-                style={{ ...materialField(c), width: 84 }} onChange={e => setValue(e.target.value)}
+            <MaterialNumber c={c} label={me.rowsToKeep} autoFocus integer min={2} max={sheet.rows.length - 1}
+                style={{ ...materialField(c), width: 84 }} value={value} onChange={setValue}
                 onKeyDown={e => {
                     if (e.key === 'Enter') { e.preventDefault(); apply(); }
                     if (e.key === 'Escape') { e.stopPropagation(); close(); }

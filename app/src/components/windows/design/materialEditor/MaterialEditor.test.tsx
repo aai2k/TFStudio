@@ -422,6 +422,41 @@ it('keeps Undo and Redo together with space at the end of the toolbar', () => {
     expect(parseFloat(group.style.paddingInlineEnd)).toBeGreaterThan(0);
 });
 
+it('steps Rows to keep with the themed hover arrows and accepts only valid counts', () => {
+    editor(Array.from({ length: 58 }, (_, i) => [400 + i, 1.5, 0]));
+    const { click, rows } = sheet();
+    const field = () => screen.getByLabelText<HTMLInputElement>(me.rowsToKeep);
+    click(me.reduceRows);
+    const count = field();
+    expect(count.type).toBe('text');
+    expect(document.activeElement === count).toBe(true);
+    expect(count.value).toBe('57');
+    fireEvent.keyDown(count, { key: 'ArrowUp' });
+    expect(count.value).toBe('57');
+    fireEvent.mouseEnter(count);
+    const down = screen.getByRole('button', { name: en.numberField.stepDown });
+    fireEvent.pointerDown(down, { button: 0 });
+    fireEvent.pointerUp(down);
+    expect(count.value).toBe('56');
+    fireEvent.wheel(count, { deltaY: 100, ctrlKey: true });
+    expect(count.value).toBe('55');
+    fireEvent.change(count, { target: { value: '2' } });
+    fireEvent.keyDown(count, { key: 'ArrowDown' });
+    expect(count.value).toBe('2');
+    fireEvent.keyDown(count, { key: 'Escape' });
+    expect(screen.queryByLabelText(me.rowsToKeep)).toBeNull();
+    expect(rows()).toHaveLength(58);
+    click(me.reduceRows);
+    for (const value of ['', '1', '3.5', '58']) {
+        fireEvent.change(field(), { target: { value } });
+        fireEvent.keyDown(field(), { key: 'Enter' });
+        expect(rows()).toHaveLength(58);
+    }
+    fireEvent.change(field(), { target: { value: '10' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(rows()).toHaveLength(10);
+});
+
 it('keeps keyboard undo in the table after toolbar edits, undo and redo', () => {
     editor([[400, 1.53, 0.01], [600, 1.51, 0.02], [800, 1.5, 0.03]]);
     const { click, rows, shell } = sheet();
