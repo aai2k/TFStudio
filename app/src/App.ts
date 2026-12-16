@@ -26,6 +26,7 @@ import { useProjectTree } from './hooks/useProjectTree.js';
 import { useWelcomeAndTutorials } from './hooks/useWelcomeAndTutorials.js';
 import { useAppDialogs } from './hooks/useAppDialogs.js';
 import { useAppCommands } from './hooks/useAppCommands.js';
+import { useNativeContextMenu } from './components/ui/nativeContextMenu.js';
 import { LiveBridgeHost, startInteractive } from './components/live/LiveBridgeHost.js';
 import type { InputDialog } from './components/dialogs/InputDialog.js';
 
@@ -33,6 +34,7 @@ declare const React: typeof import('react');
 const { createElement: h, useState, useEffect, useRef } = React;
 
 export const App = () => {
+    useNativeContextMenu(document);
     const [inputDialog, setInputDialog] = useState<Parameters<typeof InputDialog>[0]['inputDialog']>(null);
     const {
         notices: messageNotifications, notify: setMessageNotification, dismiss: dismissMessage,

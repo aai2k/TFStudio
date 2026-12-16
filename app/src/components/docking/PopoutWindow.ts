@@ -16,6 +16,7 @@
 
 import { holdKeys, useAppHeld } from '../live/appHold.js';
 import { useRefinementF5, WindowShortcutHost } from './windowShortcuts.js';
+import { useNativeContextMenu } from '../ui/nativeContextMenu.js';
 
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
@@ -106,13 +107,37 @@ function revealAfterPaint(container: HTMLDivElement | null) {
     return () => cancelAnimationFrame(frame);
 }
 
+function linkWindowLifetime(win: ChildWindow, onClose?: () => void) {
+    // The user closing the OS window closes the tool, and closing the main
+    // window has to take its floats with it or they outlive the app.
+    const closed = () => onClose?.();
+    win.addEventListener('beforeunload', closed);
+    const closeOnExit = () => { try { win.close(); } catch (_) {} };
+    window.addEventListener('beforeunload', closeOnExit);
+
+    return () => {
+        win.removeEventListener('beforeunload', closed);
+        window.removeEventListener('beforeunload', closeOnExit);
+        // Closing the page does not end the OS window in every host: here it is a window of the
+        // desktop that outlives its page as a blank frame, so the host is asked to close it too.
+        try { win.electronAPI?.windowControl?.('close'); } catch (_) {}
+        try { win.close(); } catch (_) {}
+    };
+}
+
+function usePopoutInput(container: HTMLDivElement | null) {
+    const shortcuts = React.useContext(WindowShortcutHost);
+    const view = container?.ownerDocument.defaultView ?? null;
+    useRefinementF5(view, shortcuts?.dispatch);
+    useNativeContextMenu(view?.document);
+    return { view, shortcuts };
+}
+
 export function PopoutWindow({ id, title, bounds, background, onClose, onWindowReady, children }: { id: string; title: string; bounds?: { width?: number; height?: number; left?: number; top?: number } | null; background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => void; children?: ReactNode | ((win: ChildWindow | null) => ReactNode) }) {
     const [container, setContainer] = useState<HTMLDivElement | null>(null);
     const winRef = useRef<ChildWindow | null>(null);
     const held = useAppHeld();
-    const shortcuts = React.useContext(WindowShortcutHost);
-    const view = container?.ownerDocument.defaultView ?? null;
-    useRefinementF5(view, shortcuts?.dispatch);
+    const { view, shortcuts } = usePopoutInput(container);
 
     useEffect(() => {
         const b = bounds || {};
@@ -146,21 +171,10 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         setContainer(mount);
         onWindowReady?.(win);
 
-        // The user closing the OS window closes the tool, and closing the main
-        // window has to take its floats with it or they outlive the app.
-        const closed = () => onClose?.();
-        win.addEventListener('beforeunload', closed);
-        const closeOnExit = () => { try { win.close(); } catch (_) {} };
-        window.addEventListener('beforeunload', closeOnExit);
-
+        const close = linkWindowLifetime(win, onClose);
         return () => {
             palette.disconnect();
-            win.removeEventListener('beforeunload', closed);
-            window.removeEventListener('beforeunload', closeOnExit);
-            // Closing the page does not end the OS window in every host: here it is a window of the
-            // desktop that outlives its page as a blank frame, so the host is asked to close it too.
-            try { win.electronAPI?.windowControl?.('close'); } catch (_) {}
-            try { win.close(); } catch (_) {}
+            close();
             winRef.current = null;
         };
         // Opening is a one-shot: a later title or bounds change must not reopen
