@@ -65,9 +65,10 @@ function SheetTools({ sheet, props }: { sheet: Sheet; props: Props }) {
             {!!rows.length && <ActionButton c={c} onClick={actions.zeroK} label="k = 0" title={me.zeroK}/>}
             {rows.length > 2 && <ActionButton c={c} onClick={() => setReducing(!reducing)} label={me.reduceRows}/>}
             <ActionButton c={c} onClick={actions.deleteRows} disabled={!sel.focusCell} label={ce.deleteRows}/>
-            <span style={{ flex: 1 }}/>
-            <ActionButton c={c} onClick={actions.undo} disabled={!sheet.canUndo} label={ce.undo}/>
-            <ActionButton c={c} onClick={actions.redo} disabled={!sheet.canRedo} label={ce.redo}/>
+            <div style={{ display: 'flex', gap: 5, marginInlineStart: 'auto', paddingInlineEnd: 8 }}>
+                <ActionButton c={c} onClick={actions.undo} disabled={!sheet.canUndo} label={ce.undo}/>
+                <ActionButton c={c} onClick={actions.redo} disabled={!sheet.canRedo} label={ce.redo}/>
+            </div>
         </div>
         {reducing && rows.length > 2 && <ReduceRows sheet={sheet} props={props} close={() => setReducing(false)}/>}
         <small style={{ color: c.textDim }}>{rows.length ? (multiple ? me.fillSelectionHint : me.selectCellsHint) : me.noRows}</small>

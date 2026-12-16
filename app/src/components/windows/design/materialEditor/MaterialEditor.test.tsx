@@ -252,6 +252,14 @@ function sheet() {
     return { header, table, shell, rows, click };
 }
 
+it('keeps Undo and Redo together with space at the end of the toolbar', () => {
+    editor();
+    const group = screen.getByRole('button', { name: en.curveEditor.undo }).parentElement!;
+    expect(within(group).getByRole('button', { name: en.curveEditor.redo })).toBeTruthy();
+    expect(group.style.flexWrap).not.toBe('wrap');
+    expect(parseFloat(group.style.paddingInlineEnd)).toBeGreaterThan(0);
+});
+
 it('fills all 1000 k cells, undoes the change, then keeps 100 original samples on save', () => {
     const tabData = Array.from({ length: 1000 }, (_, i) => [400 + i, 1.53 - i / 10000, 0.001 + i / 10000]);
     const test = { ...source, tabData, lambdaMax: 1.399 };
