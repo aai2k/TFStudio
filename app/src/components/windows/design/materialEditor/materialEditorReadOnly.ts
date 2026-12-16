@@ -121,6 +121,9 @@ const NK_ROW_HEIGHT = 18;
 function NkTable({ title, rows, c, units, wrapStyle, fill }: TableOptions & { title: string; rows: number[][] }) {
     const { paneRef, onScroll, first, end } = useVirtualRows(rows.length, NK_ROW_HEIGHT);
     const cell = { padding: '0 8px', height: NK_ROW_HEIGHT, whiteSpace: 'nowrap' };
+    const rowStyle = { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' };
+    // Reserve the same gutter on both sections so the headings line up with the values.
+    const section = { display: 'block', overflowX: 'hidden', scrollbarGutter: 'stable' } as const;
     return h('div', {
         style: {
             flexShrink: 0, borderTop: `1px solid ${c.border}`, padding: '8px 12px 4px',
@@ -128,23 +131,22 @@ function NkTable({ title, rows, c, units, wrapStyle, fill }: TableOptions & { ti
         },
     },
         h('div', { style: { fontSize: 10, color: c.textDim, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 } }, title),
-        h('div', {
-            ref: paneRef, onScroll,
-            style: { ...(fill ? { flex: 1, minHeight: 0 } : { maxHeight: 150 }), overflowY: 'auto', border: `1px solid ${c.border}`, borderRadius: 4 },
-        },
-            h('table', { style: { width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: 11, fontFamily: 'monospace' } },
-                h('thead', null, h('tr', { style: { position: 'sticky', top: 0, backgroundColor: c.panel } },
-                    [`λ (${units.nm})`, 'n', 'k'].map((hd, i) =>
-                        h('th', { key: i, style: { textAlign: i === 0 ? 'left' : 'right', padding: '3px 8px', color: c.textDim, borderBottom: `1px solid ${c.border}`, fontWeight: 600 } }, hd))
-                )),
-                h('tbody', null, virtualBody(rows, { first, end }, NK_ROW_HEIGHT, 3, (row, i) =>
-                    h('tr', { key: i },
+        h('table', { style: {
+            display: 'flex', flexDirection: 'column', overflow: 'hidden', border: `1px solid ${c.border}`, borderRadius: 4,
+            fontSize: 11, fontFamily: 'monospace', ...(fill ? { flex: 1, minHeight: 0 } : { maxHeight: 150 }),
+        } },
+            h('thead', { style: { ...section, flexShrink: 0, overflowY: 'hidden', backgroundColor: c.panel, borderBottom: `1px solid ${c.border}` } },
+                h('tr', { style: rowStyle }, [`λ (${units.nm})`, 'n', 'k'].map((hd, i) =>
+                    h('th', { key: i, style: { textAlign: i === 0 ? 'left' : 'right', padding: '3px 8px', color: c.textDim, fontWeight: 600 } }, hd)))
+            ),
+            h('tbody', { ref: paneRef, onScroll, style: { ...section, overflowY: 'auto', minHeight: 0 } },
+                virtualBody(rows, { first, end }, NK_ROW_HEIGHT, 3, (row, i) =>
+                    h('tr', { key: i, style: rowStyle },
                         h('td', { style: { ...cell, color: c.text } }, (+row[0]!).toFixed(1)),
                         h('td', { style: { ...cell, textAlign: 'right', color: c.text } }, formatN(+row[1]!)),
                         h('td', { style: { ...cell, textAlign: 'right', color: c.textDim } }, formatK(+(row[2] || 0)))
                     )
                 ))
-            )
         )
     );
 }

@@ -230,6 +230,19 @@ it('duplicates and deletes the chosen row without discarding another draft', () 
     expect(materials.Test_glass?.name).toBe('Test glass (2)');
 });
 
+it('scrolls the read-only rows below a fixed, aligned header', () => {
+    editor();
+    fireEvent.click(screen.getByText('BK7 (Schott)'));
+    const table = screen.getByRole<HTMLTableElement>('table');
+    const body = table.tBodies[0]!;
+    expect(body.style.overflowY).toBe('auto');
+    expect(table.tHead!.style.scrollbarGutter).toBe(body.style.scrollbarGutter);
+    body.scrollTop = 90 * 18;
+    fireEvent.scroll(body);
+    expect(body.rows[0]!.getAttribute('aria-hidden')).toBe('true');
+    expect(within(table.tHead!).getAllByRole('columnheader')).toHaveLength(3);
+});
+
 it('offers Copy to and Extrapolate on a built-in without exposing write actions', () => {
     editor();
     fireEvent.contextMenu(screen.getByText('BK7 (Schott)'));
