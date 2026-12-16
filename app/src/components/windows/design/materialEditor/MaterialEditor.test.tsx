@@ -26,8 +26,9 @@ afterEach(() => {
     initCatalogs();
 });
 
-function editor() {
-    initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: { test: structuredClone(source) } } });
+function editor(tabData = source.tabData) {
+    const test = structuredClone({ ...source, tabData });
+    initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: { test } } });
     render(<MaterialEditor c={getPalette()} t={en} />);
     fireEvent.click(screen.getByText(source.name));
 }
@@ -342,7 +343,11 @@ function sheet() {
     const table = header.closest('table')!;
     const shell = table.parentElement!.parentElement!;
     const rows = () => materialEditorSession.peek(null).editDraft!.rows;
-    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const click = (name: string) => {
+        const button = screen.getByRole('button', { name });
+        button.focus();
+        fireEvent.click(button);
+    };
     const paste = (text: string) => fireEvent.paste(shell, { clipboardData: { getData: () => text } });
     const select = (row: number, column: number, ctrlKey = false) => {
         fireEvent.mouseDown(table.tBodies[0]!.rows[row]!.cells[column + 1]!, { button: 0, ctrlKey });
@@ -415,6 +420,32 @@ it('keeps Undo and Redo together with space at the end of the toolbar', () => {
     expect(within(group).getByRole('button', { name: en.curveEditor.redo })).toBeTruthy();
     expect(group.style.flexWrap).not.toBe('wrap');
     expect(parseFloat(group.style.paddingInlineEnd)).toBeGreaterThan(0);
+});
+
+it('keeps keyboard undo in the table after toolbar edits, undo and redo', () => {
+    editor([[400, 1.53, 0.01], [600, 1.51, 0.02], [800, 1.5, 0.03]]);
+    const { click, rows, shell } = sheet();
+    const shortcut = (key: string) => {
+        expect(document.activeElement === shell).toBe(true);
+        expect(fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true })).toBe(false);
+    };
+    const original = rows();
+    click('k = 0');
+    expect(rows().every(r => r.k === '0')).toBe(true);
+    shortcut('z');
+    expect(rows()).toEqual(original);
+    click(me.reduceRows);
+    click(me.reduce);
+    expect(rows()).toHaveLength(2);
+    shortcut('z');
+    expect(rows()).toEqual(original);
+    click(en.curveEditor.redo);
+    shortcut('z');
+    expect(rows()).toEqual(original);
+    shortcut('y');
+    click(en.curveEditor.undo);
+    shortcut('y');
+    expect(rows()).toHaveLength(2);
 });
 
 it('fills all 1000 k cells, undoes the change, then keeps 100 original samples on save', () => {

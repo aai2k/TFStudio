@@ -87,7 +87,9 @@ function useClipboard(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => n
 function rowActions(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => number) {
     const { rows, edit } = sheet;
     const selectedRows = () => new Set(grid.selectedCells(selected(sel)).map(cell => cell.rowIdx));
-    const reset = (change: () => void) => { sel.clearCells(); change(); };
+    // Keep the next undo shortcut in this table even if the clicked button disappears.
+    const focus = () => sel.tableRef.current?.focus({ preventScroll: true });
+    const reset = (change: () => void) => { sel.clearCells(); change(); focus(); };
     function remove(indices = selectedRows()) {
         if (indices.size) reset(() => edit(all => all.filter((_, i) => !indices.has(i))));
     }
@@ -101,12 +103,15 @@ function rowActions(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => num
     const append = () => edit(all => [...all, addedRow(all, grid, nextKey())]);
     return {
         ...spreadsheetNavigation(sel, grid.columns, rows.length, append),
-        add: () => { append(); sel.place(rows.length, 'lam'); sel.tableRef.current?.focus(); },
+        add: () => { append(); sel.place(rows.length, 'lam'); focus(); },
         deleteRows: () => remove(), deleteOne: (i: number) => remove(new Set([i])), insertRows,
         undo: () => reset(sheet.undo), redo: () => reset(sheet.redo),
         reduce: (size: number) => reset(() => edit(all => reduceRows(all, size))),
         sort: () => reset(() => edit(all => [...all].sort((a, b) => parseNumberStrict(a.lam) - parseNumberStrict(b.lam)))),
-        zeroK: () => edit(all => all.every(row => row.k === '0') ? all : all.map(row => ({ ...row, k: '0' }))),
+        zeroK: () => {
+            edit(all => all.every(row => row.k === '0') ? all : all.map(row => ({ ...row, k: '0' })));
+            focus();
+        },
     };
 }
 
