@@ -30,7 +30,7 @@ type Labels = ReturnType<typeof editorLabels>;
 type Colors = ComponentProps<typeof ActionButton>['c'] & Parameters<typeof textInputStyle>[0];
 type Words = typeof en.curveEditor;
 type View = { editor: Editor; labels: Labels; c: Colors; ce: Words; colors: string[] };
-export type ColumnLayout = { adds: boolean; widths: (number | null)[]; minWidth: number };
+type ColumnLayout = import('../../../ui/grid/Spreadsheet.js').ColumnLayout & { adds: boolean };
 
 const { createElement: h, useEffect, useState } = React;
 
@@ -84,21 +84,6 @@ export function columnLayout(table: Table, labels: Labels, ce: Words): ColumnLay
         widths: [ROW_NUMBER_WIDTH, X_WIDTH, ...values.map(() => null), ...(adds ? [addWidth] : [])],
         minWidth: ROW_NUMBER_WIDTH + X_WIDTH + values.reduce((sum, width) => sum + width, 0) + addWidth,
     };
-}
-
-/**
- * Where column `index` of `layout.widths` lies across a table `tableWidth` px
- * wide, as { left, right } in px: the value columns share what the columns of
- * fixed width leave, equally, as a fixed table layout divides it.
- */
-export function columnSpan(layout: ColumnLayout, index: number, tableWidth: number) {
-    const fixed = layout.widths.reduce<number>((sum, width) => sum + (width || 0), 0);
-    const shared = layout.widths.filter(width => !width).length;
-    const share = shared ? Math.max(0, tableWidth - fixed) / shared : 0;
-    const widthAt = (at: number) => layout.widths[at] || share;
-    let left = 0;
-    for (let at = 0; at < index; at++) left += widthAt(at);
-    return { left, right: left + widthAt(index) };
 }
 
 // A press on a control belongs to the control and does not select the column.

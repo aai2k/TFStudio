@@ -8,33 +8,31 @@
  * The editor opens as a modal over the window that asked for it, so all of it
  * is component state and goes when the editor closes.
  */
-import { fillSource } from '../../../ui/grid/gridFill.js';
-import { navigationTarget } from '../../../ui/grid/gridModel.js';
-import { useFillDrag } from '../../../ui/grid/useFillDrag.js';
+import { useSpreadsheetFill } from '../../../ui/grid/useSpreadsheetFill.js';
 import { useGridSelection } from '../../../ui/grid/useGridSelection.js';
-import { columnKeys, gridFor } from './curveTable.js';
+import { columnKeys, gridFor, insertRows } from './curveTable.js';
 import {
     clearSelected, commitCellEdit, copyCells, cutCells, deleteSelectedRows, fillDragLabel, fillDragged,
-    insertRowsAbove, navigateFrom, pasteCells, selectAllCells, selectColumn, selectRow, startCellEdit,
+    insertRowsAbove, pasteCells, startCellEdit,
 } from './editorActions.js';
-import { editorKeyDown } from './editorKeys.js';
-import { commitTable, redoTable, startHistory, undoTable } from './history.js';
+import { spreadsheetKeys, spreadsheetNavigation } from '../../../ui/grid/spreadsheetKeys.js';
+import type { EditCell } from '../../../ui/grid/Spreadsheet.js';
+import { commitTable, redoTable, startHistory, undoTable } from '../../../ui/grid/history.js';
 import {
     applyTable, changeSelected, dragPoint, fillSelected, importFile, resampleAll, smoothSelected, type ApplyCurve,
 } from './toolActions.js';
 import type { Editor } from './editorActions.js';
 import type { Table } from './curveTable.js';
-import type { History } from './history.js';
+import type { History } from '../../../ui/grid/history.js';
 import type { Dispatch, SetStateAction } from 'react';
 import type en from '../../../../constants/locales/en.js';
 
 declare const React: typeof import('react');
-type EditCell = { rowIdx: number; colKey: string; typed: boolean; initValue: string };
 type Tools = { fill: { mode: string; value: number | null; first: number | null; step: number | null; last: number | null }; change: { mode: string; percent: number | null; a: number | null; b: number | null }; step: number; smooth: { window: number; order: number } };
 type ToolEditor = Editor & { tools: Tools };
-type KeyEvent = Parameters<typeof editorKeyDown>[1];
+type KeyEvent = Parameters<ReturnType<typeof spreadsheetKeys>>[0];
 
-const { useState, useRef, useCallback, useMemo } = React;
+const { useState, useRef, useCallback } = React;
 
 // What the tool panels start with: blank numbers to fill and change by, a step
 // of one unit of the wavelength column, and the 5-point quadratic smoothing of
@@ -57,14 +55,12 @@ function tableActions(ed: ToolEditor, setHistory: Dispatch<SetStateAction<Histor
         paste: () => pasteCells(ed),
         insertRows: () => insertRowsAbove(ed),
         deleteRows: () => deleteSelectedRows(ed),
-        selectAll: () => selectAllCells(ed),
-        selectColumn: (colKey: string) => selectColumn(ed, colKey),
-        selectRow: (rowIdx: number, shift: boolean) => selectRow(ed, rowIdx, shift),
+        ...spreadsheetNavigation(ed.sel, columnKeys(ed.table), ed.table.rows.length,
+            () => ed.edit(table => insertRows(table, table.rows.length, 1))),
         startEdit: (rowIdx: number, colKey: string, initChar: string | null) => startCellEdit(ed, rowIdx, colKey, initChar),
         commitEdit: (rowIdx: number, colKey: string, draft: string) => commitCellEdit(ed, rowIdx, colKey, draft),
         // Escape closes the cell's editor and gives the keys back to the table.
         cancelEdit: () => { setEditCell(null); ed.sel.tableRef.current?.focus(); },
-        navigate: (rowIdx: number, colKey: string, direction: string) => navigateFrom(ed, rowIdx, colKey, direction),
         fill: () => fillSelected(ed),
         change: () => changeSelected(ed),
         resample: () => resampleAll(ed),
@@ -72,18 +68,6 @@ function tableActions(ed: ToolEditor, setHistory: Dispatch<SetStateAction<Histor
         importFile: () => importFile(ed),
         dragPoint: (meta: { opId: string }, result: { y0: number }) => dragPoint(ed, meta, result),
     };
-}
-
-function keyHandler(ed: ToolEditor, actions: ReturnType<typeof tableActions>, editCell: EditCell | null) {
-    const keys = columnKeys(ed.table);
-    const rowCount = ed.table.rows.length;
-    return (event: KeyEvent) => editorKeyDown({
-        editCell, focusCell: ed.sel.focusCell, rowCount, range: ed.sel.range,
-        stepFrom: (rowIdx, colKey, direction) =>
-            navigationTarget({ rowCount, columnsOf: () => keys }, rowIdx, colKey, direction) as ReturnType<Parameters<typeof editorKeyDown>[0]['stepFrom']>,
-        extendTo: ed.sel.extendTo, focusAt: ed.sel.focusAt, collapseRange: ed.sel.collapseRange,
-        navigate: actions.navigate, startEdit: actions.startEdit, actions,
-    }, event);
 }
 
 // Escape on the table closes an open tool panel before it collapses the
@@ -118,13 +102,9 @@ function useYRange() {
 // the pointer shows while it is dragged.
 function useFillHandle(ed: ToolEditor) {
     const { table, sel } = ed;
-    const grid = gridFor(table);
-    const rowCount = table.rows.length;
-    const source = useMemo(
-        () => fillSource(grid, { range: sel.range, extraCells: sel.extraCells, focus: sel.focusCell }, rowCount),
-        [grid, sel.range, sel.extraCells, sel.focusCell, rowCount]);
-    const { drag, begin } = useFillDrag({ source, onFill: (from, reach, ctrl) => fillDragged(ed, from, reach, ctrl) });
-    return { source, drag, begin, label: fillDragLabel(ed, drag) };
+    const fill = useSpreadsheetFill(gridFor(table), sel, table.rows.length,
+        (from, reach, ctrl) => fillDragged(ed, from, reach, ctrl));
+    return { ...fill, label: fillDragLabel(ed, fill.drag) };
 }
 
 /**
@@ -165,7 +145,7 @@ export function useCurveEditor({ initialTable, onApply, ce }: { initialTable: Ta
         table, sel, fill, editCell, status, tools, setTools, panel, setPanel,
         dragOn, setDragOn, sizes, setSizes, rebuild, setRebuild, ...yAxis,
         canUndo: history.past.length > 0, canRedo: history.future.length > 0,
-        actions, edit, onKeyDown: withPanelEscape(keyHandler(ed, actions, editCell), closePanel),
+        actions, edit, onKeyDown: withPanelEscape(spreadsheetKeys(sel, columnKeys(table), table.rows.length, editCell, actions), closePanel),
         apply: () => applyTable(ed, onApply, { rebuild }),
     };
 }

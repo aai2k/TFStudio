@@ -1,9 +1,9 @@
 /**
- * The curve editor table's keys. Moving the selection is the shared grid's
+ * Spreadsheet keys. Moving the selection is the shared grid's
  * (ui/grid/gridKeys.js); the rest is a spreadsheet's:
  *
  *   Enter, F2         type into the focused cell; a typed character does too
- *   Delete            delete the rows of the selected cells
+ *   Delete            editor's delete action (Ctrl+Delete removes rows)
  *   Backspace         empty the selected cells
  *   Insert            insert rows above the selection
  *   Ctrl+C, X, V      copy, cut, paste
@@ -14,20 +14,21 @@
  * Chords are read by the character the layout gives, so they work on a
  * Cyrillic keyboard and with Caps Lock on (utils/misc/keyChords.ts).
  */
-import { ctrlChordChar } from '../../../../utils/misc/keyChords.ts';
+import { ctrlChordChar } from '../../../utils/misc/keyChords.ts';
 import {
     beginEdit, collapseRange, isPrintableEditKey, isTextControl, moveHorizontal, moveTab, moveVertical,
-} from '../../../ui/grid/gridKeys.js';
-import { X_KEY } from './curveTable.js';
-import type { KeyChordEvent } from '../../../../utils/misc/keyChords.ts';
+} from './gridKeys.js';
+import { navigationTarget } from './gridModel.js';
+import type { useGridSelection } from './useGridSelection.js';
+import type { KeyChordEvent } from '../../../utils/misc/keyChords.ts';
 type Event = KeyChordEvent & Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey' | 'target' | 'preventDefault'>;
-type ActionName = 'deleteRows' | 'clear' | 'insertRows' | 'copy' | 'cut' | 'paste' | 'undo' | 'redo' | 'selectAll';
+type ActionName = 'deleteSelection' | 'deleteRows' | 'clear' | 'insertRows' | 'copy' | 'cut' | 'paste' | 'undo' | 'redo' | 'selectAll';
 type GridContext = Parameters<typeof moveVertical>[0];
 type Context = Omit<GridContext, 'event' | 'rowIdx' | 'colKey' | 'stepTarget' | 'startEdit'> & {
-    editCell: unknown; focusCell: { rowIdx: number; colKey: string } | null;
+    firstColumn: string; editCell: unknown; focusCell: { rowIdx: number; colKey: string } | null;
     stepFrom: (rowIdx: number, colKey: string, direction: string) => ReturnType<GridContext['stepTarget']>;
     startEdit: (rowIdx: number, colKey: string, value: string | null) => void;
-    actions: Record<ActionName, () => void>;
+    actions: Partial<Record<ActionName, () => void>>;
 };
 type KeyContext = Context & GridContext & { event: Event };
 
@@ -40,8 +41,10 @@ export function editorCombo(event: Event) {
 }
 
 const run = (name: ActionName) => (ctx: KeyContext) => {
+    const action = ctx.actions[name];
+    if (!action) return; // A native clipboard event can handle copy, cut or paste.
     ctx.event.preventDefault();
-    ctx.actions[name]();
+    action();
 };
 
 const EDITOR_KEYS: Record<string, (ctx: KeyContext) => void> = {
@@ -52,7 +55,8 @@ const EDITOR_KEYS: Record<string, (ctx: KeyContext) => void> = {
     Tab: moveTab,
     Enter: beginEdit,
     Escape: collapseRange,
-    Delete: run('deleteRows'),
+    Delete: ctx => run(ctx.actions.deleteSelection && !ctx.event.ctrlKey && !ctx.event.metaKey
+        ? 'deleteSelection' : 'deleteRows')(ctx),
     Backspace: run('clear'),
     Insert: run('insertRows'),
     'Ctrl+c': run('copy'),
@@ -73,10 +77,10 @@ const EDITOR_KEYS: Record<string, (ctx: KeyContext) => void> = {
  * cell's editor or another field belong to it, and so do keys on a button in
  * the heading: Enter on + Column adds a column rather than opening a cell.
  */
-export function editorKeyDown(ctx: Context, event: Event) {
+function editorKeyDown(ctx: Context, event: Event) {
     if (ctx.editCell || isTextControl(event.target) || (event.target as Element | null)?.tagName === 'BUTTON') return;
     const rowIdx = ctx.focusCell?.rowIdx ?? 0;
-    const colKey = ctx.focusCell?.colKey ?? X_KEY;
+    const colKey = ctx.focusCell?.colKey ?? ctx.firstColumn;
     const keyCtx: KeyContext = { ...ctx, event, rowIdx, colKey, stepTarget: direction => ctx.stepFrom(rowIdx, colKey, direction) };
     const action = EDITOR_KEYS[editorCombo(event)];
     if (action) action(keyCtx);
@@ -84,4 +88,40 @@ export function editorKeyDown(ctx: Context, event: Event) {
         event.preventDefault();
         ctx.startEdit(rowIdx, colKey, event.key);
     }
+}
+
+type Selection = ReturnType<typeof useGridSelection>;
+type Actions = Context['actions'] & Pick<Context, 'startEdit' | 'navigate'>;
+
+export function spreadsheetKeys(sel: Selection, columns: string[], rowCount: number, editCell: unknown, actions: Actions) {
+    return (event: Event) => editorKeyDown({
+        editCell, focusCell: sel.focusCell, rowCount, range: sel.range, firstColumn: columns[0]!,
+        stepFrom: (rowIdx, colKey, direction) =>
+            navigationTarget({ rowCount, columnsOf: () => columns }, rowIdx, colKey, direction) as ReturnType<Context['stepFrom']>,
+        extendTo: sel.extendTo, focusAt: sel.focusAt, collapseRange: sel.collapseRange,
+        navigate: actions.navigate, startEdit: actions.startEdit, actions,
+    }, event);
+}
+
+export function spreadsheetNavigation(sel: Selection, columns: string[], rowCount: number, append: () => void) {
+    const first = columns[0]!, last = columns[columns.length - 1]!;
+    function selectRows(from: number, to: number) {
+        sel.selectRange({ rowIdx: from, colKey: first }, { rowIdx: to, colKey: last });
+    }
+    function navigate(row: number, col: string, direction: string) {
+        const target = navigationTarget({ rowCount, columnsOf: () => columns }, row, col, direction);
+        if (target?.focus) sel.focusAt(target.rowIdx, target.colKey!);
+        else if (target) sel.place(target.rowIdx, target.colKey!);
+        else if (direction === 'down' && row === rowCount - 1) {
+            append();
+            sel.place(rowCount, col);
+        }
+        sel.tableRef.current?.focus();
+    }
+    return {
+        navigate,
+        selectAll: () => selectRows(rowCount - 1, 0),
+        selectColumn: (colKey: string) => sel.selectRange({ rowIdx: rowCount - 1, colKey }, { rowIdx: 0, colKey }),
+        selectRow: (row: number, shift: boolean) => selectRows(shift && sel.anchorCell ? sel.anchorCell.rowIdx : row, row),
+    };
 }

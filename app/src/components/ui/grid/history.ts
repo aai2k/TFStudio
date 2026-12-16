@@ -1,5 +1,5 @@
 /**
- * Undo and redo over the tables a curve editor has held. Every edit commits
+ * Undo and redo over spreadsheet edits. Every edit commits
  * the table it produced; undo steps back one commit and redo forward again,
  * until a new edit drops whatever was ahead.
  */

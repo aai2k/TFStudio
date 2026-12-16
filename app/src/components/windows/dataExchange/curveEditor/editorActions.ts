@@ -13,9 +13,9 @@
  */
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
 import { continuedCells, filledRows } from '../../../ui/grid/gridFill.js';
-import { navigationTarget } from '../../../ui/grid/gridModel.js';
+import type { EditCell } from '../../../ui/grid/Spreadsheet.js';
 import {
-    X_KEY, cellText, clearCells, columnIndex, columnKeys, deleteRows, gridFor, insertRows, setCells, tidy,
+    X_KEY, cellText, clearCells, columnIndex, deleteRows, gridFor, insertRows, setCells, tidy,
     withRowCount,
 } from './curveTable.js';
 import { pasteIntoTable, readPastedText } from './tableText.js';
@@ -25,7 +25,6 @@ import type { Reach } from '../../../ui/grid/gridFill.js';
 import type { useGridSelection } from '../../../ui/grid/useGridSelection.js';
 import type en from '../../../../constants/locales/en.js';
 
-type EditCell = { rowIdx: number; colKey: string; typed: boolean; initValue: string };
 export type Editor = { table: Table; edit: (fn: (table: Table) => Table) => void; sel: ReturnType<typeof useGridSelection>; setEditCell: (cell: EditCell | null) => void; notify: (tone: string, text: string) => void; ce: typeof en.curveEditor; clipboard?: Clipboard };
 
 /** The selected cells in table order, or the focused one alone. */
@@ -60,26 +59,6 @@ export function startCellEdit(ed: Editor, rowIdx: number, colKey: string, initCh
 export function commitCellEdit(ed: Editor, rowIdx: number, colKey: string, draft: string) {
     ed.setEditCell(null);
     typeIntoCell(ed, rowIdx, colKey, draft);
-}
-
-/**
- * The move an arrow, Tab or Enter makes from a cell. Enter or the down arrow
- * from a cell being typed into on the last row adds a row below it, so a
- * curve can be typed in one column without reaching for the mouse. The cell's
- * editor is gone by then, and the keys go back to the table: typing goes on in
- * the next cell after Tab as after Enter.
- */
-export function navigateFrom(ed: Editor, rowIdx: number, colKey: string, direction: string) {
-    const keys = columnKeys(ed.table);
-    const target = navigationTarget(
-        { rowCount: ed.table.rows.length, columnsOf: () => keys }, rowIdx, colKey, direction);
-    if (target?.focus) ed.sel.focusAt(target.rowIdx, target.colKey!);
-    else if (target) ed.sel.place(target.rowIdx, target.colKey!);
-    else if (direction === 'down' && rowIdx === ed.table.rows.length - 1) {
-        ed.edit(table => insertRows(table, table.rows.length, 1));
-        ed.sel.place(rowIdx + 1, colKey);
-    }
-    ed.sel.tableRef.current?.focus();
 }
 
 const textOfCell = (row: number[] | undefined, colKey: string) => cellText(row![columnIndex(colKey)]!);
@@ -141,28 +120,6 @@ export function deleteSelectedRows(ed: Editor) {
     if (!rows.length) return;
     ed.edit(table => deleteRows(table, rows));
     ed.sel.clearCells();
-}
-
-function lastCell(ed: Editor) {
-    const keys = columnKeys(ed.table);
-    return { rowIdx: ed.table.rows.length - 1, colKey: keys[keys.length - 1]! };
-}
-
-export function selectAllCells(ed: Editor) {
-    const last = lastCell(ed);
-    if (last.rowIdx >= 0) ed.sel.selectRange({ rowIdx: 0, colKey: X_KEY }, last);
-}
-
-/** A click on a column's header selects the column. */
-export function selectColumn(ed: Editor, colKey: string) {
-    const last = ed.table.rows.length - 1;
-    if (last >= 0) ed.sel.selectRange({ rowIdx: 0, colKey }, { rowIdx: last, colKey });
-}
-
-/** A click on a row's number selects the row; with Shift, the rows from the anchor's. */
-export function selectRow(ed: Editor, rowIdx: number, shift: boolean) {
-    const from = shift && ed.sel.anchorCell ? ed.sel.anchorCell.rowIdx : rowIdx;
-    ed.sel.selectRange({ rowIdx: from, colKey: X_KEY }, { ...lastCell(ed), rowIdx });
 }
 
 // The cells a fill handle dragged from `source` to `reach` writes, by the
