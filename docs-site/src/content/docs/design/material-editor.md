@@ -31,6 +31,8 @@ The wavelength stays the same when you switch materials or compare authors on re
 
 **Add** puts a material into one of your catalogs: **Blank material**, **From refractiveindex.info**, or **From TFCalc, Macleod or OptiLayer files**. A blank material goes into the selected catalog when it is yours, otherwise into your only catalog, one you pick, or a new **My catalog**. Its ID is made from the name at the first save and never changes, since designs refer to it. **Copy to my catalog** makes an editable copy of any material.
 
+Click **⋯** on a material or right-click its row. **Duplicate** makes a copy in the same catalog. **Copy to…** lets you choose or create a catalog. **Extrapolate…** opens the range preview. Only materials in your own catalogs offer **Duplicate** and **Delete**.
+
 A material has two pages. **n & k** takes a data type:
 
 1. **Tabular**: a $\lambda$, $n$, $k$ table, typed or pasted from a spreadsheet, with a rule for the wavelengths between points ([below](#between-the-table-points)).

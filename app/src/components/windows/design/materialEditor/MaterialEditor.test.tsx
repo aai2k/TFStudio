@@ -200,3 +200,37 @@ it('keeps the probe wavelength when switching materials and reopening the optica
     expect(wavelength().value).toBe('1000');
     expect(screen.getByText(me.nkAtOutOfRange)).toBeTruthy();
 });
+
+it('duplicates and deletes the chosen row without discarding another draft', () => {
+    editor();
+    const actions = (name: string) => screen.getByRole('button', { name: me.materialActions(name) });
+    fireEvent.click(actions(source.name));
+    fireEvent.click(screen.getByRole('menuitem', { name: me.duplicateMaterial }));
+    const materials = getCatalog('lab')!.materials;
+    expect(materials.Test_glass).toMatchObject({ name: 'Test glass (2)', tabData: source.tabData });
+    const input = screen.getByPlaceholderText<HTMLInputElement>(me.materialName);
+    expect(input.value).toBe('Test glass (2)');
+    fireEvent.change(input, { target: { value: 'Unsaved name' } });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    for (const left of [2, 1]) {
+        fireEvent.contextMenu(screen.getByText(source.name));
+        fireEvent.click(screen.getByRole('menuitem', { name: me.deleteMaterial }));
+        expect(Object.keys(materials)).toHaveLength(left);
+        expect(screen.getByDisplayValue('Unsaved name')).toBe(input);
+    }
+    confirm.mockRestore();
+    expect(materials.test).toBeUndefined();
+    expect(materials.Test_glass?.name).toBe('Test glass (2)');
+});
+
+it('offers Copy to and Extrapolate on a built-in without exposing write actions', () => {
+    editor();
+    fireEvent.contextMenu(screen.getByText('BK7 (Schott)'));
+    expect(screen.queryByRole('menuitem', { name: me.deleteMaterial })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: me.duplicateMaterial })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: words.action })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: me.copyMaterialTo }));
+    expect(screen.getByRole('button', { name: me.importTargetNew })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Lab.*1/ }));
+    expect(Object.values(getCatalog('lab')!.materials).some(m => m.name === 'BK7 (Schott)')).toBe(true);
+});

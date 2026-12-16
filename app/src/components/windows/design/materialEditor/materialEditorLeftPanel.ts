@@ -9,6 +9,8 @@
  * useMaterialEditor) and reads only the fields it needs.
  */
 
+import { createPortal } from 'react-dom';
+import { ContextMenu } from '../../../ui/ContextMenu.js';
 import { resolveColor } from '../../../../utils/materials/catalogManager.js';
 import { DESIGN_CATALOG_ID } from '../../../../utils/materials/designCatalog.js';
 import { rowButtonStyle, SelectField } from '../../analysis/chrome/controls.js';
@@ -23,7 +25,7 @@ import type { EditorColors } from './materialEditorUI.js';
 import type { Catalog } from '../../../../utils/materials/catalogManager/state.js';
 declare const React: typeof import('react');
 type Material = NonNullable<Parameters<typeof resolveColor>[0]> & { id: string; name?: string; lambdaMin?: number; lambdaMax?: number };
-type State = { c: EditorColors & { hover: string }; me: typeof en.materialEditor; units: typeof en.units; currentCatalog: Catalog | null;
+type State = { c: EditorColors & { hover: string; error: string }; me: typeof en.materialEditor; units: typeof en.units; currentCatalog: Catalog | null;
     isUserCatalog: boolean; importing: boolean; catFilter: string; browseCatalogs: Catalog[]; query: string; setQuery: (query: string) => void;
     results: { catalogId: string; catalogName: string; material: Material; selectionId?: string }[]; editDraft: MaterialDraft | null; selectedId: string | null;
     menuOpen: boolean; addMenuOpen: boolean; setMenuOpen: Dispatch<SetStateAction<boolean>>; setAddMenuOpen: Dispatch<SetStateAction<boolean>>;
@@ -31,6 +33,7 @@ type State = { c: EditorColors & { hover: string }; me: typeof en.materialEditor
     notification: { type: string; msg: string } | null; setShowRii: (show: boolean) => void; handleCatalogChange: (id: string) => void;
     handleCreateCatalog: () => void; handleRenameCatalog: (id: string) => void; handleDuplicateCatalog: (id: string) => void;
     handleRemoveCatalog: (id: string) => void; handleImport: () => void; handleNewMaterial: () => void; handleImportFiles: () => void;
+    materialMenuItems: (catalogId: string, material: Material) => React.ComponentProps<typeof ContextMenu>['items'];
     handleSelectMaterial: (selectionId: string, catalogId: string, material: Material) => void };
 
 const { createElement: h } = React;
@@ -149,12 +152,16 @@ function materialSubtitle(material: Material, catalogName: string, catFilter: st
     return parts.join(' · ');
 }
 
-function renderMaterialList(s: State) {
+type Menu = { id: string; x: number; y: number; parent: HTMLElement; ariaLabel: string;
+    items: React.ComponentProps<typeof ContextMenu>['items'] };
+
+function MaterialList({ s }: { s: State }) {
+    const [menu, setMenu] = React.useState<Menu | null>(null);
     const { c, me, units, results, editDraft, selectedId, handleSelectMaterial, catFilter } = s;
     if (results.length === 0) {
         return h('div', { style: { padding: 12, color: c.textDim, fontSize: 12, textAlign: 'center' } }, me.noMaterials);
     }
-    return results.map(({ catalogId, catalogName, material, selectionId }) => {
+    const rows = results.map(({ catalogId, catalogName, material, selectionId }) => {
         // Design-catalog entries carry their own key: they are addressed by the
         // id the design references them under, not by the material's own id.
         const compId = selectionId || `${catalogId}:${material.id}`;
@@ -162,8 +169,16 @@ function renderMaterialList(s: State) {
             ? (editDraft.catalogId === catalogId && (editDraft.id === material.id || editDraft.originalId === material.id))
             : selectedId === compId;
         const subtitle = materialSubtitle(material, catalogLabel({ id: catalogId, name: catalogName }), catFilter, units);
+        const ariaLabel = me.materialActions(material.name || material.id);
+        const open = (parent: HTMLElement, x: number, y: number) =>
+            setMenu({ id: compId, parent, x, y, ariaLabel, items: s.materialMenuItems(catalogId, material) });
         return h('div', {
             key: compId,
+            onContextMenu: e => {
+                e.preventDefault();
+                e.stopPropagation();
+                open(e.currentTarget.ownerDocument.body, e.clientX, e.clientY);
+            },
             onClick: () => handleSelectMaterial(compId, catalogId, material),
             style: {
                 display: 'flex', alignItems: 'flex-start', gap: 7,
@@ -173,7 +188,7 @@ function renderMaterialList(s: State) {
             }
         },
             h('span', { style: { ...dotStyle(resolveColor(material)), marginTop: 3 } }),
-            h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 } },
+            h('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 } },
                 h('span', {
                     style: { fontSize: 12, color: isActive ? c.accent : c.text,
                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
@@ -182,9 +197,23 @@ function renderMaterialList(s: State) {
                     style: { fontSize: 10, color: c.textDim,
                              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
                 }, subtitle)
-            )
+            ),
+            h('button', {
+                type: 'button', title: ariaLabel, 'aria-label': ariaLabel,
+                'aria-haspopup': 'menu', 'aria-expanded': menu?.id === compId,
+                style: { ...rowButtonStyle(c, { active: menu?.id === compId }), alignSelf: 'center', padding: '1px 5px' },
+                onClick: e => {
+                    e.stopPropagation();
+                    const { left, bottom } = e.currentTarget.getBoundingClientRect();
+                    open(e.currentTarget.ownerDocument.body, left, bottom);
+                },
+            }, '⋯')
         );
     });
+    return h(React.Fragment, null, rows, menu && createPortal(h(ContextMenu, {
+        c, dense: true, x: menu.x, y: menu.y, ariaLabel: menu.ariaLabel,
+        items: menu.items, onClose: () => setMenu(null),
+    }), menu.parent));
 }
 
 export function renderLeftPanel(s: State) {
@@ -200,6 +229,6 @@ export function renderLeftPanel(s: State) {
             style: { padding: '4px 8px', fontSize: 11, borderBottom: `1px solid ${c.border}`,
                      color: notification.type === 'ok' ? '#2fa84f' : '#e6194b' }
         }, notification.msg),
-        h('div', { style: { flex: 1, overflowY: 'auto' } }, renderMaterialList(s))
+        h('div', { style: { flex: 1, overflowY: 'auto' } }, h(MaterialList, { s }))
     );
 }

@@ -79,7 +79,7 @@ export function MaterialEditor({ c, t, setInputDialog }: Parameters<typeof useMa
         renderLeftPanel(s as unknown as Parameters<typeof renderLeftPanel>[0]),
         rightPanel,
         s.extension && h(ExtrapolationDialog, {
-            source: s.extension, catalogs, catalogId: editDraft?.catalogId ?? s.catFilter, dirty: s.isDirty,
+            ...s.extension, catalogs,
             onClose: () => s.setExtension(null), onSave: s.saveExtension, c, t,
         }),
         showRii && h(RIIBrowser, { c, t, onClose: () => setShowRii(false), onAdded: handleRiiAdded }),

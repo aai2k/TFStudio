@@ -1,7 +1,6 @@
 /**
  * Material Editor: the destination-catalog pickers, one for a material being
- * copied and one for a blank material. Each is shown only when there are two
- * or more user catalogs to choose from.
+ * copied and one for a blank material.
  */
 
 import type { ReactNode } from 'react';
@@ -30,16 +29,16 @@ function catalogPickerOverlay({ onDismiss, title, children, c, minWidth = 240, m
     );
 }
 
-function catalogPickerRow(cat: Catalog, onClick: () => void, c: Colors) {
-    return h('div', {
-        key: cat.id,
+function catalogPickerRow(cat: Pick<Catalog, 'id' | 'name'> & Partial<Pick<Catalog, 'materials'>>, onClick: () => void, c: Colors) {
+    return h('button', {
+        type: 'button', key: cat.id,
         onClick,
-        style: { padding: '7px 14px', cursor: 'pointer', fontSize: 12, color: c.text, display: 'flex', justifyContent: 'space-between', gap: 12 },
+        style: { border: 0, background: 'transparent', width: '100%', padding: '7px 14px', cursor: 'pointer', fontSize: 12, color: c.text, display: 'flex', justifyContent: 'space-between', gap: 12 },
         onMouseEnter: e => { e.currentTarget.style.backgroundColor = c.hover; },
         onMouseLeave: e => { e.currentTarget.style.backgroundColor = 'transparent'; }
     },
         h('span', null, cat.name),
-        h('span', { style: { color: c.textDim } }, `(${Object.keys(cat.materials || {}).length})`)
+        cat.materials && h('span', { style: { color: c.textDim } }, `(${Object.keys(cat.materials).length})`)
     );
 }
 
@@ -48,8 +47,11 @@ export function renderCopyPickerModal({ copyPickerFor, catalogs, doCopyToCatalog
         onDismiss: () => setCopyPickerFor(null),
         title: me.copyToCatalogTitle(copyPickerFor.name || copyPickerFor.id),
         c,
-        children: catalogs.filter(cat => cat.source === 'user').map(cat =>
-            catalogPickerRow(cat, () => doCopyToCatalog(copyPickerFor, cat.id), c)),
+        children: [
+            ...catalogs.filter(cat => cat.source === 'user').map(cat =>
+                catalogPickerRow(cat, () => doCopyToCatalog(copyPickerFor, cat.id), c)),
+            catalogPickerRow({ id: '', name: me.importTargetNew }, () => doCopyToCatalog(copyPickerFor, ''), c),
+        ],
     });
 }
 

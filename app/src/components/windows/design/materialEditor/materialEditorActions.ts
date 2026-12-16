@@ -144,11 +144,12 @@ export function removeCatalogWithConfirm(catId: string, ctx: Context) {
 const uniqueName = (me: Context['me'], exceptId?: string) => (name: string) => (catalogNameTaken(name, exceptId) ? me.catalogExists : '');
 
 // Create an empty user catalog (prompts for the name) and switch to it.
-export function createCatalogWithPrompt(ctx: Context) {
+export function createCatalogWithPrompt(ctx: Context, onCreated?: (id: string) => void) {
     const { setInputDialog, me, loadCatalogs, setCatFilter, setEditDraft } = ctx;
     const doCreate = (name: string) => {
         const cat = createUserCatalog(name);
         loadCatalogs();
+        if (onCreated) return onCreated(cat.id);
         setCatFilter(cat.id);
         setEditDraft(null);
     };

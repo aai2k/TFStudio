@@ -8,7 +8,7 @@
  */
 
 import {
-    getCatalogs, saveUserMaterial, removeUserMaterial, generateMaterialId, copyMaterialToCatalog,
+    getCatalog, getCatalogs, saveUserMaterial, removeUserMaterial, generateMaterialId, copyMaterialToCatalog,
     createUserCatalog,
 } from '../../../../utils/materials/catalogManager.js';
 import { countDesignsUsing } from '../../../../utils/materials/designsUsing.js';
@@ -120,7 +120,7 @@ export function saveMaterial(ctx: Context) {
 
 // Copy a material into another (user) catalog. Works for any source material —
 // builtin/AGF/RII (passed in directly) or a user material reconstructed from
-// the edit draft (see copyUserMaterialDraft). Auto-copies when there is exactly
+// the edit draft. Auto-copies when there is exactly
 // one user catalog; otherwise defers to the destination-catalog modal.
 export function openCopyPicker(srcMat: Material | null | undefined, ctx: Context) {
     const { catalogs, notify, me, setCopyPickerFor } = ctx;
@@ -131,17 +131,11 @@ export function openCopyPicker(srcMat: Material | null | undefined, ctx: Context
     setCopyPickerFor(srcMat);
 }
 
-export function copyUserMaterialDraft(ctx: Context) {
-    const { editDraft } = ctx;
-    if (!editDraft) return;
-    openCopyPicker(draftToMaterial(editDraft), ctx);
-}
-
-export function copyToCatalog(srcMat: Material, targetCatId: string, ctx: Context, keepDraft = false) {
+export function copyToCatalog(srcMat: Material, targetCatId: string, ctx: Context, keepDraft = ctx.isDirty) {
     const { loadCatalogs, setSelectedId, setCatFilter, setEditDraft, notify, me, setCopyPickerFor } = ctx;
     setCopyPickerFor(null);
     const saved = copyMaterialToCatalog(srcMat as Parameters<typeof copyMaterialToCatalog>[0], targetCatId);
-    if (!saved) { notify('error', me.duplicateError); return false; }
+    if (!saved) { notify('error', me.copyMaterialFailed); return false; }
     loadCatalogs();
     const cat = getCatalogs().find(cc => cc.id === targetCatId);
     if (!keepDraft && cat?.materials?.[saved.id!]) {
@@ -153,17 +147,19 @@ export function copyToCatalog(srcMat: Material, targetCatId: string, ctx: Contex
     return true;
 }
 
-export function deleteMaterialWithConfirm(ctx: Context) {
+type DeleteTarget = { catalogId: string; id: string; name?: string; originalId?: string; isNew?: boolean };
+export function deleteMaterialWithConfirm(ctx: Context, target: DeleteTarget | null = ctx.editDraft) {
     const { editDraft, setInputDialog, me, loadCatalogs, setEditDraft, designs } = ctx;
-    if (!editDraft || editDraft.isNew) return;
+    if (!target || target.isNew || getCatalog(target.catalogId)?.source !== 'user') return;
+    const id = target.originalId || target.id;
     // The designs that use it keep it as their own copy (see
     // keepRemovedMaterials); the confirm says how many.
-    const used = countDesignsUsing(designs, [`${editDraft.catalogId}:${editDraft.originalId || editDraft.id}`]);
-    const message = [me.deleteConfirm(editDraft.name || editDraft.id), used ? me.usedByDesigns(used) : ''].join(' ').trim();
+    const used = countDesignsUsing(designs, [`${target.catalogId}:${id}`]);
+    const message = [me.deleteConfirm(target.name || id), used ? me.usedByDesigns(used) : ''].join(' ').trim();
     const doDelete = () => {
-        removeUserMaterial(editDraft.catalogId, editDraft.originalId || editDraft.id);
+        removeUserMaterial(target.catalogId, id);
         loadCatalogs();
-        setEditDraft(null);
+        if (editDraft?.catalogId === target.catalogId && (editDraft.originalId || editDraft.id) === id) setEditDraft(null);
     };
     if (setInputDialog) {
         setInputDialog({
