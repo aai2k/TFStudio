@@ -233,6 +233,7 @@ it('duplicates and deletes the chosen row without discarding another draft', () 
 it('offers Copy to and Extrapolate on a built-in without exposing write actions', () => {
     editor();
     fireEvent.contextMenu(screen.getByText('BK7 (Schott)'));
+    expect(screen.getByRole('menu').style.userSelect).toBe('none');
     expect(screen.queryByRole('menuitem', { name: me.deleteMaterial })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: me.duplicateMaterial })).toBeNull();
     expect(screen.getByRole('menuitem', { name: words.action })).toBeTruthy();

@@ -41,7 +41,7 @@ export function submenuPosition(row: { right: number; left: number; top: number 
 const panelStyle = (c: Colors, dense: boolean, position: Position): CSSProperties => ({
     position: 'fixed', left: position.left, top: position.top,
     minWidth: dense ? 150 : 190, padding: '4px 0', zIndex: 1001,
-    maxHeight: '80vh', overflowY: 'auto',
+    maxHeight: '80vh', overflowY: 'auto', userSelect: 'none', WebkitUserSelect: 'none',
     background: c.panel, border: `1px solid ${c.border}`,
     borderRadius: 6, boxShadow: '0 6px 24px rgba(0,0,0,0.4)',
     fontFamily: 'system-ui, -apple-system, sans-serif',
