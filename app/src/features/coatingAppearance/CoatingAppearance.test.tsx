@@ -589,7 +589,8 @@ describe('Coating Appearance window', () => {
         const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
         const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
         const optics = { front: face, back: face, bare: face, extra: [] };
-        vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
+        const model = cad('faces.step');
+        vi.mocked(importStep).mockResolvedValueOnce(model);
         vi.mocked(createAppearancePicker).mockReturnValue(() => ({
             faceId: '1:0', angleDeg: 0, point: [4, 5, 6], normal: [1, 0, 0],
         }));
@@ -601,8 +602,9 @@ describe('Coating Appearance window', () => {
             const rows = within(list).getAllByRole('option');
             const selectedInPreview = () => Array.from(vi.mocked(CadSelectionOverlay).mock.lastCall![0].selected);
             expect(selectedInPreview()).toEqual(['0:0']);
+            // The face list can mount before the effect that draws the imported part.
+            await waitFor(() => expect(vi.mocked(renderAppearance).mock.lastCall?.[1].cad).toBe(model));
             const draws = vi.mocked(renderAppearance).mock.calls.length;
-            expect(draws).toBeGreaterThan(0);
             fireEvent.click(rows[1]!);
             expect(document.activeElement).toBe(list);
             expect(selectedInPreview()).toEqual(['0:1']);
