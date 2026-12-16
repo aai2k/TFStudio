@@ -24,6 +24,7 @@ import { INTERPOLATION_RULES, interpolationRuleOf } from '../../../../utils/mate
 import { renderMechanicalTab } from './mechanicalTab.js';
 import { KaTeXSpan, NkProbe, detailTabStrip, dotStyle, materialField } from './materialEditorUI.js';
 import { readOnlyNkTable } from './materialEditorReadOnly.js';
+import { sampleIndexCurve, wavelengthGrid } from './readOnlySampling.js';
 import { useChartTeardown } from '../../../ui/plotSurface.js';
 import { draftSaveId } from './materialEditorMaterialActions.js';
 import { evaluateDispersionFit } from '../../../../utils/materials/dispersionFits.js';
@@ -87,22 +88,12 @@ function drawDraftChart(chartEl: HTMLDivElement | null, draft: MaterialDraft, c:
     if (!getNK) { clearMaterialChart(chartEl); return; }
 
     const [lMin, lMax] = draftRangeNm(draft);
-    const step = Math.max(1e-3, (lMax - lMin) / 250);
-    const lams: number[] = [], ns: (number | null)[] = [], ks: (number | null)[] = [];
-    for (let l = lMin; l <= lMax; l += step) {
-        try {
-            const [n, k] = getNK(l);
-            lams.push(l);
-            ns.push(isFinite(n) ? n : null);
-            ks.push(isFinite(k) && k > 1e-10 ? k : null);
-        } catch (_) { lams.push(l); ns.push(null); ks.push(null); }
-    }
-
+    const { lambdas, ns, ks, hasK } = sampleIndexCurve(getNK, lMin, lMax, 250);
     drawIndexChart(chartEl, {
-        wavelengths: lams, sourceRange: draft.extrapolatedFromNm,
+        wavelengths: lambdas, sourceRange: draft.extrapolatedFromNm,
         n: ns as number[],
         k: ks as number[],
-        hasK: ks.some(value => value != null && value > 0),
+        hasK,
         c,
         xLabel: me.wavelengthNm,
         nLabel: me.chartN,
@@ -118,8 +109,7 @@ function sampleDraftPreview(draft: MaterialDraft) {
     const rows: number[][] = [];
     if (getNK) {
         const [lMin, lMax] = rangeNm;
-        for (let i = 0; i < PREVIEW_TABLE_ROWS; i++) {
-            const l = lMin + (lMax - lMin) * i / (PREVIEW_TABLE_ROWS - 1);
+        for (const l of wavelengthGrid(lMin, lMax, PREVIEW_TABLE_ROWS - 1)) {
             try {
                 const [n, k] = getNK(l);
                 if (isFinite(n)) rows.push([l, n, isFinite(k) ? k : 0]);
