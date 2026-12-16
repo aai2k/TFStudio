@@ -16,6 +16,7 @@ export { parseCellGrid } from './gridClipboard.ts';
 
 /** The empty set of cells added with Ctrl. */
 export type Cell = { rowIdx: number; colKey: string };
+export type Anchor = Cell & { fromHeader?: boolean };
 export type Range = { rowStart: number; rowEnd: number; colKeys: string[] };
 export type Selection = {
     range?: Range | null;
@@ -69,12 +70,12 @@ export function navigationTarget({ rowCount, columnsOf }: { rowCount: number; co
 
 /**
  * The rectangle between the anchor cell and the focused cell, as a row span
- * and the column keys it covers in table order. Null when the two are one and
- * the same cell, or when either lies outside the value columns.
+ * and the column keys it covers in table order. A header can select a range
+ * of just one cell. A plain click on that cell only moves the focus.
  */
-function cellRangeIn(columns: string[], anchor: Cell | null, focus: Cell | null) {
+function cellRangeIn(columns: string[], anchor: Anchor | null, focus: Cell | null) {
     if (!anchor || !focus) return null;
-    if (anchor.rowIdx === focus.rowIdx && anchor.colKey === focus.colKey) return null;
+    if (!anchor.fromHeader && anchor.rowIdx === focus.rowIdx && anchor.colKey === focus.colKey) return null;
     const a = columns.indexOf(anchor.colKey);
     const f = columns.indexOf(focus.colKey);
     if (a < 0 || f < 0) return null;
@@ -131,7 +132,7 @@ export function createGridModel<Row>(columns: string[], { carries = carriesEvery
     const selectedCells = (selection: Selection) => selectedCellsIn(columns, selection);
     return {
         columns,
-        cellRange: (anchor: Cell | null, focus: Cell | null) => cellRangeIn(columns, anchor, focus),
+        cellRange: (anchor: Anchor | null, focus: Cell | null) => cellRangeIn(columns, anchor, focus),
         selectedCells,
         selectedColumnsForRow: (selection: Selection, rowIdx: number) => selectedColumnsIn(columns, selection, rowIdx),
         pasteTargets: <Value extends string | number>(paste: Paste<Row, Value>) => pasteTargetsIn(spec, paste),

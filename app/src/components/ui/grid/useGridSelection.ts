@@ -21,11 +21,11 @@ import React from 'react';
  *     onRowDrag(rowIdx)  a drag begun with beginDrag('rows') entered a row
  */
 import { NO_CELLS, cellKey } from './gridModel.ts';
-import type { Cell, Range, Selection } from './gridModel.ts';
-type Grid = { cellRange: (anchor: Cell | null, focus: Cell | null) => Range | null; selectedCells: (selection: Selection) => Cell[] };
+import type { Anchor, Cell, Range, Selection } from './gridModel.ts';
+type Grid = { cellRange: (anchor: Anchor | null, focus: Cell | null) => Range | null; selectedCells: (selection: Selection) => Cell[] };
 type Options = { hasRow: (rowIdx: number) => boolean; onPick?: (rowIdx: number, alone: boolean, colKey: string) => void; onRowDrag?: (rowIdx: number) => void };
 type Live = { grid: Grid; options: Options; focusCell: Cell | null; anchorCell: Cell | null; extraCells: Set<string>; range: Range | null };
-type Setters = { focusCell: React.Dispatch<React.SetStateAction<Cell | null>>; anchorCell: React.Dispatch<React.SetStateAction<Cell | null>>; extraCells: React.Dispatch<React.SetStateAction<Set<string>>> };
+type Setters = { focusCell: React.Dispatch<React.SetStateAction<Cell | null>>; anchorCell: React.Dispatch<React.SetStateAction<Anchor | null>>; extraCells: React.Dispatch<React.SetStateAction<Set<string>>> };
 type DragMode = 'rows' | 'cells' | null;
 type Ctx = { live: React.MutableRefObject<Live>; set: Setters; dragging: React.MutableRefObject<DragMode> };
 
@@ -83,7 +83,7 @@ function toggleCell(ctx: Ctx, rowIdx: number, colKey: string) {
 // A rectangle set as given, with no check that its rows exist and nothing
 // reported: a fill that adds rows selects them in the same step that adds them,
 // before the table holding them is drawn.
-function placeRange(ctx: Ctx, anchor: Cell, focus: Cell) {
+function placeRange(ctx: Ctx, anchor: Anchor, focus: Cell) {
     ctx.set.anchorCell(anchor);
     ctx.set.focusCell(focus);
     ctx.set.extraCells(NO_CELLS);
@@ -92,7 +92,7 @@ function placeRange(ctx: Ctx, anchor: Cell, focus: Cell) {
 // A whole rectangle at once, as a click on a row or column header picks it.
 function selectRange(ctx: Ctx, anchor: Cell, focus: Cell) {
     if (!exists(ctx, focus.rowIdx)) return;
-    placeRange(ctx, anchor, focus);
+    placeRange(ctx, { ...anchor, fromHeader: true }, focus);
     picked(ctx, focus.rowIdx, false, focus.colKey);
 }
 
@@ -139,7 +139,7 @@ function selectionHandlers(live: Ctx['live'], set: Setters, dragging: Ctx['dragg
 
 export function useGridSelection(grid: Grid, options: Options) {
     const [focusCell, setFocusCell] = useState<Cell | null>(null);
-    const [anchorCell, setAnchorCell] = useState<Cell | null>(null);
+    const [anchorCell, setAnchorCell] = useState<Anchor | null>(null);
     const [extraCells, setExtraCells] = useState(NO_CELLS);
     const tableRef = useRef<HTMLElement>(null);
     const dragging = useRef<DragMode>(null);

@@ -448,6 +448,23 @@ it('keeps keyboard undo in the table after toolbar edits, undo and redo', () => 
     expect(rows()).toHaveLength(2);
 });
 
+it('fills a one-sample column without appending a row, but still appends on ordinary Enter', () => {
+    editor([[400, 1.53, 0.1]]);
+    const { click, header, rows, select, shell, table } = sheet();
+    const enterZero = () => {
+        fireEvent.keyDown(shell, { key: '0' });
+        fireEvent.keyDown(within(table).getByRole('textbox'), { key: 'Enter' });
+    };
+    fireEvent.click(header);
+    enterZero();
+    expect(rows()).toHaveLength(1);
+    click(me.saveMaterial);
+    expect(getCatalog('lab')!.materials.test?.tabData).toEqual([[400, 1.53, 0]]);
+    select(0, 2);
+    enterZero();
+    expect(rows()).toHaveLength(2);
+});
+
 it('fills all 1000 k cells, undoes the change, then keeps 100 original samples on save', () => {
     const tabData = Array.from({ length: 1000 }, (_, i) => [400 + i, 1.53 - i / 10000, 0.001 + i / 10000]);
     const test = { ...source, tabData, lambdaMax: 1.399 };
