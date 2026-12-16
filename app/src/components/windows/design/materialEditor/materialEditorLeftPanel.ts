@@ -11,6 +11,7 @@
 
 import { createPortal } from 'react-dom';
 import { ContextMenu } from '../../../ui/ContextMenu.js';
+import { useVirtualRows } from '../../../ui/virtualRows.js';
 import { resolveColor } from '../../../../utils/materials/catalogManager.js';
 import { DESIGN_CATALOG_ID } from '../../../../utils/materials/designCatalog.js';
 import { rowButtonStyle, SelectField } from '../../analysis/chrome/controls.js';
@@ -26,7 +27,7 @@ import type { Catalog } from '../../../../utils/materials/catalogManager/state.j
 declare const React: typeof import('react');
 type Material = NonNullable<Parameters<typeof resolveColor>[0]> & { id: string; name?: string; lambdaMin?: number; lambdaMax?: number };
 type State = { c: EditorColors & { hover: string; error: string }; me: typeof en.materialEditor; units: typeof en.units; currentCatalog: Catalog | null;
-    isUserCatalog: boolean; importing: boolean; catFilter: string; browseCatalogs: Catalog[]; query: string; setQuery: (query: string) => void;
+    isUserCatalog: boolean; importing: boolean; catFilter: string; catalogOptions: { id: string; label: string }[]; query: string; setQuery: (query: string) => void;
     results: { catalogId: string; catalogName: string; material: Material; selectionId?: string }[]; editDraft: MaterialDraft | null; selectedId: string | null;
     menuOpen: boolean; addMenuOpen: boolean; setMenuOpen: Dispatch<SetStateAction<boolean>>; setAddMenuOpen: Dispatch<SetStateAction<boolean>>;
     menuTriggerRef: RefObject<HTMLButtonElement | null>; addMenuTriggerRef: RefObject<HTMLButtonElement | null>;
@@ -39,6 +40,7 @@ type State = { c: EditorColors & { hover: string; error: string }; me: typeof en
 const { createElement: h } = React;
 
 const PANEL_WIDTH = 244;
+const MATERIAL_ROW_HEIGHT = 41;
 
 // The ⋯ menu: what acts on the selected catalog, under its name, then the two
 // ways of making a catalog. An AGF file always becomes a catalog of its own,
@@ -80,18 +82,15 @@ function addMenuItems(s: State) {
 }
 
 function renderCatalogRow(s: State) {
-    const { c, me, catFilter, handleCatalogChange, browseCatalogs, currentCatalog,
+    const { c, me, catFilter, handleCatalogChange, catalogOptions, currentCatalog,
             menuOpen, setMenuOpen, menuTriggerRef, setAddMenuOpen } = s;
-    const total = browseCatalogs.reduce((sum, cat) => sum + Object.keys(cat.materials || {}).length, 0);
     return h('div', { style: { position: 'relative', display: 'flex', alignItems: 'center', gap: 6, padding: '8px 8px 4px' } },
         h('span', { style: { fontSize: 11, color: c.textDim, flexShrink: 0 } }, me.catalogLabel),
         h('div', { style: { flex: 1, minWidth: 0 } },
             h(SelectField, {
                 c, width: '100%', value: catFilter, onChange: handleCatalogChange, ariaLabel: me.catalogLabel,
                 title: catFilter === 'all' ? me.allCatalogs : (currentCatalog ? catalogLabel(currentCatalog) : ''),
-                options: [{ id: 'all', label: `${me.allCatalogs} (${total})` }, ...browseCatalogs.map(cat => ({
-                    id: cat.id, label: `${catalogLabel(cat)} (${Object.keys(cat.materials || {}).length})`,
-                }))],
+                options: catalogOptions,
             })
         ),
         h('button', {
@@ -158,10 +157,12 @@ type Menu = { id: string; x: number; y: number; parent: HTMLElement; ariaLabel: 
 function MaterialList({ s }: { s: State }) {
     const [menu, setMenu] = React.useState<Menu | null>(null);
     const { c, me, units, results, editDraft, selectedId, handleSelectMaterial, catFilter } = s;
+    const { paneRef, onScroll, first, end, scrollToRow } = useVirtualRows(results.length, MATERIAL_ROW_HEIGHT);
+    React.useLayoutEffect(() => scrollToRow(0), [catFilter, s.query, scrollToRow]);
     if (results.length === 0) {
         return h('div', { style: { padding: 12, color: c.textDim, fontSize: 12, textAlign: 'center' } }, me.noMaterials);
     }
-    const rows = results.map(({ catalogId, catalogName, material, selectionId }) => {
+    const rows = results.slice(first, end).map(({ catalogId, catalogName, material, selectionId }, index) => {
         // Design-catalog entries carry their own key: they are addressed by the
         // id the design references them under, not by the material's own id.
         const compId = selectionId || `${catalogId}:${material.id}`;
@@ -173,7 +174,7 @@ function MaterialList({ s }: { s: State }) {
         const open = (parent: HTMLElement, x: number, y: number) =>
             setMenu({ id: compId, parent, x, y, ariaLabel, items: s.materialMenuItems(catalogId, material) });
         return h('div', {
-            key: compId, role: 'listitem',
+            key: compId, role: 'listitem', 'aria-posinset': first + index + 1, 'aria-setsize': results.length,
             onContextMenu: e => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -182,7 +183,7 @@ function MaterialList({ s }: { s: State }) {
             onClick: () => handleSelectMaterial(compId, catalogId, material),
             style: {
                 display: 'flex', alignItems: 'flex-start', gap: 7,
-                padding: '5px 8px', cursor: 'pointer',
+                height: MATERIAL_ROW_HEIGHT, padding: '5px 8px', cursor: 'pointer',
                 backgroundColor: isActive ? c.accent + '33' : 'transparent',
                 borderLeft: `2px solid ${isActive ? c.accent : 'transparent'}`,
             }
@@ -210,10 +211,16 @@ function MaterialList({ s }: { s: State }) {
             }, '⋯')
         );
     });
-    return h(React.Fragment, null, rows, menu && createPortal(h(ContextMenu, {
-        c, dense: true, x: menu.x, y: menu.y, ariaLabel: menu.ariaLabel,
-        items: menu.items, onClose: () => setMenu(null),
-    }), menu.parent));
+    return h('div', {
+        ref: paneRef, onScroll, role: 'list',
+        style: { flex: 1, overflowY: 'auto', userSelect: 'none', WebkitUserSelect: 'none' },
+    },
+        h('div', { style: { paddingTop: first * MATERIAL_ROW_HEIGHT, paddingBottom: (results.length - end) * MATERIAL_ROW_HEIGHT } }, rows),
+        menu && createPortal(h(ContextMenu, {
+            c, dense: true, x: menu.x, y: menu.y, ariaLabel: menu.ariaLabel,
+            items: menu.items, onClose: () => setMenu(null),
+        }), menu.parent)
+    );
 }
 
 export function renderLeftPanel(s: State) {
@@ -229,7 +236,6 @@ export function renderLeftPanel(s: State) {
             style: { padding: '4px 8px', fontSize: 11, borderBottom: `1px solid ${c.border}`,
                      color: notification.type === 'ok' ? '#2fa84f' : '#e6194b' }
         }, notification.msg),
-        h('div', { role: 'list', style: { flex: 1, overflowY: 'auto', userSelect: 'none', WebkitUserSelect: 'none' } },
-            h(MaterialList, { s }))
+        h(MaterialList, { s })
     );
 }

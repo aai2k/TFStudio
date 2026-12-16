@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import { getCatalog, initCatalogs } from '../../../../utils/materials/catalogManager.js';
+import * as lookup from '../../../../utils/materials/catalogManager/materialLookup.js';
 import { materialEditorSession, probeSession } from './sessionState.js';
 import { MaterialEditor } from './MaterialEditor.js';
 
@@ -218,6 +219,48 @@ it('keeps material names and subtitles out of text selections while leaving the 
     fireEvent.change(search, { target: { value: 'Schott' } });
     expect(within(list).queryByText(source.name)).toBeNull();
     expect(within(list).getByText('BK7 (Schott)')).toBeTruthy();
+});
+
+it('reuses search results when switching materials and refreshes the list on a catalog change', () => {
+    const search = vi.spyOn(lookup, 'searchMaterials');
+    try {
+        editor();
+        search.mockClear();
+        fireEvent.click(screen.getByText('BK7 (Schott)'));
+        fireEvent.click(screen.getByText(source.name));
+        expect(search).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText(me.catalogLabel), { target: { value: 'lab' } });
+        expect(search).toHaveBeenCalledWith('', 'lab');
+        expect(screen.getAllByRole('listitem')).toHaveLength(1);
+        fireEvent.click(screen.getByRole('button', { name: me.materialActions(source.name) }));
+        fireEvent.click(screen.getByRole('menuitem', { name: me.duplicateMaterial }));
+        expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    } finally {
+        search.mockRestore();
+    }
+});
+
+it('limits rendered rows, opens the last material and returns to the top when filtering', () => {
+    const materials = Object.fromEntries(Array.from({ length: 3000 }, (_, i) => {
+        const id = 'zzz' + String(i).padStart(4, '0');
+        return [id, { ...source, id, name: id }];
+    }));
+    initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials } });
+    render(<MaterialEditor c={getPalette()} t={en} />);
+    const list = screen.getByRole('list');
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.length).toBeLessThan(50);
+    const count = Number(rows[0]!.getAttribute('aria-setsize'));
+    expect(count).toBeGreaterThan(3000);
+    expect(screen.getByText(me.materialCount(count))).toBeTruthy();
+    list.scrollTop = (count - 10) * parseFloat(rows[0]!.style.height);
+    fireEvent.scroll(list);
+    fireEvent.click(within(list).getByText('zzz2999'));
+    expect(screen.getByDisplayValue('zzz2999')).toBeTruthy();
+    expect(list.scrollTop).toBeGreaterThan(0);
+    fireEvent.change(screen.getByPlaceholderText(me.searchPlaceholder), { target: { value: 'zzz0001' } });
+    expect(list.scrollTop).toBe(0);
+    expect(within(list).getByText('zzz0001')).toBeTruthy();
 });
 
 it('duplicates and deletes the chosen row without discarding another draft', () => {

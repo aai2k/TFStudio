@@ -74,16 +74,28 @@ function updateReadOnlySampledTable({ editDraft, chartRef, selectedMat, c, me, s
     setSampledTable(sampleReadOnlyChart(chartRef.current, selectedMat, c, me));
 }
 
-function catalogSelection(session: ReturnType<typeof materialEditorSession.peek>, designCatalog: ReturnType<typeof buildDesignCatalog>,
-        design: ReturnType<typeof useDesign>['design']) {
-    const { query, catFilter, editDraft, selectedId } = session;
+function catalogOptions(catalogs: Catalog[], allLabel: string) {
+    let total = 0;
+    const options = catalogs.map(cat => {
+        const count = Object.keys(cat.materials).length;
+        total += count;
+        return { id: cat.id, label: `${catalogLabel(cat)} (${count})` };
+    });
+    return [{ id: 'all', label: `${allLabel} (${total})` }, ...options];
+}
+
+function materialResults(query: string, catFilter: string, designCatalog: ReturnType<typeof buildDesignCatalog>) {
     const designResults = (catFilter === 'all' || catFilter === DESIGN_CATALOG_ID)
         ? searchDesignCatalog(designCatalog, query) : [];
-    const results = [
+    return [
         ...designResults,
         ...searchMaterials(query, catFilter === 'all' ? null : catFilter),
     ];
+}
 
+function catalogSelection(session: ReturnType<typeof materialEditorSession.peek>, designCatalog: ReturnType<typeof buildDesignCatalog>,
+        design: ReturnType<typeof useDesign>['design']) {
+    const { editDraft, selectedId } = session;
     const designTarget = designSelectionTarget(designCatalog, selectedId);
     const selectedMat = (editDraft || !selectedId) ? null
         : designTarget ? designCatalog!.materials[designTarget]
@@ -96,7 +108,7 @@ function catalogSelection(session: ReturnType<typeof materialEditorSession.peek>
         ? { conflict: designResolution.conflict ? catalogNameOf(designTarget!) : null }
         : null;
 
-    return { selectedMat, results, designOnly };
+    return { selectedMat, designOnly };
 }
 
 export function useMaterialEditor({ c, t, setInputDialog }: Props) {
@@ -163,7 +175,8 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
         [design, hasActiveDesign, me.designCatalog, catalogRevision]);
     // Listed first: what the open design is made of is the most likely reason to
     // be in this window.
-    const browseCatalogs = designCatalog ? [designCatalog, ...catalogs] : catalogs;
+    const browseCatalogs = useMemo(() => designCatalog ? [designCatalog, ...catalogs] : catalogs, [designCatalog, catalogs]);
+    const options = useMemo(() => catalogOptions(browseCatalogs, me.allCatalogs), [browseCatalogs, me.allCatalogs]);
 
     // Switching to a design with no embedded materials retires the catalog; a
     // filter still pointing at it would leave the selector showing nothing.
@@ -171,7 +184,9 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
         if (catFilter === DESIGN_CATALOG_ID && !designCatalog) setCatFilter('all');
     }, [catFilter, designCatalog]);
 
-    const { selectedMat, results, designOnly } = catalogSelection(session, designCatalog, design);
+    // The registry can replace a material without changing the catalog or the search text.
+    const results = useMemo(() => materialResults(query, catFilter, designCatalog), [query, catFilter, designCatalog, catalogs]);
+    const { selectedMat, designOnly } = catalogSelection(session, designCatalog, design);
     const currentCatalog = catFilter !== 'all' ? browseCatalogs.find(cat => cat.id === catFilter) : null;
     const isUserCatalog = currentCatalog?.source === 'user';
 
@@ -249,7 +264,7 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
         ...copies,
         detailTab, setDetailTab, tableHeight, setTableHeight,
         results, selectedMat, currentCatalog, isUserCatalog,
-        browseCatalogs, designOnly, workingNm,
+        catalogOptions: options, designOnly, workingNm,
         handleImport, handleImportFiles, doImportFiles,
         handleRemoveCatalog, handleCreateCatalog, handleRenameCatalog, handleDuplicateCatalog,
         handleNewMaterial, handleNewMaterialIn, handleSelectMaterial, handleSaveMaterial, handleDeleteMaterial,
