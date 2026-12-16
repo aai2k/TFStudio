@@ -197,7 +197,6 @@ export function renderReadOnlyMaterial({
             ),
             selectedMat.getNK && h('div', { style: { padding: '2px 12px 8px', flexShrink: 0 } },
                 h(NkProbe, {
-                    key: selectedMat.id,
                     getNK: selectedMat.getNK,
                     rangeNm: selectedMat.lambdaMin ? [selectedMat.lambdaMin * 1000, selectedMat.lambdaMax! * 1000] : null,
                     c, me,

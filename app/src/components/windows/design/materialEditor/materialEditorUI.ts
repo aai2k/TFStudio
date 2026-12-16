@@ -8,6 +8,8 @@
 
 import { parseNumber } from '../../../../utils/misc/numberParsing.ts';
 import { MaterialNumber } from './MaterialNumber.js';
+import { useWindowSession } from '../../windowSession.js';
+import { probeSession } from './sessionState.js';
 import { TabBtn } from '../../../ui/tabBtn.js';
 import type { CSSProperties, ReactNode } from 'react';
 import type en from '../../../../constants/locales/en.js';
@@ -17,7 +19,7 @@ export type EditorColors = Pick<import('../../../../constants/colorPalettes.js')
 type Words = typeof en.materialEditor;
 type KatexHost = Window & { katex?: { render: (latex: string, element: HTMLElement, options: { displayMode: boolean; throwOnError: boolean; strict: boolean }) => void } };
 
-const { createElement: h, useRef, useEffect, useState } = React;
+const { createElement: h, useRef, useEffect } = React;
 
 // The pages the detail pane is split into. The editable form and the read-only
 // view show the same strip, so a material reads the same way whichever catalog
@@ -64,11 +66,13 @@ export function formatN(n: number) {
 // wavelength outside the material's stated range still evaluates the way the
 // material always does beyond its data (clamped or extrapolated) and is marked.
 export function NkProbe({ getNK, rangeNm, c, me }: { getNK: ((nm: number) => number[]) | null | undefined; rangeNm: number[] | null | undefined; c: EditorColors; me: Words }) {
-    const [text, setText] = useState(() => {
-        const [lo, hi] = rangeNm || [];
-        const covers550 = lo == null || hi == null || (lo <= 550 && 550 <= hi);
-        return covers550 ? '550' : formatNm((lo! + hi!) / 2);
-    });
+    const [probe, setProbe] = useWindowSession(probeSession, null);
+    const [lo, hi] = rangeNm || [];
+    const covers550 = lo == null || hi == null || (lo <= 550 && 550 <= hi);
+    const text = probe.text ?? (covers550 ? '550' : formatNm((lo! + hi!) / 2));
+    useEffect(() => {
+        if (probe.text === null) setProbe('text', text);
+    }, [probe.text, setProbe, text]);
     const lam = parseNumber(text);
     let n = null, k = 0;
     if (getNK && Number.isFinite(lam) && lam > 0) {
@@ -81,7 +85,7 @@ export function NkProbe({ getNK, rangeNm, c, me }: { getNK: ((nm: number) => num
     return h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, flexWrap: 'wrap' } },
         h('span', { style: { color: c.textDim, fontSize: 11, whiteSpace: 'nowrap' } }, me.nkAtLabel),
         h(MaterialNumber, {
-            c, label: me.nkAtLabel, positive: true, value: text, onChange: setText,
+            c, label: me.nkAtLabel, positive: true, value: text, onChange: value => setProbe('text', value),
             style: { width: 84, height: 22, boxSizing: 'border-box', backgroundColor: c.bg, color: c.text,
                      border: `1px solid ${c.border}`, borderRadius: 3, fontSize: 12, padding: '0 6px',
                      outline: 'none', fontFamily: 'monospace' },

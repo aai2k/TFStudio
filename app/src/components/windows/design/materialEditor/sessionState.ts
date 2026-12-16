@@ -1,6 +1,10 @@
 import { createWindowSession } from '../../windowSession.js';
 import type { emptyDraft, materialToDraft } from './materialDraft.js';
 
+// The editor and RII browser compare at the same wavelength. Typing here
+// should only redraw the probes, even when a large catalog is open.
+export const probeSession = createWindowSession<{ text: string | null }>({ text: null });
+
 type Draft = ReturnType<typeof emptyDraft> | ReturnType<typeof materialToDraft>;
 type Session = { catFilter: string; query: string; selectedId: string | null; editDraft: Draft | null; pristineDraft: Draft | null; detailTab: string; tableHeight: number | null };
 

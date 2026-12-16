@@ -23,6 +23,8 @@ Built-in PMMA models clear acrylic from 380 to 1600 nm using the [published PMMA
 
 The chart shows n on the left axis and k dashed on the right. Under it, a wavelength you type gives n and k there, and a sampled table lists the curve. The properties panel gives the d-line index, Abbe number, density and range where the source states them, and a formula material's formula and coefficients. A smooth fit shows RMS and maximum residuals of n and k with a residual plot, and a Cauchy or Urbach fit each coefficient with its standard error.
 
+The wavelength stays the same when you switch materials or compare authors on refractiveindex.info. The editor flags values outside the material's stated range.
+
 ## Controls and settings
 
 **Catalog selector**: one catalog with its count, or **All catalogs**. **⋯** beside it: **Rename**, **Duplicate** and **Delete** for the selected catalog, **New empty catalog** and **New catalog from Zemax AGF**. **Search** filters by name within the selected catalog.

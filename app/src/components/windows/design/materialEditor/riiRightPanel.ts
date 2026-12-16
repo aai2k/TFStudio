@@ -160,7 +160,7 @@ function renderSampleTabs(s: LoadedState, rows: number[][]) {
                 readOnlyNkTable(`${mat.tableNK ? me.nkTable : me.nkTableSampled} (${rows.length})`, rows,
                     { c, units, wrapStyle: { borderTop: 'none', padding: '6px 14px 4px' }, fill: true })),
         h('div', { key: 'probe', style: { padding: '6px 14px', flexShrink: 0, borderTop: `1px solid ${c.border}` } },
-            h(NkProbe, { key: mat.dataPath, ...storedMaterial(mat), c, me })),
+            h(NkProbe, { ...storedMaterial(mat), c, me })),
     ];
 }
 

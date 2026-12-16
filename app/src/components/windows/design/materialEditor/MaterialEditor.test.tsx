@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import { getCatalog, initCatalogs } from '../../../../utils/materials/catalogManager.js';
-import { materialEditorSession } from './sessionState.js';
+import { materialEditorSession, probeSession } from './sessionState.js';
 import { MaterialEditor } from './MaterialEditor.js';
 
 vi.mock('../../../../state/DesignContext.js', () => ({
@@ -21,6 +21,7 @@ const source = { name: 'Test glass', id: 'test', formulaNum: -1, lambdaMin: 0.4,
 afterEach(() => {
     cleanup();
     materialEditorSession.reset();
+    probeSession.reset();
     initCatalogs();
 });
 
@@ -185,4 +186,17 @@ it('offers the native formula for a built-in even with no user catalog', () => {
     fireEvent.click(modal.getByRole('button', { name: words.copy }));
     expect(screen.getByRole('button', { name: me.typeFormula, pressed: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: me.interpPchip, pressed: true })).toBeTruthy();
+});
+
+it('keeps the probe wavelength when switching materials and reopening the optical page', () => {
+    editor();
+    const wavelength = () => screen.getByLabelText<HTMLInputElement>(me.nkAtLabel);
+    fireEvent.change(wavelength(), { target: { value: '1000' } });
+    expect(screen.getByText(me.nkAtOutOfRange)).toBeTruthy();
+    fireEvent.click(screen.getByText('BK7 (Schott)'));
+    expect(wavelength().value).toBe('1000');
+    expect(screen.queryByText(me.nkAtOutOfRange)).toBeNull();
+    fireEvent.click(screen.getByText(source.name));
+    expect(wavelength().value).toBe('1000');
+    expect(screen.getByText(me.nkAtOutOfRange)).toBeTruthy();
 });
