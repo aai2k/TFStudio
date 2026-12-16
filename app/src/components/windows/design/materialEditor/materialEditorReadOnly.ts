@@ -193,7 +193,7 @@ export function renderReadOnlyMaterial({
             // built-in functions and dispersion formulas).
             h('div', { style: { padding: '4px 0', flexShrink: 0, borderTop: `1px solid ${c.border}` } },
                 h('div', { style: { fontSize: 10, color: c.textDim, textTransform: 'uppercase', letterSpacing: 1, margin: '4px 12px 2px' } }, me.chartTitle),
-                h('div', { ref: chartRef, style: { height: 200, padding: '0 4px' } })
+                h('div', { ref: chartRef, style: { height: 200, margin: '0 4px', overflow: 'hidden' } })
             ),
             selectedMat.getNK && h('div', { style: { padding: '2px 12px 8px', flexShrink: 0 } },
                 h(NkProbe, {

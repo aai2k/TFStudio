@@ -266,7 +266,7 @@ function renderFitRange({ draft, set, me, inputStyle, labelStyle, c }: PanelCont
         h(MaterialNumber, { c, label, style: inputStyle, positive: true, value: draft[field] ?? '',
             placeholder: rangeText(value), onChange: text => set(field, text) }),
     );
-    return h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px' } },
+    return h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '4px 8px' } },
         box('fitRangeMinNm', band[0]!, me.fitRangeMin),
         box('fitRangeMaxNm', band[1]!, me.fitRangeMax),
     );

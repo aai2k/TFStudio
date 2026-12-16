@@ -27,6 +27,8 @@ import {
     copyUserMaterialDraft, copyToCatalog, openCopyPicker as openCopyPickerAction,
 } from './materialEditorMaterialActions.js';
 import { sampleReadOnlyChart } from './materialEditorReadOnly.js';
+import { observeResize } from '../../../ui/observeResize.js';
+import { resizeChart } from '../../../ui/plotSurface.js';
 import { clearMaterialChart } from './materialChart.js';
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.js';
 import { extensionSource } from '../../../../utils/materials/materialExtrapolation.js';
@@ -249,7 +251,9 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
     useEffect(() => {
         updateReadOnlySampledTable({ editDraft, chartRef, selectedMat: selectedMat as Parameters<typeof sampleReadOnlyChart>[1] | null, c, me, setSampledTable });
         const element = chartRef.current;
-        return () => clearMaterialChart(element);
+        if (!element) return;
+        const observer = observeResize(element, () => resizeChart(element));
+        return () => { observer?.disconnect(); clearMaterialChart(element); };
     }, [selectedMat, c, editDraft, detailTab]);
 
     const handleRiiAdded = useCallback((catId: string) => {

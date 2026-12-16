@@ -77,7 +77,7 @@ function DraftChart({ height, draw }: { height: number; draw: (element: HTMLDivE
     const chartRef = useRef(null);
     useEffect(() => { draw(ref.current); });
     useChartTeardown(ref, chartRef);
-    return h('div', { ref, style: { height } });
+    return h('div', { ref, style: { height, overflow: 'hidden' } });
 }
 
 // Draw the draft's n (and optional k) over its wavelength range. Follows the
@@ -331,7 +331,7 @@ function renderFormulaEditor(ctx: Context) {
         ),
 
         sectionLabel(me.coefficients),
-        h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px' } },
+        h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '4px 8px' } },
             Array.from({ length: coeffCount }, (_, i) =>
                 h('div', { key: i, style: { display: 'flex', alignItems: 'center', gap: 4 } },
                     h('span', { style: { ...labelStyle, width: 28, textAlign: 'right', fontFamily: 'monospace' } }, coeffLabels[i]),
