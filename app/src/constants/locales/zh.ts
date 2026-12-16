@@ -86,6 +86,7 @@ const locale: LocaleShape<typeof en> = {
     frontView: "正面",
     rearView: "背面",
     edgeView: "侧面",
+    stepViewFrom: (axis: unknown) => `从模型的 ${axis} 侧观察`,
     cameraRoll: "相机滚转角",
     sampleTilt: "样品倾角",
     overheadLamp: "顶灯",

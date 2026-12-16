@@ -86,6 +86,7 @@ const locale: LocaleShape<typeof en> = {
     frontView: "Спереди",
     rearView: "Сзади",
     edgeView: "Сбоку",
+    stepViewFrom: (axis: unknown) => `Вид со стороны ${axis} модели`,
     cameraRoll: "Крен камеры",
     sampleTilt: "Наклон образца",
     overheadLamp: "Лампа сверху",

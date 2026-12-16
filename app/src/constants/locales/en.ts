@@ -84,6 +84,7 @@ export default {
     frontView: "Front",
     rearView: "Rear",
     edgeView: "Edge",
+    stepViewFrom: (axis: unknown) => `View from the model’s ${axis} side`,
     cameraRoll: "Camera roll",
     sampleTilt: "Sample tilt",
     overheadLamp: "Overhead lamp",

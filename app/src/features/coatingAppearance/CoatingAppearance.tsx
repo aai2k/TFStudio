@@ -32,6 +32,13 @@ import { useAppearanceFiles, type BackdropPicture } from './appearanceFiles.js';
 import './coatingAppearance.css';
 
 const inspectorTabs = ['substrate', 'coatings', 'lighting', 'rendering'] as const;
+const stepViewSides = { front: '+Z', rear: '−Z', edge: '+X' };
+
+function viewLabel(w: typeof en.coatingAppearance, side: keyof typeof stepViewSides, cad: boolean) {
+    if (!cad) return { label: w[`${side}View`] };
+    const axis = stepViewSides[side];
+    return { label: axis, title: w.stepViewFrom(axis) };
+}
 
 function navigateTabs(event: KeyboardEvent<HTMLDivElement>) {
     const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]'));
@@ -208,7 +215,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                 onSelect={axis => setField('orbitAxis', axis as OrbitAxis)}/>
             <div className="appearance-views" role="group" aria-label={w.camera}>
                 {(['front', 'rear', 'edge'] as const).map(side =>
-                    <ActionButton key={side} c={c} label={w[`${side}View`]}
+                    <ActionButton key={side} c={c} {...viewLabel(w, side, settings.shape === 'cad')}
                         onClick={() => change(alignedView(side, settings.sampleTiltDeg))}/>)}
             </div>
         </ControlRow>

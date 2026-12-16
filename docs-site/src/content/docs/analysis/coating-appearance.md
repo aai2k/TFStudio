@@ -66,7 +66,7 @@ New scenes open in **Softbox studio**. Four softboxes light the sample against a
 
 With **Rotation axis** set to **Free**, drag in any direction to turn the part. Keep dragging vertically to flip it over. To lock the axis, choose X and drag vertically, or Y or Z and drag horizontally.
 
-**Front**, **Rear** and **Edge** center the part at the current zoom, even if the sample is tilted. **Reset view** restores the starting view and zoom.
+**Front**, **Rear** and **Edge** center a plate or lens at the current zoom, even if the sample is tilted. For a STEP part, **+Z**, **−Z** and **+X** show which side of the model you look from. **Reset view** restores the starting view and zoom.
 
 Middle-drag or Shift-drag to pan and use the wheel to zoom around the pointer. The arrow keys rotate and Ctrl+arrow pans. **Rendering → Camera** shows the camera angles and zoom. Each design and window copy keeps its scene for the current session.
 

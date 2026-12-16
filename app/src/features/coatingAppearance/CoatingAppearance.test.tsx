@@ -642,6 +642,25 @@ describe('Coating Appearance window', () => {
         });
     });
 
+    it('names the camera sides by model axis only while viewing a STEP part', async () => {
+        vi.mocked(importStep).mockResolvedValueOnce(cad('prism.step'));
+        mount();
+        upload('prism.step');
+        await screen.findByRole('listbox', { name: w.stepFaces });
+        expect(screen.queryByRole('button', { name: w.frontView })).toBeNull();
+        click(w.rendering);
+        for (const [label, yaw] of [['+Z', 0], ['−Z', 180], ['+X', 90]] as const) {
+            const button = screen.getByRole('button', { name: label });
+            expect(button.title).toBe(w.stepViewFrom(label));
+            fireEvent.click(button);
+            expect(Math.abs(Number(screen.getByLabelText<HTMLInputElement>(w.viewYaw).value))).toBe(yaw);
+        }
+        click(w.substrate);
+        select(w.shape, 'flat');
+        for (const name of [w.frontView, w.rearView, w.edgeView]) expect(screen.getByRole('button', { name })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: '+Z' })).toBeNull();
+    });
+
     it('retains the current STEP model on failure and clears its face assignments on replacement', async () => {
         vi.mocked(importStep).mockResolvedValueOnce(cad('first.step'))
             .mockRejectedValueOnce(new CadImportError('invalidStep')).mockResolvedValueOnce(cad('second.stp'));

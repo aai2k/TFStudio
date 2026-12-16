@@ -87,6 +87,7 @@ const locale: LocaleShape<typeof en> = {
     frontView: "Fronte",
     rearView: "Retro",
     edgeView: "Di taglio",
+    stepViewFrom: (axis: unknown) => `Vista dal lato ${axis} del modello`,
     cameraRoll: "Rollio camera",
     sampleTilt: "Inclinazione del campione",
     overheadLamp: "Lampada dall’alto",
