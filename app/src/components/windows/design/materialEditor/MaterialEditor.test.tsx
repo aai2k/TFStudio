@@ -277,6 +277,18 @@ it('saves pure black as a material color and restores it when reopening the mate
     expect(black().getAttribute('aria-pressed')).toBe('false');
 });
 
+it('matches the menu border to the selected material and moves it with the selection', () => {
+    editor();
+    const glass = screen.getByRole('button', { name: me.materialActions(source.name) });
+    const bk7 = screen.getByRole('button', { name: me.materialActions('BK7 (Schott)') });
+    const selected = glass.style.borderColor, idle = bk7.style.borderColor;
+    expect(selected).toBe(screen.getByText(source.name).style.color);
+    expect(selected).not.toBe(idle);
+    fireEvent.click(screen.getByText('BK7 (Schott)'));
+    expect(bk7.style.borderColor).toBe(selected);
+    expect(glass.style.borderColor).toBe(idle);
+});
+
 it('duplicates and deletes the chosen row without discarding another draft', () => {
     editor();
     const actions = (name: string) => screen.getByRole('button', { name: me.materialActions(name) });

@@ -202,7 +202,10 @@ function MaterialList({ s }: { s: State }) {
             h('button', {
                 type: 'button', title: ariaLabel, 'aria-label': ariaLabel,
                 'aria-haspopup': 'menu', 'aria-expanded': menu?.id === compId,
-                style: { ...rowButtonStyle(c, { active: menu?.id === compId }), alignSelf: 'center', padding: '1px 5px' },
+                style: {
+                    ...rowButtonStyle(c, { active: menu?.id === compId }), alignSelf: 'center', padding: '1px 5px',
+                    border: `1px solid ${isActive ? c.accent : c.border}`,
+                },
                 onClick: e => {
                     e.stopPropagation();
                     const { left, bottom } = e.currentTarget.getBoundingClientRect();
