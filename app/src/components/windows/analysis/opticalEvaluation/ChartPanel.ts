@@ -53,7 +53,7 @@ export function ChartPanel(props: Props) {
                 onCreateTarget, onEditTarget, onDeleteTarget,
                 band: measuring && band !== fullBand ? band : null, marked: measuring ? marked : null,
                 onBand: measuring ? setBand : undefined,
-                onMeasure: !editMode && data ? () => props.setMeasure(true) : undefined,
+                onMeasure: !editMode && data ? () => props.setMeasure(!open) : undefined,
             }),
             busy && h('div', {
                 className: 'tf-delayed-show',

@@ -34,7 +34,7 @@ Optical Evaluation plots **how your coating transmits, reflects and absorbs ligh
 
 ## Measure a band
 
-Right-click the plot or click the **Measure** ruler to open the floating readout. Drag its title to move it. Enter both band limits in the plot's current unit or drag across the plot, then choose a calculated curve. Click a level to mark its crossings. The width is the distance between the two crossings in the plot unit.
+Right-click the plot or click the **Measure** ruler to open or close the floating readout. Drag its title to move it. Enter both band limits in the plot's current unit or drag across the plot, then choose a calculated curve. Click a level to mark its crossings. The width is the distance between the two crossings in the plot unit.
 
 <!-- shot: optical-eval-measure | 550 nm bandpass measured from 500 to 700 nm at peak fractions 0.5 and 0.1 -->
 ![Floating measurement readout for a 550 nm bandpass](/screenshots/optical-eval-measure.png)
