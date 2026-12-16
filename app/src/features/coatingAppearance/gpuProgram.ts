@@ -22,6 +22,7 @@ precision highp sampler2D;
 precision highp isampler2D;
 out vec4 fragColor;
 uniform mat3 uCamera, uLamp;
+uniform vec3 uCameraPivot;
 uniform float uAperture,uHalfThickness,uRadius,uMinT,uEyeDistance,uPixelMm;
 uniform float uLampIntensity,uLampHalfWidth,uPictureAspect,uExposure,uRowOffset;
 uniform vec2 uSize,uRim,uCurvature,uSampleTilt,uPanMm;

@@ -6,6 +6,8 @@ import en from '../../constants/locales/en.js';
 import { AppearanceViewport } from './appearanceViewport.js';
 import { appearanceZoomLimits, panAppearanceView, zoomAppearanceAt, type AppearanceView } from './camera.js';
 import { packCadModel } from './cadModel.js';
+import { normalToFace, selectedFaceTarget } from './cadFaceView.js';
+import type { FacePick } from './cadFaceSelection.js';
 import { directionFrame } from './orbit.js';
 import { createAppearancePicker, createAppearanceSampler, defaultAppearanceSettings, pickAppearanceFace, type AppearanceScene } from './renderer.js';
 
@@ -123,7 +125,7 @@ it.each([{ button: 1 }, { button: 0, shiftKey: true }])('pans by dragging withou
     expect(onFace).not.toHaveBeenCalled();
     fireEvent.pointerDown(canvas, { ...end, button: 0, shiftKey: false });
     fireEvent.pointerUp(canvas, { ...end, button: 0, shiftKey: false });
-    expect(onFace).toHaveBeenCalledWith('0:0', 'pick');
+    expect(onFace).toHaveBeenCalledWith('0:0', 'pick', expect.objectContaining({ normal: [0, 0, 1] }));
 });
 
 it('retains the picked face through a wheel event over a panned viewport', () => {
@@ -135,7 +137,7 @@ it('retains the picked face through a wheel event over a panned viewport', () =>
     const click = { ...cursor, button: 0, pointerId: 1, isPrimary: true };
     fireEvent.pointerDown(canvas, click);
     fireEvent.pointerUp(canvas, click);
-    expect(onFace).toHaveBeenCalledWith('0:0', 'pick');
+    expect(onFace).toHaveBeenCalledWith('0:0', 'pick', expect.objectContaining({ faceId: '0:0' }));
 });
 
 it('distinguishes modified clicks, empty space and Escape from pan gestures', () => {
@@ -152,7 +154,9 @@ it('distinguishes modified clicks, empty space and Escape from pan gestures', ()
     click({ clientX: 12, clientY: 24 });
     click({ button: 1 });
     fireEvent.keyDown(canvas, { key: 'Escape' });
-    expect(onFace.mock.calls).toEqual([['0:0', 'range'], ['0:0', 'toggle'], ['0:0', 'addRange'], [null, 'clear'], [null, 'clear']]);
+    expect(onFace.mock.calls.map(args => args.slice(0, 2))).toEqual([
+        ['0:0', 'range'], ['0:0', 'toggle'], ['0:0', 'addRange'], [null, 'clear'], [null, 'clear'],
+    ]);
     expect(setView).not.toHaveBeenCalled();
 });
 
@@ -176,7 +180,7 @@ it('picks the same STEP face on the opposite side of the screen after a half tur
     const point = { button: 0, pointerId: 1, isPrimary: true, clientX: 177, clientY: 203 };
     fireEvent.pointerDown(canvas, point);
     fireEvent.pointerUp(canvas, point);
-    expect(onFace).toHaveBeenLastCalledWith('0:0', 'pick');
+    expect(onFace).toHaveBeenLastCalledWith('0:0', 'pick', expect.anything());
 
     fireEvent.pointerDown(canvas, point);
     fireEvent.pointerMove(canvas, { ...point, clientX: 260, clientY: 160 });
@@ -190,7 +194,17 @@ it('picks the same STEP face on the opposite side of the screen after a half tur
     fireEvent.pointerDown(canvas, target);
     fireEvent.pointerUp(canvas, target);
     expect(onFace).toHaveBeenCalledTimes(2);
-    expect(onFace).toHaveBeenLastCalledWith('0:0', 'pick');
+    expect(onFace).toHaveBeenLastCalledWith('0:0', 'pick', expect.anything());
+});
+
+it('centers a picked point on an offset face at normal incidence with the sample tilted', () => {
+    const pick: FacePick = { point: [-4, 0, 3], normal: [0, 0, 1] };
+    const target = selectedFaceTarget(scene.cad!, { ids: new Set(['0:0']), active: 0, anchor: 0, pick })!;
+    const settings = { ...scene.settings, sampleTiltDeg: 47, zoom: 4, ...normalToFace(target, 47) };
+    const hit = createAppearancePicker({ ...scene, settings }, width, height)(width / 2, height / 2)!;
+    expect(hit.faceId).toBe('0:0');
+    expect(hit.angleDeg).toBeCloseTo(0, 5);
+    hit.point.forEach((value, i) => expect(value).toBeCloseTo(pick.point[i]!, 10));
 });
 
 it('probes the CAD face on hover and clears on a miss, leave, drag or camera change', () => {

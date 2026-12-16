@@ -11,6 +11,7 @@ import type { CadModel } from './cad.js';
 import type { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { CoatingPicker } from './coatingPicker.js';
 import { CadFaceList } from './cadFaceList.js';
+import type { FaceTarget } from './cadFaceView.js';
 import type { FaceSelection, SelectFace } from './cadFaceSelection.js';
 import { selectedSetup, type SceneSetup } from './sceneSetup.js';
 import type { BackdropPicture, useAppearanceFiles } from './appearanceFiles.js';
@@ -104,7 +105,7 @@ export function SubstrateControls({ c, w, settings, change, cad, files, units, c
     </>;
 }
 
-type CadCoatings = { model: CadModel; selection: FaceSelection; onFace: SelectFace; pickCount: number;
+type CadCoatings = { model: CadModel; selection: FaceSelection; onFace: SelectFace; onNormal: (target: FaceTarget) => void; pickCount: number;
     highlighted: boolean; setHighlighted: (value: boolean) => void };
 
 function cadCoatingTarget(model: CadModel | undefined, ids: FaceSelection['ids'] | undefined, assignments: Record<string, string>, w: typeof en.coatingAppearance) {
@@ -135,7 +136,7 @@ export function CoatingControls({ c, t, catalog, cad, assignments, assign, exter
             destination={{ exterior, blackBacking }}/>)}</>;
     }
     return <>
-        <CadFaceList c={c} w={w} faces={cad.model.faces} selection={cad.selection} onSelect={cad.onFace} pickCount={cad.pickCount}
+        <CadFaceList c={c} w={w} model={cad.model} selection={cad.selection} onSelect={cad.onFace} onNormal={cad.onNormal} pickCount={cad.pickCount}
             assignments={assignments} getSource={catalog.getSource}/>
         <CheckField c={c} label={w.highlightFace} checked={cad.highlighted} onChange={event => cad.setHighlighted(event.target.checked)}/>
         {target && <div className="appearance-face-assignment"><CoatingPicker c={c} t={t} catalog={catalog} {...target}

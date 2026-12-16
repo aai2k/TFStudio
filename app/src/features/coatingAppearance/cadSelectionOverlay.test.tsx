@@ -1,6 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { packCadModel } from './cadModel.js';
+import { normalToFace, selectedFaceTarget } from './cadFaceView.js';
 import { buildCadSelectionMask, paintCadSelection } from './cadSelectionMask.js';
 import { CadSelectionOverlay } from './cadSelectionOverlay.js';
 import { createAppearancePicker, defaultAppearanceSettings, type AppearanceScene } from './renderer.js';
@@ -55,12 +56,29 @@ it('tints visible selected faces and draws both sides of their shared border', (
     expect(rearOnly.data.some(value => value !== 0)).toBe(false);
 });
 
-it('uses the same visible faces as the optical picker under perspective, roll and pan', () => {
-    const view = { ...settings, yawDeg: 32, pitchDeg: 17, rollDeg: -28, sampleTiltDeg: 13, zoom: 1.7, panX: -.08, panY: .06 };
+function picker(view: AppearanceScene['settings']) {
     const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
     const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
     const optics: AppearanceScene['optics'] = { front: face, back: face, bare: face, extra: [] };
-    const pick = createAppearancePicker({ settings: view, cad: model, optics }, width, height);
+    return createAppearancePicker({ settings: view, cad: model, optics }, width, height);
+}
+
+it('centers both the picker and the selected face mask on an off-center STEP face', () => {
+    const target = selectedFaceTarget(model, { ids: new Set(['2:0']), active: 2, anchor: 2 })!;
+    expect(target.cadPivotMm).toEqual([expect.closeTo(2, 12), 0, .5]);
+    const view = { ...settings, sampleTiltDeg: 37, zoom: 3, ...normalToFace(target, 37) };
+    const hit = picker(view)(width / 2, height / 2)!;
+    expect(hit.faceId).toBe('2:0');
+    expect(hit.angleDeg).toBeCloseTo(0, 5);
+    const mask = finishMask(buildCadSelectionMask(model, view, size));
+    const image = imageData(width, height);
+    paintCadSelection(image, mask, model, new Set(['2:0']));
+    expect(opacity(image, width / 2)).toBe(71);
+});
+
+it('uses the same visible faces as the optical picker under perspective, roll and pan', () => {
+    const view = { ...settings, yawDeg: 32, pitchDeg: 17, rollDeg: -28, sampleTiltDeg: 13, zoom: 1.7, panX: -.08, panY: .06 };
+    const pick = picker(view);
     const mask = finishMask(buildCadSelectionMask(model, view, size));
 
     for (const { id } of model.faces) {

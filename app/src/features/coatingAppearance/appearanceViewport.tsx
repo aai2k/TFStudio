@@ -71,7 +71,7 @@ function probePointer(event: PointerEvent<HTMLCanvasElement>, pick?: Picker) {
 function pickFace(event: PointerEvent<HTMLCanvasElement>, pick: Picker, onFace: SelectFace) {
     const hit = probePointer(event, pick);
     const gesture = faceGesture(event);
-    if (hit) onFace(hit.faceId, gesture);
+    if (hit) onFace(hit.faceId, gesture, hit);
     else if (gesture === 'pick') onFace(null, 'clear');
 }
 

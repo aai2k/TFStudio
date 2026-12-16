@@ -124,7 +124,7 @@ vec3 traceInternal(vec3 origin,vec3 dir,vec3 weight,Hit entry,vec3 normal,float 
 }
 
 vec3 trace(vec2 pixel) {
-    vec3 eye=uCamera[2]*uEyeDistance, dir=viewRay(pixel);
+    vec3 eye=uCameraPivot+uCamera[2]*uEyeDistance, dir=viewRay(pixel);
     Hit entry=intersectPart(eye,dir,uMinT,-1);
     if (entry.face<0) return radiance(eye,dir,false);
     int data=faceData(entry.face);

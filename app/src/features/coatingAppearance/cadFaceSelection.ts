@@ -1,11 +1,13 @@
-import type { CadFace } from './cad.js';
+import type { CadFace, CadPoint } from './cad.js';
 
 export type FaceGesture = 'pick' | 'only' | 'toggle' | 'range' | 'addRange' | 'focus' | 'all' | 'clear';
-export type SelectFace = (id: string | null, gesture: FaceGesture) => void;
+export type FacePick = { point: CadPoint; normal: CadPoint };
+export type SelectFace = (id: string | null, gesture: FaceGesture, pick?: FacePick) => void;
 export interface FaceSelection {
     ids: ReadonlySet<string>;
     active: number;
     anchor: number;
+    pick?: FacePick;
 }
 export const emptyFaceSelection: FaceSelection = { ids: new Set(), active: -1, anchor: -1 };
 
@@ -16,7 +18,7 @@ export function faceGesture(event: { ctrlKey: boolean; metaKey: boolean; shiftKe
 }
 
 export function selectCadFaces(faces: readonly CadFace[], previous: FaceSelection, id: string | null,
-    gesture: FaceGesture): FaceSelection {
+    gesture: FaceGesture, pick?: FacePick): FaceSelection {
     if (gesture === 'all' || gesture === 'clear') {
         const ids = gesture === 'all' ? new Set(faces.map(face => face.id)) : emptyFaceSelection.ids;
         return { ids, active: previous.active, anchor: ids.size ? previous.active : -1 };
@@ -30,7 +32,9 @@ export function selectCadFaces(faces: readonly CadFace[], previous: FaceSelectio
         for (let i = Math.min(active, anchor); i <= Math.max(active, anchor); i++) ids.add(faces[i]!.id);
         return { active, anchor, ids };
     }
-    return { active, anchor: active, ids: pickFace(previous.ids, faces[active]!.id, gesture) };
+    const selected = faces[active]!.id;
+    const ids = pickFace(previous.ids, selected, gesture);
+    return { active, anchor: active, ids, pick: ids.size === 1 && ids.has(selected) ? pick : undefined };
 }
 
 function pickFace(previous: ReadonlySet<string>, id: string, gesture: 'pick' | 'only' | 'toggle') {

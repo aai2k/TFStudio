@@ -1,15 +1,18 @@
 import { rotateFreeView, rotateLockedView, type OrbitAxis, type ViewAngles } from './orbit.js';
+import type { Vec3 } from './rays.js';
 
 export interface AppearanceView extends ViewAngles {
     zoom: number;
     /** Projection offsets right and up, in unzoomed viewport short-side units. */
     panX: number;
     panY: number;
+    /** STEP orbit center relative to the center of the part's bounds, in millimetres. */
+    cadPivotMm: Vec3 | null;
 }
 type ViewportSize = { width: number; height: number };
 
 export const defaultAppearanceView: AppearanceView = {
-    yawDeg: -30, pitchDeg: 14, rollDeg: 0, zoom: 1.04, panX: 0, panY: 0,
+    yawDeg: -30, pitchDeg: 14, rollDeg: 0, zoom: 1.04, panX: 0, panY: 0, cadPivotMm: null,
 };
 
 export const softboxView = { ...defaultAppearanceView, yawDeg: -37, pitchDeg: -33, rollDeg: -56 };
@@ -24,7 +27,7 @@ export function alignedView(side: keyof typeof viewAzimuths, sampleTiltDeg: numb
     const view = { yawDeg: viewAzimuths[side], pitchDeg: 0, rollDeg: 0 };
     // Cancel the scene-to-part rotation in directionFrame without moving the part under the lamp.
     const angles = rotateLockedView(view, 'x', -sampleTiltDeg);
-    return { ...angles, panX: 0, panY: 0 };
+    return { ...angles, panX: 0, panY: 0, cadPivotMm: null };
 }
 
 export function appearanceProjection(view: AppearanceView, radius: number, { width, height }: ViewportSize) {

@@ -165,6 +165,7 @@ export default {
     chooseFace: "Check faces to select several. Ctrl/Cmd-click toggles a face. Shift-click selects a range.",
     highlightFace: "Highlight selected faces",
     allFaces: "Select all", clearFaces: "Clear selection",
+    normalToFace: "Normal to face", normalToFaceTip: "Select one face, or pick a point in the preview to look straight at a curved surface.",
     faceCount: (selected: number, total: number) => `${selected} of ${total} selected`,
     facesCoating: (count: number) => `Coating for ${count} faces`,
     mixedCoatings: "Mixed assignments",

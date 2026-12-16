@@ -590,7 +590,9 @@ describe('Coating Appearance window', () => {
         const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };
         const optics = { front: face, back: face, bare: face, extra: [] };
         vi.mocked(importStep).mockResolvedValueOnce(cad('faces.step'));
-        vi.mocked(createAppearancePicker).mockReturnValue(() => ({ faceId: '1:0', angleDeg: 0 }));
+        vi.mocked(createAppearancePicker).mockReturnValue(() => ({
+            faceId: '1:0', angleDeg: 0, point: [4, 5, 6], normal: [1, 0, 0],
+        }));
         vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 300));
         await vi.mocked(useAppearanceOptics).withImplementation(() => ({ optics, busy: false, error: null }), async () => {
             mount();
@@ -622,6 +624,7 @@ describe('Coating Appearance window', () => {
             expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
             expect(document.activeElement).toBe(canvas);
             expect(selectedInPreview()).toEqual(['1:0']);
+            expect(screen.getByRole<HTMLButtonElement>('button', { name: w.normalToFace }).disabled).toBe(false);
             fireEvent.pointerDown(canvas, point);
             fireEvent.pointerUp(canvas, point);
             expect(scroll).toHaveBeenCalledTimes(2);
@@ -640,6 +643,28 @@ describe('Coating Appearance window', () => {
             expect(selectedInPreview()).toEqual([]);
             expect(vi.mocked(renderAppearance).mock.calls.length).toBe(draws);
         });
+    });
+
+    it('aligns the view to the selected STEP face without changing the selection', async () => {
+        const model = cad('mount.step');
+        model.positions = new Float64Array([5, 0, 0, 5, 10, 0, 5, 0, 10]);
+        model.indices = new Uint32Array([0, 1, 2, 0, 2, 1, 0, 0, 0]);
+        vi.mocked(importStep).mockResolvedValueOnce(model);
+        mount();
+        upload('mount.step');
+        const list = await screen.findByRole('listbox', { name: w.stepFaces });
+        const normal = screen.getByRole<HTMLButtonElement>('button', { name: w.normalToFace });
+        click(w.allFaces);
+        expect(normal.disabled).toBe(true);
+        click(w.clearFaces);
+        expect(normal.disabled).toBe(true);
+        const second = within(list).getAllByRole('option')[1]!;
+        fireEvent.click(second);
+        expect(normal.disabled).toBe(false);
+        fireEvent.click(normal);
+        expect(second.getAttribute('aria-selected')).toBe('true');
+        click(w.rendering);
+        expect(Number(screen.getByLabelText<HTMLInputElement>(w.viewYaw).value)).toBe(-90);
     });
 
     it('names the camera sides by model axis only while viewing a STEP part', async () => {

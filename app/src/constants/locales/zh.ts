@@ -167,6 +167,7 @@ const locale: LocaleShape<typeof en> = {
     chooseFace: "勾选列表中的多个面。按住 Ctrl/Cmd 单击可切换单个面的选中状态，按住 Shift 单击可连续选择多个面。",
     highlightFace: "高亮所选面",
     allFaces: "全选", clearFaces: "清除选择",
+    normalToFace: "正视所选面", normalToFaceTip: "选择一个面。对于曲面，可在预览中点击一点，沿该点的法线观察。",
     faceCount: (selected: number, total: number) => `已选 ${selected} / ${total}`,
     facesCoating: (count: number) => `为 ${count} 个面设置膜系`,
     mixedCoatings: "多种设置",

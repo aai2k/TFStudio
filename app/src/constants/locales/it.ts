@@ -168,6 +168,7 @@ const locale: LocaleShape<typeof en> = {
     chooseFace: "Spunta più facce nell’elenco. Ctrl/Cmd+clic cambia la selezione di una faccia. Maiusc+clic seleziona un intervallo.",
     highlightFace: "Evidenzia le facce selezionate",
     allFaces: "Seleziona tutto", clearFaces: "Deseleziona tutto",
+    normalToFace: "Normale alla faccia", normalToFaceTip: "Seleziona una sola faccia. Su una superficie curva, scegli un punto nell’anteprima.",
     faceCount: (selected: number, total: number) => `Selezionate ${selected} di ${total}`,
     facesCoating: (count: number) => `Rivestimento per ${count} facce`,
     mixedCoatings: "Assegnazioni diverse",

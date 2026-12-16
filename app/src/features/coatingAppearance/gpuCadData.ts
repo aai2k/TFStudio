@@ -1,4 +1,4 @@
-import type { CadModel, CadPoint } from './cadModel.js';
+import { cadBoundsFrame, type CadModel, type CadPoint } from './cadModel.js';
 import { cadTriangleTree, type Branch } from './cadTree.js';
 
 interface TextureShape {
@@ -52,7 +52,7 @@ function writeNode(branch: Branch, geometry: Float32Array, node: number, center:
 export function gpuCadBuffers(model: CadModel, layout: Layout) {
     const { geometry, triangles, nodes, tree } = layout;
     const attributes = new Float32Array(4 * geometry.width * geometry.height);
-    const center = model.bounds.min.map((min, i) => min + (model.bounds.max[i]! - min) / 2) as CadPoint;
+    const { center } = cadBoundsFrame(model);
     writeNode(tree.root, attributes, 0, center);
     for (let vertex = 0; vertex < model.positions.length / 3; vertex++) {
         const offset = (nodes + vertex) * 8;

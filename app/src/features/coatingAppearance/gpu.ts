@@ -1,5 +1,5 @@
 import type { AppearanceScene } from './renderer.js';
-import type { CadModel } from './cadModel.js';
+import { cadBoundsFrame, type CadModel } from './cadModel.js';
 import { createGpuCad, type GpuCad } from './gpuCad.js';
 import { bindGpuLens, gpuGeometry, gpuHitEpsilon, gpuShaderKind, type GpuShaderKind } from './gpuGeometry.js';
 import { linkGpuProgram, validateProgram, type GpuProgram } from './gpuProgram.js';
@@ -94,7 +94,7 @@ function sceneGeometry(scene: AppearanceScene) {
     if (geometry?.kind !== 'cad') return geometry;
     const cad = scene.cad;
     if (!cad) return null;
-    const radius = .5 * Math.hypot(...cad.bounds.max.map((v, i) => v - cad.bounds.min[i]!));
+    const { radius } = cadBoundsFrame(cad);
     return { kind: 'cad', radius, cad } as const;
 }
 
@@ -125,6 +125,8 @@ function setupCamera(gl: GL, { location }: GpuProgram, scene: AppearanceScene, s
     const s = scene.settings;
     const { distance, pixelMm, panMm } = appearanceProjection(s, radius, size);
     gl.uniformMatrix3fv(location('uCamera'), false, basis(s.yawDeg, s.pitchDeg, s.sampleTiltDeg, s.rollDeg));
+    const pivot = s.shape === 'cad' ? s.cadPivotMm : null;
+    gl.uniform3fv(location('uCameraPivot'), pivot ?? [0, 0, 0]);
     gl.uniformMatrix3fv(location('uLamp'), false, basis(s.lampAzimuthDeg, s.lampElevationDeg, s.sampleTiltDeg));
     gl.uniform2f(location('uSize'), size.width, size.height);
     gl.uniform1f(location('uRadius'), radius);

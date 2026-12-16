@@ -167,6 +167,7 @@ const locale: LocaleShape<typeof en> = {
     chooseFace: "Отметьте несколько граней флажками. Ctrl/Cmd и щелчок меняют выбор грани, Shift и щелчок выделяют диапазон.",
     highlightFace: "Подсветить выбранные грани",
     allFaces: "Выбрать все", clearFaces: "Снять выделение",
+    normalToFace: "По нормали к грани", normalToFaceTip: "Выберите одну грань. Для криволинейной поверхности укажите точку в окне просмотра.",
     faceCount: (selected: number, total: number) => `Выбрано ${selected} из ${total}`,
     facesCoating: (count: number) => `Покрытие выбранных граней (${count})`,
     mixedCoatings: "Разные назначения",

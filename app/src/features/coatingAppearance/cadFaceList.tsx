@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useMemo, useRef, type KeyboardEvent } from 'react';
 import type en from '../../constants/locales/en.js';
-import type { CadFace } from './cad.js';
+import type { CadFace, CadModel } from './cad.js';
+import { selectedFaceTarget, type FaceTarget } from './cadFaceView.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import { ActionButton } from '../../components/windows/analysis/chrome/controls.js';
 import { faceGesture, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
@@ -9,7 +10,7 @@ import type { SourceLookup } from './coatingSourcesFaces.js';
 
 type Words = typeof en.coatingAppearance;
 type Props = {
-    c: Palette; w: Words; faces: readonly CadFace[]; selection: FaceSelection; onSelect: SelectFace;
+    c: Palette; w: Words; model: CadModel; selection: FaceSelection; onSelect: SelectFace; onNormal: (target: FaceTarget) => void;
     assignments: Record<string, string>; getSource: SourceLookup; pickCount: number;
 };
 
@@ -32,7 +33,9 @@ function navigateFaces(event: KeyboardEvent, faces: readonly CadFace[], active: 
     event.preventDefault();
 }
 
-export const CadFaceList = memo(function CadFaceList({ c, w, faces, selection, onSelect, assignments, getSource, pickCount }: Props) {
+export const CadFaceList = memo(function CadFaceList({ c, w, model, selection, onSelect, onNormal, assignments, getSource, pickCount }: Props) {
+    const { faces } = model;
+    const target = useMemo(() => selectedFaceTarget(model, selection), [model, selection]);
     const { active, ids } = selection;
     const list = useRef<HTMLDivElement>(null);
     const id = useId();
@@ -58,6 +61,8 @@ export const CadFaceList = memo(function CadFaceList({ c, w, faces, selection, o
         <div className="appearance-face-actions">
             <ActionButton c={c} label={w.allFaces} disabled={ids.size === faces.length} onClick={() => onSelect(null, 'all')}/>
             <ActionButton c={c} label={w.clearFaces} disabled={!ids.size} onClick={() => onSelect(null, 'clear')}/>
+            <ActionButton c={c} label={w.normalToFace} title={w.normalToFaceTip} disabled={!target}
+                onClick={() => { if (target) onNormal(target); }}/>
         </div>
         <div className="appearance-face-list" role="listbox" aria-multiselectable="true" tabIndex={0} ref={list}
             onKeyDown={event => navigateFaces(event, faces, active, onSelect)}

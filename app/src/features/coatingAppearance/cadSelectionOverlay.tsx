@@ -29,10 +29,10 @@ function scheduleMask(work: ReturnType<typeof buildCadSelectionMask>, ready: (pi
 
 export function CadSelectionOverlay({ model, settings, width, height, selected }: Props) {
     const canvas = useRef<HTMLCanvasElement>(null);
-    const { yawDeg, pitchDeg, rollDeg, sampleTiltDeg, zoom, panX, panY } = settings;
+    const { yawDeg, pitchDeg, rollDeg, sampleTiltDeg, zoom, panX, panY, cadPivotMm } = settings;
     const projection = useMemo(() => ({
-        model, width, height, view: { yawDeg, pitchDeg, rollDeg, sampleTiltDeg, zoom, panX, panY },
-    }), [model, width, height, yawDeg, pitchDeg, rollDeg, sampleTiltDeg, zoom, panX, panY]);
+        model, width, height, view: { yawDeg, pitchDeg, rollDeg, sampleTiltDeg, zoom, panX, panY, cadPivotMm },
+    }), [model, width, height, yawDeg, pitchDeg, rollDeg, sampleTiltDeg, zoom, panX, panY, cadPivotMm]);
     const [mask, setMask] = useState<{ projection: typeof projection; pixels: Uint32Array } | null>(null);
 
     useLayoutEffect(() => {

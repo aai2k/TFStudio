@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import createImporter from 'occt-import-js';
 import { createCadIntersector } from './cadIntersection';
+import { normalToFace, selectedFaceTarget } from './cadFaceView.js';
+import { directionFrame } from './orbit.js';
+import { at, scale } from './rays.js';
 import { CadImportError, packCadModel, stepTessellation, type CadErrorCode, type CadPoint, type OcctResult } from './cadModel';
 
 const dependency = dirname(createRequire(import.meta.url).resolve('occt-import-js/package.json'));
@@ -25,6 +28,37 @@ describe('STEP coating faces', () => {
         expect(model.faces.map(face => face.id)).toEqual(['0:0', '0:1', '0:2', '0:3', '0:4', '0:5']);
         expect(model.faces.map(face => face.start)).toEqual([0, 6, 12, 18, 24, 30]);
         expect(model.faces.every(face => face.count === 6 && face.partName === 'Cube')).toBe(true);
+    });
+
+    it('views each imported cube face from outside, including the poles', async () => {
+        const model = await fixture('cube-units', 'cube-mm.step');
+        const intersect = createCadIntersector(model);
+        for (const [active, face] of model.faces.entries()) {
+            const target = selectedFaceTarget(model, { ids: new Set([face.id]), active, anchor: active })!;
+            const view = normalToFace(target, 62);
+            const { forward } = directionFrame(view.yawDeg, view.pitchDeg, 62, view.rollDeg);
+            const origin = at([500, 500, 500], forward, 1500);
+            expect(intersect(origin, scale(forward, -1))?.faceId).toBe(face.id);
+        }
+    });
+
+    it('uses the picked local normal when a cylindrical face has no single viewing direction', () => {
+        const model = packCadModel('sleeve.step', { success: true, meshes: [{
+            name: 'Sleeve', attributes: { position: { array: [
+                1, 0, 0, 0, 1, 0, -1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 1, 1, -1, 0, 1, 0, -1, 1,
+            ] } },
+            index: { array: [0, 1, 4, 4, 1, 5, 1, 2, 5, 5, 2, 6, 2, 3, 6, 6, 3, 7, 3, 0, 7, 7, 0, 4] },
+            brep_faces: [{ first: 0, last: 7 }],
+        }] });
+        const selection = { ids: new Set(['0:0']), active: 0, anchor: 0 };
+        expect(selectedFaceTarget(model, selection)).toBeNull();
+        const pick = createCadIntersector(model)([2, 2, .5], scale([1, 1, 0], -Math.SQRT1_2))!;
+        const target = selectedFaceTarget(model, { ...selection, pick })!;
+        const view = normalToFace(target, 0);
+        expect(view.yawDeg).toBe(90);
+        expect(view.pitchDeg).toBe(45);
+        expect(view.cadPivotMm[0]).toBeCloseTo(.5);
+        expect(view.cadPivotMm[1]).toBeCloseTo(.5);
     });
 
     it('reaches each face from outside, then reaches the opposite face from the first surface', async () => {

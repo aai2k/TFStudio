@@ -1,3 +1,5 @@
+import { at, difference } from './rays.js';
+
 export type CadPoint = [number, number, number];
 
 export interface CadFace {
@@ -16,6 +18,11 @@ export interface CadModel {
     indices: Uint32Array;
     faces: CadFace[];
     bounds: { min: CadPoint; max: CadPoint };
+}
+
+export function cadBoundsFrame({ bounds }: CadModel) {
+    const diagonal = difference(bounds.max, bounds.min);
+    return { center: at(bounds.min, diagonal, .5), radius: Math.hypot(...diagonal) / 2 };
 }
 
 interface OcctMesh {

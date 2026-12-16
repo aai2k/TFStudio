@@ -1,8 +1,8 @@
 import { appearanceProjection, type AppearanceView } from './camera.js';
-import type { CadModel } from './cadModel.js';
+import { cadBoundsFrame, type CadModel } from './cadModel.js';
 import { cadTriangleFaces } from './cadTree.js';
 import { directionFrame } from './orbit.js';
-import { at, difference, dot, type Vec3 } from './rays.js';
+import { at, dot, type Vec3 } from './rays.js';
 
 type View = AppearanceView & { sampleTiltDeg: number };
 type Size = { width: number; height: number };
@@ -12,9 +12,8 @@ const outlinePx = 2;
 const padding = 2 * outlinePx;
 
 function* projectVertices(model: CadModel, view: View, size: Size) {
-    const diagonal = difference(model.bounds.max, model.bounds.min);
-    const center = at(model.bounds.min, diagonal, .5);
-    const radius = Math.hypot(...diagonal) / 2;
+    const { center, radius } = cadBoundsFrame(model);
+    const pivot = view.cadPivotMm ? at(center, view.cadPivotMm, 1) : center;
     const { distance, pixelMm, panMm } = appearanceProjection(view, radius, size);
     const { forward, right, up } = directionFrame(view.yawDeg, view.pitchDeg, view.sampleTiltDeg, view.rollDeg);
     const focalPx = distance / pixelMm;
@@ -23,8 +22,7 @@ function* projectVertices(model: CadModel, view: View, size: Size) {
     const { positions } = model;
     const projected = new Float64Array(positions.length);
     for (let i = 0; i < positions.length; i += 3) {
-        const point: Vec3 = [positions[i]! - center[0], positions[i + 1]! - center[1], positions[i + 2]! - center[2]];
-        // The entire model lies within a radius of center and the eye is 3.6 radii away.
+        const point: Vec3 = [positions[i]! - pivot[0], positions[i + 1]! - pivot[1], positions[i + 2]! - pivot[2]];
         const inverseDepth = 1 / (distance - dot(point, forward));
         projected[i] = originX + focalPx * dot(point, right) * inverseDepth;
         projected[i + 1] = originY - focalPx * dot(point, up) * inverseDepth;

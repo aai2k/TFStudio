@@ -3,14 +3,14 @@ import { presentScene, type AppearanceBackend, type AppearanceQuality } from './
 export { appearanceResolution, releaseAppearanceRenderer, type AppearanceBackend, type AppearanceQuality } from './presentation.js';
 export { encodeAppearancePixel } from './imageSampling.js';
 import { createCadIntersector } from './cadIntersection.js';
-import type { CadModel } from './cadModel.js';
+import { cadBoundsFrame, type CadModel } from './cadModel.js';
 import { createEnvironment, type Surround } from './environment.js';
 import type { RadianceMap } from './environmentMaps.js';
 import { defaultRoomColors, type RoomColors } from './roomSurround.js';
 import { directionFrame } from './orbit.js';
 import { appearanceProjection, softboxView, type AppearanceView } from './camera.js';
 import { createLensIntersector, lensRadius, type GeometrySettings, type Intersect } from './geometry.js';
-import { angleDegrees, at, difference, dot, scale, unit, type Vec3 } from './rays.js';
+import { angleDegrees, at, scale, unit, type Vec3 } from './rays.js';
 import type { AppearanceOptics, OpticalResponse } from './optics.js';
 import { traceSurface, type TraceContext } from './transport.js';
 import { hasGroundPlateFace } from './coatingSourcesFaces.js';
@@ -54,8 +54,7 @@ function part(scene: AppearanceScene): { center: Vec3; radius: number; intersect
   if (cad && settings.shape === 'cad') {
     let intersect = intersectors.get(cad);
     if (!intersect) { intersect = createCadIntersector(cad); intersectors.set(cad, intersect); }
-    const diagonal = difference(cad.bounds.max, cad.bounds.min);
-    return { center: at(cad.bounds.min, diagonal, .5), radius: Math.sqrt(dot(diagonal, diagonal)) / 2, intersect };
+    return { ...cadBoundsFrame(cad), intersect };
   }
   return { center: [0, 0, 0], radius: lensRadius(settings),
     intersect: settings.shape === 'cad' ? () => null : createLensIntersector(settings) };
@@ -64,7 +63,8 @@ function part(scene: AppearanceScene): { center: Vec3; radius: number; intersect
 function camera(center: Vec3, radius: number, settings: AppearanceSettings, width: number, height: number) {
   const basis = directionFrame(settings.yawDeg, settings.pitchDeg, settings.sampleTiltDeg, settings.rollDeg);
   const { distance, pixelMm, panMm } = appearanceProjection(settings, radius, { width, height });
-  const origin = at(center, basis.forward, distance);
+  const pivot = settings.shape === 'cad' && settings.cadPivotMm ? at(center, settings.cadPivotMm, 1) : center;
+  const origin = at(pivot, basis.forward, distance);
   const axis = scale(basis.forward, -distance);
   function ray(x: number, y: number) {
     const rightMm = (x - width / 2) * pixelMm - panMm[0];
@@ -77,6 +77,8 @@ function camera(center: Vec3, radius: number, settings: AppearanceSettings, widt
 export interface AppearanceProbe {
   faceId: string;
   angleDeg: number;
+  point: Vec3;
+  normal: Vec3;
 }
 
 export function createAppearancePicker(scene: AppearanceScene, width: number, height: number) {
@@ -87,7 +89,7 @@ export function createAppearancePicker(scene: AppearanceScene, width: number, he
     if (x < 0 || y < 0 || x >= width || y >= height) return null;
     const direction = ray(x, y);
     const hit = intersect(origin, direction, epsilon);
-    return hit ? { faceId: hit.faceId, angleDeg: angleDegrees(direction, hit.normal) } : null;
+    return hit ? { faceId: hit.faceId, point: hit.point, normal: hit.normal, angleDeg: angleDegrees(direction, hit.normal) } : null;
   };
 }
 

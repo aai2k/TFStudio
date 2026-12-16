@@ -9,7 +9,8 @@ import type { SavedDesign } from '../../utils/io/newDesign.js';
 import type { Palette } from '../../constants/colorPalettes.js';
 import type en from '../../constants/locales/en.js';
 import { type CadModel } from './cad.js';
-import { emptyFaceSelection, selectCadFaces, type FaceGesture, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
+import { emptyFaceSelection, selectCadFaces, type FaceGesture, type FacePick, type FaceSelection, type SelectFace } from './cadFaceSelection.js';
+import { normalToFace, type FaceTarget } from './cadFaceView.js';
 import { useCoatingSources } from '../coatingChooser/coatingSourcesHook.js';
 import { analyticFaceIds, prepareFaceCoatings, assignedFaceOptics, defaultExteriorMedium, hasGroundPlateFace,
     sampleInMedium, type SourceLookup } from './coatingSourcesFaces.js';
@@ -144,10 +145,10 @@ function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, state: 
     return { scene: view.scene, error: !!error, message: error || notice };
 }
 
-function changeFaceSelection(state: Session, id: string | null, gesture: FaceGesture): Partial<Session> {
+function changeFaceSelection(state: Session, id: string | null, gesture: FaceGesture, pick?: FacePick): Partial<Session> {
     if (!state.cad) return {};
     const opening = !state.inspectorOpen || state.tab !== 'coatings';
-    const selection = selectCadFaces(state.cad.faces, state.selection, id, opening && gesture === 'pick' ? 'only' : gesture);
+    const selection = selectCadFaces(state.cad.faces, state.selection, id, opening && gesture === 'pick' ? 'only' : gesture, pick);
     return id ? { selection, tab: 'coatings', inspectorOpen: true } : { selection };
 }
 
@@ -185,12 +186,16 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
         patch(previous => ({ cad: model, selection: selectCadFaces(model.faces, emptyFaceSelection, model.faces[0]!.id, 'only'), tab: 'coatings',
             assignments: Object.fromEntries(Object.entries(previous.assignments)
                 .filter(([id]) => analyticFaceIds.includes(id))),
-            settings: { ...previous.settings, shape: 'cad', zoom: defaultAppearanceView.zoom, panX: 0, panY: 0 } }));
+            customPose: previous.customPose && { ...previous.customPose, cadPivotMm: null },
+            settings: { ...previous.settings, shape: 'cad', zoom: defaultAppearanceView.zoom, panX: 0, panY: 0, cadPivotMm: null } }));
     }, picture => setField('picture', picture));
     const panorama = usePanoramaFile(file => setField('panorama', file));
-    const selectFace: SelectFace = useCallback((id, gesture) => patch(state => changeFaceSelection(state, id, gesture)), [patch]);
-    const pickFace: SelectFace = (id, gesture) => {
-        selectFace(id, gesture);
+    const selectFace: SelectFace = useCallback((id, gesture, pick) => patch(state => changeFaceSelection(state, id, gesture, pick)), [patch]);
+    const alignFace = useCallback((target: FaceTarget) => patch(({ settings }) => ({
+        settings: { ...settings, ...normalToFace(target, settings.sampleTiltDeg) },
+    })), [patch]);
+    const pickFace: SelectFace = (id, gesture, pick) => {
+        selectFace(id, gesture, pick);
         setFacePickCount(count => count + 1);
     };
     const assign = (faces: Iterable<string>, coating: string) => setField('assignments', previous => {
@@ -235,7 +240,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
                             setMaterial={value => setField('substrateSelection', value)}/>
                     </SubstrateControls>}
                     {state.tab === 'coatings' && <CoatingControls c={c} t={t} cad={settings.shape === 'cad' && state.cad ? {
-                        model: state.cad, selection: state.selection, onFace: selectFace, pickCount: facePickCount, highlighted: state.highlightFace,
+                        model: state.cad, selection: state.selection, onFace: selectFace, onNormal: alignFace, pickCount: facePickCount, highlighted: state.highlightFace,
                         setHighlighted: value => setField('highlightFace', value),
                     } : null} catalog={catalog} assignments={state.assignments} assign={assign}
                         exterior={state.exteriorMedium} blackBacking={state.substrateSelection === 'black'}/>}
