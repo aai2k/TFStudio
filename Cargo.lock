@@ -4256,9 +4256,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tmmcore"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f3b469aec55b92c796b1e4585bc7092c33c654e318c80af14a3fbd87d109a563"
+checksum = "8049899643409886c54379a5d1d2b27096abb9933a2655048cf142a46a2c0777"
 dependencies = [
  "num-complex",
  "thiserror 2.0.21",
