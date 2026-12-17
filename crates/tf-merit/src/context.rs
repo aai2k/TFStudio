@@ -15,9 +15,11 @@ use tf_materials::Material;
 use tf_optics::cone::{ConeNode, ConeSpectrum, MeritConeGrid};
 use tf_optics::{
     EvalMode, NeedleSites, PointStacks, Polarization, PolarizedSpectrum, Spectrum, StackLayer,
-    ThicknessJacobian, needle_scan_at, resolve_eval_mode, spectrum, thickness_jacobian_at,
+    ThicknessJacobian, needle_scan_at, resolve_eval_mode, thickness_jacobian_at,
 };
 use tmmcore::{Stack, thickness_hessian};
+
+mod band;
 
 /// Step of the central difference of the group index, as a fraction of the wavelength.
 const DN_DLAMBDA_REL_STEP: f64 = 1e-3;
@@ -492,7 +494,7 @@ impl Context {
         if let Some(held) = self.spectra.lock().unwrap().get(&key) {
             return Ok(held.clone());
         }
-        let compute = |wavelengths: &[f64]| spectrum(&self.design, wavelengths, aoi_deg, self.mode);
+        let compute = |wavelengths: &[f64]| self.band_spectrum(wavelengths, aoi_deg);
         let computed = self.workers.map(lambdas_nm.len().div_ceil(64), 1, |i| {
             let start = i * 64;
             compute(&lambdas_nm[start..(start + 64).min(lambdas_nm.len())])
@@ -746,6 +748,9 @@ impl Context {
         aoi_deg: f64,
         p_polarized: bool,
     ) -> Result<Arc<PolarizedPoint>, RowError> {
+        // At normal incidence the two admittances coincide (Macleod, 5th ed.,
+        // Eqs. 10.1-10.4, p. 379). Share the derivatives but keep both half-weights.
+        let p_polarized = p_polarized && aoi_deg != 0.0;
         let key = (lambda_nm.to_bits(), aoi_deg.to_bits(), p_polarized);
         if let Some(held) = self.points.lock().unwrap().get(&key) {
             return Ok(held.clone());
