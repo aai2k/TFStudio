@@ -70,6 +70,7 @@
 .bm-plate [data-position]:focus-visible .bm-marker-focus { visibility: visible; }
 .bm-marker-focus { visibility: hidden; }
 .bm-chart { position: relative; }
+.bm-preview-header { flex-wrap: wrap; }
 .bm-empty { display: grid; place-items: center; height: 100%; padding: 10px; text-align: center; color: var(--bm-dim); }
 .bm-sheet-scroll .bm-empty { height: auto; }
 .bm-dim { color: var(--bm-dim); font-weight: 400; }

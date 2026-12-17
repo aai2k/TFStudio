@@ -2691,7 +2691,7 @@
     {
       "name": "batchMeasurementSurface",
       "title": "Calculate a measurement surface",
-      "description": "Returns the samples and convex hull in x and y mm, fitted equation coefficients and RMS for equation methods, and an optional triangular mesh for a heatmap, contours or 3D plot. Map values are T/R in percent, Ψ/Δ in degrees or thickness in nm. Give a quantity and wavelengthNm, or a family and the fitted rows from fitBatchMeasurements.",
+      "description": "Returns samples, their convex hull in mm, optional fitted equation and RMS, and an optional triangular mesh. For thickness in nm give family and fitResults from fitBatchMeasurements. Add quantity n or k and wavelengthNm for dimensionless optical constants within the fitted range. For measured T/R in percent or Ψ/Δ in degrees give quantity and wavelengthNm alone.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2702,7 +2702,9 @@
               "T",
               "R",
               "PSI",
-              "DEL"
+              "DEL",
+              "n",
+              "k"
             ]
           },
           "wavelengthNm": { "type": "number", "description": "Wavelength in nm for optical maps." },

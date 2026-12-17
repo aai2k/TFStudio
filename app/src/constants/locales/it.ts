@@ -2786,6 +2786,7 @@ const locale: LocaleShape<typeof en> = {
     notRun: "In attesa",
     finished: "Completato",
     filmThickness: "Spessore del film",
+    outsideFitRange: "Lunghezza d’onda fuori dall’intervallo di adattamento.",
     quantity: "Grandezza",
     wavelength: "Lunghezza d'onda",
     phase: "Centro del ramo Δ",

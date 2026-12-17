@@ -1,25 +1,27 @@
 ---
 title: Batch Measurements
-description: Determine n, k and thickness of a single film at each measured position from T and R or Ψ and Δ, then map the thickness across the substrate.
+description: Map film thickness across a substrate from measured T/R or Ψ/Δ spectra. Inspect the fitted n and k at each position or map them at a chosen wavelength.
 ribbonIcon: batch-measurements
 ---
 
-Batch Measurements fits the **refractive index $n(\lambda)$, extinction coefficient $k(\lambda)$ and thickness $d$ of a single film** on a known substrate. It runs [n,k Characterization](/data-exchange/nk-characterization/) independently at each position, using the T and R spectra or the $\Psi$ and $\Delta$ measured there.
+Use Batch Measurements to **map film thickness across a substrate**. Measure a single film at several spots on the part, or place witness samples at known positions in the coater. When adjusting a uniformity mask, compare the same positions before and after the change to see where the film is still too thick or too thin.
 
-The worksheet below contains synthetic T and R spectra for nine Ta₂O₅ witnesses. **Fit all** characterizes the film on each witness. **Surface map** shows how the fitted thickness varies across the plate.
+Assign the coordinates and spectra for each position, click **Fit all**, then open **Surface map**. **Film thickness** is selected by default.
 
-<!-- shot: batch-measurements | Position worksheet with measured T/R curves, substrate layout, and the selected spectrum -->
-![Nine Ta₂O₅ witness positions with the center position P05 selected and its T and R spectra below the worksheet](/screenshots/batch-measurements.png)
+The map below uses simulated T and R spectra from nine Ta₂O₅ witnesses. The film is about 254 nm thick at the center and 246 nm at the thinnest corner. The dots mark the witness positions. The colored surface is a quadratic fit.
+
+<!-- shot: batch-measurements-surface | Rotatable 3D thickness surface with measured points, contours, and the fitted quadratic equation -->
+![Quadratic thickness surface fitted to the nine synthetic Ta₂O₅ witnesses, with the thickest region near the center](/screenshots/batch-measurements-surface.png)
 
 ## Computed quantities
 
-Each position has its own dispersion model for $n$ and $k$ and its own physical thickness in nm. The batch table lists thickness and residuals. See [Inspecting n and k](#inspecting-n-and-k) for the optical constants.
+For one film on a known substrate, the fit gives the physical thickness $d$, refractive index $n(\lambda)$ and extinction coefficient $k(\lambda)$ at each position.
 
 | View | Shows |
 |---|---|
-| **Positions** | The selected position and its measured spectrum. If the row has both kinds of measurement, switch between **T / R** and **Ψ / Δ** above the plot. |
-| **Fit results** | Fitted thickness $d$ and the RMS difference between calculated and measured spectra for each channel. T and R are in percentage points (pp), $\Psi$ and $\Delta$ in degrees. **Details** explains a skipped or failed fit. |
-| **Surface map** | Fitted thickness in nm, or T, R, $\Psi$ or $\Delta$ at one wavelength. T and R are in percent, $\Psi$ and $\Delta$ in degrees. For a fitted surface, **RMS residual** measures the difference between the surface and the sample values in the plotted units. |
+| **Positions** | The selected position and its measured spectrum or fitted $n$ and $k$ curves. If the row has both kinds of measurement, switch between **T / R** and **Ψ / Δ** above the plot. |
+| **Fit results** | Thickness in nm, $n$ and $k$ at the selected wavelength, and the RMS difference between calculated and measured spectra for each channel. T and R are in percentage points (pp), $\Psi$ and $\Delta$ in degrees. **Details** explains a skipped or failed fit. |
+| **Surface map** | Film thickness in nm by default. At a chosen wavelength you can also map $n$, $k$, T or R (%), or $\Psi$ or $\Delta$ (°). For a fitted surface, **RMS residual** measures the difference between the surface and the sample values in the plotted units. |
 
 ## Controls and settings
 
@@ -29,7 +31,12 @@ Open **Production → Measured data → Batch** with a design selected. **Measur
 
 Use **Add position** once for each spot. Click a T, R, $\Psi$ or $\Delta$ cell to pick a curve from the design. T and R from separate files go in the same row if they were measured at the same spot. Editing a curve changes it wherever it is assigned. **Remove position** leaves the curves in the design.
 
-### Fitting n, k and thickness
+Each row below holds the T and R spectra of one witness. Selecting P05 shows the spectra measured at the center.
+
+<!-- shot: batch-measurements | Position worksheet with measured T/R curves, substrate layout, and the selected spectrum -->
+![Nine Ta₂O₅ witness positions with the center position P05 selected and its T and R spectra below the worksheet](/screenshots/batch-measurements.png)
+
+### Fitting film thickness
 
 Measure from the coated side. Keep at least eight points on each curve after trimming. Paired curves need a common wavelength range.
 
@@ -38,15 +45,9 @@ Measure from the coated side. Keep at least eight points on each curve after tri
 
 In **Settings**, choose the substrate material and enter **Substrate d** in mm. For **Index model**, start with **Cauchy** for a transparent dielectric, **Sellmeier** for stronger dispersion or **Drude-Lorentz (metal)** for a metal. **Starting d** is an estimate of the film thickness in nm. It sets the search range when T has no usable interference fringes.
 
-**Fit position** runs the selected row. **Fit all** uses the same settings for every row, including those without coordinates. A row with both T/R and $\Psi$/$\Delta$ gives two independent fits. **Cancel** keeps completed fits.
+**Fit position** runs [n,k Characterization](/data-exchange/nk-characterization/) on the selected row. **Fit all** uses the same settings for every row, including those without coordinates. A row with both T/R and $\Psi$/$\Delta$ gives two independent fits. **Cancel** keeps completed fits.
 
 The design file stores the worksheet and settings. Fit results stay available while the design is open. After changing a curve's data or the fit settings, rerun the affected fits.
-
-### Inspecting n and k
-
-To plot $n(\lambda)$ and $k(\lambda)$ for one position, open **n,k Characterization** and select that row's curves. Use the same substrate, index model and starting thickness. Set **Film** to **Solve** and click **Extract**. Check **Fit** and **Residual** before using **Save as material**.
-
-For the whole batch, the [fitBatchMeasurements API call](/automation/api-reference/#batch-measurements-and-nk-characterization) returns the fitted dispersion model, thickness and residuals for each successful fit.
 
 ### Placing the measurements
 
@@ -58,16 +59,28 @@ In **Settings**, set the width and height of a rectangle or the diameter of a ci
 
 ### Surface map
 
-Only rows with coordinates appear on the map. Under **Quantity**, choose T, R, $\Psi$ or $\Delta$ and set **Wavelength**. Curves taken at different angles, polarizations, faces or $\Delta$ conventions are listed separately. A curve contributes only within its trimmed range.
+Only rows with coordinates appear on the map. Choose **Quantity** and, for a fitted result, the **T / R** or **Ψ / Δ** fit.
 
-For **Film thickness**, choose **T / R** or **Ψ / Δ**. The map leaves out rows marked **Thickness unresolved**.
+- **Film thickness** uses the fitted thickness at each position. Rows marked **Thickness unresolved** are left out.
+- **n** and **k** use the fitted model at **Wavelength** in nm. Only fits covering that wavelength contribute. An opaque film can still give $n$ and $k$ when its thickness is unresolved.
+- **T**, **R**, **Ψ** and **Δ** use measured curves at **Wavelength** within their trimmed range. Curves taken at different angles, polarizations, faces or $\Delta$ conventions are listed separately.
 
 The **2D heatmap** and **3D surface** show the same values. Switch **Contours** and **Points** on or off independently. Drag the 3D surface or use the arrow keys to rotate it. Double-click to reset the view.
 
-<!-- shot: batch-measurements-surface | Rotatable 3D thickness surface with measured points, contours, and the fitted quadratic equation -->
-![Quadratic thickness surface fitted to the nine synthetic Ta₂O₅ witnesses, with the thickest region near the center](/screenshots/batch-measurements-surface.png)
+In the example at the top of the page, the constant term of the **Quadratic** surface gives the thickness at P05, where $x$ and $y$ are both zero. Check the individual thicknesses and spectral residuals in **Fit results** before adjusting the mask. A single poor fit can pull the surface toward it.
 
-In this example, **Film thickness · T / R** and **Quadratic** give a thickness of 254 nm at the center. Read it directly from the constant term of the equation, since $x$ and $y$ are both zero at P05.
+### Inspecting n and k
+
+Select a fitted row in **Positions** and click **n and k** above the spectrum. The plot shows the fitted model over its wavelength range, with $n$ on the left axis and $k$ on the right. **Spectrum** returns to the measured curves.
+
+Set **λ** in **Fit results** to read $n$ and $k$ for every position at that wavelength. It starts at the design's reference wavelength. Changing it also updates the wavelength for the maps and leaves the fits intact. Outside a fit's range the cells are blank and **Details** gives the range. A zero in the $k$ column means the fitted model gives zero extinction.
+
+<!-- shot: batch-measurements-constants | Center witness P05 with the fitted n and k curves and all nine fits at 650 nm -->
+![Fitted n and k curves for P05 and the results table with thickness, n and k at 650 nm and spectral residuals](/screenshots/batch-measurements-constants.png)
+
+Check the color scale when comparing maps. All nine simulated witnesses use the same material. Only thickness varies. At 650 nm the fitted $n$ differs by about 0.000004 between P01 and P05. The map can show that small fitting error across its full color scale.
+
+The [fitBatchMeasurements API call](/automation/api-reference/#batch-measurements-and-nk-characterization) returns the fitted dispersion model, thickness and residuals for each successful fit.
 
 ## Theory
 

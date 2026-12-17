@@ -2,6 +2,7 @@ import { observeResize } from '../../../ui/observeResize.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import { dimensions, number, type Geometry, type XY } from './model.js';
 import { sliceContour, type Point, type Triangle } from './surfaceModel.js';
+import { color, legendLabels, palette, surfaceRange } from './surfaceScale.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useLayoutEffect, useRef, useState } = React;
@@ -9,7 +10,6 @@ type Projected = { x: number; y: number; depth: number };
 type Project = (value: Point) => Projected;
 type Scene = { geometry: Geometry; triangles: Triangle[]; points: Point[]; unit: string; distanceUnit: string;
     three: boolean; contours: boolean; markers: boolean; c: Palette };
-const palette = ['#364175', '#32729a', '#329e9c', '#85bd81', '#dad068', '#f5d45d'];
 const orbitDefault: XY = [-0.65, 0.59];
 
 function projection({ w, h, size, range, orbit, three }: { w: number; h: number; size: XY; range: XY; orbit: XY; three: boolean }): Project {
@@ -60,17 +60,6 @@ function floor(ctx: CanvasRenderingContext2D, scene: Scene, project: Project, z:
     }
 }
 
-function color(z: number, [low, high]: XY) {
-    if (low === high) return palette[2]!;
-    const fraction = Math.max(0, Math.min(1, (z - low) / (high - low)));
-    const index = fraction * (palette.length - 1), from = Math.floor(index), to = Math.min(palette.length - 1, from + 1);
-    const channels = [1, 3, 5].map(start => {
-        const a = parseInt(palette[from]!.slice(start, start + 2), 16), b = parseInt(palette[to]!.slice(start, start + 2), 16);
-        return Math.round(a + (index - from) * (b - a));
-    });
-    return 'rgb(' + channels.join(',') + ')';
-}
-
 function drawTriangles(ctx: CanvasRenderingContext2D, scene: Scene, project: Project, range: XY) {
     const faces = scene.triangles.map(triangle => ({ triangle, points: triangle.map(project) }));
     if (scene.three) faces.sort((a, b) => a.points.reduce((sum, p, i) => sum + p.depth - b.points[i]!.depth, 0));
@@ -93,17 +82,16 @@ function drawTriangles(ctx: CanvasRenderingContext2D, scene: Scene, project: Pro
     }
 }
 
-function drawLegend(ctx: CanvasRenderingContext2D, w: number, h: number, range: XY, scene: Scene) {
+function drawLegend(ctx: CanvasRenderingContext2D, w: number, h: number, labels: ReturnType<typeof legendLabels>, scene: Scene) {
     const x = w - 66, top = h * 0.18, height = h * 0.64;
     const gradient = ctx.createLinearGradient(0, top + height, 0, top);
     palette.forEach((value, i) => gradient.addColorStop(i / (palette.length - 1), value));
-    ctx.fillStyle = range[0] === range[1] ? palette[2]! : gradient;
+    ctx.fillStyle = labels.length === 1 ? palette[2]! : gradient;
     ctx.fillRect(x, top, 9, height);
     ctx.fillStyle = scene.c.text;
     ctx.fillText(scene.unit, x, top - 8);
-    const levels = range[0] === range[1] ? [0.5] : [0, 1 / 3, 2 / 3, 1];
-    for (const f of levels) {
-        ctx.fillText(Number((range[0] + f * (range[1] - range[0])).toPrecision(6)).toString(), x + 13, top + (1 - f) * height + 4);
+    for (const { text, fraction } of labels) {
+        ctx.fillText(text, x + 13, top + (1 - fraction) * height + 4);
     }
 }
 
@@ -115,11 +103,12 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, orbit: XY) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.scale(ratio, ratio);
-    const range: XY = [Infinity, -Infinity];
-    for (const group of [scene.points, ...scene.triangles]) for (const p of group) {
-        range[0] = Math.min(range[0], p.z); range[1] = Math.max(range[1], p.z);
-    }
-    const project = projection({ w, h, size: dimensions(scene.geometry), range, orbit, three: scene.three });
+    const range = surfaceRange(scene.points, scene.triangles);
+    ctx.font = '11px system-ui';
+    const labels = legendLabels(range);
+    const labelWidth = Math.max(...labels.map(label => ctx.measureText(label.text).width));
+    const plotWidth = w - Math.max(0, Math.ceil(labelWidth) - 48);
+    const project = projection({ w: plotWidth, h, size: dimensions(scene.geometry), range, orbit, three: scene.three });
     floor(ctx, scene, project, range[0]);
     drawTriangles(ctx, scene, project, range);
     if (scene.markers) for (const p of scene.points) {
@@ -127,7 +116,7 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, orbit: XY) {
         ctx.beginPath(); ctx.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
         ctx.fillStyle = scene.c.bg; ctx.strokeStyle = scene.c.text; ctx.fill(); ctx.stroke();
     }
-    drawLegend(ctx, w, h, range, scene);
+    drawLegend(ctx, plotWidth, h, labels, scene);
 }
 
 export function SurfacePlot({ label, ...scene }: Scene & { label: string }) {

@@ -2416,6 +2416,7 @@ export default {
     notRun: "Pending fit",
     finished: "Finished",
     filmThickness: "Film thickness",
+    outsideFitRange: "Wavelength outside the fitted range.",
     quantity: "Quantity",
     wavelength: "Wavelength",
     phase: "Δ branch center",

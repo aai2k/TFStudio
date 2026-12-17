@@ -10,7 +10,9 @@ use crate::automation::measured::MeasuredCurve;
 use super::fit::Family;
 use super::{CallResult, Curves, Position, SURFACE, Worksheet, XY, error, text};
 
+mod fitted;
 mod mesh;
+use fitted::{Constant, FitResult, fitted_samples};
 use mesh::{hull, mesh};
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -43,19 +45,17 @@ impl Method {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct FitResult {
-    position_id: String,
-    family: Family,
-    status: String,
-    thickness_nm: Option<f64>,
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(untagged)]
+enum MapQuantity {
+    Measured(Quantity),
+    Fitted(Constant),
 }
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Options {
-    quantity: Option<Quantity>,
+    quantity: Option<MapQuantity>,
     family: Option<Family>,
     wavelength_nm: Option<f64>,
     #[serde(default)]
@@ -165,20 +165,21 @@ fn optical_point(
     Some((Point { x, y, z }, acquired))
 }
 
+fn wavelength(options: &Options) -> Result<f64, Value> {
+    options.wavelength_nm.filter(|nm| *nm > 0.0).ok_or_else(|| {
+        error(format!(
+            "{SURFACE}: a spectral map needs a positive wavelengthNm"
+        ))
+    })
+}
+
 fn optical_samples(
     sheet: &Worksheet,
     curves: &Curves<'_>,
     q: Quantity,
     options: &Options,
 ) -> Result<(Vec<Point>, Option<Conditions>), Value> {
-    let nm = options
-        .wavelength_nm
-        .filter(|nm| *nm > 0.0)
-        .ok_or_else(|| {
-            error(format!(
-                "{SURFACE}: a spectral map needs a positive wavelengthNm"
-            ))
-        })?;
+    let nm = wavelength(options)?;
     let mut samples = Vec::new();
     let mut groups = Vec::new();
     for (point, acquired) in sheet
@@ -210,36 +211,6 @@ fn optical_samples(
         }
     }
     Ok((samples, groups.pop()))
-}
-
-fn thickness_samples(
-    sheet: &Worksheet,
-    family: Family,
-    results: &[FitResult],
-) -> Result<Vec<Point>, Value> {
-    let mut thickness = HashMap::new();
-    for result in results
-        .iter()
-        .filter(|r| r.family == family && r.status == "fitted")
-    {
-        if let Some(nm) = result.thickness_nm
-            && thickness.insert(result.position_id.as_str(), nm).is_some()
-        {
-            return Err(error(format!(
-                "{SURFACE}: multiple fitted thicknesses for '{}'",
-                result.position_id
-            )));
-        }
-    }
-    Ok(sheet
-        .positions
-        .iter()
-        .filter_map(|row| {
-            let [x, y] = row.xy?;
-            let z = *thickness.get(row.id.as_str())?;
-            Some(Point { x, y, z })
-        })
-        .collect())
 }
 
 fn average(points: Vec<Point>) -> Vec<Point> {
@@ -331,7 +302,7 @@ fn inverse_distance(points: &[Point], [x, y]: XY) -> f64 {
 
 pub(super) fn run(sheet: &Worksheet, curves: &Curves<'_>, options: Options) -> CallResult {
     let (samples, conditions, unit) = match (options.quantity, options.family) {
-        (Some(q), None) => {
+        (Some(MapQuantity::Measured(q)), None) => {
             let (samples, conditions) = optical_samples(sheet, curves, q, &options)?;
             let unit = if matches!(q, Quantity::R | Quantity::T) {
                 "%"
@@ -340,14 +311,24 @@ pub(super) fn run(sheet: &Worksheet, curves: &Curves<'_>, options: Options) -> C
             };
             (samples, conditions, unit)
         }
+        (Some(MapQuantity::Fitted(q)), Some(family)) => (
+            fitted_samples(
+                sheet,
+                family,
+                &options.fit_results,
+                Some((q, wavelength(&options)?)),
+            )?,
+            None,
+            "1",
+        ),
         (None, Some(family)) => (
-            thickness_samples(sheet, family, &options.fit_results)?,
+            fitted_samples(sheet, family, &options.fit_results, None)?,
             None,
             "nm",
         ),
         _ => {
             return Err(error(format!(
-                "{SURFACE}: give a quantity for a spectral map or a family and fitResults for a thickness map"
+                "{SURFACE}: use T/R/PSI/DEL with wavelengthNm, or family and fitResults for thickness, n or k. For n or k also give quantity and wavelengthNm"
             )));
         }
     };
@@ -393,6 +374,46 @@ pub(super) fn run(sheet: &Worksheet, curves: &Curves<'_>, options: Options) -> C
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn film_map(quantity: &str, nm: f64) -> CallResult {
+        let mut sheet = super::super::worksheet(&json!({}), SURFACE)?;
+        let mut results = Vec::new();
+        for (i, xy) in [[0, 0], [1, 0], [0, 1], [1, 1]].iter().enumerate() {
+            sheet
+                .positions
+                .push(serde_json::from_value(json!({"id":i.to_string(), "xy":xy})).unwrap());
+            results.push(json!({
+                "positionId":i.to_string(), "family":"photometry",
+                "status": if i == 1 { "unresolved" } else { "fitted" },
+                "thicknessNm": 200,
+                "fit":{"active":true, "source":"measured R/T", "residuals":{},
+                       "rangeNm":[400, if i == 3 { 480 } else { 800 }],
+                       "n":{"kind":"cauchy","coefficients":[1.5, 0.01]},
+                       "k":{"kind":"zero","coefficients":[]}}
+            }));
+        }
+        results.push(
+            json!({"positionId":"0", "family":"ellipsometry", "status":"fitted","thicknessNm":250}),
+        );
+        let options = serde_json::from_value(json!({
+            "quantity":quantity, "family":"photometry", "wavelengthNm":nm, "fitResults":results
+        }))
+        .unwrap();
+        run(&sheet, &Curves::new(&Value::Null), options)
+    }
+
+    #[test]
+    fn maps_dispersion_in_band_and_keeps_zero_extinction_and_assumed_thickness_fits() {
+        let n = film_map("n", 500.0).unwrap();
+        assert_eq!(n["measurementCount"], 3);
+        assert_eq!(n["points"][0]["z"], 1.54);
+        assert_eq!(n["unit"], "1");
+        let k = film_map("k", 480.0).unwrap();
+        assert_eq!(k["measurementCount"], 4);
+        assert_eq!(k["points"][0]["z"], 0.0);
+        assert!(film_map("k", 801.0).is_err());
+        assert!(film_map("n", 0.0).is_err());
+    }
 
     #[test]
     fn recovers_quadratic_coefficients_and_rejects_dependent_columns() {

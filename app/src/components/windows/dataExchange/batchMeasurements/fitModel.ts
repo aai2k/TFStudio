@@ -1,5 +1,7 @@
 import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
 import { savedMaterialRecord } from '../../../../utils/materials/designMaterials.js';
+import type { CharacterizationResult } from '../nkCharacterization/resultsModel.js';
+import { evaluateDispersionFit } from '../../../../utils/materials/dispersionFits.js';
 import { characterizationRequest } from '../nkCharacterization/model.js';
 import type { CharacterizationRequest } from '../../../../backend/types/CharacterizationRequest.js';
 import { families, slots, type Curve, type Design, type Family, type FitSettings, type Quantity, type Row } from './model.js';
@@ -10,6 +12,7 @@ export type FitRecord = {
     signature: string;
     status: 'queued' | 'running' | 'fitted' | 'unresolved' | 'skipped' | 'failed' | 'cancelled' | 'notRun';
     thickness?: number;
+    fit?: CharacterizationResult['fit'];
     rms?: Partial<Record<Quantity, number>>;
     reason?: string;
     detail?: string;
@@ -64,6 +67,7 @@ type SolverResult = {
     message?: string;
     thicknessStatus?: string;
     thicknessNm?: number;
+    fit?: FitRecord['fit'];
     residuals?: Partial<Record<Quantity, { rms: number }>>;
 };
 export function solverRecord(job: FitJob, answer: unknown): FitRecord {
@@ -75,7 +79,14 @@ export function solverRecord(job: FitJob, answer: unknown): FitRecord {
         rms[q as Quantity] = value.rms * (job.family === 'photometry' ? 100 : 1);
     }
     if (result.thicknessStatus !== 'fitted' || !Number.isFinite(result.thicknessNm)) {
-        return { ...base, status: 'unresolved', rms };
+        return { ...base, status: 'unresolved', rms, fit: result.fit };
     }
-    return { ...base, status: 'fitted', thickness: result.thicknessNm, rms };
+    return { ...base, status: 'fitted', thickness: result.thicknessNm, rms, fit: result.fit };
+}
+
+/** The fitted model covers only the common wavelength range of this measurement. */
+export function constantsAt(fit: FitRecord['fit'], nm: number) {
+    if (!fit || !(nm >= fit.rangeNm[0] && nm <= fit.rangeNm[1])) return null;
+    const [n, k] = evaluateDispersionFit(fit, nm);
+    return Number.isFinite(n) && Number.isFinite(k) ? { n, k } : null;
 }

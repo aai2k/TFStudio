@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
 import { initCatalogs } from '../../../../utils/materials/catalogManager.js';
-import { fitJobs } from './fitModel.js';
+import { constantsAt, fitJobs, solverRecord, type FitJob } from './fitModel.js';
 import { inside, library, polarToXY, positionsFor, resolveRows, worksheet, xyToPolar, type Design, type Position } from './model.js';
-import { atWavelength, fitSurface, mesh, surfacePoints, type SurfaceRow } from './surfaceModel.js';
+import { atWavelength, fitSurface, mesh } from './surfaceModel.js';
+import { surfaceFields, surfacePoints, type SurfaceRow } from './surfaceSamples.js';
 import { dragEdge, plateFrame, zoomAt } from './plateViewport.js';
 
 const wavelengths = [450, 470, 490, 510, 530, 550, 570, 590, 610, 630];
@@ -83,6 +84,30 @@ describe('measurement worksheet', () => {
 });
 
 describe('measurement surface', () => {
+    it('keeps thickness first and evaluates each family at the requested wavelength within its own fitted band', () => {
+        const job: FitJob = { rowId: position.id, family: 'photometry', signature: 'fit', prepare: () => ({ reason: 'noCurves' }) };
+        const fit = { rangeNm: [400, 800], n: { kind: 'cauchy', coefficients: [1.5, 0.01] }, k: { kind: 'zero', coefficients: [] } };
+        const photometry = solverRecord(job, { thicknessStatus: 'fitted', thicknessNm: 200, fit });
+        const ellipsometry = solverRecord({ ...job, family: 'ellipsometry' }, {
+            thicknessStatus: 'unresolved', thicknessNm: 450, fit: {
+                ...fit, rangeNm: [450, 600], k: { kind: 'urbach', coefficients: [0.000002, 0, 0] },
+            },
+        });
+        const row: SurfaceRow = { ...position, curves: {}, xy: [0, 0], fits: { photometry, ellipsometry } };
+        const fields = surfaceFields([row], { thickness: 'd', nm: 'nm', front: '', back: '', average: '' });
+        expect(fields.map(f => f.label)).toEqual(['d · T / R', 'n · T / R', 'k · T / R', 'n · Ψ / Δ', 'k · Ψ / Δ']);
+        const sample = (id: string, nm: number) => surfacePoints([row], fields.find(f => f.id === id)!, nm, 180).points[0]?.z;
+        expect(sample('photometry', 900)).toBe(200);
+        expect(sample('n-photometry', 500)).toBeCloseTo(1.54, 12);
+        expect(sample('n-photometry', 400)).toBeCloseTo(1.5625, 12);
+        expect(sample('k-photometry', 800)).toBe(0);
+        expect(sample('k-ellipsometry', 500)).toBe(0.000002);
+        expect(sample('k-ellipsometry', 601)).toBeUndefined();
+        expect(ellipsometry.thickness).toBeUndefined();
+        expect(constantsAt(photometry.fit, 399)).toBeNull();
+        expect(constantsAt(solverRecord(job, { error: 'noModel', fit }).fit, 500)).toBeNull();
+    });
+
     it('recovers a full quadratic in millimetres and confines its mesh to the measured hull', () => {
         const points = [-18, 0, 18].flatMap(x => [-12, 0, 12].map(y => ({ x, y, z: 220 + 0.2 * x - 0.75 * y + 0.04 * x * x + 0.02 * x * y - 0.03 * y * y })));
         const result = fitSurface(points, 'quadratic');

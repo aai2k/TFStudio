@@ -1,43 +1,8 @@
 import { solveLeastSquaresQR } from '../../../../utils/math/qrLeastSquares.js';
 import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
-import { families, symbols, type Curve, type Family, type Quantity, type Row, type XY } from './model.js';
-import type { FitRecord } from './fitModel.js';
+import type { Curve, XY } from './model.js';
 
 export type Point = { x: number; y: number; z: number };
-type Field = { id: string; family?: Family; quantity?: Quantity; conditions?: string };
-export type SurfaceField = Field & { label: string; unit: string };
-export type SurfaceRow = Row & { fits: Partial<Record<Family, FitRecord>> };
-
-function conditions(curve: Curve) {
-    const angular = curve.quantity === 'PSI' || curve.quantity === 'DEL';
-    return [curve.aoi ?? 0, angular ? '' : curve.pol || 'avg', curve.side || 'front',
-        curve.quantity === 'DEL' ? curve.deltaConvention || 'azzam' : ''] as const;
-}
-
-type FieldText = { thickness: string; nm: string; front: string; back: string; average: string };
-function curveField(curve: Curve, text: FieldText): SurfaceField {
-    const q = curve.quantity as Quantity;
-    const [angle, pol, side, delta] = conditions(curve);
-    const key = JSON.stringify([angle, pol, side, delta]);
-    const detail = [angle + '°', pol === 'avg' ? text.average : pol, side === 'back' ? text.back : text.front,
-        delta === 'reversed' ? '360° − Δ' : delta].filter(Boolean).join(', ');
-    return { id: q + key, quantity: q, conditions: key, label: symbols[q] + ' · ' + detail, unit: q === 'PSI' || q === 'DEL' ? '°' : '%' };
-}
-
-export function surfaceFields(rows: SurfaceRow[], text: FieldText) {
-    const fields = new Map<string, SurfaceField>();
-    const fitted = families.filter(family => rows.some(row => row.fits[family]?.thickness != null));
-    for (const family of fitted.length ? fitted : ['photometry'] as const) {
-        const pair = family === 'photometry' ? 'T / R' : 'Ψ / Δ';
-        fields.set(family, { id: family, family, label: text.thickness + ' · ' + pair, unit: text.nm });
-    }
-    for (const row of rows) for (const curve of Object.values(row.curves)) {
-        if (curve.quantity === 'DEL' && curve.cosDelta) continue;
-        const field = curveField(curve, text);
-        fields.set(field.id, field);
-    }
-    return [...fields.values()];
-}
 
 export const wrapDegrees = (value: number, center: number) => center + ((value - center + 180) % 360 + 360) % 360 - 180;
 
@@ -56,36 +21,6 @@ export function atWavelength(curve: Curve, nm: number) {
     const change = curve.quantity === 'DEL' ? wrapDegrees(raw, 0) : raw;
     if (curve.quantity === 'DEL' && Math.abs(change) === 180) return null;
     return y[low - 1]! + change * (nm - x[low - 1]!) / (x[low]! - x[low - 1]!);
-}
-
-function valueFor(row: SurfaceRow, field: Field, nm: number, center: number) {
-    if (field.family) return row.fits[field.family]?.thickness ?? null;
-    const curve = field.quantity && row.curves[field.quantity];
-    if (!curve || JSON.stringify(conditions(curve)) !== field.conditions) return null;
-    const value = atWavelength(curve, nm);
-    if (value == null) return null;
-    if (field.quantity === 'DEL') return wrapDegrees(value, center);
-    return field.quantity === 'PSI' ? value : 100 * value;
-}
-
-export function surfacePoints(rows: SurfaceRow[], field: Field, nm: number, center: number) {
-    const groups = new Map<string, Point & { count: number }>();
-    let low = Infinity, high = -Infinity, count = 0;
-    for (const row of rows) {
-        if (!row.xy) continue;
-        const value = valueFor(row, field, nm, center);
-        if (value === null || !Number.isFinite(value)) continue;
-        const [x, y] = row.xy;
-        const key = x.toFixed(8) + '/' + y.toFixed(8);
-        const point = groups.get(key) ?? { x, y, z: 0, count: 0 };
-        point.count++;
-        point.z += (value - point.z) / point.count;
-        groups.set(key, point);
-        low = Math.min(low, value);
-        high = Math.max(high, value);
-        count++;
-    }
-    return { points: [...groups.values()], count, ambiguous: field.quantity === 'DEL' && high - low >= 180 };
 }
 
 const cross = (a: Point, b: Point, p: Point) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);

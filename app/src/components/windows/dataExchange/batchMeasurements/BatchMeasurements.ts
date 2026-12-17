@@ -11,7 +11,7 @@ import { SurfaceView } from './SurfaceView.js';
 import { fitJobs, jobKey, type FitJob, type FitRecord } from './fitModel.js';
 import { useBatchFit } from './useBatchFit.js';
 import { inside, label, library, resolveRows, worksheet, type Design, type Geometry, type Row, type Worksheet, type XY } from './model.js';
-import type { SurfaceRow } from './surfaceModel.js';
+import type { SurfaceRow } from './surfaceSamples.js';
 import './batchMeasurements.css';
 
 declare const React: typeof import('react');
@@ -39,10 +39,11 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
     const jobs = useMemo(() => fitJobs(design, rows, settings), [design, rows, settings, catalogRevision]);
     const run = useBatchFit(design);
     const mapped = useMemo(() => withResults(rows, jobs, run.records), [rows, jobs, run.records]);
+    const [nm, setNm] = useState(design.referenceWavelength || 550);
     const [view, setView] = useState('positions'), [selectedId, select] = useState('');
     const [polar, setPolar] = useState(false), [armed, setArmed] = useState(false), [arranging, setArranging] = useState(false);
     const [error, setError] = useState(''), [results, setResults] = useState(false);
-    const selected = rows.find(row => row.id === selectedId) ?? rows[0];
+    const selected = mapped.find(row => row.id === selectedId) ?? mapped[0];
     function save(patch: Partial<Worksheet>) {
         checkpoint();
         updateDesign({ batchMeasurements: { ...sheet, ...patch } });
@@ -99,7 +100,7 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
                 onClick: () => start(true) })),
         error && h('div', { className: 'bm-error', role: 'alert', style: { color: c.warning } }, error),
         view === 'surface'
-            ? h(SurfaceView, { c, t, geometry, rows: mapped, reference: design.referenceWavelength || 550 })
+            ? h(SurfaceView, { c, t, geometry, rows: mapped, nm, setNm })
             : h(React.Fragment, null,
                 h(PositionSheet, { c, t, rows, curveLists: curves, selected: selected?.id ?? '', polar, changePolar: setPolar, choose,
                     assign: (row, q, id) => save({ positions: positions.map(position => position.id === row.id
@@ -107,7 +108,7 @@ function BatchWorkspace({ c, t, design }: Props & { design: Design }) {
                     place: setLocation, add, remove, arrange: () => setArranging(true) }),
                 h(PositionPlots, { c, t, geometry, rows, selected, armed, choose, place: setLocation, resize: setGeometry,
                     arm: () => setArmed(value => !value), clear: () => { if (selected) setLocation(selected.id, null); } })),
-        h(FitOutput, { c, t, rows: mapped, open: results, setOpen: setResults, run }),
+        h(FitOutput, { c, t, rows: mapped, open: results, setOpen: setResults, run, nm, setNm: view === 'positions' ? setNm : undefined }),
         arranging && h(ArrangeDialog, { c, t, geometry, rows, apply: arrange, close: () => setArranging(false) })));
 }
 

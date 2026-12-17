@@ -1641,6 +1641,8 @@ print(design.compare_measured({"quantity": "R", "wavelength": [450, 550, 650],
 
 光谱图使用 `quantity` 和 `wavelengthNm`。存在多个采集条件分组时，在 `conditions` 中指定 `angle`、`pol`、`side` 或 `deltaConvention`。Δ 图的 `phaseCenterDeg` 默认为 180°。膜厚图指定 `family`，将同一工作表和拟合输入得到的 `results` 作为 `fitResults`。只有求得膜厚的行参与膜厚图。
 
+绘制拟合的折射率或消光系数分布图时，像绘制膜厚图一样指定 `family`（`photometry` 或 `ellipsometry`）和 `fitResults`。将 `quantity` 设为 `n` 或 `k`，并指定 `wavelengthNm`。只有拟合波段覆盖该波长的测点参与绘图。两者均为无量纲量，单位字段为 `"1"`。
+
 曲面返回测量点、凸包和单位。`method` 可选 `idw`、`plane`、`radial` 或 `quadratic`。方程拟合按项给出系数，x 和 y 以 mm 为单位，RMS 使用图的数值单位。将 `mesh` 设为真可得到用于热图、等高线图或三维图的三角网格。T/R 图以百分数表示，Ψ/Δ 图以度表示，膜厚图以 nm 表示。
 
 ```python

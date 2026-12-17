@@ -10,6 +10,7 @@ import { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
 import { useWindowProgress } from '../../windowProgress.js';
 import { WindowCopyProvider } from '../../windowSession.js';
 import { SurfaceEquation } from './SurfaceView.js';
+import { legendLabels, surfaceRange } from './surfaceScale.js';
 import { PositionPlots } from './PositionPlots.js';
 import { BatchMeasurements } from './BatchMeasurements.js';
 import { worksheet, type Design } from './model.js';
@@ -105,7 +106,8 @@ it('writes curve and coordinate edits to the design and keeps a completed fit on
     rendered.rerender(renderWindow());
     await act(async () => {
         backend.handler?.({ kind: 'finished', run: 12, end: 'done', error: null,
-            result: { thicknessStatus: 'fitted', thicknessNm: 124, residuals: { T: { rms: 0.001 } } } });
+            result: { thicknessStatus: 'fitted', thicknessNm: 124, residuals: { T: { rms: 0.001 } },
+                fit: { rangeNm: [400, 535], n: { kind: 'cauchy', coefficients: [1.5, 0.01] }, k: { kind: 'zero', coefficients: [] } } } });
     });
     await waitFor(() => expect(backend.start).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('batch-title-progress').textContent).toBe('50');
@@ -117,6 +119,40 @@ it('writes curve and coordinate edits to the design and keeps a completed fit on
     expect(screen.getByTestId('batch-title-progress').textContent).toBe('idle');
     expect(screen.getByText('124')).toBeTruthy();
     expect(screen.getByText('0.1000')).toBeTruthy();
+    fireEvent.click(screen.getByText('P01', { selector: 'button' }));
+    expect(screen.getByRole('button', { name: 'n and k' })).toBeTruthy();
+    const wavelength = screen.getByTitle('Wavelength');
+    fireEvent.change(wavelength, { target: { value: '500' } });
+    fireEvent.blur(wavelength);
+    expect(screen.getByText('n (500 nm)')).toBeTruthy();
+    expect(screen.getByText('1.540000')).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '0' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Surface map' }));
+    const quantity = screen.getByTitle('Quantity') as HTMLSelectElement;
+    expect(quantity.value).toBe('photometry');
+    fireEvent.change(quantity, { target: { value: 'k-photometry' } });
+    expect(screen.getByText('k · T / R · 500 nm')).toBeTruthy();
+    const mapNm = screen.getByTitle('Wavelength');
+    fireEvent.change(mapNm, { target: { value: '800' } });
+    fireEvent.blur(mapNm);
+    expect(screen.getByText(en.batchMeasurements.outsideFitRange)).toBeTruthy();
+    expect(screen.queryByText('1.540000')).toBeNull();
+    expect(screen.getByText('124')).toBeTruthy();
+    expect(backend.start).toHaveBeenCalledTimes(2);
+    design = { ...design, measuredCurves: [{ ...design.measuredCurves![0]!, aoi: 30 }] };
+    rendered.rerender(renderWindow());
+    expect(screen.queryByRole('option', { name: 'k · T / R' })).toBeNull();
+    expect(screen.queryByText('124')).toBeNull();
+});
+
+it('distinguishes small index differences and uses compact labels for weak extinction', () => {
+    const index = legendLabels([2.132418, 2.132422]).map(label => label.text);
+    expect(new Set(index).size).toBe(4);
+    expect(Number(index[0])).toBeCloseTo(2.132418, 7);
+    expect(legendLabels([1.943e-6, 2.089e-6]).every(label => label.text.includes('e-6'))).toBe(true);
+    const p = { x: 0, y: 0, z: 1.53 };
+    expect(surfaceRange([p], [[p, p, { ...p, z: p.z + Number.EPSILON }]])).toEqual([p.z, p.z]);
+    expect(legendLabels([0, 0])).toEqual([{ fraction: 0.5, text: '0' }]);
 });
 
 it('keeps each signed surface term and its variable together when the equation wraps', () => {

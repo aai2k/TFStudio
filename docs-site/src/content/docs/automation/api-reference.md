@@ -1641,6 +1641,8 @@ Results include a status, thickness in nm, the dispersion fit and per-channel re
 
 Make a spectral map with `quantity` and `wavelengthNm`. When acquisition groups differ, give `conditions` with the required `angle`, `pol`, `side` or `deltaConvention`. For a Δ map, `phaseCenterDeg` defaults to 180°. Make a film-thickness map with `family` and the batch's `results` as `fitResults`. Use results from the same worksheet and fit inputs. Thickness maps include only resolved, fitted thicknesses.
 
+To map the fitted refractive index or extinction coefficient, supply `family` (`photometry` or `ellipsometry`) and `fitResults` as for thickness. Set `quantity` to `n` or `k` and give `wavelengthNm`. Only fits covering that wavelength contribute. Both quantities are dimensionless (unit `"1"`).
+
 The surface returns measured points, the convex hull and units. `method` is `idw`, `plane`, `radial` or `quadratic`. Equation methods return coefficients in term order, using x and y in mm, and an RMS in the map units. `mesh: true` adds triangles for use in a heatmap, contour plot or 3D plot. Map values are in percent for T/R, degrees for Ψ/Δ and nm for thickness.
 
 ```js

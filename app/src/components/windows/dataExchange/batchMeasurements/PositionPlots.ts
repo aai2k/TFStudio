@@ -1,17 +1,19 @@
+import { CharacterizationChart } from '../nkCharacterization/charts.js';
+import type { SurfaceRow } from './surfaceSamples.js';
 import { ChoiceGroup, ToggleButton, ActionButton } from '../../analysis/chrome/controls.js';
 import { SpectrumChart } from '../../analysis/opticalEvaluation/SpectrumChart.js';
 import { EllipsometryChart } from '../../analysis/ellipsometryEvaluation/EllipsometryChart.js';
 import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
-import { dimensions, label, number, pairLabel, slots, type Family, type Geometry, type Row, type XY } from './model.js';
+import { dimensions, families, label, number, pairLabel, slots, type Family, type Geometry, type Row, type XY } from './model.js';
 import { usePlateViewport, type plateFrame } from './plateViewport.js';
 
 declare const React: typeof import('react');
 const { createElement: h, useState } = React;
 type Shared = { c: Palette; t: typeof en };
 type MapProps = Shared & {
-    geometry: Geometry; rows: Row[]; selected: Row | undefined; armed: boolean;
+    geometry: Geometry; rows: Row[]; selected: SurfaceRow | undefined; armed: boolean;
     choose: (id: string) => void; place: (id: string, xy: XY) => boolean;
     resize: (geometry: Geometry) => boolean;
     arm: () => void; clear: () => void;
@@ -119,16 +121,25 @@ function PreviewChart({ c, t, row, family }: Shared & { row: Row; family: Family
         overlays: curves, spectralTitles: t.spectralAxis, curveLabels: t.opticalEval.curveLabels, legendNames: t.legendNames });
 }
 
-function Preview({ c, t, row }: Shared & { row: Row | undefined }) {
+function Preview({ c, t, row }: Shared & { row: SurfaceRow | undefined }) {
+    const [view, setView] = useState('spectrum');
     const [preferred, setPreferred] = useState<Family>('photometry');
     const photo = !!(row?.curves.T || row?.curves.R);
     const ellips = !!(row?.curves.PSI || row?.curves.DEL);
     const family = photo && ellips ? preferred : ellips ? 'ellipsometry' : 'photometry';
+    const fit = row?.fits[family]?.fit;
+    const spectrum = t.batchMeasurements.spectrum;
+    const title = row ? (fit ? label(row) : spectrum + ' · ' + label(row)) : spectrum;
     return h('section', { className: 'bm-plot' },
-        h('div', { className: 'bm-pane-header' }, t.batchMeasurements.spectrum + (row ? ' · ' + label(row) : ''),
+        h('div', { className: 'bm-pane-header bm-preview-header' },
+            title,
             photo && ellips && h(ChoiceGroup, { c, activeId: family, onSelect: id => setPreferred(id as Family),
-                items: (['photometry', 'ellipsometry'] as const).map(id => ({ id, label: pairLabel(id) })) })),
-        h('div', { className: 'bm-chart' }, row ? h(PreviewChart, { c, t, row, family })
+                items: families.map(id => ({ id, label: pairLabel(id) })) }),
+            fit && h(ChoiceGroup, { c, activeId: view, onSelect: setView,
+                items: [{ id: 'spectrum', label: spectrum }, { id: 'constants', label: t.nkCharacterization.viewConstants }] })),
+        h('div', { className: 'bm-chart' }, fit && view === 'constants'
+            ? h(CharacterizationChart, { c, fit, lambdaAxis: t.spectralAxis.lambdaShort })
+            : row ? h(PreviewChart, { c, t, row, family })
             : h('div', { className: 'bm-empty' }, t.batchMeasurements.noPreview)));
 }
 

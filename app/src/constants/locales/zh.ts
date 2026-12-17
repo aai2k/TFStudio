@@ -2765,6 +2765,7 @@ const locale: LocaleShape<typeof en> = {
     notRun: "待拟合",
     finished: "已完成",
     filmThickness: "薄膜厚度",
+    outsideFitRange: "波长超出拟合范围。",
     quantity: "物理量",
     wavelength: "波长",
     phase: "Δ 分支中心",

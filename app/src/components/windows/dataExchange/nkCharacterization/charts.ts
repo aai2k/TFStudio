@@ -81,6 +81,12 @@ export function buildConstantsOption(result: CharacterizationResult, palette: Pa
         value => value > result.diagnostics.resolvableExtinction)
         || result.pointwise.k.some((value, index) => result.pointwise.resolved[index]
             && value > result.diagnostics.resolvableExtinction);
+    const points = showPointwise ? result.pointwise : undefined;
+    return constantsOption(model, palette, labels.lambdaAxis, absorbing, points && { data: points, labels });
+}
+
+function constantsOption(model: ReturnType<typeof modelCurve>, palette: Palette, lambdaAxis: string,
+    absorbing: boolean, points?: { data: CharacterizationResult['pointwise']; labels: Labels }) {
     const series = [
         lineSeries({
             x: model.lambda, y: model.index, name: 'n',
@@ -90,15 +96,15 @@ export function buildConstantsOption(result: CharacterizationResult, palette: Pa
             x: model.lambda, y: model.extinction, name: 'k',
             color: EXTINCTION_COLOR, width: 2, yAxisIndex: 1,
         }),
-        showPointwise && scatterSeries({
-            data: resolvedPoints(result.pointwise, 'n'), name: labels.pointwiseIndex,
+        points && scatterSeries({
+            data: resolvedPoints(points.data, 'n'), name: points.labels.pointwiseIndex,
             color: INDEX_COLOR, symbolSize: 4, yAxisIndex: 0,
         }),
-        showPointwise && absorbing && result.pointwise.solvedExtinction && scatterSeries({
-            data: resolvedPoints(result.pointwise, 'k'), name: labels.pointwiseExtinction,
+        points && absorbing && points.data.solvedExtinction && scatterSeries({
+            data: resolvedPoints(points.data, 'k'), name: points.labels.pointwiseExtinction,
             color: EXTINCTION_COLOR, symbolSize: 4, yAxisIndex: 1,
         }),
-    ].filter((item): item is Exclude<typeof item, false> => Boolean(item));
+    ].filter((item): item is Exclude<typeof item, false | undefined> => Boolean(item));
 
     return cartesianOption({
         colors: palette,
@@ -106,7 +112,7 @@ export function buildConstantsOption(result: CharacterizationResult, palette: Pa
         fileName: 'film-constants',
         legend: legendAbove({ color: palette.text }),
         tooltip: axisTooltip({ colors: palette }),
-        xAxis: valueAxis({ name: labels.lambdaAxis, color: palette.text, gridColor: palette.grid, wavelength: true }),
+        xAxis: valueAxis({ name: lambdaAxis, color: palette.text, gridColor: palette.grid, wavelength: true }),
         yAxis: [
             valueAxis({
                 name: 'n', color: INDEX_COLOR, gridColor: palette.grid,
@@ -225,11 +231,21 @@ export function buildFitOption(result: CharacterizationResult, palette: Palette,
     });
 }
 
-export function CharacterizationChart({ result, view, showPointwise, labels, c }: { result: CharacterizationResult; view: string; showPointwise: boolean; labels: Labels; c: Colors }) {
+type ChartProps = { c: Colors } & (
+    | { fit: CharacterizationResult['fit']; lambdaAxis: string }
+    | { result: CharacterizationResult; view: string; showPointwise: boolean; labels: Labels }
+);
+
+export function CharacterizationChart(props: ChartProps) {
     const divRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<EChartsType | null>(null);
     useEffect(() => {
-        const palette = paletteFrom(c);
+        const palette = paletteFrom(props.c);
+        if ('fit' in props) {
+            drawChart(divRef.current, chartRef, constantsOption(modelCurve(props.fit), palette, props.lambdaAxis, true));
+            return;
+        }
+        const { result, view, labels, showPointwise } = props;
         drawChart(divRef.current, chartRef, view === 'constants'
             ? buildConstantsOption(result, palette, labels, showPointwise)
             : buildFitOption(result, palette, labels, view === 'residual'));

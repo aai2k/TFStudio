@@ -2376,6 +2376,7 @@ const locale: LocaleShape<typeof en> = {
     notRun: "Ожидает подгонки",
     finished: "Завершено",
     filmThickness: "Толщина плёнки",
+    outsideFitRange: "Длина волны вне диапазона подгонки.",
     quantity: "Величина",
     wavelength: "Длина волны",
     phase: "Центр ветви Δ",

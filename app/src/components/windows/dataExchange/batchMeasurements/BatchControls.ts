@@ -7,7 +7,8 @@ import { INDEX_MODELS } from '../../../../utils/materials/characterization/nkFit
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import { dimensions, inside, label, number, pairLabel, positionsFor, type FitSettings, type Geometry, type Pattern, type Row, type XY } from './model.js';
-import type { SurfaceRow } from './surfaceModel.js';
+import { constantsAt, type FitRecord } from './fitModel.js';
+import type { SurfaceRow } from './surfaceSamples.js';
 import type { useBatchFit } from './useBatchFit.js';
 
 declare const React: typeof import('react');
@@ -90,24 +91,43 @@ export function ArrangeDialog({ c, t, geometry, rows, close, apply }: Shared & {
                 rows: targets.map((target, i) => ({ id: label(target), x: number(coords[i]![0]), y: number(coords[i]![1]) })) })));
 }
 
-export function FitOutput({ c, t, rows, run, open, setOpen }: Shared & {
+function extinctionText(k: number) {
+    if (k === 0) return '0';
+    return k < 0.001 ? k.toExponential(4) : k.toPrecision(5);
+}
+
+function resultRow(row: Row, record: FitRecord, nm: number, t: typeof en) {
+    const w = t.batchMeasurements;
+    const nk = constantsAt(record.fit, nm);
+    const reason = record.reason && (w.reasons[record.reason as keyof typeof w.reasons]
+        ?? (t.nkCharacterization.errors as Record<string, string>)[record.reason] ?? w.failed);
+    const range = record.fit && !nk && w.outsideFitRange + ' ' + record.fit.rangeNm.join('–') + ' ' + t.units.nm;
+    return {
+        position: label(row), family: pairLabel(record.family), status: w[record.status],
+        thickness: record.thickness == null ? '' : number(record.thickness, 2),
+        n: nk?.n.toPrecision(7), k: nk ? extinctionText(nk.k) : '',
+        T: record.rms?.T?.toFixed(4), R: record.rms?.R?.toFixed(4),
+        PSI: record.rms?.PSI?.toFixed(4), DEL: record.rms?.DEL?.toFixed(4),
+        details: [reason, record.detail, range].filter(Boolean).join(' · '),
+    };
+}
+
+export function FitOutput({ c, t, rows, run, open, setOpen, nm, setNm }: Shared & {
+    nm: number; setNm?: (nm: number) => void;
     rows: SurfaceRow[]; run: ReturnType<typeof useBatchFit>; open: boolean; setOpen: React.Dispatch<React.SetStateAction<boolean>>;
 }) {
     const w = t.batchMeasurements, p = run.progress;
+    const wavelength = nm + ' ' + t.units.nm;
     const columns = [
         { key: 'position', label: w.position, align: 'left' as const }, { key: 'family', label: w.measuredCurves },
         { key: 'status', label: w.status }, { key: 'thickness', label: 'd (' + t.units.nm + ')' },
+        { key: 'n', label: 'n (' + wavelength + ')' }, { key: 'k', label: 'k (' + wavelength + ')' },
         { key: 'T', label: 'T RMS (' + w.pp + ')' }, { key: 'R', label: 'R RMS (' + w.pp + ')' },
         { key: 'PSI', label: 'Ψ RMS (°)' }, { key: 'DEL', label: 'Δ RMS (°)' }, { key: 'details', label: w.details, align: 'left' as const },
     ] as const;
-    const values = rows.flatMap(row => Object.values(row.fits).map(record => ({
-        position: label(row), family: pairLabel(record.family), status: w[record.status],
-        thickness: record.thickness == null ? '' : number(record.thickness, 2),
-        T: record.rms?.T?.toFixed(4), R: record.rms?.R?.toFixed(4),
-        PSI: record.rms?.PSI?.toFixed(4), DEL: record.rms?.DEL?.toFixed(4),
-        details: [record.reason && (w.reasons[record.reason as keyof typeof w.reasons]
-            ?? (t.nkCharacterization.errors as Record<string, string>)[record.reason] ?? w.failed), record.detail].filter(Boolean).join(' · '),
-    })));
+    const values = rows.flatMap(row => Object.values(row.fits).map(record => resultRow(row, record, nm, t)));
+    const actions = open && setNm && h('label', { className: 'bm-sheet-actions' }, t.spectralAxis.lambdaShort,
+        h(NumInput, { c, title: w.wavelength, positive: true, width: 82, value: nm, onChange: value => setNm(Number(value)) }));
     const row = p && rows.find(site => site.id === p.job.rowId);
     const stage = p?.stage;
     const stageName = stage?.stage === 'ranking' ? t.nkCharacterization.progress.ranking(stage.done, stage.total)
@@ -118,6 +138,6 @@ export function FitOutput({ c, t, rows, run, open, setOpen }: Shared & {
         p && h('div', { className: 'bm-progress' }, h('span', { role: 'status' }, message),
             h('progress', { max: p.total, value: p.done, 'aria-label': w.progress }), h('span', null, p.done + ' / ' + p.total),
             p.running && h(ActionButton, { c, label: w.cancel, onClick: run.cancel })),
-        h(ResultsSection, { c, label: w.results, summary: values.length ? String(values.length) : null, open, setOpen },
+        h(ResultsSection, { c, label: w.results, actions, summary: values.length ? String(values.length) : null, open, setOpen },
             h(ResultsGrid<Record<typeof columns[number]['key'], string | undefined>>, { c, columns: [...columns], rows: values, height: 115 })));
 }
