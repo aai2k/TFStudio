@@ -112,12 +112,16 @@ async function handle(runId, data, box, finish) {
             for (const output of outputs) output({ runId, lines: data.args.split(/\r?\n/), dropped: 0 });
             return box.reply('{}');
         case 'file': {
+            let reply;
             try {
-                const result = await invoke('worker_script_file', { runId, file: data.args });
-                box.reply(JSON.stringify({ result }));
+                reply = await invoke('worker_script_file', { runId, file: data.args });
             } catch (error) {
-                box.reply(JSON.stringify({ failure: String(error) }));
+                reply = { failure: { message: String(error) } };
             }
+            if (data.port) {
+                data.port.postMessage(reply);
+                data.port.close();
+            } else box.reply(JSON.stringify(reply));
             return;
         }
     }

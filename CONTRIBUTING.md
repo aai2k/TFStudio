@@ -60,7 +60,11 @@ npm --prefix app run tauri build -- --debug --no-bundle --config src-tauri/tauri
 
 This configuration runs the JavaScript console in a Web Worker. Where isolation headers enable shared memory, the worker waits on a shared buffer. Otherwise, in a packaged WebKit window, it reads each reply through the app's local `tauri:` protocol. Only the worker waits. This fallback requires the embedded frontend and does not work through the Vite development server.
 
-Use trusted scripts only. They can read and write local files. The worker supports the manual's UTF-8 file examples and a subset of `fs`, `os` and `path`. It cannot load arbitrary Node modules. The regular build still bundles Node.
+Use trusted scripts and packages only. They can read, overwrite and delete local files, and read environment variables by name. Changes to `process.env` last for one run. The regular build still bundles Node.
+
+The worker supports text and binary files, `Buffer`, typed arrays, directory operations and file metadata. Use synchronous `fs` methods, callbacks or `fs/promises`. Await asynchronous work before the script ends. The worker also provides `path`, common `os`, `process` and `util` functions, console formatting, random bytes and UUIDs.
+
+Use `require('./helper')` next to a saved script to load a CommonJS helper. The loader understands JavaScript, explicit `.cjs` paths, JSON and local `node_modules` packages with a simple `main` or `index.js`. It caches modules for the current run. ES modules, package export maps, native add-ons, child processes, Node networking modules, streams and file descriptors are outside this subset.
 
 The first Appearance call in an API or MCP session starts a hidden WebView in a private TFStudio process. It reuses the desktop STEP importer, bundled panoramas and CPU renderer. The host calculates spectra and writes the PNG when the client supplies a path. Further calls reuse the hidden page. The helper exits when the session closes or after 30 seconds of inactivity. A later call starts it again. This requires a working system WebView and graphical session even when the desktop window is closed.
 
@@ -68,7 +72,9 @@ Run `python tools/compare-appearance.py <regular-exe> <prototype-exe>` to compar
 
 On Windows, start the prototype with fresh `TFSTUDIO_USER_DATA_DIR` and `TFSTUDIO_DATA_DIR` folders and a local WebView2 debugging port. Run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-webview-console.js`. The test writes a temporary text file in the data folder. Check for `"passed": true` in the output.
 
-On Linux with WebKitGTK, run `node tools/drive-app/check-webkit-console.mjs <prototype-exe>`. It starts the app in a temporary profile with a loopback inspector. Prefix the command with `xvfb-run -a` on a machine without a desktop.
+On Linux with WebKitGTK, run `node tools/drive-app/check-webkit-console.mjs <prototype-exe>`. It starts the app in a temporary profile with a loopback inspector. On a headless Linux machine, run the app or test command under Xvfb. For example, `xvfb-run -a python tools/check-appearance-clients.py <prototype-exe>` gives the hidden renderer a display.
+
+Run `npm --prefix app run test:console` for the path, module and formatting tests. To exercise binary files, concurrent reads and local packages in the app, run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-script-compat.js` on Windows or `xvfb-run -a node tools/drive-app/check-webkit-console.mjs <prototype-exe> tools/drive-app/check-script-compat.js` on Linux. The same script works with the regular Node runner for comparison.
 
 The manual **macOS WebView prototype** workflow runs the same console check on Apple silicon and Intel, then tests Appearance through Python, JavaScript and MCP. It embeds the check in a temporary copy of the frontend and publishes no packages.
 

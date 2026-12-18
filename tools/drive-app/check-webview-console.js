@@ -36,7 +36,7 @@
 
     // Match builtin-bare-ids-qw-mirror in crates/tf-optics/tests/data/spectra.json.
     const mirror = await run(`
-        if (!(self instanceof WorkerGlobalScope) || typeof process !== 'undefined' || typeof document !== 'undefined')
+        if (!(self instanceof WorkerGlobalScope) || typeof document !== 'undefined' || process.versions?.node)
             throw new Error('Expected a Web Worker');
         tf.design = tf.newDesign('Mirror', { substrate: 'BK7', reference: 550 });
         for (let i = 0; i < 5; i++) {

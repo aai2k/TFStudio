@@ -151,14 +151,6 @@ pub async fn worker_script_send(
     .await
 }
 
-#[derive(serde::Deserialize)]
-pub struct FileRequest {
-    op: String,
-    path: String,
-    data: Option<String>,
-    exclusive: bool,
-}
-
 #[tauri::command]
 pub fn worker_script_reply(
     window: WebviewWindow,
@@ -183,16 +175,10 @@ pub fn worker_script_reply(
 pub async fn worker_script_file(
     window: WebviewWindow,
     run_id: String,
-    file: FileRequest,
-) -> Result<String, String> {
+    file: files::Request,
+) -> Result<files::Reply, String> {
     with_session(window, run_id, move |session| {
-        files::access(
-            &session.folder,
-            &file.op,
-            &file.path,
-            file.data.as_deref(),
-            file.exclusive,
-        )
+        Ok(file.execute(&session.folder))
     })
     .await
 }

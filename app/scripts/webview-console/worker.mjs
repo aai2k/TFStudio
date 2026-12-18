@@ -1,10 +1,10 @@
 import { runWithDesign } from '../../src-tauri/script-runtime/source/javascript/console-session.mjs';
-import { requireModule } from './fs.mjs';
-import { inspect } from './util.mjs';
+import { runtime } from './runtime.mjs';
+import { format, inspect } from './util.mjs';
 import { finish, print, start } from './transport.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-const log = (...args) => print(args.map(arg => typeof arg === 'string' ? arg : inspect(arg)).join(' '));
+const log = (...args) => print(format(...args));
 const output = { log, info: log, warn: log, error: log, debug: log };
 let fileName;
 let finished = false;
@@ -32,8 +32,9 @@ self.addEventListener('error', event => failed(event.error || new Error(event.me
 start(session => {
     fileName = session.run.fileName || 'script.js';
     runWithDesign(session, tf => {
-        const program = new AsyncFunction('tf', 'console', 'require',
+        const { require, filename, dirname } = runtime(session.run, output);
+        const program = new AsyncFunction('tf', 'console', 'require', '__filename', '__dirname',
             `'use strict';\n${session.run.text}\n//# sourceURL=tfstudio-console.js`);
-        return program(tf, output, requireModule);
+        return program(tf, output, require, filename, dirname);
     }).then(end, failed);
 });

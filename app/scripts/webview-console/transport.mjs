@@ -65,8 +65,30 @@ export function sync(method, args) {
         ? { kind: 'call', id: args.id, line: encode(args) }
         : { kind: method, args });
     const reply = parse(token ? localReply() : sharedReply());
-    if (reply.failure) throw new Error(reply.failure);
-    return method === 'api' ? reply : reply.result;
+    return method === 'api' ? reply : unpack(reply, args);
+}
+
+function unpack({ result, failure }, args) {
+    if (failure) {
+        const { code, message } = failure;
+        const detail = code ? `${code}: ${message}, ${args.op} '${args.path}'` : message;
+        throw Object.assign(new Error(detail), { code, path: args.path, syscall: args.op });
+    }
+    return result;
+}
+
+// Each asynchronous file call has its own reply port. It can finish while the
+// worker is waiting on a synchronous calculation without taking its reply.
+export function asyncFile(args) {
+    return new Promise((resolve, reject) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = ({ data }) => {
+            port1.close();
+            try { resolve(unpack(data, args)); }
+            catch (error) { reject(error); }
+        };
+        postMessage({ kind: 'file', args, port: port2 }, [port2]);
+    });
 }
 
 export function print(text) {
