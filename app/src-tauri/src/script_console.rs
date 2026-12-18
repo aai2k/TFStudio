@@ -7,7 +7,11 @@ mod process;
 #[cfg(feature = "webview-scripts")]
 pub mod worker;
 
-pub(crate) use {assets::Assets, interpreter::hidden, process::Run};
+#[cfg(any(not(feature = "webview-scripts"), test))]
+pub(crate) use assets::Assets;
+#[cfg(feature = "webview-scripts")]
+pub(crate) use process::Running;
+pub(crate) use {interpreter::hidden, process::Run};
 
 use crate::commands::host::HostState;
 use crate::host::settings;

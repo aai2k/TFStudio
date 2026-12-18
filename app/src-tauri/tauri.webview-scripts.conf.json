@@ -1,8 +1,8 @@
 {
   "build": {
     "features": ["webview-scripts"],
-    "beforeDevCommand": "node scripts/stage-script-node.mjs && npm run dev -- --config scripts/webview-console/vite.config.mjs",
-    "beforeBuildCommand": "node scripts/stage-script-node.mjs && npm run build -- --config scripts/webview-console/vite.config.mjs",
+    "beforeDevCommand": "npm run dev -- --config scripts/webview-console/vite.config.mjs",
+    "beforeBuildCommand": "npm --prefix ../docs-site run build && npm run build -- --config scripts/webview-console/vite.config.mjs",
     "frontendDist": "../../target/webview-console/dist"
   },
   "app": {

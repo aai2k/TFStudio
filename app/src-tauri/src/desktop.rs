@@ -33,6 +33,10 @@ pub(crate) fn context() -> tauri::Context<tauri::Wry> {
 }
 
 pub fn run() {
+    #[cfg(feature = "webview-scripts")]
+    if automation::appearance::webview::start_if_requested() {
+        return;
+    }
     if mcp::start_if_requested() || automation::start_if_requested() {
         return;
     }

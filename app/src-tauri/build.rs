@@ -52,6 +52,14 @@ fn embed_script_runtime() {
     println!("cargo:rerun-if-changed=script-runtime/source");
     let mut files = Vec::new();
     read_tree(&root.join("source"), "", &mut files);
+    if cfg!(feature = "webview-scripts") {
+        // Vite bundles both JavaScript entry points. Keep Python and the API license,
+        // and ignore even a previously staged Node.
+        files.retain(|(name, _)| !name.starts_with("javascript/"));
+        std::fs::write(out.join("script-sources.bin"), seed_archive::pack(&files))
+            .expect("write the packaged Python sources");
+        return;
+    }
     // The Tauri staging hook builds the headless renderer alongside Node.
     // Plain Cargo checks can run before either asset group exists.
     let appearance = root.join("staged/appearance");

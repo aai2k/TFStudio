@@ -36,7 +36,7 @@ pub(crate) fn is_main_app_page(window: &WebviewWindow) -> bool {
         .is_ok_and(|url| is_app_origin(&url, development_url))
 }
 
-fn is_app_origin(url: &Url, development_url: Option<&Url>) -> bool {
+pub(crate) fn is_app_origin(url: &Url, development_url: Option<&Url>) -> bool {
     let packaged = matches!(
         (url.scheme(), url.host_str(), url.port()),
         ("tauri", Some("localhost"), None) | ("http" | "https", Some("tauri.localhost"), None)

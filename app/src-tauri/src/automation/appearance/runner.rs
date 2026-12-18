@@ -1,15 +1,23 @@
 use super::{CallResult, error};
+#[cfg(not(feature = "webview-scripts"))]
 use crate::script_console::{Assets, Run, hidden};
 use serde_json::Value;
-use std::io::{self, BufRead, BufReader, BufWriter, Write};
+#[cfg(not(feature = "webview-scripts"))]
+use std::io::{self, BufReader, BufWriter};
+use std::io::{BufRead, Write};
+#[cfg(not(feature = "webview-scripts"))]
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use tf_materials::Catalogs;
 
-fn failure(reason: impl std::fmt::Display) -> Value {
+#[cfg(feature = "webview-scripts")]
+pub(super) use super::webview::invoke;
+
+pub(super) fn failure(reason: impl std::fmt::Display) -> Value {
     error(format!("Appearance renderer: {reason}"))
 }
 
+#[cfg(not(feature = "webview-scripts"))]
 fn command(assets: &Assets, request: &Value) -> io::Result<Command> {
     let dir = assets.stage("appearance")?;
     let entry = dir.join("renderer.cjs");
@@ -34,6 +42,7 @@ fn command(assets: &Assets, request: &Value) -> io::Result<Command> {
     Ok(command)
 }
 
+#[cfg(not(feature = "webview-scripts"))]
 pub(super) fn invoke(request: &Value, catalogs: Option<&Arc<Catalogs>>) -> CallResult {
     let assets = Assets::create().map_err(failure)?;
     let child = command(&assets, request)

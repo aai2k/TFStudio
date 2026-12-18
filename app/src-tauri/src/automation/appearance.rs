@@ -1,5 +1,8 @@
+#[cfg(not(feature = "webview-scripts"))]
 mod resources;
 mod runner;
+#[cfg(feature = "webview-scripts")]
+pub(crate) mod webview;
 
 use super::{CallResult, design, error, parse_design};
 use base64::prelude::*;

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TFStudio</title>
+  </head>
+  <body>
+    <script type="module">
+      import { invoke } from '@tauri-apps/api/core';
+
+      // Report failures while loading the sampler as well as failures during a render.
+      import('./appearance.mjs').then(module => module.serve()).catch(error => {
+          const message = error instanceof Error ? error.message : String(error);
+          return invoke('appearance_reply', { reply: { error: message } });
+      });
+    </script>
+  </body>
+</html>

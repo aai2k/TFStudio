@@ -7,7 +7,11 @@ const local = name => fileURLToPath(new URL(name, import.meta.url));
 
 // Keep the worker, Node compatibility modules and isolation headers out of regular builds.
 export default mergeConfig(desktop, {
-    build: { outDir: local('../../../target/webview-console/dist'), emptyOutDir: true },
+    build: {
+        outDir: local('../../../target/webview-console/dist'),
+        emptyOutDir: true,
+        rolldownOptions: { input: [local('../../index.html'), local('appearance.html')] },
+    },
     server: { headers: prototype.app.security.headers },
     resolve: {
         alias: {

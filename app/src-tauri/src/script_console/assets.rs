@@ -1,12 +1,13 @@
 use crate::host::seed_archive::Archive;
 use std::fs::{self, DirBuilder};
-use std::io::{self, Cursor};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
 const SOURCES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/script-sources.bin"));
+#[cfg(not(feature = "webview-scripts"))]
 const NODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/script-node.bin"));
 
 pub struct Assets(PathBuf);
@@ -44,6 +45,7 @@ impl Assets {
         &self.0
     }
 
+    #[cfg(not(feature = "webview-scripts"))]
     pub fn node(&self) -> io::Result<PathBuf> {
         let archive = Archive::parse(NODE).ok_or_else(|| {
             io::Error::other(
@@ -51,7 +53,7 @@ impl Assets {
             )
         })?;
         if let Some(zip) = archive.get("node.zip") {
-            let mut zip = zip::ZipArchive::new(Cursor::new(zip))?;
+            let mut zip = zip::ZipArchive::new(io::Cursor::new(zip))?;
             let name = zip
                 .file_names()
                 .filter_map(Result::ok)
@@ -108,4 +110,14 @@ impl Drop for Assets {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[cfg(all(test, feature = "webview-scripts"))]
+#[test]
+fn webview_package_keeps_python_and_drops_the_node_entries() {
+    let archive = Archive::parse(SOURCES).unwrap();
+    assert!(archive.get("LICENSE").is_some());
+    assert!(archive.get("python/tfstudio/_console.py").is_some());
+    assert!(archive.names_in("javascript").is_empty());
+    assert!(archive.names_in("appearance").is_empty());
 }

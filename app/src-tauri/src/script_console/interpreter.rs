@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub struct Runtimes {
+    #[cfg(not(feature = "webview-scripts"))]
     javascript: Mutex<Option<Assets>>,
     python: Mutex<Option<Assets>>,
 }
@@ -15,11 +16,15 @@ pub struct Runtimes {
 impl Runtimes {
     pub fn command(&self, language: Language, python: &Path) -> io::Result<Command> {
         match language {
+            #[cfg(feature = "webview-scripts")]
+            Language::JavaScript => Err(io::Error::other("JavaScript runs in the Web Worker")),
+            #[cfg(not(feature = "webview-scripts"))]
             Language::JavaScript => self.javascript(),
             Language::Python => self.python(python),
         }
     }
 
+    #[cfg(not(feature = "webview-scripts"))]
     fn javascript(&self) -> io::Result<Command> {
         let mut cached = self.javascript.lock().unwrap();
         if cached.is_none() {

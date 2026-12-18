@@ -51,6 +51,15 @@
     const { design } = mirror.result;
     check(design?.frontLayers.length === 11, 'Expected 11 mirror layers');
 
+    const appearance = await run(`
+        const coatings = tf.listAppearanceCoatings();
+        const image = tf.design.renderAppearance({ width: 64, height: 48, quality: 'draft' });
+        if (!coatings[0].id || image.backend !== 'cpu' || image.width !== 64 || image.height !== 48 ||
+            !image.pngBase64.startsWith('iVBORw0KGgo')) throw new Error('Invalid Appearance response');
+        console.log(coatings.length);
+    `, { design });
+    check(Number(appearance.lines[0]) > 0, 'No built-in coatings');
+
     const edit = await run(`
         tf.design.reference = 600;
         const fs = require('fs');
@@ -78,5 +87,5 @@
     check(!stopped.result.design, 'Stopped script returned its edits');
     const next = await run('console.log(tf.design.reference);', { design });
     check(next.lines[0] === '550', 'Console did not recover after Stop');
-    return { passed: true, normal, oblique, progressUpdates: refinement.lines.length };
+    return { passed: true, normal, oblique, coatings: Number(appearance.lines[0]), progressUpdates: refinement.lines.length };
 })()

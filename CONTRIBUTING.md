@@ -50,15 +50,19 @@ npm --prefix app run tauri dev
 
 The transfer-matrix kernel lives in [tmmcore](https://github.com/aai2k/tmmcore). Cargo uses the exact release in the workspace manifest. Changes to the kernel belong in that repository.
 
-### WebView Script Console prototype
+### WebView Script Console and Appearance prototype
 
-To try the JavaScript console in a Web Worker, build the desktop app from the repository root.
+To try a desktop package without a bundled Node runtime, build from the repository root. The build tools still need Node and the dependencies of both `app` and `docs-site`.
 
 ```bash
 npm --prefix app run tauri build -- --debug --no-bundle --config src-tauri/tauri.webview-scripts.conf.json -- --locked
 ```
 
-This configuration enables the Rust commands and the isolation headers that allow the worker to wait for synchronous API replies. Use trusted scripts only. They can read and write local files. The worker supports the manual's UTF-8 file examples and a subset of `fs`, `os` and `path`. It cannot load arbitrary Node modules. The regular console and headless Appearance renderer still use Node.
+This configuration runs the JavaScript console in a Web Worker and sets the isolation headers that allow it to wait for synchronous API replies. Use trusted scripts only. They can read and write local files. The worker supports the manual's UTF-8 file examples and a subset of `fs`, `os` and `path`. It cannot load arbitrary Node modules. The regular build still bundles Node.
+
+The first Appearance call in an API or MCP session starts a hidden WebView in a private TFStudio process. It reuses the desktop STEP importer, bundled panoramas and CPU renderer. The host calculates spectra and writes the PNG when the client supplies a path. Further calls reuse the hidden page. The helper exits when the session closes or after 30 seconds of inactivity. A later call starts it again. This requires a working system WebView and graphical session even when the desktop window is closed.
+
+Run `python tools/compare-appearance.py <regular-exe> <prototype-exe>` to compare coatings, decoded PNG pixels, metadata and invalid requests. The STEP case uses the test cube from the app's installed `occt-import-js` package. Run `python tools/check-appearance-clients.py <prototype-exe>` to compare Python, JavaScript and MCP. That client test uses the developer's Node executable to drive the JavaScript binding.
 
 On Windows, start the prototype with fresh `TFSTUDIO_USER_DATA_DIR` and `TFSTUDIO_DATA_DIR` folders and a local WebView2 debugging port. Run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-webview-console.js`. The test writes a temporary text file in the data folder. Check for `"passed": true` in the output.
 

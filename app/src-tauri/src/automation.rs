@@ -3,7 +3,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod analysis_reports;
 #[cfg(not(target_arch = "wasm32"))]
-mod appearance;
+pub(crate) mod appearance;
 #[cfg(not(target_arch = "wasm32"))]
 mod batch_measurements;
 #[cfg(not(target_arch = "wasm32"))]
