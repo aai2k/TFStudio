@@ -3,37 +3,8 @@ import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
 import { format, inspect } from 'node:util';
 import vm from 'node:vm';
-import { Design, TFStudio as StudioObjects } from './objects.mjs';
-import { call, finish, startup } from './wire-client.mjs';
-
-// The console, openDesign, newDesign and copy all construct the same bundled Design.
-Object.defineProperty(Design.prototype, 'renderAppearance', {
-    configurable: true, writable: true,
-    value(options = {}) {
-        return call('renderAppearance', [this._data, options]);
-    },
-});
-
-function opticalReport(name, options, design) {
-    if (design !== null && !(design instanceof Design)) {
-        throw new Error(`${name}: design must be a Design`);
-    }
-    return call(name, design ? [options, design._data] : [options]);
-}
-
-class TFStudio extends StudioObjects {
-    listAppearanceCoatings() {
-        return call('listAppearanceCoatings', []);
-    }
-
-    antireflectionLimit(options = {}, design = null) {
-        return opticalReport('antireflectionLimit', options, design);
-    }
-
-    tiltedAdmittances(options = {}, design = null) {
-        return opticalReport('tiltedAdmittances', options, design);
-    }
-}
+import { runWithDesign } from './console-session.mjs';
+import { finish, startup } from './wire-client.mjs';
 
 // The automation pipe stays with the wire worker. Scripts have no input stream.
 Object.defineProperty(process, 'stdin', { value: Readable.from([]) });
@@ -62,29 +33,14 @@ function failed(error) {
 process.on('uncaughtException', failed);
 process.on('unhandledRejection', failed);
 
-const unnamed = design => JSON.stringify({ ...design, name: undefined });
-
-function changedDesign(left, before) {
-    if (left instanceof Design) {
-        return unnamed(left._data) === before ? {} : { design: left._data };
-    }
-    if (left === null) return before === null ? {} : { invalid: 'tf.design is null.' };
-    if (Array.isArray(left)) return { invalid: 'tf.design is an array.' };
-    if (typeof left === 'object') return { invalid: 'tf.design is an object that is not a Design.' };
-    return { invalid: `tf.design is a ${typeof left}.` };
-}
-
 async function main() {
-    const { run, info } = await startup;
+    const session = await startup;
+    const { run } = session;
     fileName = run.fileName || fileName;
-    const tf = new TFStudio(info);
-    tf.design = run.design ? new Design(run.design) : null;
-    const before = run.design ? unnamed(run.design) : null;
     const require = createRequire(run.filePath || import.meta.url);
     const program = new vm.Script(`(async function (tf, console, require) {'use strict';\n${run.text}\n})`,
         { filename: fileName, lineOffset: -1 });
-    await program.runInThisContext()(tf, console, require);
-    end(changedDesign(tf.design ?? null, before));
+    end(await runWithDesign(session, tf => program.runInThisContext()(tf, console, require)));
 }
 
 main().catch(failed);

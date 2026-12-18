@@ -118,6 +118,14 @@ pub fn run() {
             live_link::desktop::live_reply,
             script_console::script_console_run,
             script_console::script_console_stop,
+            #[cfg(feature = "webview-scripts")]
+            script_console::worker::worker_script_start,
+            #[cfg(feature = "webview-scripts")]
+            script_console::worker::worker_script_send,
+            #[cfg(feature = "webview-scripts")]
+            script_console::worker::worker_script_file,
+            #[cfg(feature = "webview-scripts")]
+            script_console::worker::worker_script_finish,
             script_console::script_console_find_python,
             script_console::files::script_console_open,
             script_console::files::script_console_save,

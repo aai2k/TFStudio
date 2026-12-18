@@ -4,6 +4,8 @@ mod assets;
 pub mod files;
 mod interpreter;
 mod process;
+#[cfg(feature = "webview-scripts")]
+pub mod worker;
 
 pub(crate) use {assets::Assets, interpreter::hidden, process::Run};
 

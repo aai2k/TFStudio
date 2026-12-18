@@ -50,6 +50,18 @@ npm --prefix app run tauri dev
 
 The transfer-matrix kernel lives in [tmmcore](https://github.com/aai2k/tmmcore). Cargo uses the exact release in the workspace manifest. Changes to the kernel belong in that repository.
 
+### WebView Script Console prototype
+
+To try the JavaScript console in a Web Worker, build the desktop app from the repository root.
+
+```bash
+npm --prefix app run tauri build -- --debug --no-bundle --config src-tauri/tauri.webview-scripts.conf.json -- --locked
+```
+
+This configuration enables the Rust commands and the isolation headers that allow the worker to wait for synchronous API replies. Use trusted scripts only. They can read and write local files. The worker supports the manual's UTF-8 file examples and a subset of `fs`, `os` and `path`. It cannot load arbitrary Node modules. The regular console and headless Appearance renderer still use Node.
+
+On Windows, start the prototype with fresh `TFSTUDIO_USER_DATA_DIR` and `TFSTUDIO_DATA_DIR` folders and a local WebView2 debugging port. Run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-webview-console.js`. The test writes a temporary text file in the data folder. Check for `"passed": true` in the output.
+
 ## Where things are
 
 | Path | Contents |

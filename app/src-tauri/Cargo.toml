@@ -11,6 +11,9 @@ publish.workspace = true
 name = "tf_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+webview-scripts = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 zip = { version = "9", default-features = false, features = ["deflate"] }

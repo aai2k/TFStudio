@@ -18,6 +18,8 @@ use std::time::Duration;
 pub struct Run {
     stopped: AtomicBool,
     children: Mutex<Vec<Weak<Mutex<Child>>>>,
+    #[cfg(feature = "webview-scripts")]
+    pub(super) worker: std::sync::OnceLock<super::worker::Session>,
 }
 
 pub struct Running(Arc<Mutex<Child>>);
@@ -88,6 +90,14 @@ struct Execution<'a> {
     folder: &'a Path,
 }
 
+pub(super) fn working_folder<'a>(request: &'a Request, data_dir: &'a Path) -> &'a Path {
+    request
+        .file_path
+        .as_ref()
+        .and_then(|file| file.parent())
+        .unwrap_or(data_dir)
+}
+
 pub fn execute(
     run: &Run,
     runtimes: &Runtimes,
@@ -95,11 +105,7 @@ pub fn execute(
     settings: Settings<'_>,
     emit: impl Fn(Vec<String>, usize),
 ) -> Value {
-    let folder = request
-        .file_path
-        .as_ref()
-        .and_then(|file| file.parent())
-        .unwrap_or(settings.data_dir);
+    let folder = working_folder(request, settings.data_dir);
     if !folder.is_dir() {
         return json!({ "state": "noFolder", "folder": folder });
     }
@@ -131,6 +137,25 @@ pub fn execute(
     }
 }
 
+pub(super) fn spawn_api(
+    run: &Run,
+    data_dir: &Path,
+    folder: &Path,
+) -> io::Result<(Running, ChildStdin, ChildStdout)> {
+    let mut api = Command::new(std::env::current_exe()?);
+    let api = hidden(&mut api)
+        .arg("--api")
+        .arg("--data")
+        .arg(data_dir)
+        .current_dir(folder);
+    let (guard, input, output, _) = run.track(piped(api).stderr(Stdio::null()).spawn()?);
+    Ok((
+        guard,
+        input.expect("API stdin"),
+        output.expect("API stdout"),
+    ))
+}
+
 fn launch(
     execution: Execution<'_>,
     mut script: Command,
@@ -142,20 +167,12 @@ fn launch(
         data_dir,
         folder,
     } = execution;
-    let mut api = Command::new(std::env::current_exe()?);
-    let api = hidden(&mut api)
-        .arg("--api")
-        .arg("--data")
-        .arg(data_dir)
-        .current_dir(folder);
     let script = hidden(&mut script).current_dir(folder);
-    let (_api, api_in, api_out, _) = run.track(piped(api).stderr(Stdio::null()).spawn()?);
+    let (_api, api_in, api_out) = spawn_api(run, data_dir, folder)?;
     let (script, script_in, script_out, stderr) =
         run.track(piped(script).stderr(Stdio::piped()).spawn()?);
     let mut script_in = script_in.expect("script stdin");
-    let api_out = api_out.expect("API stdout");
     let script_out = script_out.expect("script stdout");
-    let api_in = api_in.expect("API stdin");
     serde_json::to_writer(&mut script_in, request)?;
     script_in.write_all(b"\n")?;
     let output = Arc::new(Mutex::new(Output::default()));
@@ -236,7 +253,7 @@ fn relay(stdout: impl Read, mut api_in: impl Write) -> io::Result<Option<Value>>
     Ok(None)
 }
 
-fn finish(end: Option<Value>, before: Option<&Value>) -> Value {
+pub(super) fn finish(end: Option<Value>, before: Option<&Value>) -> Value {
     let Some(end) = end else {
         return json!({ "state": "error", "text": null, "line": null });
     };
