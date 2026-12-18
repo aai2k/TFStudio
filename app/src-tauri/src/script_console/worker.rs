@@ -2,6 +2,7 @@
 //! protocol, working directory, cancellation and result checks as the console.
 
 mod files;
+pub(crate) mod replies;
 
 use super::{HostState, Key, Language, Request, Run, RunRegistry, allowed, process};
 use serde_json::{Value, json};
@@ -15,6 +16,12 @@ pub(super) struct Session {
     input: Mutex<ChildStdin>,
     folder: PathBuf,
     before: Option<Value>,
+    pub(super) replies: Option<replies::Mailbox>,
+}
+
+struct WorkerClient {
+    events: Channel<String>,
+    token: Option<String>,
 }
 
 fn key(window: &WebviewWindow, run_id: String) -> Result<Key, String> {
@@ -42,6 +49,7 @@ pub async fn worker_script_start(
     run_id: String,
     request: Request,
     events: Channel<String>,
+    token: Option<String>,
 ) -> Result<(), String> {
     let key = key(&window, run_id)?;
     if !matches!(request.language, Language::JavaScript) {
@@ -56,7 +64,7 @@ pub async fn worker_script_start(
         key.clone(),
         Arc::clone(&run),
         request,
-        events,
+        WorkerClient { events, token },
     );
     if result.is_err() {
         registry.remove_if_current(&key, &run);
@@ -69,7 +77,7 @@ fn start_api(
     key: Key,
     run: Arc<Run>,
     request: Request,
-    events: Channel<String>,
+    client: WorkerClient,
 ) -> io::Result<()> {
     if run.stopped() {
         return Err(io::Error::other("Script stopped"));
@@ -81,10 +89,12 @@ fn start_api(
         input: Mutex::new(input),
         folder,
         before: request.design,
+        replies: client.token.map(replies::Mailbox::new),
     };
     run.worker
         .set(session)
         .map_err(|_| io::Error::other("Duplicate script session"))?;
+    let events = client.events;
     std::thread::Builder::new().spawn(move || {
         let _guard = guard;
         for line in BufReader::new(output).lines() {
@@ -147,6 +157,26 @@ pub struct FileRequest {
     path: String,
     data: Option<String>,
     exclusive: bool,
+}
+
+#[tauri::command]
+pub fn worker_script_reply(
+    window: WebviewWindow,
+    run_id: String,
+    token: String,
+    sequence: u64,
+    line: String,
+) -> Result<(), String> {
+    let key = key(&window, run_id)?;
+    let registry = window.state::<RunRegistry>();
+    let runs = registry.runs.lock().unwrap();
+    let mailbox = runs
+        .active
+        .get(&key)
+        .and_then(|run| run.worker.get())
+        .and_then(|session| session.replies.as_ref())
+        .ok_or("No active worker script")?;
+    mailbox.send(&token, sequence, line)
 }
 
 #[tauri::command]

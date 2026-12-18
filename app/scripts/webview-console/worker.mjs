@@ -18,9 +18,13 @@ function end(result) {
 function failed(error) {
     // The function constructor inserts two lines before the body, plus the strict directive.
     const location = error?.stack?.match(/tfstudio-console\.js:(\d+):(\d+)/);
-    const line = location ? Number(location[1]) - 3 : null;
+    // JavaScriptCore reports the function as anonymous@ with coordinates on the error.
+    const anonymous = error?.stack?.startsWith('anonymous@\n') && !error.sourceURL;
+    const row = location ? Number(location[1]) : anonymous && error.line;
+    const column = location ? location[2] : error?.column;
+    const line = row > 3 ? row - 3 : null;
     const text = error instanceof Error ? String(error) : inspect(error);
-    end({ error: line ? `${text}\n    at ${fileName}:${line}:${location[2]}` : text, line });
+    end({ error: line ? `${text}\n    at ${fileName}:${line}:${column}` : text, line });
 }
 
 self.addEventListener('unhandledrejection', event => failed(event.reason));

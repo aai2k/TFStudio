@@ -6,7 +6,20 @@ const active = new Map();
 const outputs = new Set();
 const encoder = new TextEncoder();
 
-function mailbox() {
+function mailbox(runId, fail) {
+    if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer !== 'function') {
+        if (location.protocol !== 'tauri:') {
+            throw new Error('This WebView needs the packaged app to run JavaScript scripts.');
+        }
+        const token = crypto.randomUUID();
+        let sequence = 0;
+        return {
+            token,
+            reply(line) {
+                invoke('worker_script_reply', { runId, token, sequence: ++sequence, line }).catch(fail);
+            },
+        };
+    }
     let buffer = new SharedArrayBuffer(4 + 65536);
     let pending;
     function reply(line) {
@@ -35,7 +48,7 @@ function routeReplies(worker, request, box, fail) {
             const message = parse(line);
             if (message.hello) {
                 if (message.error) return fail(message.error.message);
-                worker.postMessage({ run: request, info: message, buffer: box.buffer });
+                worker.postMessage({ run: request, info: message, buffer: box.buffer, token: box.token });
             } else if (waiting !== undefined && message.id === waiting) {
                 waiting = undefined;
                 box.reply(line);
@@ -48,17 +61,14 @@ function routeReplies(worker, request, box, fail) {
 }
 
 function runWorker(runId, request) {
-    if (!crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
-        throw new Error('WebView scripts require cross-origin isolation and SharedArrayBuffer.');
-    }
     if (active.has(runId)) throw new Error('Duplicate script run ID.');
-    const box = mailbox();
+    const fail = error => finish({ error: String(error) });
+    const box = mailbox(runId, fail);
     const worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
     let complete;
     const result = new Promise(resolve => { complete = resolve; });
-    const fail = error => finish({ error: String(error) });
     const { events, waitFor } = routeReplies(worker, request, box, fail);
-    const start = invoke('worker_script_start', { runId, request, events });
+    const start = invoke('worker_script_start', { runId, request, events, token: box.token });
     let writing = start;
     const stop = () => finish({}, true);
 

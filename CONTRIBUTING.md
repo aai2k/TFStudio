@@ -58,13 +58,19 @@ To try a desktop package without a bundled Node runtime, build from the reposito
 npm --prefix app run tauri build -- --debug --no-bundle --config src-tauri/tauri.webview-scripts.conf.json -- --locked
 ```
 
-This configuration runs the JavaScript console in a Web Worker and sets the isolation headers that allow it to wait for synchronous API replies. Use trusted scripts only. They can read and write local files. The worker supports the manual's UTF-8 file examples and a subset of `fs`, `os` and `path`. It cannot load arbitrary Node modules. The regular build still bundles Node.
+This configuration runs the JavaScript console in a Web Worker. Where isolation headers enable shared memory, the worker waits on a shared buffer. Otherwise, in a packaged WebKit window, it reads each reply through the app's local `tauri:` protocol. Only the worker waits. This fallback requires the embedded frontend and does not work through the Vite development server.
+
+Use trusted scripts only. They can read and write local files. The worker supports the manual's UTF-8 file examples and a subset of `fs`, `os` and `path`. It cannot load arbitrary Node modules. The regular build still bundles Node.
 
 The first Appearance call in an API or MCP session starts a hidden WebView in a private TFStudio process. It reuses the desktop STEP importer, bundled panoramas and CPU renderer. The host calculates spectra and writes the PNG when the client supplies a path. Further calls reuse the hidden page. The helper exits when the session closes or after 30 seconds of inactivity. A later call starts it again. This requires a working system WebView and graphical session even when the desktop window is closed.
 
 Run `python tools/compare-appearance.py <regular-exe> <prototype-exe>` to compare coatings, decoded PNG pixels, metadata and invalid requests. The STEP case uses the test cube from the app's installed `occt-import-js` package. Run `python tools/check-appearance-clients.py <prototype-exe>` to compare Python, JavaScript and MCP. That client test uses the developer's Node executable to drive the JavaScript binding.
 
 On Windows, start the prototype with fresh `TFSTUDIO_USER_DATA_DIR` and `TFSTUDIO_DATA_DIR` folders and a local WebView2 debugging port. Run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-webview-console.js`. The test writes a temporary text file in the data folder. Check for `"passed": true` in the output.
+
+On Linux with WebKitGTK, run `node tools/drive-app/check-webkit-console.mjs <prototype-exe>`. It starts the app in a temporary profile with a loopback inspector. Prefix the command with `xvfb-run -a` on a machine without a desktop.
+
+The manual **macOS WebView prototype** workflow runs the same console check on Apple silicon and Intel, then tests Appearance through Python, JavaScript and MCP. It embeds the check in a temporary copy of the frontend and publishes no packages.
 
 ## Where things are
 

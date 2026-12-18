@@ -1,0 +1,43 @@
+name: macOS WebView prototype
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_DEV_OPT_LEVEL: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.18.0'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup default 1.100.0
+      - name: Build WebView assets
+        run: |
+          npm --prefix app ci
+          npm --prefix app run build -- --config scripts/webview-console/vite.config.mjs
+      - name: Build and check the desktop JavaScript console
+        run: |
+          minimum=$(node -p 'require("./app/src-tauri/tauri.macos.conf.json").bundle.macOS.minimumSystemVersion')
+          MACOSX_DEPLOYMENT_TARGET="$minimum" python3 tools/drive-app/check-packaged-console.py
+      - name: Check Appearance rendering from Python, JavaScript and MCP
+        run: python3 tools/check-appearance-clients.py target/debug/tf-app

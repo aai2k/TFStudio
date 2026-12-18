@@ -2,12 +2,15 @@ import { encode, parse } from '../../src-tauri/script-runtime/source/javascript/
 
 let receive;
 let buffer;
+let token;
+let sequence = 0;
 const decoder = new TextDecoder();
 
 export function start(run) {
     self.onmessage = ({ data }) => {
         if (data.run) {
             buffer = data.buffer;
+            token = data.token;
             run({ run: data.run, info: data.info });
         } else {
             receive(parse(data.line));
@@ -34,10 +37,7 @@ function wait() {
     return Atomics.exchange(header, 0, 0);
 }
 
-export function sync(method, args) {
-    postMessage(method === 'api'
-        ? { kind: 'call', id: args.id, line: encode(args) }
-        : { kind: method, args });
+function sharedReply() {
     let length = wait();
     if (length > buffer.byteLength - 4) {
         // A large spectrum or file can exceed the initial buffer. Request the saved reply
@@ -47,7 +47,24 @@ export function sync(method, args) {
         length = wait();
     }
     // WebView2's TextDecoder requires an unshared input view.
-    const reply = parse(decoder.decode(new Uint8Array(buffer, 4, length).slice()));
+    return decoder.decode(new Uint8Array(buffer, 4, length).slice());
+}
+
+// WebKit can load a bundled resource synchronously in a worker even without shared memory.
+// The app intercepts this exact query. No script data is sent in the URL.
+function localReply() {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', `tauri://localhost/index.html?tf-reply=${token}/${++sequence}`, false);
+    xhr.send();
+    if (xhr.status !== 200) throw new Error('The script session closed before its reply arrived.');
+    return xhr.responseText;
+}
+
+export function sync(method, args) {
+    postMessage(method === 'api'
+        ? { kind: 'call', id: args.id, line: encode(args) }
+        : { kind: method, args });
+    const reply = parse(token ? localReply() : sharedReply());
     if (reply.failure) throw new Error(reply.failure);
     return method === 'api' ? reply : reply.result;
 }

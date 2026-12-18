@@ -101,7 +101,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             let main = main_window::fit_to_work_area(app.handle(), main);
             let native_window_drag = float_windows::native_window_drag();
-            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+            let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?;
+            #[cfg(feature = "webview-scripts")]
+            let builder = script_console::worker::replies::attach(builder, app.handle().clone());
+            let window = builder
                 .background_color(main_window::background(app.handle()))
                 .visible(false)
                 .initialization_script(format!("window.__TFSTUDIO_NATIVE_WINDOW_DRAG__ = {native_window_drag};"))
@@ -126,6 +129,8 @@ pub fn run() {
             script_console::worker::worker_script_start,
             #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_send,
+            #[cfg(feature = "webview-scripts")]
+            script_console::worker::worker_script_reply,
             #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_file,
             #[cfg(feature = "webview-scripts")]

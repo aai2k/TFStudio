@@ -1,4 +1,4 @@
-// Run through cdp.mjs in an isolated TFStudio profile. The file test uses the unsaved script's data folder.
+// Run through cdp.mjs or check-webkit-console.mjs in an isolated TFStudio profile.
 (async () => {
     const api = window.electronAPI;
     function check(ok, message) {
@@ -8,11 +8,12 @@
     async function run(text, { design = null, expected = 'done' } = {}) {
         const runId = crypto.randomUUID();
         const lines = [];
+        let stopTimer;
         const off = await api.onScriptOutput(output => {
             if (output.runId !== runId) return;
             lines.push(...output.lines);
-            // Let the worker return from its synchronous print and enter the loop.
-            if (output.lines.includes('loop started')) setTimeout(() => api.stopScript(runId), 50);
+            // Give the worker time to return from print and enter the blocking call or loop.
+            if (output.lines.includes('stop here')) stopTimer = setTimeout(() => api.stopScript(runId), 150);
         });
         let timer;
         try {
@@ -28,6 +29,7 @@
             return { result, lines };
         } finally {
             clearTimeout(timer);
+            clearTimeout(stopTimer);
             off();
         }
     }
@@ -70,6 +72,17 @@
     `, { design });
     check(edit.result.design?.referenceWavelength === 600, 'Edited design not returned');
 
+    // Both workers start at request ID 1. Each reply and output must reach its own run.
+    await Promise.all(['λ', '光'].map(async label => {
+        const { lines } = await run(`
+            for (let i = 0; i < 6; i++) {
+                console.log(tf.newDesign('${label}' + i).name);
+                await new Promise(resolve => setTimeout(resolve, 20));
+            }
+        `);
+        check(lines.length === 6 && lines.every((line, i) => line === label + i), 'Concurrent runs mixed replies');
+    }));
+
     const refinement = await run(`
         const ar = tf.newDesign('AR');
         ar.stack('(HL)^2');
@@ -81,11 +94,15 @@
     check(refinement.lines.length > 0, 'No refinement progress');
     const failure = await run("const n = 2;\nthrow new Error('line ' + n);", { expected: 'error' });
     check(failure.result.line === 2 && failure.result.text.includes('line 2'), 'Wrong script error location');
-    const stopped = await run("tf.design.reference = 610; console.log('loop started'); while (true) {}", {
-        design, expected: 'stopped',
-    });
-    check(!stopped.result.design, 'Stopped script returned its edits');
-    const next = await run('console.log(tf.design.reference);', { design });
-    check(next.lines[0] === '550', 'Console did not recover after Stop');
+    for (const work of [
+        'while (true) {}',
+        "tf.design.renderAppearance({ width: 1024, height: 1024, quality: 'high' });",
+    ]) {
+        const stopped = await run(`tf.design.reference = 610; console.log('stop here'); ${work}`,
+            { design, expected: 'stopped' });
+        check(!stopped.result.design, 'Stopped script returned its edits');
+        const next = await run("console.log(tf.newDesign('Fresh').name, tf.design.reference);", { design });
+        check(next.lines[0] === 'Fresh 550', 'Console did not recover after Stop');
+    }
     return { passed: true, normal, oblique, coatings: Number(appearance.lines[0]), progressUpdates: refinement.lines.length };
 })()

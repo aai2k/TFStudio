@@ -41,6 +41,10 @@ impl Drop for Running {
 impl Run {
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Relaxed);
+        #[cfg(feature = "webview-scripts")]
+        if let Some(mailbox) = self.worker.get().and_then(|session| session.replies.as_ref()) {
+            mailbox.close();
+        }
         for child in self
             .children
             .lock()
