@@ -21,6 +21,7 @@ use tmmcore::{Stack, thickness_hessian};
 
 mod band;
 mod ellipsometry;
+mod finite;
 mod trials;
 
 /// Step of the central difference of the group index, as a fraction of the wavelength.

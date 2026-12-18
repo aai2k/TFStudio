@@ -13,7 +13,7 @@ use crate::hooks::Stop;
 use crate::needle::{EnvironmentNeedleProfile, INTRA_SAMPLES};
 use tf_design::{Design, Layer, Side};
 use tf_merit::{
-    Context, NeedleScanSpec, NeedleSite, Operand, calc_omf, evaluate_in, needle_slopes,
+    Context, NeedleScanSpec, NeedleSite, Operand, Workers, calc_omf, evaluate_in, needle_slopes,
 };
 
 /// One needle the scan offers: a place, a material and what it is predicted to do.
@@ -120,8 +120,8 @@ pub(crate) fn pool_slices(pool: &[String], parts: usize) -> Vec<&[String]> {
 /// pool split into `threads` slices and each side and slice scanned on a thread of its own; the
 /// candidates come in the order of the sides, then of the slices. A candidate's predicted change
 /// does not depend on the other materials scanned with it, so the candidates are those of one scan
-/// of the whole pool, for any number of threads. The design is scanned once per slice, so a pool
-/// of a few materials gives the scan no more threads than it has materials.
+/// of the whole pool, for any number of threads. Finite scans of one coating with Total
+/// distribute insertion sites instead, so a small material pool can use all workers.
 pub(crate) fn scan_on_threads(
     rows: &[Operand],
     design: &Design,
@@ -131,6 +131,25 @@ pub(crate) fn scan_on_threads(
     d_min_nm: f64,
     threads: usize,
 ) -> Result<Vec<Candidate>, SynthError> {
+    if let [side] = sides
+        && !pool.is_empty()
+        && !design.layers(*side).is_empty()
+        && design.mf_eval_mode.as_deref() == Some("total")
+    {
+        let context = Context::new(design)?;
+        if context.parallel_needle_sites(rows) {
+            let workers = Workers::for_run(Some(threads));
+            let mut candidates = Vec::new();
+            // Reduce minima after joining all sites of a slice. Adjacent samples
+            // of a layer can have been scored by different workers.
+            for slice in pool_slices(pool, threads) {
+                let spec = scan_spec(design, *side, slice, d_min_nm, INTRA_SAMPLES);
+                let scan = profile(rows, &context, &spec, delta_nm, &workers)?;
+                candidates.extend(intra_minima(scan.candidates));
+            }
+            return Ok(candidates);
+        }
+    }
     scan_pool(sides, pool, threads, |side, slice| {
         scan_needles(rows, design, side, slice, delta_nm, d_min_nm, INTRA_SAMPLES)
     })
@@ -197,56 +216,81 @@ pub fn needle_profile(
     d_min_nm: f64,
     inner: usize,
 ) -> Result<Scan, SynthError> {
+    let spec = scan_spec(design, side, pool, d_min_nm, inner);
+    profile(
+        rows,
+        &Context::new(design)?,
+        &spec,
+        delta_nm,
+        &Workers::default(),
+    )
+}
+
+fn scan_spec(
+    design: &Design,
+    side: Side,
+    pool: &[String],
+    d_min_nm: f64,
+    inner: usize,
+) -> NeedleScanSpec {
     let fractions: Vec<f64> = (0..inner)
         .map(|i| (i + 1) as f64 / (inner + 1) as f64)
         .collect();
-    let spec = NeedleScanSpec::for_design(design, side, pool, &fractions, d_min_nm);
-    let layers = match side {
-        Side::Front => &design.front_layers,
-        Side::Back => &design.back_layers,
-    };
-    let context = Context::new(design)?;
-    let analytic = if layers.is_empty() {
+    NeedleScanSpec::for_design(design, side, pool, &fractions, d_min_nm)
+}
+
+fn profile(
+    rows: &[Operand],
+    context: &Context,
+    spec: &NeedleScanSpec,
+    delta_nm: f64,
+    workers: &Workers,
+) -> Result<Scan, SynthError> {
+    let side = spec.side;
+    let analytic = if context.design().layers(side).is_empty() {
         None
     } else {
-        needle_slopes(&context, rows, &spec, delta_nm)?
+        needle_slopes(context, rows, spec, delta_nm)?
     };
     let place = |site: NeedleSite| match site {
         NeedleSite::Gap(position) => Place::Gap(position),
         NeedleSite::Inside { layer, fraction } => Place::Inside {
             layer,
-            fraction: fractions[fraction],
+            fraction: spec.fractions[fraction],
         },
     };
-    let mut candidates = Vec::with_capacity(spec.descriptors.len());
-    let merit = if let Some(slopes) = analytic {
+    let (merit, gradients) = if let Some(slopes) = analytic {
         let inverse = 1.0 / (slopes.merit * slopes.weight_sum);
-        for (descriptor, numerator) in spec.descriptors.iter().zip(&slopes.numerators) {
-            let gradient = numerator * inverse;
-            candidates.push(Candidate {
-                side,
-                material: pool[descriptor.candidate].clone(),
-                site: place(descriptor.site),
-                d_merit: gradient * delta_nm,
-                gradient,
-            });
-        }
-        slopes.merit
+        (
+            slopes.merit,
+            slopes
+                .numerators
+                .into_iter()
+                .map(|n| n * inverse)
+                .collect::<Vec<_>>(),
+        )
     } else {
-        let base = optical_merit(design, rows)?;
-        for descriptor in &spec.descriptors {
-            let with = spec.insert(design, descriptor, delta_nm);
-            let gradient = (optical_merit(&with, rows)? - base) / delta_nm;
-            candidates.push(Candidate {
-                side,
-                material: pool[descriptor.candidate].clone(),
-                site: place(descriptor.site),
-                d_merit: gradient * delta_nm,
-                gradient,
-            });
-        }
-        base
+        let (base, trials) = context.finite_needle_merits(rows, spec, delta_nm, workers)?;
+        (
+            base,
+            trials
+                .into_iter()
+                .map(|after| (after - base) / delta_nm)
+                .collect(),
+        )
     };
+    let candidates = spec
+        .descriptors
+        .iter()
+        .zip(gradients)
+        .map(|(descriptor, gradient)| Candidate {
+            side,
+            material: spec.candidates[descriptor.candidate].clone(),
+            site: place(descriptor.site),
+            d_merit: gradient * delta_nm,
+            gradient,
+        })
+        .collect();
     Ok(Scan { candidates, merit })
 }
 
@@ -465,6 +509,9 @@ pub(crate) fn scan_insertions_by(
     }
     Ok((out, base))
 }
+
+#[cfg(test)]
+mod finite_tests;
 
 #[cfg(test)]
 mod tests {

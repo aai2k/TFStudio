@@ -7,7 +7,9 @@ use tf_design::Design;
 use tmmcore::{GridLayer, GridStack, Layer, Polarization, PolarizedSpectrum, Rta, Spectrum, Stack};
 
 mod batch;
+mod trials;
 pub use batch::CollimatedBatch;
+pub use trials::PlateTrials;
 
 /// R, T and A of `design` at every wavelength of `wavelengths_nm`, in s and p light, at
 /// one angle of incidence, for one of the three evaluations of [`EvalMode`]. Natural
@@ -133,6 +135,11 @@ impl Stacks {
             wavelengths_nm,
             made: HashMap::new(),
         };
+        Self::from_rows(&mut rows)
+    }
+
+    fn from_rows(rows: &mut IndexRows<'_>) -> Result<Self, OpticsError> {
+        let design = rows.design;
         Ok(Stacks {
             incident: rows.of(design.incident_medium())?,
             substrate: rows.of(&design.substrate.material)?,
@@ -192,17 +199,9 @@ impl Stacks {
         wavelengths_nm: &[f64],
         angle_deg: f64,
     ) -> Result<Spectrum, OpticsError> {
-        let mut out = Spectrum {
-            s: empty(wavelengths_nm.len()),
-            p: empty(wavelengths_nm.len()),
-        };
+        let mut out = empty_spectrum(wavelengths_nm.len());
         self.visit_plates(design, wavelengths_nm, angle_deg, |s, p| {
-            for (side, plate) in [(&mut out.s, s), (&mut out.p, p)] {
-                let powers = plate.powers();
-                side.reflectance.push(powers.reflectance);
-                side.transmittance.push(powers.transmittance);
-                side.absorptance.push(powers.absorptance);
-            }
+            push_plates(&mut out, s, p)
         })?;
         Ok(out)
     }
@@ -252,6 +251,22 @@ impl Stacks {
             substrate: self.exit.clone(),
             layers: self.back.clone(),
         }
+    }
+}
+
+fn empty_spectrum(len: usize) -> Spectrum {
+    Spectrum {
+        s: empty(len),
+        p: empty(len),
+    }
+}
+
+fn push_plates(out: &mut Spectrum, s: Plate, p: Plate) {
+    for (side, plate) in [(&mut out.s, s), (&mut out.p, p)] {
+        let powers = plate.powers();
+        side.reflectance.push(powers.reflectance);
+        side.transmittance.push(powers.transmittance);
+        side.absorptance.push(powers.absorptance);
     }
 }
 

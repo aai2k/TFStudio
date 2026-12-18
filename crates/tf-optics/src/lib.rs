@@ -90,7 +90,7 @@ pub use needle::{NeedleDerivatives, NeedleSites, needle_scan_at};
 pub use phase::{
     Coefficient, ModelEntry, PhaseEvaluator, PhasePoint, PhaseSide, PhaseValues, PolarizationChoice,
 };
-pub use spectrum::{CollimatedBatch, PlatePathSpectrum, first_plate_paths, spectrum};
+pub use spectrum::{CollimatedBatch, PlatePathSpectrum, PlateTrials, first_plate_paths, spectrum};
 pub use workers::Workers;
 pub use tf_materials::KnotSide;
 pub use tmmcore::{FieldProfile, Layer as StackLayer, Polarization, PolarizedSpectrum, Spectrum};

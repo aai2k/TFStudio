@@ -29,6 +29,17 @@ The tab of an ignored coating is greyed in the layer table; its layers stay in t
 
 Front with the box cleared and Both evaluate the same thing; they differ only in what the optimizers may move. With Front, a back coating is counted but held fixed.
 
+## Designing both coatings
+
+For a filter with a specified rear antireflection coating, choose **Front** and clear **Ignore other side**. Choose **Both** when either coating can change to meet the targets. The two coatings share one merit function.
+
+- **Refinement** adjusts the unlocked thicknesses on both faces together.
+- **Needle Automatic** ranks insertions on both faces together. Each trial inserts on one face and refines both. Successive generations can choose the same face.
+- **Gradual Evolution** tries the face with fewer layers first, starting with the front on a tie. It can accept an insertion on each face in one cycle. In both synthesis methods the layer limit applies to each face separately.
+- In **Needle Manual**, **Side** chooses where to insert. **Refine after insert** can still adjust both coatings.
+
+Selecting **Symmetric (back = front)** replaces the back coating with a mirror of the front immediately. There is then one recipe to optimize. Clearing the checkbox makes the two copies independent again. It does not restore the previous back coating.
+
 ## Badges
 
 Every window whose result depends on these controls shows a read-only **Eval: FRONT / BACK / TOTAL** badge, the same in all of them. Optimizer windows add **Optimize: FRONT / BACK / BOTH / BOTH (sym)**. Windows that show one coating at a time, such as the admittance diagram, electric field, group delay and ellipsometry, choose their side themselves and show no Eval badge.
