@@ -13,7 +13,9 @@ ribbonIcon: needle
 
 ![Flow chart of a Needle Automatic run. After Run, the merit rows are prepared and, if ticked, the smart starting design is chosen. Each cycle resamples the band rows, checks that a layer can still be added, scans the needle function, refines batches of K candidates and accepts the best one that lowers the MF by 0.01 %, after trying it without the layers parked on the floor. The run ends at Target MF, at Max layers, or when it is needle-optimal a second time; the first time, it goes on from a thicker copy of the design.](/diagrams/needle-automatic.svg)
 
-A generation counts only when it lowers the MF by at least 0.01 %, the fall at which each refinement inside it stops too: smaller gains would fill the layer budget with needles that stay about a nanometre thick. A needle has to go into film that is already there, so a thin stack runs out of places before it runs out of improvement; the first time the run is needle-optimal it refines copies two, four, eight and sixteen times thicker and goes on from the lowest, as a **Thicker start** row. If the run never beats the design it had before that, it ends on that design.
+A generation counts only when it lowers the MF by at least 0.01 %, the fall at which each refinement inside it stops too. Smaller gains would fill the layer budget with needles that stay about a nanometre thick.
+
+A thin stack can run out of places to insert a needle. The first time the run is needle-optimal, it tries multiplying the unlocked thicknesses on the selected faces by two, four, eight and sixteen. With **Front** or **Back** selected, the opposite coating stays fixed even when **Eval** is **Total**. The run refines each copy and continues from the best one, marked **Thicker start** in History. If no later design beats the one held before the restart, that earlier design wins.
 
 ## Needle Manual
 

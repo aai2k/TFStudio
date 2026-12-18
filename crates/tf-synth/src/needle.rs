@@ -643,15 +643,32 @@ fn refine_batches(run: &mut Run<'_>, queue: &[Candidate]) -> Result<Phase, Synth
     Ok(Phase::NoneAccepted)
 }
 
-fn scale_layers(layers: &[Layer], factor: f64) -> Vec<Layer> {
-    layers
-        .iter()
-        .map(|l| {
-            let mut copy = l.clone();
-            if l.locked != Some(true) {
-                copy.thickness_nm = Some(l.thickness_nm() * factor);
+fn thicker_starts(run: &Run<'_>, front: &[Layer], back: &[Layer]) -> Vec<(f64, Design)> {
+    let adjust_front = run.sides.contains(&Side::Front);
+    let adjust_back = run.sides.contains(&Side::Back) || run.start.surface_mode() == "symmetric";
+    let growable = |layers: &[Layer]| {
+        layers
+            .iter()
+            .any(|l| l.locked != Some(true) && l.thickness_nm() > 0.0)
+    };
+    if !(adjust_front && growable(front) || adjust_back && growable(back)) {
+        return Vec::new();
+    }
+    SCALE_LADDER
+        .into_iter()
+        .map(|factor| {
+            let mut trial = run.snap(front, back);
+            for (layers, adjust) in [
+                (&mut trial.front_layers, adjust_front),
+                (&mut trial.back_layers, adjust_back),
+            ] {
+                if adjust {
+                    for layer in layers.iter_mut().filter(|l| l.locked != Some(true)) {
+                        layer.thickness_nm = Some(layer.thickness_nm() * factor);
+                    }
+                }
             }
-            copy
+            (factor, trial)
         })
         .collect()
 }
@@ -669,23 +686,15 @@ fn thin_start_rescue(run: &mut Run<'_>) -> Result<bool, SynthError> {
     }
     run.rescued = true;
     let (front, back) = run.base_layers();
-    let growable = |layers: &[Layer]| {
-        layers
-            .iter()
-            .any(|l| l.locked != Some(true) && l.thickness_nm() > 0.0)
-    };
-    if !growable(&front) && !growable(&back) {
+    let rungs = thicker_starts(run, &front, &back);
+    let Some((_, thickest)) = rungs.last() else {
         return Ok(false);
-    }
+    };
     // Every rung is scored on a grid fine enough for the thickest one, so a thick rung cannot
     // win on fringes that fall between samples. The run then goes on with the grid the design it
     // keeps needs.
     let before = run.rows.clone();
-    let thickest = SCALE_LADDER[SCALE_LADDER.len() - 1];
-    run.regrid_if_grown(
-        &scale_layers(&front, thickest),
-        &scale_layers(&back, thickest),
-    )?;
+    run.regrid_if_grown(&thickest.front_layers, &thickest.back_layers)?;
     let mut picked: Option<(Scored, f64)> = None;
     run.observer.activity(&Activity::RescueTrying {
         count: SCALE_LADDER.len(),
@@ -693,13 +702,6 @@ fn thin_start_rescue(run: &mut Run<'_>) -> Result<bool, SynthError> {
     run.check_stop()?;
     let refiner = run.refiner();
     let iterations = run.settings.refine_iterations;
-    let rungs: Vec<(f64, Design)> = SCALE_LADDER
-        .iter()
-        .map(|&factor| {
-            let design = run.snap(&scale_layers(&front, factor), &scale_layers(&back, factor));
-            (factor, design)
-        })
-        .collect();
     let refined = map_parallel(&rungs, run.settings.threads, |(_, design)| {
         refiner.engine(design, iterations).map(|engine| Scored {
             design: engine.design(design),
@@ -962,6 +964,9 @@ fn finish(mut run: Run<'_>, end: NeedleEnd) -> NeedleOutcome {
         generations: run.generations,
     }
 }
+
+#[cfg(test)]
+mod restart_tests;
 
 #[cfg(test)]
 mod tests {
