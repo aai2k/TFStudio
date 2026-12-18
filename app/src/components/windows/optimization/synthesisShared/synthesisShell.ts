@@ -211,8 +211,8 @@ export function makeRowHelpers({ c, running, numWidth = 58 }: { c: Palette; runn
             }, options.map(([v, lbl]) => h('option', { key: v, value: v }, lbl)))
         );
 
-    // Uncontrolled checkbox row (defaultChecked). `unavailable` greys the row
-    // out the way a run in progress does; it keeps the stored value.
+    // Remount the uncontrolled input when the setting becomes available again
+    // to restore the saved choice. A running job only locks the current value.
     const chkRow = (label: string, getVal: () => boolean, setVal: (value: boolean) => void, title?: string, unavailable = false) =>
         h('label', {
             title,
@@ -223,7 +223,8 @@ export function makeRowHelpers({ c, running, numWidth = 58 }: { c: Palette; runn
             }
         },
             h(Checkbox, {
-                c, defaultChecked: getVal(), disabled: running || unavailable,
+                key: unavailable ? 'unavailable' : 'available',
+                c, defaultChecked: !unavailable && getVal(), disabled: running || unavailable,
                 onChange: e => setVal(e.target.checked),
             }),
             h('span', null, label));
