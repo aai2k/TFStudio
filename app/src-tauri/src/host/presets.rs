@@ -145,6 +145,22 @@ fn stored_name(file: &Path, store: Store) -> String {
     strip_extension(&name, store.extension())
 }
 
+// On case-sensitive disks, keep the same overwrite prompt and reuse the file
+// the user confirmed. Older versions could create more than one spelling.
+fn save_path(dir: &Path, store: Store, name: &str) -> Result<PathBuf, &'static str> {
+    let path = preset_path(dir, store, name);
+    if path.exists() {
+        return Ok(path);
+    }
+    let wanted = path.file_name().unwrap().to_string_lossy().to_lowercase();
+    let mut matching = files_with(dir, store.extension()).into_iter().filter(|n| n.to_lowercase() == wanted);
+    match (matching.next(), matching.next()) {
+        (None, _) => Ok(path),
+        (Some(file), None) => Ok(dir.join(file)),
+        _ => Err("More than one preset matches. Use the exact name."),
+    }
+}
+
 /// Saves `preset`. It never writes over a preset already saved unless `overwrite` says so: it
 /// answers `exists`, for the window to word, with the name of the preset already there. Whether
 /// one exists is decided by the file the save would write, so a name that differs only in case,
@@ -156,7 +172,10 @@ pub fn save(dir: &Path, store: Store, preset: &Value, overwrite: bool) -> Value 
     if !preset.get(store.items_key()).is_some_and(Value::is_array) {
         return failure(format!("preset.{} required", store.items_key()));
     }
-    let file = preset_path(dir, store, name);
+    let file = match save_path(dir, store, name) {
+        Ok(path) => path,
+        Err(message) => return failure(message),
+    };
     if !overwrite && file.exists() {
         return json!({ "success": false, "error": EXISTS, "name": stored_name(&file, store) });
     }
@@ -288,6 +307,8 @@ mod tests {
         let again = save(&dir, Store::MeritFunctions, &merit("ar"), false);
         assert_eq!((again["error"].as_str(), again["name"].as_str()), (Some("exists"), Some("AR")));
         assert_eq!(save(&dir, Store::MeritFunctions, &merit("ar"), true)["success"], true);
+        assert_eq!(files_with(&dir, ".tfsm"), ["AR.tfsm"]);
+        assert_eq!(load(&dir, Store::MeritFunctions, "AR.tfsm")["preset"]["name"], "ar");
         assert_eq!(load(&dir, Store::MeritFunctions, "nothing")["error"], "not found");
         std::fs::remove_dir_all(dir).unwrap();
     }
