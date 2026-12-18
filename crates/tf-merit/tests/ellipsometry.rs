@@ -112,6 +112,31 @@ fn an_expanded_measurement_reads_the_same_fixed_face_as_its_block() {
 }
 
 #[test]
+fn locked_absent_films_do_not_shift_measured_fit_columns() {
+    let rows = [block("PSI"), block("DEL")];
+    let mut d = coated_plate("both_independent");
+    let expected = check_fit(&Context::new(&d).unwrap(), &rows, &[2, 0, 3, 1]);
+    d.materials.get_or_insert_default().insert(
+        "user:Odd".into(),
+        json!({"formulaNum": 2, "coefficients": [4.0, 1.0]}),
+    );
+    let mut absent = Layer::new("user:Odd", 0.0);
+    absent.locked = Some(true);
+    d.front_layers.insert(0, absent.clone());
+    d.front_layers.insert(2, absent);
+    let ctx = Context::new(&d).unwrap();
+    assert_eq!(check_fit(&ctx, &rows, &[4, 1, 5, 3]), expected);
+    // The derivative of the absent film itself still requires its index.
+    let evaluation = evaluate_in(&ctx, &rows);
+    assert!(jacobian(&ctx, &rows, &evaluation, &[0, 1, 3, 4]).is_err());
+    d.front_layers[0].material = Some("builtin:MgF2".into());
+    let ctx = Context::new(&d).unwrap();
+    let evaluation = evaluate_in(&ctx, &rows);
+    let slopes = jacobian(&ctx, &rows, &evaluation, &[0]).unwrap().unwrap();
+    assert!(slopes.iter().any(|row| row[0].abs() > 1e-8));
+}
+
+#[test]
 fn an_absent_material_outside_its_range_does_not_invalidate_a_measurement() {
     let mut d = coated_plate("front_only");
     let rows = [block("PSI"), block("DEL")];

@@ -5,6 +5,7 @@ use crate::ellipsometry_rows::{assert_front, row_convention};
 use crate::log_reading::LogUnit;
 use crate::measured_rows::{Reading, measured_snapshot, peak_block, peak_to_peak};
 use crate::operand::EllipsometricQuantity;
+use std::borrow::Cow;
 use tf_optics::DeltaConvention;
 
 type Rows = Result<Option<Vec<Vec<f64>>>, RowError>;
@@ -98,9 +99,18 @@ impl Builder<'_> {
         } else {
             1.0
         };
+        let omitted = self.context.omitted_front_layers(self.free);
+        let mut columns = Cow::Borrowed(self.free);
+        if !omitted.is_empty() {
+            for j in columns.to_mut() {
+                *j -= omitted.partition_point(|&i| i < *j);
+            }
+        }
         let mut slopes = Vec::with_capacity(wavelengths.len());
         for grid in self.context.measured_chunks(wavelengths) {
-            let band = self.context.measured_angle_slopes(grid, op.aoi_deg)?;
+            let band = self
+                .context
+                .measured_fit_slopes(grid, op.aoi_deg, &omitted)?;
             let derivatives = if delta {
                 &band.d_delta_dd
             } else {
@@ -114,7 +124,7 @@ impl Builder<'_> {
             for i in 0..grid.len() {
                 let row = &derivatives[i * band.n_layers..(i + 1) * band.n_layers];
                 slopes.push(
-                    self.free
+                    columns
                         .iter()
                         .map(|&j| sign * row.get(j).copied().unwrap_or(0.0))
                         .collect(),

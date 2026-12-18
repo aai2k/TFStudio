@@ -2,7 +2,7 @@
 //! wavelength grid. Share the kernel results within one thickness trial.
 //! Keep Δ in the kernel convention until each row reads its own sign.
 
-use super::{Context, SpectrumKey};
+use super::{Context, ScoredSide, SpectrumKey};
 use crate::error::RowError;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -56,20 +56,15 @@ impl Context {
     }
 
     fn front_grid<T>(
-        &self,
+        side: ScoredSide<'_>,
         wavelengths: &[f64],
         angle: f64,
-        derivatives: bool,
         solve: impl FnOnce(
             &SpectralStack<'_>,
             &[f64],
             EllipsometryOptions<GridValues<'_, f64>>,
         ) -> Result<T, TmmError>,
     ) -> Result<Arc<T>, RowError> {
-        let mut side = self.coating(false);
-        if !derivatives {
-            side.layers.retain(|&(_, d)| d > 0.0);
-        }
         let options = EllipsometryOptions {
             angle_deg: GridValues::Constant(angle),
             ..Default::default()
@@ -92,7 +87,11 @@ impl Context {
     ) -> Result<Arc<EllipsometrySpectrum>, RowError> {
         self.measured_band(wavelengths, angle)
             .angles
-            .get_or_init(|| self.front_grid(wavelengths, angle, false, ellipsometry_spectrum))
+            .get_or_init(|| {
+                let mut side = self.coating(false);
+                side.layers.retain(|&(_, d)| d > 0.0);
+                Self::front_grid(side, wavelengths, angle, ellipsometry_spectrum)
+            })
             .clone()
     }
 
@@ -104,9 +103,44 @@ impl Context {
         self.measured_band(wavelengths, angle)
             .slopes
             .get_or_init(|| {
-                self.front_grid(wavelengths, angle, true, ellipsometry_jacobian_spectrum)
+                Self::front_grid(
+                    self.coating(false),
+                    wavelengths,
+                    angle,
+                    ellipsometry_jacobian_spectrum,
+                )
             })
             .clone()
+    }
+
+    /// An absent film needs a valid index only if its own slope is requested.
+    pub(crate) fn omitted_front_layers(&self, free: &[usize]) -> Vec<usize> {
+        self.front
+            .iter()
+            .enumerate()
+            .filter_map(|(i, layer)| (layer.thickness_nm == 0.0 && !free.contains(&i)).then_some(i))
+            .collect()
+    }
+
+    pub(crate) fn measured_fit_slopes(
+        &self,
+        wavelengths: &[f64],
+        angle: f64,
+        omitted: &[usize],
+    ) -> Result<Arc<EllipsometryJacobianSpectrum>, RowError> {
+        if omitted.is_empty() {
+            return self.measured_angle_slopes(wavelengths, angle);
+        }
+        // The shared full-stack cache is independent of the requested columns.
+        let mut side = self.coating(false);
+        let mut skip = omitted.iter().copied().peekable();
+        let mut index = 0;
+        side.layers.retain(|_| {
+            let keep = skip.next_if_eq(&index).is_none();
+            index += 1;
+            keep
+        });
+        Self::front_grid(side, wavelengths, angle, ellipsometry_jacobian_spectrum)
     }
 }
 
