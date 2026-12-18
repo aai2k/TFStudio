@@ -50,33 +50,28 @@ npm --prefix app run tauri dev
 
 The transfer-matrix kernel lives in [tmmcore](https://github.com/aai2k/tmmcore). Cargo uses the exact release in the workspace manifest. Changes to the kernel belong in that repository.
 
-### WebView Script Console and Appearance prototype
+### Script Console and Appearance
 
-To try a desktop package without a bundled Node runtime, build from the repository root. The build tools still need Node and the dependencies of both `app` and `docs-site`.
+The desktop uses the system WebView. Node.js is a build and test dependency. JavaScript runs in a Web Worker with a private TFStudio API process. Python scripts use the selected Python interpreter. See the [Script Console manual](docs-site/src/content/docs/automation/script-console.md) for supported modules and file access.
+
+Only the worker waits for synchronous replies. It uses shared memory when the WebView supports it. WebKit can also read replies through the app's local `tauri:` protocol. That fallback needs embedded assets. If the Vite development server cannot run scripts on your WebView, build a debug executable from the repository root.
 
 ```bash
-npm --prefix app run tauri build -- --debug --no-bundle --config src-tauri/tauri.webview-scripts.conf.json -- --locked
+npm --prefix docs-site ci
+npm --prefix app run tauri build -- --debug --no-bundle -- --locked
 ```
 
-This configuration runs the JavaScript console in a Web Worker. Where isolation headers enable shared memory, the worker waits on a shared buffer. Otherwise, in a packaged WebKit window, it reads each reply through the app's local `tauri:` protocol. Only the worker waits. This fallback requires the embedded frontend and does not work through the Vite development server.
+The first Appearance call in an API or MCP session starts a hidden WebView in a private TFStudio process. It reuses the desktop STEP importer, bundled panoramas and CPU renderer. The host calculates spectra and writes the PNG when the client supplies a path. Further calls reuse the hidden page. The helper exits when the session closes or after 30 seconds of inactivity.
 
-Use trusted scripts and packages only. They can read, overwrite and delete local files, and read environment variables by name. Changes to `process.env` last for one run. The regular build still bundles Node.
+On headless Linux, use `xvfb-run -a` with TFStudio or the client that starts it when listing Appearance coatings or rendering. Other API and MCP calls work without a display.
 
-The worker supports text and binary files, `Buffer`, typed arrays, directory operations and file metadata. Use synchronous `fs` methods, callbacks or `fs/promises`. Await asynchronous work before the script ends. The worker also provides `path`, common `os`, `process` and `util` functions, console formatting, random bytes and UUIDs.
+### Testing scripts and Appearance
 
-Use `require('./helper')` next to a saved script to load a CommonJS helper. The loader understands JavaScript, explicit `.cjs` paths, JSON and local `node_modules` packages with a simple `main` or `index.js`. It caches modules for the current run. ES modules, package export maps, native add-ons, child processes, Node networking modules, streams and file descriptors are outside this subset.
-
-The first Appearance call in an API or MCP session starts a hidden WebView in a private TFStudio process. It reuses the desktop STEP importer, bundled panoramas and CPU renderer. The host calculates spectra and writes the PNG when the client supplies a path. Further calls reuse the hidden page. The helper exits when the session closes or after 30 seconds of inactivity. A later call starts it again. This requires a working system WebView and graphical session even when the desktop window is closed.
-
-Run `python tools/compare-appearance.py <regular-exe> <prototype-exe>` to compare coatings, decoded PNG pixels, metadata and invalid requests. The STEP case uses the test cube from the app's installed `occt-import-js` package. Run `python tools/check-appearance-clients.py <prototype-exe>` to compare Python, JavaScript and MCP. That client test uses the developer's Node executable to drive the JavaScript binding.
-
-On Windows, start the prototype with fresh `TFSTUDIO_USER_DATA_DIR` and `TFSTUDIO_DATA_DIR` folders and a local WebView2 debugging port. Run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-webview-console.js`. The test writes a temporary text file in the data folder. Check for `"passed": true` in the output.
-
-On Linux with WebKitGTK, run `node tools/drive-app/check-webkit-console.mjs <prototype-exe>`. It starts the app in a temporary profile with a loopback inspector. On a headless Linux machine, run the app or test command under Xvfb. For example, `xvfb-run -a python tools/check-appearance-clients.py <prototype-exe>` gives the hidden renderer a display.
-
-Run `npm --prefix app run test:console` for the path, module and formatting tests. To exercise binary files, concurrent reads and local packages in the app, run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-script-compat.js` on Windows or `xvfb-run -a node tools/drive-app/check-webkit-console.mjs <prototype-exe> tools/drive-app/check-script-compat.js` on Linux. The same script works with the regular Node runner for comparison.
-
-The manual **macOS WebView prototype** workflow runs the same console check on Apple silicon and Intel, then tests Appearance through Python, JavaScript and MCP. It embeds the check in a temporary copy of the frontend and publishes no packages.
+- Run `npm --prefix app run test:console` for the path, module and formatting tests.
+- After `npm --prefix app run build`, run `python tools/drive-app/check-packaged-console.py`. It builds a debug executable with checks in a temporary copy of the frontend. It exercises the console and compares Appearance results from JavaScript, Python and MCP. The manual **macOS WebView checks** workflow uses this test on Apple silicon and Intel. macOS support is experimental.
+- To test an existing Windows build, start it with fresh `TFSTUDIO_USER_DATA_DIR` and `TFSTUDIO_DATA_DIR` folders and a local WebView2 debugging port. Run `node tools/drive-app/cdp.mjs <port> tools/drive-app/check-webview-console.js`. Look for `"passed": true`. The test writes a temporary text file in the data folder.
+- On Linux, run `xvfb-run -a node tools/drive-app/check-webkit-console.mjs <exe>` to start the app in a temporary profile with a loopback inspector. Both drivers also accept `tools/drive-app/check-script-compat.js` as the script argument for binary files, concurrent reads and local packages.
+- Run `python tools/check-appearance-clients.py <exe>` to compare Python and MCP. Use `python tools/compare-appearance.py <reference-exe> <candidate-exe>` to compare coatings, decoded PNG pixels, metadata and invalid requests across builds. The STEP case uses the test cube from the app's installed `occt-import-js` package.
 
 ## Where things are
 
@@ -93,7 +88,8 @@ The manual **macOS WebView prototype** workflow runs the same console check on A
 | `app/src/backend/` | Renderer calls into Rust and generated TypeScript bindings |
 | `app/src-tauri/src/` | Tauri host, file dialogs, project storage, and desktop commands |
 | `app/src-tauri/src/automation/` and `mcp/` | Headless API, desktop live link adapters, and MCP tools |
-| `app/src-tauri/script-runtime/` | Script Console runtimes and bundled clients |
+| `app/src-tauri/script-runtime/` | Python client and JavaScript bindings |
+| `app/scripts/webview-console/` | JavaScript worker, compatibility modules and hidden Appearance page |
 | `crates/*/tests/`, `tools/reference/` | Numerical fixtures and the scripts that record them |
 | `docs-site/` | User documentation (Astro Starlight) |
 | `app/demo/` | The web demo |
@@ -126,6 +122,6 @@ From the repository root, run the script for your platform.
 
 Each script shows its progress and writes SHA256SUMS.txt beside the packages. If a build tool is missing, choose to install it or enter its path. For unattended runs use `-NonInteractive` in PowerShell or `--non-interactive` in Bash.
 
-The first build checks out the pinned refractiveindex.info data and packages it with the Schott glass, coating and substrate catalogs, the offline manual and the Script Console runtime. Later builds reuse the material seed. Set `TFSTUDIO_SEED_DIR` to use an existing seed. The WSL build copies the working tree to the Linux filesystem and keeps its build cache there.
+The first build checks out the pinned refractiveindex.info data and packages it with the Schott glass, coating and substrate catalogs, the offline manual and the Python client. Later builds reuse the material seed. Set `TFSTUDIO_SEED_DIR` to use an existing seed. The WSL build copies the working tree to the Linux filesystem and keeps its build cache there.
 
 The **Release packages** workflow builds and checks separate macOS disk images for Apple silicon and Intel. A release draft includes both images alongside the Windows and Linux packages with a single `SHA256SUMS.txt`.

@@ -34,6 +34,14 @@
         }
     }
 
+    const missing = await run("console.log(require('path').join(process.cwd(), crypto.randomUUID()))");
+    const folder = missing.lines[0];
+    const refusal = await api.runScript(crypto.randomUUID(), {
+        language: 'javascript', text: "throw Error('Missing folder ignored')", design: null,
+        fileName: 'missing.js', filePath: folder + '/missing.js',
+    });
+    check(refusal.state === 'noFolder' && refusal.folder === folder, 'Missing script folder');
+
     // Match builtin-bare-ids-qw-mirror in crates/tf-optics/tests/data/spectra.json.
     const mirror = await run(`
         if (!(self instanceof WorkerGlobalScope) || typeof document !== 'undefined' || process.versions?.node)

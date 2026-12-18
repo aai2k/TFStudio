@@ -106,7 +106,7 @@ TFStudio 是一款用于**光学薄膜**设计与分析的桌面软件，适用�
 - **报告：** 由区块为一个或多个设计组装文档，保存为 PDF 或单个 HTML 文件
 
 **脚本、Python 与 AI 助手**
-- **脚本控制台：** 在打开的设计上运行 JavaScript 或 Python 脚本。JavaScript 使用随软件提供的 Node.js，Python 使用本机的 Python 3.8 或更新版本。
+- **[脚本控制台](https://docs.tfstudio.xyz/zh/automation/script-console/)** 可对打开的设计运行 JavaScript 或 Python 脚本。JavaScript 使用系统 WebView，支持部分 Node.js API。Python 使用本机的 Python 3.8 或更新版本。
 - **Python 包：** 在你自己的 Python 程序中构建、计算、精炼与合成设计，可独立运行，也可作用于 TFStudio 中打开的设计
 - **AI 助手：** 以 `--mcp` 启动时，TFStudio 让 Claude 等助手打开、构建、计算、精炼、合成并保存设计；以 `--mcp --live` 启动并点击 **交互** 后，助手可直接修改打开的设计，每次修改都可用 Ctrl+Z 撤销
 - API 给出与各窗口相同的数值，覆盖大部分分析窗口、规格说明检查与良率、容差分析、监控工作表、实测数据与膜系交换：参见 [API 参考](https://docs.tfstudio.xyz/zh/automation/api-reference/)、[Python](https://docs.tfstudio.xyz/zh/automation/python/) 与 [AI 助手（MCP）](https://docs.tfstudio.xyz/zh/automation/ai-agents/)
@@ -170,7 +170,11 @@ flatpak run xyz.tfstudio.TFStudio
 
 </details>
 
-macOS 构建已在搭载 Apple 芯片和 Intel 处理器的 CI 环境中成功运行。我还没有在实体 Mac 上测试过。如遇问题，可以[提交 Issue](https://github.com/aai2k/TFStudio/issues)。
+如果 Linux 上没有图形显示环境，请用 Xvfb 运行需要渲染外观图像或列出内置膜系的脚本，例如 `xvfb-run -a python3 render.py`。其他 API 计算可在无显示环境下运行。
+
+### macOS
+
+macOS 支持仍处于实验阶段。使用 WebView 执行脚本和渲染外观的功能尚未在 Mac 上测试。如遇问题，可以[提交 Issue](https://github.com/aai2k/TFStudio/issues)。
 
 [在线演示](https://tfstudio.xyz/demo/)提供可编辑的示例设计和光谱计算。
 

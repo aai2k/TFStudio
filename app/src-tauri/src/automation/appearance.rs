@@ -1,7 +1,4 @@
-#[cfg(not(feature = "webview-scripts"))]
-mod resources;
 mod runner;
-#[cfg(feature = "webview-scripts")]
 pub(crate) mod webview;
 
 use super::{CallResult, design, error, parse_design};
@@ -19,7 +16,7 @@ pub(super) fn call(name: &str, args: &[Value], catalogs: &Arc<Catalogs>) -> Call
         if !args.is_empty() {
             return Err(error("listAppearanceCoatings takes no arguments"));
         }
-        let list = runner::invoke(&json!({"listCoatings": true}), None)?;
+        let list = webview::invoke(&json!({"listCoatings": true}), None)?;
         if !list.as_array().is_some_and(|rows| {
             rows.iter()
                 .all(|row| row["id"].is_string() && row["name"].is_string())
@@ -30,7 +27,7 @@ pub(super) fn call(name: &str, args: &[Value], catalogs: &Arc<Catalogs>) -> Call
     }
     let request = prepare(args, catalogs)?;
     let path = destination(&request["options"])?;
-    let response = runner::invoke(&request, Some(catalogs))?;
+    let response = webview::invoke(&request, Some(catalogs))?;
     finish(response, path)
 }
 

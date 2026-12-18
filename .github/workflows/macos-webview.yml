@@ -1,4 +1,4 @@
-name: macOS WebView prototype
+name: macOS WebView checks
 
 on:
   workflow_dispatch:
@@ -34,10 +34,8 @@ jobs:
       - name: Build WebView assets
         run: |
           npm --prefix app ci
-          npm --prefix app run build -- --config scripts/webview-console/vite.config.mjs
-      - name: Build and check the desktop JavaScript console
+          npm --prefix app run build
+      - name: Check the desktop console and Appearance from JavaScript, Python and MCP
         run: |
           minimum=$(node -p 'require("./app/src-tauri/tauri.macos.conf.json").bundle.macOS.minimumSystemVersion')
           MACOSX_DEPLOYMENT_TARGET="$minimum" python3 tools/drive-app/check-packaged-console.py
-      - name: Check Appearance rendering from Python, JavaScript and MCP
-        run: python3 tools/check-appearance-clients.py target/debug/tf-app

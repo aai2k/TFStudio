@@ -4,7 +4,7 @@ import { loadAppearanceEnvironment } from '../../src/features/coatingAppearance/
 import { NoVisibleDataError } from '../../src/features/coatingAppearance/optics.ts';
 import { renderOptions } from '../../src/features/coatingAppearance/headless/options.ts';
 import { listAppearanceCoatings, prepareRender, renderPixels } from '../../src/features/coatingAppearance/headless/scene.ts';
-import { pngBase64 } from './appearance.png.mjs';
+import { pngBase64 } from '../../src/features/coatingAppearance/headless/png.ts';
 
 async function loadStep(path) {
     const bytes = await invoke('appearance_step');

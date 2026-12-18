@@ -1,16 +1,37 @@
-"""Check Script Console, Python and MCP against a TFStudio build with the appearance renderer staged."""
+"""Compare Appearance results from Python, MCP and an optional desktop console run."""
 
 import argparse
 import base64
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Timer
+from time import monotonic, sleep
 
 SOURCE = Path(__file__).resolve().parents[1] / "app/src-tauri/script-runtime/source"
+
+
+@contextmanager
+def temporary_data():
+    folder = TemporaryDirectory()
+    try:
+        yield Path(folder.name)
+    finally:
+        # WebView2 can keep the profile cache open briefly after the host exits.
+        deadline = monotonic() + 10
+        while True:
+            try:
+                folder.cleanup()
+                break
+            except OSError as error:
+                # Cache files may still be locked or created during removal.
+                if getattr(error, "winerror", None) not in (5, 32, 145) or monotonic() >= deadline:
+                    raise
+                sleep(0.1)
 
 
 def send(child, message):
@@ -28,30 +49,6 @@ def process(command):
         finally:
             timeout.cancel()
             child.kill()
-
-
-def check_javascript(node, calls, design, coatings, image):
-    script = """
-        const entries = tf.listAppearanceCoatings();
-        if (!entries[0].id) throw Error('Expected built-in coatings');
-        const result = tf.design.copy().renderAppearance({
-            width: 32, height: 24, quality: 'draft', sampleTiltDeg: 15, reflectionOnly: true,
-            assignments: {rim: 'front'}, exteriorMedium: 'H2O'
-        });
-        if (!result.pngBase64) throw Error('Expected a PNG');
-    """
-    command = [node, SOURCE / "javascript/runner.mjs"]
-    with process(command) as child:
-        send(child, {"text": script, "fileName": "appearance.js", "design": design})
-        send(child, calls.info)
-        for name, expected in [("listAppearanceCoatings", coatings), ("renderAppearance", image)]:
-            request = json.loads(child.stdout.readline())
-            assert request.get("call") == name, request
-            result = calls._call(name, *request["args"])
-            assert result == expected, name
-            send(child, {"id": request["id"], "result": result})
-        end = json.loads(child.stdout.readline())
-        assert end == {"end": {}}, end
 
 
 def check_mcp(exe, design_path, coatings, image):
@@ -82,21 +79,28 @@ def check_mcp(exe, design_path, coatings, image):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("exe", type=Path)
-    parser.add_argument("--node", default="node", help="Node.js executable for the Script Console")
+    parser.add_argument("--console-result", type=Path, help="Output of drive-app/check-appearance-console.js")
     args = parser.parse_args()
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(SOURCE / "python"))
     import tfstudio
 
-    with TemporaryDirectory() as folder:
-        (Path(folder) / "Materials").mkdir()
+    with temporary_data() as folder:
+        os.environ["TFSTUDIO_USER_DATA_DIR"] = str(folder / "profile")
+        (folder / "Materials").mkdir()
         with tfstudio.TFStudio(exe=args.exe.resolve(), data_dir=folder) as tf:
-            coatings, image = check_clients(args.node, folder, tf)
-        check_mcp(args.exe.resolve(), Path(folder) / "Appearance.tfs", coatings, image)
-        print("Python, JavaScript and MCP returned the same appearance PNG and built-in coatings.")
+            coatings, image = check_python(folder, tf)
+        check_mcp(args.exe.resolve(), folder / "Appearance.tfs", coatings, image)
+        clients = "Python and MCP"
+        if args.console_result:
+            result = json.loads(args.console_result.read_text(encoding="utf-8"))
+            assert result["coatings"] == coatings, "Script Console coatings differ"
+            assert result["image"] == image, "Script Console image differs"
+            clients = "Python, the WebView Script Console and MCP"
+        print(f"{clients} returned the same appearance PNG and built-in coatings.")
 
 
-def check_clients(node, folder, tf):
+def check_python(folder, tf):
     coatings = tf.list_appearance_coatings()
     assert coatings and all(item["id"] and item["name"] for item in coatings)
     design = tf.new_design("Appearance")
@@ -117,7 +121,6 @@ def check_clients(node, folder, tf):
     target = Path(folder) / "Appearance.png"
     saved = design.render_appearance(path=target, **options)
     assert Path(saved["path"]) == target and "pngBase64" not in saved and target.read_bytes() == png
-    check_javascript(node, tf._calls, design._data, coatings, image)
     return coatings, image
 
 

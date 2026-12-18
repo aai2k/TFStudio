@@ -23,7 +23,9 @@ ribbonIcon: interactive
 
 ## 通过 MCP 预览镀膜
 
-在 TFStudio 2.3.0 中，将 `openDesign` 或 `newDesign` 返回的 `designId` 传给 `renderAppearance`。启用 `--live` 后，也可以用 `readAppDesign` 将已打开的设计复制到会话中。渲染使用该副本和传入的场景参数，不会更改模拟器窗口。
+将 `openDesign` 或 `newDesign` 返回的 `designId` 传给 `renderAppearance`。启用 `--live` 后，也可以用 `readAppDesign` 将已打开的设计复制到会话中。渲染使用该副本和传入的场景参数，不会更改模拟器窗口。
+
+如果 Linux 上没有图形显示环境，请将 MCP 命令设为 `xvfb-run`，依次将 `-a`、TFStudio 可执行文件的完整路径和 `--mcp` 作为三个独立参数传入。调用 `listAppearanceCoatings` 和 `renderAppearance` 时，隐藏的 WebView 需要这个虚拟显示环境。
 
 请将 `d1` 替换为会话中设计的 ID，将[渲染选项](/zh/automation/api-reference/#renderappearance--render_appearance)与 `designId` 放在同一层。下例仅显示 D65 照明下的反射光。
 

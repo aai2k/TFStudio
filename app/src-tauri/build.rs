@@ -13,8 +13,6 @@ use std::path::{Path, PathBuf};
 mod seed_archive;
 #[path = "build/compression.rs"]
 mod compression;
-#[path = "build/node_archive.rs"]
-mod node_archive;
 
 const SEED_VARIABLE: &str = "TFSTUDIO_SEED_DIR";
 
@@ -24,7 +22,7 @@ fn main() {
     }
     tauri_build::build();
     embed_seed();
-    embed_script_runtime();
+    embed_python_client();
     embed_manual();
 }
 
@@ -48,91 +46,17 @@ fn embed_manual() {
     archive.finish().expect("finish the manual archive");
 }
 
-fn embed_script_runtime() {
-    let root = Path::new("script-runtime");
+fn embed_python_client() {
+    let source = Path::new("script-runtime/source");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo"));
-    println!("cargo:rerun-if-changed=script-runtime/source");
-    let mut files = Vec::new();
-    read_tree(&root.join("source"), "", &mut files);
-    if cfg!(feature = "webview-scripts") {
-        // Vite bundles both JavaScript entry points. Keep Python and the API license,
-        // and ignore even a previously staged Node.
-        files.retain(|(name, _)| !name.starts_with("javascript/"));
-        std::fs::write(out.join("script-sources.bin"), seed_archive::pack(&files))
-            .expect("write the packaged Python sources");
-        return;
-    }
-    // The Tauri staging hook builds the headless renderer alongside Node.
-    // Plain Cargo checks can run before either asset group exists.
-    let appearance = root.join("staged/appearance");
-    if appearance.is_dir() {
-        println!("cargo:rerun-if-changed={}", appearance.display());
-        // Only dev builds use a server instead of the embedded desktop assets.
-        // In a package the renderer shares the window's panoramas and STEP importer.
-        if tauri_build::is_dev() {
-            read_tree(&appearance, "appearance", &mut files);
-        } else {
-            for name in ["renderer.cjs", "occt.cjs"] {
-                let bytes = std::fs::read(appearance.join(name)).expect("staged appearance script");
-                files.push((format!("appearance/{name}"), bytes));
-            }
-        }
-    }
+    println!("cargo:rerun-if-changed=script-runtime/source/python");
+    println!("cargo:rerun-if-changed=script-runtime/source/LICENSE");
+    let license = std::fs::read(source.join("LICENSE")).expect("read the API license");
+    let mut files = vec![("LICENSE".to_owned(), license)];
+    read_tree(&source.join("python/tfstudio"), "python/tfstudio", &mut files);
+    files.retain(|(name, _)| name == "LICENSE" || name.ends_with(".py"));
     std::fs::write(out.join("script-sources.bin"), seed_archive::pack(&files))
-        .expect("write the packaged script sources");
-
-    let os = std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo target OS");
-    let arch = std::env::var("CARGO_CFG_TARGET_ARCH").expect("Cargo target architecture");
-    let node = root.join("staged").join(format!("{os}-{arch}"));
-    let mut files = staged_node_files(&node, os == "windows");
-    for (_, bytes) in &mut files {
-        *bytes = compression::compress(bytes);
-    }
-    let staged = if files.is_empty() {
-        Vec::new()
-    } else {
-        seed_archive::pack(&files)
-    };
-    std::fs::write(out.join("script-node.bin"), staged).expect("write the packaged Node runtime");
-}
-
-fn staged_node_files(dir: &Path, windows: bool) -> Vec<(String, Vec<u8>)> {
-    let names: &[&str] = if windows {
-        &["node.zip"]
-    } else {
-        &["node", "LICENSE"]
-    };
-    // Cargo checks can run before the optional Tauri staging hook.
-    if !dir.join(names[0]).exists() {
-        if let Some(nearest) = dir.ancestors().find(|path| path.is_dir()) {
-            println!("cargo:rerun-if-changed={}", nearest.display());
-        }
-        return Vec::new();
-    }
-    let mut files: Vec<_> = names
-        .iter()
-        .map(|&name| {
-            let path = dir.join(name);
-            println!("cargo:rerun-if-changed={}", path.display());
-            assert!(
-                std::fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()),
-                "the staged Node file {} must be a regular file",
-                path.display()
-            );
-            let bytes = std::fs::read(&path).unwrap_or_else(|error| {
-                panic!(
-                    "cannot read the staged Node file {}: {error}",
-                    path.display()
-                )
-            });
-            (name.to_owned(), bytes)
-        })
-        .collect();
-    if windows {
-        let (_, zip) = files.pop().expect("Windows Node ZIP");
-        return node_archive::windows_files(&zip);
-    }
-    files
+        .expect("write the packaged Python sources");
 }
 
 fn seed_dir() -> PathBuf {

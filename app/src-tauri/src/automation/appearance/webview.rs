@@ -29,6 +29,15 @@ struct Renderer {
 
 impl Renderer {
     fn start() -> io::Result<Self> {
+        #[cfg(target_os = "linux")]
+        if !["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|value| !value.is_empty()))
+        {
+            return Err(io::Error::other(
+                "Appearance needs a display. On headless Linux, start the client or TFStudio under xvfb-run -a.",
+            ));
+        }
         let profile = Places::detect()?.user_data_dir.join("Appearance");
         let child = hidden(&mut Command::new(std::env::current_exe()?))
             .arg(FLAG)

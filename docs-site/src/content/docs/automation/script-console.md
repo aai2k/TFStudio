@@ -6,7 +6,9 @@ ribbonIcon: script-console
 
 Open **Script Console** on the **Optimization** tab and select JavaScript or Python. **Open** loads a script into the editor. Click **Run** to execute it, and **Stop** to cancel the current run. Output appears below the editor.
 
-JavaScript uses the Node.js runtime included with the desktop package. Python uses Python 3.8 or newer on your computer and the bundled `tfstudio` package. Select the interpreter under **Settings → Automation** if TFStudio does not find it or you want to use a specific virtual environment.
+JavaScript runs in a worker in the system WebView. You can run scripts offline without installing Node.js. Python uses Python 3.8 or newer on your computer and the bundled `tfstudio` package. Select the interpreter under **Settings → Automation** if TFStudio does not find it or you want to use a specific virtual environment.
+
+**Run only scripts and packages you trust.** They can read environment variables and read, overwrite or delete local files. Stop and Undo cannot reverse file changes.
 
 Both languages receive the `tf` object. `tf.design` holds the open design, or is empty when no design is open. A successful run applies its edits as one Undo step if the original design is still open and has the same revision. **Stop** discards the run's design changes.
 
@@ -22,3 +24,13 @@ if tf.design is not None:
 ```
 
 The working folder is the script's folder, or the TFStudio data folder for a new unsaved script. See the [API Reference](/automation/api-reference/) for methods and examples.
+
+## JavaScript files and packages
+
+Use `require('fs')` or `require('fs/promises')` for text and binary files. The console supports `Buffer`, typed arrays, paths and common functions from `os`, `util`, `crypto` and `process`. Use `await` so file operations finish before the script ends.
+
+To share code between scripts, put a CommonJS helper named `scan.js` beside a saved script and load it with `require('./scan')`. You can also load `.cjs` and JSON files by name. For `require('my-package')`, put the package in a local `node_modules` folder. Choose a CommonJS package with a simple `main` entry or `index.js`. Each run starts with a fresh module cache and discards any changes to `process.env` from the last run.
+
+The console does not support ES modules, package `exports` maps, native add-ons, child processes, Node networking modules, streams or file descriptors. If you need those features, run your program separately with Node.js.
+
+An external Node program can start TFStudio with `--api`, read the initial list of calls from standard output, then send one request per line on standard input. For example, `{"id":1,"call":"newDesign","args":[{"name":"Mirror"}]}` returns a new design in the reply's `result` field. The console's `tf` object is available only inside TFStudio.

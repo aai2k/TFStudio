@@ -36,7 +36,7 @@ run(process.execPath, ['tools/prepare-material-seed.mjs', seed]);
 stage('Installing app and offline manual dependencies');
 for (const dir of ['app', 'docs-site']) npmRun(['ci', '--no-audit', '--no-fund'], join(root, dir));
 
-stage('Building the offline manual, script runtime, desktop app and packages');
+stage('Building the offline manual, desktop app and packages');
 const targetArgs = windows && !env.CARGO_BUILD_TARGET ? [] : ['--target', triple];
 const release = join(targetDir, ...(targetArgs.length ? [triple] : []), 'release');
 npmRun(['run', 'tauri', 'build', '--', '--ci', '--no-sign', ...(env.TFSTUDIO_BUILD_VERBOSE ? ['--verbose'] : []), ...targetArgs, '--bundles', windows ? 'nsis' : 'deb,appimage',

@@ -1,16 +1,29 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
+import { builtinModules } from "node:module";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import desktop from "./src-tauri/tauri.conf.json" with { type: "json" };
 
 const host = process.env.TAURI_DEV_HOST;
+const local = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
+  define: { __TFSTUDIO_NODE_BUILTINS__: JSON.stringify(builtinModules) },
+  // The generated JavaScript binding imports these modules in the worker.
+  resolve: {
+    alias: process.env.VITEST ? {} : {
+      "node:fs": local("scripts/webview-console/fs.mjs"),
+      "node:util": local("scripts/webview-console/util.mjs"),
+      "node:crypto": local("scripts/webview-console/crypto.mjs"),
+    },
+  },
 
   // Tauri expects a fixed port, and Vite must not hide Rust compiler errors.
   clearScreen: false,
   server: {
+    headers: desktop.app.security.headers,
     port: 1420,
     strictPort: true,
     host: host || false,
@@ -19,6 +32,7 @@ export default defineConfig({
   },
 
   build: {
+    rolldownOptions: { input: [local("index.html"), local("scripts/webview-console/appearance.html")] },
     // lightningcss, the default minifier, rejects `::picker(select):popover-open`
     // in styles/global.css. The stylesheet is small, so it ships unminified.
     cssMinify: false,

@@ -1,5 +1,4 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { scriptConsoleApi as desktop } from '../../src/backend/scriptConsole.ts';
 import { parse } from '../../src-tauri/script-runtime/source/javascript/wire.mjs';
 
 const active = new Map();
@@ -60,7 +59,7 @@ function routeReplies(worker, request, box, fail) {
     return { events, waitFor(id) { waiting = id; } };
 }
 
-function runWorker(runId, request) {
+export async function runWorker(runId, request) {
     if (active.has(runId)) throw new Error('Duplicate script run ID.');
     const fail = error => finish({ error: String(error) });
     const box = mailbox(runId, fail);
@@ -77,7 +76,8 @@ function runWorker(runId, request) {
         active.delete(runId);
         worker.terminate();
         try {
-            await start;
+            const refusal = await start;
+            if (refusal) return complete(refusal);
             const answer = await invoke('worker_script_finish', { runId, end });
             if (stopped) complete({ state: 'stopped' });
             else if (end.error) complete({ state: 'error', text: end.error, line: end.line });
@@ -88,7 +88,7 @@ function runWorker(runId, request) {
     }
 
     active.set(runId, stop);
-    start.catch(fail);
+    start.then(refusal => { if (refusal) return finish({}); }, fail);
     worker.onerror = event => fail(event.message);
     worker.onmessageerror = () => fail('Cannot decode script message.');
     worker.onmessage = ({ data }) => {
@@ -127,20 +127,11 @@ async function handle(runId, data, box, finish) {
     }
 }
 
-export const scriptConsoleApi = {
-    ...desktop,
-    async runScript(id, request) {
-        return request.language === 'javascript' ? runWorker(id, request) : desktop.runScript(id, request);
-    },
-    async stopScript(id) {
-        const stop = active.get(id);
-        if (!stop) return desktop.stopScript(id);
-        await stop();
-        return true;
-    },
-    async onScriptOutput(callback) {
-        const unsubscribe = await desktop.onScriptOutput(callback);
-        outputs.add(callback);
-        return () => { outputs.delete(callback); unsubscribe(); };
-    },
-};
+export function stopWorker(id) {
+    return active.get(id)?.().then(() => true);
+}
+
+export function watchWorkerOutput(callback) {
+    outputs.add(callback);
+    return () => outputs.delete(callback);
+}

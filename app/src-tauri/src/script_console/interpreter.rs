@@ -1,4 +1,4 @@
-use super::{Language, assets::Assets, process::Run};
+use super::{assets::Assets, process::Run};
 use serde_json::{Value, json};
 use std::io::{self, Read};
 use std::path::Path;
@@ -7,46 +7,16 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
-pub struct Runtimes {
-    #[cfg(not(feature = "webview-scripts"))]
-    javascript: Mutex<Option<Assets>>,
-    python: Mutex<Option<Assets>>,
+pub struct PythonRuntime {
+    assets: Mutex<Option<Assets>>,
 }
 
-impl Runtimes {
-    pub fn command(&self, language: Language, python: &Path) -> io::Result<Command> {
-        match language {
-            #[cfg(feature = "webview-scripts")]
-            Language::JavaScript => Err(io::Error::other("JavaScript runs in the Web Worker")),
-            #[cfg(not(feature = "webview-scripts"))]
-            Language::JavaScript => self.javascript(),
-            Language::Python => self.python(python),
-        }
-    }
-
-    #[cfg(not(feature = "webview-scripts"))]
-    fn javascript(&self) -> io::Result<Command> {
-        let mut cached = self.javascript.lock().unwrap();
+impl PythonRuntime {
+    pub fn command(&self, python: &Path) -> io::Result<Command> {
+        let mut cached = self.assets.lock().unwrap();
         if cached.is_none() {
             let assets = Assets::create()?;
-            assets.node()?;
-            assets.stage("javascript")?;
-            *cached = Some(assets);
-        }
-        let root = cached.as_ref().unwrap().root();
-        let node = if cfg!(windows) { "node.exe" } else { "node" };
-        let mut command = Command::new(root.join(node));
-        command
-            .arg(root.join("javascript/runner.mjs"))
-            .env_remove("NODE_OPTIONS");
-        Ok(command)
-    }
-
-    fn python(&self, python: &Path) -> io::Result<Command> {
-        let mut cached = self.python.lock().unwrap();
-        if cached.is_none() {
-            let assets = Assets::create()?;
-            assets.stage("python/tfstudio")?;
+            assets.stage_python()?;
             *cached = Some(assets);
         }
         let package = cached.as_ref().unwrap().root().join("python");

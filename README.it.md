@@ -104,7 +104,7 @@ Questa edizione usa un motore ottico Rust e un'interfaccia React e TypeScript os
 - **Report:** un documento costruito a blocchi su uno o più design, salvato come PDF o come un unico file HTML
 
 **Script, Python e assistenti IA**
-- **Console script:** esegue JavaScript o Python sul design aperto. JavaScript usa il runtime Node.js incluso. Python usa un'installazione locale, dalla versione 3.8 in poi.
+- La **[Console script](https://docs.tfstudio.xyz/automation/script-console/)** esegue JavaScript o Python sul design aperto. JavaScript usa la WebView di sistema e supporta un sottoinsieme delle API di Node.js. Python usa un'installazione locale, dalla versione 3.8 in poi.
 - **Pacchetto Python:** costruisci, valuta, affina e sintetizza design dai tuoi programmi Python, da soli o sul design aperto in TFStudio
 - **Assistenti IA:** avviato con `--mcp`, TFStudio permette a un assistente come Claude di aprire, costruire, valutare, affinare, sintetizzare e salvare design; avviato con `--mcp --live`, dopo un clic su **Interattivo** lavora sul design aperto, e ogni modifica è un passo che Ctrl+Z annulla
 - L'API dà gli stessi numeri delle finestre per la maggior parte delle finestre di analisi, le verifiche della specifica e la resa, le tolleranze, il foglio di monitoraggio, i dati misurati e lo scambio di rivestimenti: vedi il [riferimento dell'API](https://docs.tfstudio.xyz/automation/api-reference/), la [pagina Python](https://docs.tfstudio.xyz/automation/python/) e gli [assistenti IA](https://docs.tfstudio.xyz/automation/ai-agents/)
@@ -168,7 +168,11 @@ flatpak run xyz.tfstudio.TFStudio
 
 </details>
 
-Le build per macOS hanno funzionato in CI sia su Apple silicon sia su Intel. Non le ho provate su un Mac fisico. Se hai problemi, [apri una segnalazione](https://github.com/aai2k/TFStudio/issues).
+Su Linux senza ambiente grafico, usa Xvfb per eseguire gli script che generano immagini dell’aspetto o elencano i rivestimenti predefiniti, ad esempio `xvfb-run -a python3 render.py`. Gli altri calcoli tramite API funzionano anche senza display.
+
+### macOS
+
+Il supporto per macOS è sperimentale. L’esecuzione degli script e la simulazione dell’aspetto tramite WebView non sono state provate su Mac. Se hai problemi, [apri una segnalazione](https://github.com/aai2k/TFStudio/issues).
 
 La [demo online](https://tfstudio.xyz/demo/) offre design di esempio modificabili e calcola gli spettri.
 

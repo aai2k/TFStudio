@@ -7,8 +7,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
 const SOURCES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/script-sources.bin"));
-#[cfg(not(feature = "webview-scripts"))]
-const NODE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/script-node.bin"));
 
 pub struct Assets(PathBuf);
 
@@ -28,7 +26,8 @@ impl Assets {
         Ok(Self(dir))
     }
 
-    pub fn stage(&self, group: &str) -> io::Result<PathBuf> {
+    pub fn stage_python(&self) -> io::Result<()> {
+        let group = "python/tfstudio";
         let archive = Archive::parse(SOURCES).expect("script source archive");
         let dir = self.0.join(group);
         fs::create_dir_all(&dir)?;
@@ -38,36 +37,11 @@ impl Assets {
                 .expect("script source");
             fs::write(dir.join(name), bytes)?;
         }
-        Ok(dir)
+        Ok(())
     }
 
     pub fn root(&self) -> &Path {
         &self.0
-    }
-
-    #[cfg(not(feature = "webview-scripts"))]
-    pub fn node(&self) -> io::Result<PathBuf> {
-        let archive = Archive::parse(NODE).ok_or_else(|| {
-            io::Error::other(
-                "The build is missing the JavaScript runtime. Stage Node before building TFStudio.",
-            )
-        })?;
-        let executable = self.0.join(if cfg!(windows) { "node.exe" } else { "node" });
-        for (name, path) in [
-            ("node", executable.clone()),
-            ("LICENSE", self.0.join("LICENSE.node")),
-        ] {
-            let bytes = archive
-                .get(name)
-                .ok_or_else(|| io::Error::other(format!("Missing Node runtime file {name}")))?;
-            zstd::stream::copy_decode(bytes, fs::File::create(path)?)?;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))?;
-        }
-        Ok(executable)
     }
 }
 
@@ -89,12 +63,14 @@ impl Drop for Assets {
     }
 }
 
-#[cfg(all(test, feature = "webview-scripts"))]
+#[cfg(test)]
 #[test]
-fn webview_package_keeps_python_and_drops_the_node_entries() {
+fn script_archive_contains_python_and_no_node_runtime_or_renderer() {
     let archive = Archive::parse(SOURCES).unwrap();
     assert!(archive.get("LICENSE").is_some());
     assert!(archive.get("python/tfstudio/_console.py").is_some());
+    assert!(archive.get("node").is_none());
+    assert!(archive.get("node.exe").is_none());
     assert!(archive.names_in("javascript").is_empty());
     assert!(archive.names_in("appearance").is_empty());
 }

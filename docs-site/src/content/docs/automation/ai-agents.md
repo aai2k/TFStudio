@@ -23,7 +23,9 @@ To work with a running TFStudio window, add `--live` to the MCP arguments. Open 
 
 ## Preview a coating with MCP
 
-In TFStudio 2.3.0, give `renderAppearance` the `designId` from `openDesign` or `newDesign`. With `--live`, use `readAppDesign` to copy an open design into the session. Rendering uses that copy and the supplied scene options. It leaves the simulator window unchanged.
+Give `renderAppearance` the `designId` from `openDesign` or `newDesign`. With `--live`, use `readAppDesign` to copy an open design into the session. Rendering uses that copy and the supplied scene options. It leaves the simulator window unchanged.
+
+On Linux without a display, use `xvfb-run` as the MCP command and pass `-a`, the full path to TFStudio and `--mcp` as separate arguments. The hidden WebView needs this virtual display for `listAppearanceCoatings` and `renderAppearance`.
 
 Replace `d1` with the session ID and pass the [render options](/automation/api-reference/#renderappearance--render_appearance) alongside `designId`. For example, these arguments show only the reflected light under D65.
 

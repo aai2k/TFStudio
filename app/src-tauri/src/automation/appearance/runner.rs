@@ -1,61 +1,11 @@
 use super::{CallResult, error};
-#[cfg(not(feature = "webview-scripts"))]
-use crate::script_console::{Assets, Run, hidden};
 use serde_json::Value;
-#[cfg(not(feature = "webview-scripts"))]
-use std::io::{self, BufReader, BufWriter};
 use std::io::{BufRead, Write};
-#[cfg(not(feature = "webview-scripts"))]
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 use tf_materials::Catalogs;
 
-#[cfg(feature = "webview-scripts")]
-pub(super) use super::webview::invoke;
-
 pub(super) fn failure(reason: impl std::fmt::Display) -> Value {
     error(format!("Appearance renderer: {reason}"))
-}
-
-#[cfg(not(feature = "webview-scripts"))]
-fn command(assets: &Assets, request: &Value) -> io::Result<Command> {
-    let dir = assets.stage("appearance")?;
-    let entry = dir.join("renderer.cjs");
-    if !entry.is_file() {
-        return Err(io::Error::other(
-            "The packaged appearance renderer is missing",
-        ));
-    }
-    super::resources::stage(&dir, request)?;
-    let mut command = Command::new(assets.node()?);
-    hidden(&mut command)
-        .env_clear()
-        .arg("--no-global-search-paths")
-        .arg(entry)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    #[cfg(windows)]
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        command.env("SystemRoot", root);
-    }
-    Ok(command)
-}
-
-#[cfg(not(feature = "webview-scripts"))]
-pub(super) fn invoke(request: &Value, catalogs: Option<&Arc<Catalogs>>) -> CallResult {
-    let assets = Assets::create().map_err(failure)?;
-    let child = command(&assets, request)
-        .and_then(|mut cmd| cmd.spawn())
-        .map_err(failure)?;
-    // The guard reaps the child on the final record and on all protocol errors.
-    let (_guard, input, output, _) = Run::default().track(child);
-    exchange(
-        request,
-        catalogs,
-        BufWriter::new(input.unwrap()),
-        BufReader::new(output.unwrap()),
-    )
 }
 
 fn send(input: &mut impl Write, value: &Value) -> Result<(), Value> {

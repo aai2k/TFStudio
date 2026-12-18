@@ -66,12 +66,14 @@ flatpak install --user ./TFStudio-*-x86_64.flatpak
 flatpak run xyz.tfstudio.TFStudio
 ```
 
+On a headless Linux machine, run scripts that render Appearance images or list the built-in coatings under Xvfb, for example `xvfb-run -a python3 render.py`. Other API calculations run without a display.
+
 </details>
 
 <details>
 <summary><strong>macOS</strong> · Apple silicon and Intel</summary>
 
-The macOS builds ran successfully in CI on Apple silicon and Intel. I haven't tested them on a physical Mac. If you run into trouble, [open an issue](https://github.com/aai2k/TFStudio/issues).
+Support for macOS is experimental. The WebView script and Appearance changes have not been tested on a Mac. If you run into trouble, [open an issue](https://github.com/aai2k/TFStudio/issues).
 
 </details>
 
@@ -142,7 +144,7 @@ See [Building packages](./CONTRIBUTING.md#building-packages) for installers, bun
 ### Files, reports and automation
 
 - **File exchange and reports.** Import designs from TFCalc, Essential Macleod and OptiLayer. Exchange coating stacks with Zemax OpticStudio and CODE V. Build reports from one or several designs and export them as PDF or a self-contained HTML file.
-- **Automation.** Run JavaScript or Python in the Script Console or use the Python API from your own programs. Connect an assistant through MCP and approve a live connection in Interactive to let it edit the open design. [API reference](https://docs.tfstudio.xyz/automation/api-reference/)
+- **Automation.** Run JavaScript or Python in the [Script Console](https://docs.tfstudio.xyz/automation/script-console/) or use the Python API from your own programs. JavaScript runs in the system WebView and supports a subset of Node.js APIs. Connect an assistant through MCP and approve a live connection in Interactive to let it edit the open design. [API reference](https://docs.tfstudio.xyz/automation/api-reference/)
 - **Workspace.** Dock tools together or move them to another monitor. Find a tool by name with ribbon search. The interface is available in English, Russian, Chinese and Italian.
 
 <details>

@@ -2,7 +2,7 @@ mod output;
 
 use super::{
     Language, Request, failed,
-    interpreter::{Runtimes, find_python, hidden},
+    interpreter::{PythonRuntime, find_python, hidden},
 };
 use output::Output;
 use serde_json::{Value, json};
@@ -18,7 +18,6 @@ use std::time::Duration;
 pub struct Run {
     stopped: AtomicBool,
     children: Mutex<Vec<Weak<Mutex<Child>>>>,
-    #[cfg(feature = "webview-scripts")]
     pub(super) worker: std::sync::OnceLock<super::worker::Session>,
 }
 
@@ -41,8 +40,11 @@ impl Drop for Running {
 impl Run {
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Relaxed);
-        #[cfg(feature = "webview-scripts")]
-        if let Some(mailbox) = self.worker.get().and_then(|session| session.replies.as_ref()) {
+        if let Some(mailbox) = self
+            .worker
+            .get()
+            .and_then(|session| session.replies.as_ref())
+        {
             mailbox.close();
         }
         for child in self
@@ -94,29 +96,36 @@ struct Execution<'a> {
     folder: &'a Path,
 }
 
-pub(super) fn working_folder<'a>(request: &'a Request, data_dir: &'a Path) -> &'a Path {
-    request
+pub(super) fn working_folder<'a>(
+    request: &'a Request,
+    data_dir: &'a Path,
+) -> Result<&'a Path, Value> {
+    let folder = request
         .file_path
         .as_ref()
         .and_then(|file| file.parent())
-        .unwrap_or(data_dir)
+        .unwrap_or(data_dir);
+    if !folder.is_dir() {
+        return Err(json!({ "state": "noFolder", "folder": folder }));
+    }
+    Ok(folder)
 }
 
 pub fn execute(
     run: &Run,
-    runtimes: &Runtimes,
+    runtime: &PythonRuntime,
     request: &Request,
     settings: Settings<'_>,
     emit: impl Fn(Vec<String>, usize),
 ) -> Value {
-    let folder = working_folder(request, settings.data_dir);
-    if !folder.is_dir() {
-        return json!({ "state": "noFolder", "folder": folder });
+    if !matches!(request.language, Language::Python) {
+        return failed("JavaScript runs in the Web Worker");
     }
-    let python = match request.language {
-        Language::JavaScript => Value::Null,
-        Language::Python => find_python(settings.python, run),
+    let folder = match working_folder(request, settings.data_dir) {
+        Ok(folder) => folder,
+        Err(answer) => return answer,
     };
+    let python = find_python(settings.python, run);
     let answer = if run.stopped() {
         Value::Null
     } else if let Some(missing) = python.get("missing") {
@@ -129,8 +138,8 @@ pub fn execute(
             data_dir: settings.data_dir,
             folder,
         };
-        runtimes
-            .command(request.language, python)
+        runtime
+            .command(python)
             .and_then(|command| launch(execution, command, emit))
             .unwrap_or_else(failed)
     };
@@ -289,6 +298,28 @@ pub(super) fn finish(end: Option<Value>, before: Option<&Value>) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn subprocess_runner_rejects_javascript_before_interpreter_discovery() {
+        let request = Request {
+            language: Language::JavaScript,
+            text: String::new(),
+            file_name: "test.js".into(),
+            file_path: None,
+            design: None,
+        };
+        let answer = execute(
+            &Run::default(),
+            &PythonRuntime::default(),
+            &request,
+            Settings {
+                data_dir: Path::new("."),
+                python: "missing-interpreter",
+            },
+            |_, _| panic!("Unexpected subprocess output"),
+        );
+        assert_eq!(answer, failed("JavaScript runs in the Web Worker"));
+    }
 
     #[test]
     fn forwards_automation_requests_and_keeps_the_script_result() {

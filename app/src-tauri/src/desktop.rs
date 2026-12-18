@@ -27,13 +27,12 @@ fn come_forward(app: &tauri::AppHandle, open: Option<PathBuf>) {
     }
 }
 
-// The API can read the same embedded assets without starting a webview.
+// The desktop and the hidden Appearance window share one embedded frontend.
 pub(crate) fn context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
 
 pub fn run() {
-    #[cfg(feature = "webview-scripts")]
     if automation::appearance::webview::start_if_requested() {
         return;
     }
@@ -102,7 +101,6 @@ pub fn run() {
             let main = main_window::fit_to_work_area(app.handle(), main);
             let native_window_drag = float_windows::native_window_drag();
             let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?;
-            #[cfg(feature = "webview-scripts")]
             let builder = script_console::worker::replies::attach(builder, app.handle().clone());
             let window = builder
                 .background_color(main_window::background(app.handle()))
@@ -125,15 +123,10 @@ pub fn run() {
             live_link::desktop::live_reply,
             script_console::script_console_run,
             script_console::script_console_stop,
-            #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_start,
-            #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_send,
-            #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_reply,
-            #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_file,
-            #[cfg(feature = "webview-scripts")]
             script_console::worker::worker_script_finish,
             script_console::script_console_find_python,
             script_console::files::script_console_open,

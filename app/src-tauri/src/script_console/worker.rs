@@ -50,7 +50,7 @@ pub async fn worker_script_start(
     request: Request,
     events: Channel<String>,
     token: Option<String>,
-) -> Result<(), String> {
+) -> Result<Option<Value>, String> {
     let key = key(&window, run_id)?;
     if !matches!(request.language, Language::JavaScript) {
         return Err("Expected a JavaScript run".into());
@@ -66,7 +66,7 @@ pub async fn worker_script_start(
         request,
         WorkerClient { events, token },
     );
-    if result.is_err() {
+    if !matches!(result, Ok(None)) {
         registry.remove_if_current(&key, &run);
     }
     result.map_err(|error| error.to_string())
@@ -78,12 +78,15 @@ fn start_api(
     run: Arc<Run>,
     request: Request,
     client: WorkerClient,
-) -> io::Result<()> {
+) -> io::Result<Option<Value>> {
     if run.stopped() {
         return Err(io::Error::other("Script stopped"));
     }
     let data_dir = app.state::<HostState>().paths().root.clone();
-    let folder = process::working_folder(&request, &data_dir).to_owned();
+    let folder = match process::working_folder(&request, &data_dir) {
+        Ok(folder) => folder.to_owned(),
+        Err(answer) => return Ok(Some(answer)),
+    };
     let (guard, input, output) = process::spawn_api(&run, &data_dir, &folder)?;
     let session = Session {
         input: Mutex::new(input),
@@ -108,7 +111,7 @@ fn start_api(
             let _ = events.send(String::new());
         }
     })?;
-    Ok(())
+    Ok(None)
 }
 
 async fn with_session<T: Send + 'static>(

@@ -1,4 +1,4 @@
-import { inflateSync } from 'node:zlib';
+import { crc32, inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { makeDefaultDesign } from '../../../utils/io/newDesign.js';
 import type { CadModel } from '../cadModel.js';
@@ -6,7 +6,7 @@ import { appearanceWavelengths } from '../illuminants.js';
 import { encodeAppearancePixel } from '../imageSampling.js';
 import { createAppearanceSampler, defaultAppearanceSettings } from '../renderer.js';
 import { renderOptions } from './options.js';
-import { encodePng } from './png.js';
+import { pngBase64 } from './png.js';
 import { listAppearanceCoatings, prepareRender, renderPixels } from './scene.js';
 
 describe('headless Appearance', () => {
@@ -88,7 +88,7 @@ describe('headless Appearance', () => {
         expect(() => set({ rim: id })).toThrow('Invalid face');
     });
 
-    it('returns a lossless PNG with the same center samples as the CPU viewport', () => {
+    it('returns a lossless PNG with the same center samples as the CPU viewport', async () => {
         const spec = renderOptions({ quality: 'draft', surround: 'dark', lampIntensity: 2, width: 32, height: 24 });
         const { payload, scene } = prepareRender(makeDefaultDesign(), spec);
         const { lambdas: lambda, thetas } = payload.params;
@@ -97,8 +97,16 @@ describe('headless Appearance', () => {
         const view = ground.scene(ground.payload.designs.map(() => ({ lambda, series })));
         const pixels = renderPixels(view, spec.width, spec.height);
         const sample = createAppearanceSampler(view, spec.width, spec.height);
-        const png = encodePng(pixels);
+        const png = Buffer.from(await pngBase64(pixels), 'base64');
         expect(png.toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
+        expect(png.readUInt32BE(16)).toBe(spec.width);
+        expect(png.readUInt32BE(20)).toBe(spec.height);
+        expect(png.toString('ascii', 37, 41)).toBe('sRGB');
+        for (let start = 8; start < png.length;) {
+            const end = start + 8 + png.readUInt32BE(start);
+            expect(png.readUInt32BE(end)).toBe(crc32(png.subarray(start + 4, end)));
+            start = end + 4;
+        }
         const idat = png.indexOf('IDAT');
         const bytes = inflateSync(png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4)));
         const offset = (4 * spec.width + 1) * 12 + 1 + 4 * 16;

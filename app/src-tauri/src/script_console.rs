@@ -4,14 +4,12 @@ mod assets;
 pub mod files;
 mod interpreter;
 mod process;
-#[cfg(feature = "webview-scripts")]
 pub mod worker;
 
-#[cfg(any(not(feature = "webview-scripts"), test))]
+#[cfg(test)]
 pub(crate) use assets::Assets;
-#[cfg(feature = "webview-scripts")]
-pub(crate) use process::Running;
-pub(crate) use {interpreter::hidden, process::Run};
+pub(crate) use interpreter::hidden;
+pub(crate) use process::{Run, Running};
 
 use crate::commands::host::HostState;
 use crate::host::settings;
@@ -60,7 +58,7 @@ struct Runs {
 #[derive(Default)]
 pub struct RunRegistry {
     runs: Mutex<Runs>,
-    runtimes: interpreter::Runtimes,
+    python: interpreter::PythonRuntime,
 }
 
 impl RunRegistry {
@@ -149,7 +147,7 @@ pub async fn script_console_run(window: WebviewWindow, run_id: String, request: 
         let registry = worker_app.state::<RunRegistry>();
         process::execute(
             &run,
-            &registry.runtimes,
+            &registry.python,
             &request,
             process::Settings {
                 data_dir: &data_dir,

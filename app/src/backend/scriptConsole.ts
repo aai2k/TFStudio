@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { runWorker, stopWorker, watchWorkerOutput } from '../../scripts/webview-console/host.mjs';
 import type { SavedDesign } from '../utils/io/newDesign.js';
 
 export type ScriptLanguage = 'javascript' | 'python';
@@ -21,10 +22,14 @@ type FileAnswer<T> = ({ success: true } & T) | { success: false; canceled?: bool
 
 export const scriptConsoleApi = {
     runScript: (runId: string, request: ScriptFile & { design: SavedDesign | null }) =>
-        invoke<ScriptAnswer>('script_console_run', { runId, request }),
-    stopScript: (runId: string) => invoke<boolean>('script_console_stop', { runId }),
-    onScriptOutput: (callback: (output: ScriptOutput) => void) =>
-        listen<ScriptOutput>('script-console-output', ({ payload }) => callback(payload)),
+        request.language === 'javascript' ? runWorker(runId, request)
+            : invoke<ScriptAnswer>('script_console_run', { runId, request }),
+    stopScript: (runId: string) => stopWorker(runId) ?? invoke<boolean>('script_console_stop', { runId }),
+    async onScriptOutput(callback: (output: ScriptOutput) => void) {
+        const unlisten = await listen<ScriptOutput>('script-console-output', ({ payload }) => callback(payload));
+        const unwatch = watchWorkerOutput(callback);
+        return () => { unwatch(); unlisten(); };
+    },
     openScriptFile: () => invoke<FileAnswer<{ text: string; fileName: string; filePath: string }>>('script_console_open'),
     saveScriptFile: (text: string, suggestedName: string, language: ScriptLanguage) =>
         invoke<FileAnswer<{ filePath: string }>>('script_console_save', { text, suggestedName, language }),

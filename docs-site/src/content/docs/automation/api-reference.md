@@ -187,6 +187,8 @@ print(tilt["wavelength"][0], tilt["series"][0]["s"]["re"][0])
 
 Returns the built-in coatings as a list of `{id, name}` entries. No design is required. Pass an entry's `id` to [renderAppearance](#renderappearance--render_appearance) in `assignments`. The `--api` call is `listAppearanceCoatings()`.
 
+Listing coatings starts the same hidden WebView as [renderAppearance](#renderappearance--render_appearance). Both calls need a display, including on Linux servers.
+
 ```js
 console.log(tf.listAppearanceCoatings()[0]);
 ```
@@ -1980,7 +1982,9 @@ for one in design.electric_field(1064, env="all"):
 | --- | --- |
 | `design.renderAppearance(options)` | `design.render_appearance(**options)` |
 
-TFStudio 2.3.0 can render a PNG without opening a window. The installed application uses the [Appearance Simulator](/analysis/coating-appearance/) CPU renderer with the supplied design and options. It neither reads nor changes the current simulator view. For numerical CIE coordinates, use [color](#color).
+TFStudio renders the PNG in a hidden WebView using the [Appearance Simulator](/analysis/coating-appearance/) CPU renderer with the supplied design and options. It neither reads nor changes the current simulator view. For numerical CIE coordinates, use [color](#color).
+
+On Linux without a desktop, start the program that calls TFStudio under Xvfb, for example `xvfb-run -a python3 render.py`. This supplies the display needed by both Appearance calls. Other API calculations can run without a display.
 
 The `--api` call is `renderAppearance(design, options)`. Omit `options` for the defaults, or put each option directly in that object. A nested `settings` field is rejected. Python takes keyword arguments in snake_case. Both languages return `width`, `height`, `quality`, `backend` (`"cpu"`) and `pngBase64` (the Base64-encoded PNG). With `path`, TFStudio writes the PNG and returns `path` in place of `pngBase64`.
 

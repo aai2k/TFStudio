@@ -96,7 +96,7 @@ if $snapshot; then
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$cache/target}"
     mkdir -p "$cache/src"
     rsync -rlpc --delete --exclude=node_modules --exclude=/docs-site/dist --exclude=/app/dist \
-        --exclude=/app/src-tauri/script-runtime/staged "$work/files/" "$cache/src/"
+        "$work/files/" "$cache/src/"
     root=$cache/src
 fi
 npm --prefix "$root/app" run release:build

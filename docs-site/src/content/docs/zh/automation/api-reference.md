@@ -187,6 +187,8 @@ print(tilt["wavelength"][0], tilt["series"][0]["s"]["re"][0])
 
 返回内置膜系列表，每项包含 `id` 和 `name`。无需打开设计。将所选条目的 `id` 用于 [renderAppearance](#renderappearance--render_appearance) 的 `assignments` 参数。通过 `--api` 调用时使用 `listAppearanceCoatings()`。
 
+列出内置膜系时会启动与 [renderAppearance](#renderappearance--render_appearance) 相同的隐藏 WebView。这两项调用均需要图形显示环境，在 Linux 服务器上也一样。
+
 ```js
 console.log(tf.listAppearanceCoatings()[0]);
 ```
@@ -1965,7 +1967,9 @@ for one in design.electric_field(1064, env="all"):
 | --- | --- |
 | `design.renderAppearance(options)` | `design.render_appearance(**options)` |
 
-自 TFStudio 2.3.0 起，可在不打开窗口的情况下渲染 PNG。已安装的应用使用[外观模拟器](/zh/analysis/coating-appearance/)的 CPU 渲染器，根据传入的设计和选项生成图像。此调用不会读取或更改模拟器窗口中的场景。若需要 CIE 颜色坐标，请使用 [color](#color)。
+TFStudio 在隐藏的 WebView 中使用[外观模拟器](/zh/analysis/coating-appearance/)的 CPU 渲染器，根据传入的设计和选项生成 PNG 图像。此调用不会读取或更改模拟器窗口中的场景。若需要 CIE 颜色坐标，请使用 [color](#color)。
+
+如果 Linux 上没有桌面环境，请用 Xvfb 启动调用 TFStudio 的程序，例如 `xvfb-run -a python3 render.py`。这会为两项外观模拟调用提供所需的虚拟显示环境。其他 API 计算可在无显示环境下运行。
 
 通过 `--api` 调用时使用 `renderAppearance(design, options)`。省略 `options` 时使用默认值。各选项直接写在 `options` 对象中，不能嵌套在 `settings` 字段下。Python 使用下划线分隔的关键字参数。两种语言都返回 `width`、`height`、`quality`、`backend`（`"cpu"`）和 `pngBase64`（以 Base64 编码的 PNG 图像）。指定 `path` 时，TFStudio 会写入 PNG 文件，返回值中的 `pngBase64` 相应替换为 `path`。
 
