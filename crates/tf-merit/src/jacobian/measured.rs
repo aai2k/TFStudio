@@ -1,9 +1,11 @@
 //! Thickness slopes of the measured sample residuals and the PPEF extrema.
 
 use super::{Builder, Operand, RowError};
-use crate::ellipsometry_rows::ellipsometric_point_at;
+use crate::ellipsometry_rows::{assert_front, row_convention};
 use crate::log_reading::LogUnit;
 use crate::measured_rows::{Reading, measured_snapshot, peak_block, peak_to_peak};
+use crate::operand::EllipsometricQuantity;
+use tf_optics::DeltaConvention;
 
 type Rows = Result<Option<Vec<Vec<f64>>>, RowError>;
 
@@ -47,43 +49,76 @@ impl Builder<'_> {
 
     fn measured_slopes(&self, op: &Operand) -> Rows {
         let (snapshot, reading) = measured_snapshot(op)?;
-        if reading.channel().is_none() && self.context.is_scanning_needles() {
-            // The solver differences the same residuals when there is no analytic slope.
-            return Ok(None);
+        if let Reading::Ellipsometric(quantity) = reading {
+            return self.measured_ellipsometry_slopes(op, &snapshot.lambdas, quantity);
         }
-        let points = reading
-            .channel()
-            .map(|channel| {
-                self.context
-                    .spectral_points(&snapshot.lambdas, op.aoi_deg, op.pol, channel)
-            })
-            .transpose()?;
+        let Some(channel) = reading.channel() else {
+            return Ok(None);
+        };
+        let points =
+            self.context
+                .spectral_points(&snapshot.lambdas, op.aoi_deg, op.pol, channel)?;
         let mut slopes = Vec::with_capacity(snapshot.lambdas.len());
-        for (i, &lambda) in snapshot.lambdas.iter().enumerate() {
-            let slope = if let Reading::Ellipsometric(quantity) = reading {
-                let Some((_, slope)) = ellipsometric_point_at(self.context, op, quantity, lambda)?
-                else {
-                    return Ok(None);
-                };
-                self.over_free(&slope)
-            } else if let Some(points) = &points {
-                let (value, slope) = points.point(i)?;
-                let k = if matches!(reading, Reading::Decibel) {
-                    db_slope(value)
-                } else {
-                    1.0
-                };
-                self.over_free(&slope).into_iter().map(|d| k * d).collect()
+        for i in 0..snapshot.lambdas.len() {
+            let (value, slope) = points.point(i)?;
+            let k = if matches!(reading, Reading::Decibel) {
+                db_slope(value)
             } else {
-                return Ok(None);
+                1.0
             };
-            slopes.push(slope);
+            slopes.push(self.free.iter().map(|&j| k * slope[j]).collect::<Vec<_>>());
         }
         if reading.level_free(snapshot) {
             for column in 0..self.n_free() {
                 let mean =
                     slopes.iter().map(|slope| slope[column]).sum::<f64>() / slopes.len() as f64;
                 slopes.iter_mut().for_each(|slope| slope[column] -= mean);
+            }
+        }
+        Ok(Some(slopes))
+    }
+
+    fn measured_ellipsometry_slopes(
+        &self,
+        op: &Operand,
+        wavelengths: &[f64],
+        quantity: EllipsometricQuantity,
+    ) -> Rows {
+        if self.context.is_scanning_needles() {
+            return Ok(None);
+        }
+        assert_front(self.context, op)?;
+        // A front measurement cannot depend on the thickness of a rear film.
+        if self.context.surface_mode() == "back_only" {
+            return Ok(Some(vec![self.zeros(); wavelengths.len()]));
+        }
+        let delta = quantity == EllipsometricQuantity::Delta;
+        let sign = if delta && row_convention(op) == DeltaConvention::Azzam {
+            -1.0
+        } else {
+            1.0
+        };
+        let mut slopes = Vec::with_capacity(wavelengths.len());
+        for grid in self.context.measured_chunks(wavelengths) {
+            let band = self.context.measured_angle_slopes(grid, op.aoi_deg)?;
+            let derivatives = if delta {
+                &band.d_delta_dd
+            } else {
+                &band.d_psi_dd
+            };
+            if band.delta_deg.iter().any(|d| !d.is_finite())
+                || derivatives.iter().any(|d| !d.is_finite())
+            {
+                return Ok(None);
+            }
+            for i in 0..grid.len() {
+                let row = &derivatives[i * band.n_layers..(i + 1) * band.n_layers];
+                slopes.push(
+                    self.free
+                        .iter()
+                        .map(|&j| sign * row.get(j).copied().unwrap_or(0.0))
+                        .collect(),
+                );
             }
         }
         Ok(Some(slopes))

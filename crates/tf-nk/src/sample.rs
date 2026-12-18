@@ -14,8 +14,10 @@ use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tf_optics::total::SubstratePass;
-use tf_optics::{DeltaConvention, psi_delta};
-use tmmcore::{Layer, Polarization as Pol, Rta, Stack, coefficients};
+use tmmcore::{
+    DeltaConvention, EllipsometryOptions, GridValues, Layer, Polarization as Pol, Rta, Stack,
+    coefficients, ellipsometry, ellipsometry_spectrum,
+};
 
 /// What a measured curve holds: T and R as fractions, Psi and Delta in degrees.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -134,21 +136,11 @@ fn internal(slab: SubstratePass, lambda: f64, stack: &Stack<'_>) -> [Rta; 2] {
 }
 
 /// Both polarizations of one coherent pass; NaN where the stack cannot be evaluated.
-fn pass(
-    lambda: f64,
-    angle_deg: f64,
-    incident: Complex64,
-    substrate: Complex64,
-    layers: &[Layer],
-) -> [(Rta, Complex64); 2] {
-    let stack = Stack {
-        incident,
-        substrate,
-        layers,
-    };
-    [Pol::S, Pol::P].map(|pol| match coefficients(lambda, angle_deg, pol, &stack) {
-        Ok(c) => (c.rta, c.reflection),
-        Err(_) => (UNDEFINED, Complex64::new(f64::NAN, f64::NAN)),
+fn pass(lambda: f64, angle_deg: f64, stack: &Stack<'_>) -> [Rta; 2] {
+    [Pol::S, Pol::P].map(|pol| {
+        coefficients(lambda, angle_deg, pol, stack)
+            .map(|c| c.rta)
+            .unwrap_or(UNDEFINED)
     })
 }
 
@@ -292,9 +284,14 @@ impl Group {
                     index: film[i],
                     thickness_nm,
                 }];
-                let [s, p] = pass(lambda, c.aoi, c.incident[i], c.substrate[i], &layer);
+                let front = Stack {
+                    incident: c.incident[i],
+                    substrate: c.substrate[i],
+                    layers: &layer,
+                };
+                let [s, p] = pass(lambda, c.aoi, &front);
                 if c.geometry == Geometry::Coating {
-                    return polarized(c.pol, s.0, p.0);
+                    return polarized(c.pol, s, p);
                 }
                 let [rs, rp] = internal(
                     self.rays[i],
@@ -309,8 +306,8 @@ impl Group {
                 let slab = self.rays[i];
                 polarized(
                     c.pol,
-                    slab.plate(s.0, rs, bs).powers(),
-                    slab.plate(p.0, rp, bp).powers(),
+                    slab.plate(s, rs, bs).powers(),
+                    slab.plate(p, rp, bp).powers(),
                 )
             })
             .collect()
@@ -319,24 +316,51 @@ impl Group {
     /// Psi and Delta of the coated surface, Delta in the convention the measurement is in.
     fn film_ellipsometry(&self, film: &[Complex64], thickness_nm: f64) -> (Vec<f64>, Vec<f64>) {
         let c = &self.conditions;
-        let mut psi = Vec::with_capacity(c.lambdas.len());
-        let mut delta = Vec::with_capacity(c.lambdas.len());
-        let convention = if c.azzam {
+        let delta_convention = if c.azzam {
             DeltaConvention::Azzam
         } else {
             DeltaConvention::Reversed
         };
-        for (i, &lambda) in c.lambdas.iter().enumerate() {
-            let layer = [Layer {
-                index: film[i],
-                thickness_nm,
-            }];
-            let [s, p] = pass(lambda, c.aoi, c.incident[i], c.substrate[i], &layer);
-            let (angle, phase) = psi_delta(s.1, p.1);
-            psi.push(angle);
-            delta.push(convention.apply(phase));
+        // For one film, a full four-wavelength SIMD group pays for the grid allocation.
+        if c.lambdas.len() >= 4 {
+            let stack = Stack {
+                incident: GridValues::Samples(&c.incident),
+                substrate: GridValues::Samples(&c.substrate),
+                layers: &[Layer {
+                    index: GridValues::Samples(film),
+                    thickness_nm,
+                }],
+            };
+            let options = EllipsometryOptions {
+                angle_deg: GridValues::Constant(c.aoi),
+                delta_convention,
+            };
+            if let Ok(angles) = ellipsometry_spectrum(&stack, &c.lambdas, options) {
+                return (angles.psi_deg, angles.delta_deg);
+            }
         }
-        (psi, delta)
+        // A bad index rejects the whole grid. Keep valid neighbours for pointwise inversion.
+        let options = EllipsometryOptions {
+            angle_deg: c.aoi,
+            delta_convention,
+        };
+        c.lambdas
+            .iter()
+            .enumerate()
+            .map(|(i, &lambda)| {
+                let stack = Stack {
+                    incident: c.incident[i],
+                    substrate: c.substrate[i],
+                    layers: &[Layer {
+                        index: film[i],
+                        thickness_nm,
+                    }],
+                };
+                ellipsometry(&stack, lambda, options)
+                    .map(|angles| (angles.psi_deg, angles.delta_deg))
+                    .unwrap_or((f64::NAN, f64::NAN))
+            })
+            .unzip()
     }
 }
 
@@ -429,6 +453,50 @@ mod tests {
         let stop = AtomicBool::new(true);
         let stopped = SampleEvaluator::new(&[channel], Some(&stop));
         assert!(stopped.evaluate(&film, 100.0)[0].iter().all(|v| v.is_nan()));
+    }
+
+    #[test]
+    fn a_measured_pair_uses_only_the_coated_face_and_keeps_good_samples() {
+        let mut c = conditions(Geometry::Slab, 70.0);
+        c.lambdas = vec![410.0, 530.0, 619.0, 680.0, 760.0];
+        c.incident = vec![Complex64::new(1.0, 0.0); 5];
+        c.substrate = (0..5)
+            .map(|i| Complex64::new(1.55 - 0.01 * i as f64, 0.0))
+            .collect();
+        c.exit = vec![Complex64::new(1.2, 0.0); 5];
+        let film = gridded_film(&[2.3, 2.2, 2.15, 2.1, 2.05], &[0.1, 0.02, 0.0, 0.0, 0.0]);
+        let pair = |c: &Conditions, film: &[Complex64]| {
+            let channels = [Quantity::Psi, Quantity::Del].map(|quantity| SolveChannel {
+                quantity,
+                conditions: c.clone(),
+                values: vec![0.0; c.lambdas.len()],
+            });
+            SampleEvaluator::new(&channels, None).evaluate(film, 100.0)
+        };
+        let azzam = pair(&c, &film);
+        c.azzam = false;
+        let reversed = pair(&c, &film);
+        let mut invalid = film.clone();
+        invalid[2].re = f64::NAN;
+        let partial = pair(&c, &invalid);
+        for i in 0..film.len() {
+            let mut point = c.subset(&[i]);
+            point.geometry = Geometry::Coating;
+            let one = pair(&point, &film[i..=i]);
+            assert!((azzam[0][i] - reversed[0][i]).abs() < 1e-11);
+            assert!(
+                channel_difference(Quantity::Del, azzam[1][i], 360.0 - reversed[1][i]).abs()
+                    < 1e-11
+            );
+            for q in 0..2 {
+                assert!((one[q][0] - reversed[q][i]).abs() < 1e-11);
+                if i == 2 {
+                    assert!(partial[q][i].is_nan());
+                } else {
+                    assert_eq!(partial[q][i], one[q][0]);
+                }
+            }
+        }
     }
 
     #[test]

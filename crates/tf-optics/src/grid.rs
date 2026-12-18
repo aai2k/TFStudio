@@ -1,4 +1,51 @@
 use crate::OpticsError;
+use std::collections::HashMap;
+use tf_materials::Material;
+use tmmcore::{GridValues, Layer, SpectralStack};
+
+/// One MiB of complex indices per batch. Count both bounding media and
+/// every layer, since the kernel expands shared indices into its own table.
+pub const COATING_BATCH_SAMPLES: usize = 64 * 1024;
+
+/// Evaluate one coating with its materials sampled on the given wavelength grid.
+/// Layers are in incident order, including any zero-thickness films whose derivatives
+/// the caller needs. An angular scan at one wavelength uses constant indices.
+pub fn with_coating_grid<'a, R>(
+    incident: &'a Material,
+    substrate: &'a Material,
+    layers: impl IntoIterator<Item = (&'a Material, f64)>,
+    wavelengths_nm: &[f64],
+    calculate: impl FnOnce(&SpectralStack<'_>) -> R,
+) -> R {
+    let samples = match wavelengths_nm {
+        [first, rest @ ..] if rest.iter().all(|nm| nm == first) => &wavelengths_nm[..1],
+        _ => wavelengths_nm,
+    };
+    let layers: Vec<_> = layers.into_iter().collect();
+    let mut rows = HashMap::new();
+    let materials = layers.iter().map(|&(material, _)| material);
+    for material in [incident, substrate].into_iter().chain(materials) {
+        // A shifted material can keep the original ID. Share only identical instances.
+        rows.entry(std::ptr::from_ref(material))
+            .or_insert_with(|| material.index_grid(samples));
+    }
+    let index = |m: &Material| match rows[&std::ptr::from_ref(m)].as_slice() {
+        [value] => GridValues::Constant(*value),
+        row => GridValues::Samples(row),
+    };
+    let layers: Vec<_> = layers
+        .into_iter()
+        .map(|(material, thickness_nm)| Layer {
+            index: index(material),
+            thickness_nm,
+        })
+        .collect();
+    calculate(&SpectralStack {
+        incident: index(incident),
+        substrate: index(substrate),
+        layers: &layers,
+    })
+}
 
 /// The step used when the one asked for is not a positive number: a zero or negative
 /// step would ask for an endless grid.
@@ -95,6 +142,37 @@ pub fn wavenumber_grid(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_coating_grid_keeps_layer_slots_and_separates_shifted_indices() {
+        let design = tf_design::Design::new("shifted glass");
+        let glass = design.material("builtin:BK7").unwrap();
+        let shifted = glass.shifted(0.01, 0.02);
+        let layers = [
+            (glass.as_ref(), 40.0),
+            (&shifted, 0.0),
+            (glass.as_ref(), 90.0),
+        ];
+        let wavelengths = [650.0, 480.0, 580.0];
+        with_coating_grid(&glass, &shifted, layers, &wavelengths, |stack| {
+            assert_eq!(stack.layers.len(), layers.len());
+            for (layer, (material, thickness)) in stack.layers.iter().zip(layers) {
+                assert_eq!(layer.thickness_nm, thickness);
+                assert_eq!(
+                    layer.index,
+                    GridValues::Samples(&material.index_grid(&wavelengths))
+                );
+            }
+        });
+        with_coating_grid(&glass, &shifted, layers, &[550.0; 3], |stack| {
+            assert_eq!(
+                stack.incident,
+                GridValues::Constant(glass.nk(550.0).complex())
+            );
+            assert_eq!(stack.layers[1].index, stack.substrate);
+            assert_ne!(stack.incident, stack.substrate);
+        });
+    }
 
     #[test]
     fn a_grid_includes_both_ends() {

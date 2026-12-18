@@ -1,13 +1,12 @@
 //! Merit rows scored against the sample pairs stored in a design.
 
 use crate::context::Context;
-use crate::ellipsometry_rows::assert_front;
+use crate::ellipsometry_rows::{assert_front, row_convention};
 use crate::error::RowError;
 use crate::log_reading::LogUnit;
 use crate::operand::{Channel, EllipsometricQuantity, MeasuredSnapshot, Operand};
 use crate::phase_rows::normalize_degrees;
 use std::borrow::Cow;
-use tf_optics::{DeltaConvention, EllipsometrySide, ellipsometry_spectrum};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Reading {
@@ -130,24 +129,17 @@ pub(crate) fn deviations(context: &Context, op: &Operand) -> Result<Vec<f64>, Ro
             .collect(),
         Reading::Ellipsometric(_) => {
             assert_front(context, op)?;
-            let convention = if op.delta_convention.as_deref() == Some("reversed") {
-                DeltaConvention::Reversed
-            } else {
-                DeltaConvention::Azzam
-            };
-            let values = ellipsometry_spectrum(
-                context.design(),
-                EllipsometrySide::Front,
-                &snapshot.lambdas,
-                op.aoi_deg,
-                convention,
-            )
-            .map_err(|err| RowError::Optics(err.to_string()))?;
-            if wrap {
-                values.delta_deg
-            } else {
-                values.psi_deg
+            let convention = row_convention(op);
+            let mut values = Vec::with_capacity(snapshot.lambdas.len());
+            for grid in context.measured_chunks(&snapshot.lambdas) {
+                let band = context.measured_angles(grid, op.aoi_deg)?;
+                if wrap {
+                    values.extend(band.delta_deg.iter().map(|&d| convention.apply(d)));
+                } else {
+                    values.extend_from_slice(&band.psi_deg);
+                }
             }
+            values
         }
     };
     let mut deviations: Vec<_> = values

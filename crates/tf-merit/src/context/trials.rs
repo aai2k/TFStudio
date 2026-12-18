@@ -4,15 +4,13 @@
 use super::{Context, SpectrumKey};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use tf_optics::{OpticsError, Spectrum};
+use tf_optics::{COATING_BATCH_SAMPLES as MAX_SAMPLES, OpticsError, Spectrum};
 use tmmcore::{
     GridStack, GridValues, Layer, PreparedRtaSpectrum, RtaOptions, Stack, prepare_rta_spectrum,
 };
 
-// About 1 MiB of sample data per material sequence. Deep keeps up to 16 sequences
-// per worker. Oversized grids still run through the ordinary spectrum call.
-const MAX_SAMPLES: usize = 64 * 1024;
-
+// Deep keeps up to 16 sequences per worker. Oversized grids still run
+// through the ordinary spectrum call.
 #[derive(Default)]
 struct Cache {
     bands: HashMap<SpectrumKey, Arc<PreparedRtaSpectrum>>,

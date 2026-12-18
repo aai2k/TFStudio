@@ -20,6 +20,7 @@ use tf_optics::{
 use tmmcore::{Stack, thickness_hessian};
 
 mod band;
+mod ellipsometry;
 mod trials;
 
 /// Step of the central difference of the group index, as a fraction of the wavelength.
@@ -48,6 +49,7 @@ pub struct Context {
     front: Vec<Layer>,
     back: Vec<Layer>,
     trial_bands: trials::TrialBands,
+    ellipsometry: Mutex<ellipsometry::Bands>,
     spectra: Mutex<HashMap<SpectrumKey, Arc<Spectrum>>>,
     points: Mutex<HashMap<PointKey, Arc<PolarizedPoint>>>,
     cone_grids: Mutex<HashMap<ConeReadKey, ConeRays>>,
@@ -221,6 +223,7 @@ impl Context {
             full_system,
             design,
             trial_bands: Default::default(),
+            ellipsometry: Default::default(),
             spectra: Mutex::new(HashMap::new()),
             points: Mutex::new(HashMap::new()),
             cone_grids: Mutex::new(HashMap::new()),
@@ -275,6 +278,7 @@ impl Context {
             front: self.front.clone(),
             back: self.back.clone(),
             trial_bands: self.trial_bands.share(),
+            ellipsometry: Default::default(),
             spectra: Mutex::new(HashMap::new()),
             points: Mutex::new(HashMap::new()),
             cone_grids: Mutex::new(HashMap::new()),
@@ -335,7 +339,10 @@ impl Context {
     /// back-only design, lit from the exit medium, and the front coating otherwise. Every
     /// layer is listed, in the order the design lists them.
     pub(crate) fn scored_side(&self) -> ScoredSide<'_> {
-        let back = self.surface_mode == "back_only";
+        self.coating(self.surface_mode == "back_only")
+    }
+
+    pub(crate) fn coating(&self, back: bool) -> ScoredSide<'_> {
         let (incident, layers) = if back {
             (&self.exit, &self.back)
         } else {

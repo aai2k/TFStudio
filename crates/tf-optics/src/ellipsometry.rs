@@ -5,7 +5,7 @@
 //!
 //! Reflection ellipsometry measures the ratio of the p and s amplitude reflection
 //! coefficients, `rho = r_p / r_s = tan(Psi) exp(i Delta)` (Macleod, Thin-Film Optical
-//! Filters 5th ed., "Measurement of the Optical Properties": `epsilon = tan(psi)
+//! Filters 5th ed., Eq. 14.17, p. 554: `epsilon = tan(psi)
 //! exp[i(Delta +- pi)] = rho_p / rho_s`; Eq. 16.2, p. 609: `Delta = phi_p - phi_s +- 180
 //! degrees`, "completely consistent with the definition used in ellipsometry").
 //!
@@ -23,11 +23,11 @@
 //! pin its sign; a bare absorbing surface can.
 
 use crate::error::OpticsError;
+use crate::{COATING_BATCH_SAMPLES, with_coating_grid};
 use num_complex::Complex64;
-use std::borrow::Cow;
+use std::collections::{HashMap, hash_map::Entry};
 use tf_design::Design;
-use tf_materials::Material;
-use tmmcore::{Layer, Polarization, Stack, coefficients};
+use tmmcore::{EllipsometryOptions, GridValues};
 
 /// Which coating.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,58 +107,12 @@ impl DeltaConvention {
     }
 }
 
-/// The media and layers of one side of a design, each material resolved once.
-struct Side {
-    incident: Cow<'static, Material>,
-    substrate: Cow<'static, Material>,
-    layers: Vec<(Cow<'static, Material>, f64)>,
-}
-
-impl Side {
-    /// A material of the design that does not resolve is an error.
-    fn new(design: &Design, side: EllipsometrySide) -> Result<Side, OpticsError> {
-        let (listed, incident_id) = match side {
-            EllipsometrySide::Front => (
-                design.front_layers.iter().collect::<Vec<_>>(),
-                design.incident_medium(),
-            ),
-            EllipsometrySide::Back => (
-                design.back_layers.iter().rev().collect::<Vec<_>>(),
-                design.exit_medium(),
-            ),
-        };
-        let mut layers = Vec::new();
-        for layer in listed.into_iter().filter(|l| l.is_present()) {
-            let id = layer.material.as_deref().unwrap_or_default();
-            layers.push((design.material(id)?, layer.thickness_nm()));
+impl From<DeltaConvention> for tmmcore::DeltaConvention {
+    fn from(convention: DeltaConvention) -> Self {
+        match convention {
+            DeltaConvention::Reversed => Self::Reversed,
+            DeltaConvention::Azzam => Self::Azzam,
         }
-        Ok(Side {
-            incident: design.material(incident_id)?,
-            substrate: design.material(&design.substrate.material)?,
-            layers,
-        })
-    }
-
-    /// Psi and Delta at one wavelength and angle, with Delta as `Reversed` gives it.
-    fn angles_at(&self, wavelength_nm: f64, angle_deg: f64) -> Result<(f64, f64), OpticsError> {
-        let incident = self.incident.nk(wavelength_nm).complex();
-        let substrate = self.substrate.nk(wavelength_nm).complex();
-        let stack_layers: Vec<Layer> = self
-            .layers
-            .iter()
-            .map(|(material, thickness_nm)| Layer {
-                index: material.nk(wavelength_nm).complex(),
-                thickness_nm: *thickness_nm,
-            })
-            .collect();
-        let stack = Stack {
-            incident,
-            substrate,
-            layers: &stack_layers,
-        };
-        let r_s = coefficients(wavelength_nm, angle_deg, Polarization::S, &stack)?.reflection;
-        let r_p = coefficients(wavelength_nm, angle_deg, Polarization::P, &stack)?.reflection;
-        Ok(psi_delta(r_s, r_p))
     }
 }
 
@@ -183,17 +137,68 @@ pub fn angle_sweep(start_deg: f64, end_deg: f64, step_deg: f64) -> Vec<f64> {
     angles
 }
 
-fn collect(
-    points: impl Iterator<Item = Result<(f64, f64), OpticsError>>,
+fn sweep(
+    design: &Design,
+    side: EllipsometrySide,
+    wavelengths_nm: &[f64],
+    angle_deg: GridValues<'_, f64>,
     convention: DeltaConvention,
 ) -> Result<Ellipsometry, OpticsError> {
-    let (mut psi_deg, mut delta_deg) = (Vec::new(), Vec::new());
-    for point in points {
-        let (psi, delta) = point?;
-        psi_deg.push(psi);
-        delta_deg.push(convention.apply(delta));
+    let (listed, incident) = match side {
+        EllipsometrySide::Front => (&design.front_layers, design.incident_medium()),
+        EllipsometrySide::Back => (&design.back_layers, design.exit_medium()),
+    };
+    let substrate = design.substrate.material.as_str();
+    let mut layers: Vec<_> = listed
+        .iter()
+        .filter(|layer| layer.is_present())
+        .map(|layer| {
+            (
+                layer.material.as_deref().unwrap_or_default(),
+                layer.thickness_nm(),
+            )
+        })
+        .collect();
+    if side == EllipsometrySide::Back {
+        layers.reverse();
     }
-    Ok(Ellipsometry { psi_deg, delta_deg })
+    let mut materials = HashMap::new();
+    for id in layers
+        .iter()
+        .map(|&(id, _)| id)
+        .chain([incident, substrate])
+    {
+        if let Entry::Vacant(slot) = materials.entry(id) {
+            slot.insert(design.material(id)?);
+        }
+    }
+    let mut result = Ellipsometry {
+        psi_deg: Vec::with_capacity(wavelengths_nm.len()),
+        delta_deg: Vec::with_capacity(wavelengths_nm.len()),
+    };
+    let batch = (COATING_BATCH_SAMPLES / (layers.len() + 2)).max(1);
+    for wavelengths in wavelengths_nm.chunks(batch) {
+        let start = result.psi_deg.len();
+        let options = EllipsometryOptions {
+            angle_deg: match angle_deg {
+                GridValues::Samples(angles) => {
+                    GridValues::Samples(&angles[start..start + wavelengths.len()])
+                }
+                constant => constant,
+            },
+            delta_convention: convention.into(),
+        };
+        let band = with_coating_grid(
+            &materials[incident],
+            &materials[substrate],
+            layers.iter().map(|&(id, d)| (materials[id].as_ref(), d)),
+            wavelengths,
+            |stack| tmmcore::ellipsometry_spectrum(stack, wavelengths, options),
+        )?;
+        result.psi_deg.extend(band.psi_deg);
+        result.delta_deg.extend(band.delta_deg);
+    }
+    Ok(result)
 }
 
 /// Psi and Delta of one coating of `design` at each wavelength of `wavelengths_nm` and at
@@ -209,11 +214,11 @@ pub fn ellipsometry_spectrum(
     angle_deg: f64,
     convention: DeltaConvention,
 ) -> Result<Ellipsometry, OpticsError> {
-    let side = Side::new(design, side)?;
-    collect(
-        wavelengths_nm
-            .iter()
-            .map(|&wavelength| side.angles_at(wavelength, angle_deg)),
+    sweep(
+        design,
+        side,
+        wavelengths_nm,
+        GridValues::Constant(angle_deg),
         convention,
     )
 }
@@ -227,11 +232,11 @@ pub fn ellipsometry_angles(
     angles_deg: &[f64],
     convention: DeltaConvention,
 ) -> Result<Ellipsometry, OpticsError> {
-    let side = Side::new(design, side)?;
-    collect(
-        angles_deg
-            .iter()
-            .map(|&angle| side.angles_at(wavelength_nm, angle)),
+    sweep(
+        design,
+        side,
+        &vec![wavelength_nm; angles_deg.len()],
+        GridValues::Samples(angles_deg),
         convention,
     )
 }
@@ -468,6 +473,76 @@ mod tests {
         assert_ne!(front.psi_deg, bare_result.psi_deg);
         assert_ne!(back.psi_deg, front.psi_deg);
         assert_eq!(front.psi_deg.len(), 3);
+    }
+
+    #[test]
+    fn a_uniform_medium_has_no_ellipsometric_angles_at_oblique_incidence() {
+        let mut design = bare();
+        design.incident_medium = Some(design.substrate.material.clone());
+        design.front_layers = vec![
+            DesignLayer::new("builtin:BK7", 40.0),
+            DesignLayer::new("user:Absent", 0.0),
+        ];
+        design.back_layers = vec![DesignLayer::new("user:Unused", 50.0)];
+        let front = EllipsometrySide::Front;
+        let convention = DeltaConvention::Reversed;
+        let spectral =
+            ellipsometry_spectrum(&design, front, &[500.0, 550.0, 600.0], 70.0, convention);
+        let angular = ellipsometry_angles(&design, front, 550.0, &[45.0, 60.0, 70.0], convention);
+        for sweep in [spectral.unwrap(), angular.unwrap()] {
+            for channel in [sweep.psi_deg, sweep.delta_deg] {
+                assert_eq!(channel.len(), 3);
+                assert!(channel.iter().all(|value| value.is_nan()));
+            }
+        }
+    }
+
+    #[test]
+    fn angular_batches_keep_their_own_angles_across_the_boundary() {
+        let mut design = bare();
+        design.front_layers = vec![DesignLayer::new("builtin:Ag", 2.0); 62];
+        let mut angles = vec![50.0; COATING_BATCH_SAMPLES / 64];
+        angles.extend([61.0, 73.0]);
+        let run = |angles: &[f64]| {
+            ellipsometry_angles(
+                &design,
+                EllipsometrySide::Front,
+                550.0,
+                angles,
+                DeltaConvention::Azzam,
+            )
+            .unwrap()
+        };
+        let sweep = run(&angles);
+        let tail = run(&[61.0, 73.0]);
+        assert_eq!(&sweep.psi_deg[angles.len() - 2..], tail.psi_deg);
+        assert_eq!(&sweep.delta_deg[angles.len() - 2..], tail.delta_deg);
+    }
+
+    #[test]
+    fn a_bad_index_on_the_back_is_located_in_incident_order() {
+        let file = serde_json::json!({
+            "substrate": { "material": "builtin:BK7", "thickness": 1 },
+            "materials": { "user:Odd": { "formulaNum": 2, "coefficients": [4.0, 1.0] } }
+        });
+        let mut design = Design::from_json(&file.to_string()).unwrap();
+        design.back_layers = vec![
+            DesignLayer::new("user:Odd", 90.0),
+            DesignLayer::new("builtin:SiO2", 60.0),
+        ];
+        let result = ellipsometry_spectrum(
+            &design,
+            EllipsometrySide::Back,
+            &[2000.0, 500.0],
+            65.0,
+            DeltaConvention::Azzam,
+        );
+        assert!(matches!(
+            result,
+            Err(OpticsError::Kernel(tmmcore::TmmError::InvalidIndex(
+                tmmcore::Location::Layer(1)
+            )))
+        ));
     }
 
     #[test]

@@ -77,7 +77,9 @@ pub use error::OpticsError;
 pub use field::{
     DesignField, FIELD_SAMPLES_PER_LAYER, FieldLayer, FieldPolarization, FieldSide, design_field,
 };
-pub use grid::{wavelength_grid, wavelength_grid_up_to, wavenumber_grid};
+pub use grid::{
+    COATING_BATCH_SAMPLES, wavelength_grid, wavelength_grid_up_to, wavenumber_grid, with_coating_grid,
+};
 pub use jacobian::{Derivatives, PointStacks, ThicknessJacobian, thickness_jacobian_at};
 pub use material_dispersion::{
     SlabKnot, SlabPoint, SlabRefusal, SlabSpectrum, SlabValues, slab_point, slab_spectrum,

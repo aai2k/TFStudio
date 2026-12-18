@@ -14,7 +14,7 @@
 
 use crate::color_rows::{along, color_slopes, is_hue};
 use crate::context::{Context, SpectralPoints};
-use crate::ellipsometry_rows::ellipsometric_point;
+use crate::ellipsometry_rows::ellipsometric_slopes;
 use crate::error::{MeritError, RowError};
 use crate::evaluate::{Evaluation, constraint_range_indices, evaluate_in};
 use crate::extremum_slope::{ExtremumSlope, extremum_slope};
@@ -443,7 +443,7 @@ impl Builder<'_> {
         which: EllipsometricQuantity,
         scale: f64,
     ) -> Result<Option<Vec<f64>>, RowError> {
-        let Some((_, d)) = ellipsometric_point(self.context, op, which)? else {
+        let Some(d) = ellipsometric_slopes(self.context, op, which)? else {
             return Ok(None);
         };
         let k = scale / operand_scale(op);
