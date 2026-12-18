@@ -22,7 +22,7 @@ async function loadStep(path: string) {
 async function environment({ surround, quality }: ReturnType<typeof renderOptions>['settings']) {
     if (surround === 'dark') return;
     const file = join(__dirname, `${surround}-${quality}.rgb9e5`);
-    return decodeEnvironment(gunzipSync(await readFile(file)), quality);
+    return decodeEnvironment(gunzipSync(await readFile(file)), quality, surround);
 }
 
 function reply(value: unknown) {

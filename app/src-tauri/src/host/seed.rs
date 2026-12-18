@@ -14,6 +14,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 mod mirror;
+#[cfg(test)]
+#[path = "../../build/compression.rs"]
+mod compression;
 pub use mirror::seed_rii_mirror;
 pub(super) use mirror::{publish_directory, staging_directory};
 
@@ -60,11 +63,19 @@ impl Seed {
         }
     }
 
-    /// The bytes of the file `name` (with `/` between folders).
-    fn read(&self, name: &str) -> Option<Cow<'_, [u8]>> {
+    /// Embedded files are individual Zstd frames. Folder overrides are plain files.
+    fn stored(&self, name: &str) -> Option<Cow<'_, [u8]>> {
         match self {
             Self::Folder(dir) => std::fs::read(dir.join(name)).ok().map(Cow::Owned),
             Self::Embedded(archive) => archive.get(name).map(Cow::Borrowed),
+        }
+    }
+
+    fn read(&self, name: &str) -> io::Result<Vec<u8>> {
+        let bytes = self.stored(name).ok_or_else(|| io::Error::other(format!("Missing seed file {name}")))?;
+        match self {
+            Self::Folder(_) => Ok(bytes.into_owned()),
+            Self::Embedded(_) => zstd::decode_all(bytes.as_ref()),
         }
     }
 }
@@ -133,7 +144,7 @@ fn seed_source(seed: &Seed, materials: &Path, sub: &str) -> io::Result<bool> {
     let mut ids = if sub == "library" && !names.is_empty() { library_ids(&to)? } else { HashSet::new() };
     for name in names {
         let target = to.join(&name);
-        let bytes = seed.read(&format!("{sub}/{name}")).ok_or_else(|| io::Error::other("Missing seed catalog"))?;
+        let bytes = seed.read(&format!("{sub}/{name}"))?;
         if sub == "library" && catalog_id(&bytes).is_some_and(|id| !ids.insert(id)) {
             continue;
         }
@@ -223,7 +234,13 @@ mod tests {
 
     /// The seed as the exe holds it.
     fn packed(mirror_date: &str) -> Seed {
-        let blob: &'static [u8] = Box::leak(pack(&seed_files(mirror_date)).into_boxed_slice());
+        let mut files = seed_files(mirror_date);
+        compression::compress_materials(&mut files);
+        embedded(&files)
+    }
+
+    fn embedded(files: &[(String, Vec<u8>)]) -> Seed {
+        let blob: &'static [u8] = Box::leak(pack(files).into_boxed_slice());
         Seed::Embedded(Archive::parse(blob).unwrap())
     }
 
@@ -234,13 +251,38 @@ mod tests {
             let materials = root.join(format!("Materials-{label}"));
             seed_catalogs(&seed, &materials);
             seed_rii_mirror(&seed, &materials).unwrap();
-            assert!(materials.join("agf/schott.AGF").is_file(), "{label}");
-            assert!(materials.join("library/coatings.catalog.json").is_file(), "{label}");
+            assert_eq!(fs::read(materials.join("agf/schott.AGF")).unwrap(), b"CC Schott", "{label}");
+            let library = fs::read(materials.join("library/coatings.catalog.json")).unwrap();
+            assert_eq!(library, br#"{"id":"library_coatings","materials":{}}"#, "{label}");
             assert_eq!(std::fs::read_to_string(materials.join(".seed-version")).unwrap(), SEED_VERSION);
-            assert!(materials.join("refractiveindex-db/catalog-nk.yml").is_file(), "{label}");
-            assert!(materials.join("refractiveindex-db/data/main/Ag/nk/J.yml").is_file(), "{label}");
+            let mirror = materials.join("refractiveindex-db");
+            assert_eq!(fs::read(mirror.join("catalog-nk.yml")).unwrap(), b"- SHELF: main", "{label}");
+            assert_eq!(fs::read(mirror.join("data/main/Ag/nk/J.yml")).unwrap(), b"DATA: []", "{label}");
+            assert_eq!(fs::read(mirror.join("manifest.json")).unwrap(), br#"{"lastUpdated":"2026-05-01"}"#);
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn damaged_frames_are_rejected_on_install_and_skipped_for_existing_files() {
+        let root = scratch("damaged");
+        let mut files = seed_files("2026-05-01");
+        compression::compress_materials(&mut files);
+        for (_, bytes) in &mut files {
+            *bytes.last_mut().unwrap() ^= 1;
+        }
+        let broken = embedded(&files);
+        assert!(seed_source(&broken, &root, "library").is_err());
+        assert!(seed_rii_mirror(&broken, &root).is_err());
+        assert!(!root.join("library/coatings.catalog.json").exists());
+        assert!(!root.join("refractiveindex-db").exists());
+
+        let intact = packed("2026-05-01");
+        seed_catalogs(&intact, &root);
+        seed_rii_mirror(&intact, &root).unwrap();
+        assert!(seed_source(&broken, &root, "library").unwrap());
+        seed_rii_mirror(&broken, &root).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

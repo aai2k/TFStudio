@@ -52,39 +52,16 @@ impl Assets {
                 "The build is missing the JavaScript runtime. Stage Node before building TFStudio.",
             )
         })?;
-        if let Some(zip) = archive.get("node.zip") {
-            let mut zip = zip::ZipArchive::new(io::Cursor::new(zip))?;
-            let name = zip
-                .file_names()
-                .filter_map(Result::ok)
-                .find(|name| name.ends_with("/node.exe"))
-                .ok_or_else(|| io::Error::other("The archived Node executable is missing"))?
-                .into_owned();
-            let executable = self.0.join("node.exe");
-            let license = name.replace("/node.exe", "/LICENSE");
-            io::copy(
-                &mut zip.by_name(&name)?,
-                &mut fs::File::create(&executable)?,
-            )?;
-            io::copy(
-                &mut zip.by_name(&license)?,
-                &mut fs::File::create(self.0.join("LICENSE.node"))?,
-            )?;
-            return Ok(executable);
+        let executable = self.0.join(if cfg!(windows) { "node.exe" } else { "node" });
+        for (name, path) in [
+            ("node", executable.clone()),
+            ("LICENSE", self.0.join("LICENSE.node")),
+        ] {
+            let bytes = archive
+                .get(name)
+                .ok_or_else(|| io::Error::other(format!("Missing Node runtime file {name}")))?;
+            zstd::stream::copy_decode(bytes, fs::File::create(path)?)?;
         }
-        let executable = self.0.join("node");
-        fs::write(
-            &executable,
-            archive
-                .get("node")
-                .ok_or_else(|| io::Error::other("Node is missing"))?,
-        )?;
-        fs::write(
-            self.0.join("LICENSE.node"),
-            archive
-                .get("LICENSE")
-                .ok_or_else(|| io::Error::other("Node license is missing"))?,
-        )?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

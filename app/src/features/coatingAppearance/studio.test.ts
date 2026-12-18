@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { basename, join } from 'node:path';
@@ -10,10 +11,30 @@ import { defaultRoomColors } from './roomSurround';
 const studio = { surround: 'studio', roomColors: defaultRoomColors, sampleTiltDeg: 0, lampAzimuthDeg: 0, lampElevationDeg: 0,
   lampSizeDeg: 20, lampIntensity: 0 } as const;
 
+// SHA-256 of every decoded RGB9_E5 texel before the archives were repacked.
+const originals = {
+  room: {
+    draft: '4bb590ba13a144fc8012ec57c2dc0f8f13e61097f48abb152935c2966a2b732c',
+    balanced: '889e4a4811c19a69075ab328457679c2d8677f7f09426b9d8ecc087fc6353536',
+    high: '6e4dfb18050f31f6348df782cc426f72a69b262a49ec23cb3a615df85d28f29a',
+  },
+  studio: {
+    draft: '798754bd81faa920587d3b2a9086dadfaca1a9f102cf7576265516b03baafabe',
+    balanced: 'c5e639498ca5b366c7c0323667067667c22bb3ce0a232f41e3f2de5942b41f30',
+    high: '171339806bfa85a647798e74f90dd4afbbe2ee0b74ff6e96ec4b6cad04495ab4',
+  },
+  softbox: {
+    draft: 'f1812f274bdbe3598591e60b8c795a4b7c83375a86c8263d0c0817afeedf0fa0',
+    balanced: '6ab9565975da7f7ce7d0d68cb1529626a6784ae94897424eb77815ebfaf690bb',
+    high: '8252d3f7ce3ad3aec5b05a22150014dd9cdce82e25313fb30cadad2c715d8089',
+  },
+};
+
 describe('studio enclosure', () => {
   it.each(['draft', 'balanced', 'high'] as const)('has one softbox brightness at each pole in %s', quality => {
     const bytes = readFileSync(join(import.meta.dirname, 'environments', `softbox-${quality}.rgb9e5`));
-    const map = decodeEnvironment(gunzipSync(bytes), quality);
+    const map = decodeEnvironment(gunzipSync(bytes), quality, 'softbox');
+    expect(createHash('sha256').update(map.data).digest('hex')).toBe(originals.softbox[quality]);
     for (const v of [0, 1]) {
       const levels = Array.from({ length: 64 }, (_, i) => sampleRadianceMap(map, i / 64, v)[1]);
       // One quantization step near the upper fill in RGB9_E5.
@@ -31,6 +52,7 @@ describe('studio enclosure', () => {
         for (const [quality, width] of [['draft', 512], ['balanced', 1024], ['high', 4096]] as const) {
           const map = await loadAppearanceEnvironment(surround, quality);
           expect([map.width, map.height]).toEqual([width, width / 2]);
+          expect(createHash('sha256').update(map.data).digest('hex')).toBe(originals[surround][quality]);
           let min = Infinity, max = 0;
           for (let y = .005; y < 1; y += .01) {
             for (let x = .005; x < 1; x += .01) {

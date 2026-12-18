@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { satteri } from '@astrojs/markdown-satteri';
 import katex from 'katex';
+import { offlineScreenshots } from './offline-screenshots.mjs';
 
 // Formulas are written in LaTeX, $...$ inline and $$...$$ on their own lines,
 // and rendered to HTML by KaTeX at build time. A formula KaTeX cannot parse
@@ -28,6 +29,8 @@ export default defineConfig({
     processor: satteri({ features: { math: true }, mdastPlugins: [katexMath] }),
   },
   integrations: [
+    // Rewrite the desktop copy before Starlight indexes image URLs for Pagefind.
+    process.env.TAURI_ENV_PLATFORM && offlineScreenshots,
     starlight({
       title: 'TFStudio Docs',
       description: 'Optical thin-film coating design — reference manual',

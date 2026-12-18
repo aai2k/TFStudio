@@ -1,6 +1,5 @@
-//! The bundled materials as one blob inside the exe: the files of the seed folder (`agf/`,
-//! `library/`, `rii-db.zip` and its manifest) written one after another by the build script and
-//! read back, without copying, when the app seeds the Materials folder.
+//! Embedded files with a name index that can be read without copying any payload.
+//! The caller chooses whether to compress individual files before packing them.
 //!
 //! This file is also compiled into `build.rs`, which only packs, so it names nothing of the crate.
 //!

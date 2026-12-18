@@ -83,17 +83,39 @@ def softbox_studio():
     return np.stack([backdrop * tint + lights for tint in (.82, .96, 1.24)], axis=-1)
 
 
+def encode_rows(pixels, preset):
+    """Rearrange the existing RGB9_E5 bits before gzip. See environmentMaps.ts."""
+    if np.any(pixels & ((3 << 18) | (3 << 9) | 3)):
+        raise ValueError('Expected seven significant bits per mantissa')
+    red, green, blue = [((pixels >> shift) & 127).astype(np.uint8) for shift in (2, 11, 20)]
+    exponent = (pixels >> 27).astype(np.uint8)
+    if preset == 'studio':
+        if np.any(red != green) or np.any(blue != green) or np.any((exponent > 0) & (green < 64)):
+            raise ValueError('Studio must contain normalized grayscale texels')
+        # A normalized mantissa spans 64..127, so adjacent exponents meet without a gap.
+        level = (exponent.astype(np.uint16) << 6) + green
+        level[:, 1:] -= level[:, :-1]
+        # Zigzag the signed differences so the upper byte is usually zero.
+        code = (level << 1) ^ -(level >> 15)
+        return code.astype(np.uint8).tobytes() + (code >> 8).astype(np.uint8).tobytes()
+
+    # Store color differences relative to green, then horizontal deltas modulo 256.
+    # Exponents change rarely, so group them at the end of each scanline.
+    color = np.stack((red - green, green, blue - green), axis=-1)
+    color[:, 1:] -= color[:, :-1]
+    exponent[:, 1:] -= exponent[:, :-1]
+    return np.concatenate((color.reshape(len(pixels), -1), exponent), axis=1).tobytes()
+
+
 def pack(preset, image):
     height, width, _ = image.shape
     for level, block in LEVELS.items():
         # Filter radiance before encoding so direct lights survive the smaller maps.
         level_image = image.reshape(height // block, block, width // block, block, 3).mean(axis=(1, 3))
-        pixels = rgb9e5(level_image)
-        # Store horizontal differences modulo 2**32 to improve gzip compression.
-        pixels[:, 1:] -= pixels[:, :-1]
+        data = encode_rows(rgb9e5(level_image), preset)
         # A custom extension lets the reader handle gzip independently of HTTP headers.
         destination = OUTPUT / f'{preset}-{level}.rgb9e5'
-        destination.write_bytes(gzip.compress(pixels.tobytes(), compresslevel=9, mtime=0))
+        destination.write_bytes(gzip.compress(data, compresslevel=9, mtime=0))
         print(f'{destination.name} {level_image.shape[1]}x{level_image.shape[0]} {destination.stat().st_size:,} bytes')
 
 

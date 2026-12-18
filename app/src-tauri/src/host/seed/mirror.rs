@@ -21,20 +21,41 @@ pub(in crate::host) fn staging_directory(materials: &Path) -> io::Result<PathBuf
     }
 }
 
+fn extract(mut entry: zip::read::ZipFile<'_, impl io::Read>, staging: &Path) -> io::Result<()> {
+    if entry.is_dir() {
+        return Ok(());
+    }
+    let relative = entry
+        .enclosed_name()
+        .filter(|p| p.components().all(|c| matches!(c, Component::Normal(_))))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid path in the bundled mirror",
+            )
+        })?;
+    let target = staging.join(relative);
+    fs::create_dir_all(target.parent().unwrap_or(staging))?;
+    io::copy(&mut entry, &mut fs::File::create_new(target)?)?;
+    Ok(())
+}
+
 fn unpack(seed: &Seed, bytes: &[u8], staging: &Path) -> io::Result<()> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
-    for index in 0..archive.len() {
-        let mut entry = archive.by_index(index)?;
-        if entry.is_dir() {
-            continue;
+    match seed {
+        Seed::Folder(_) => {
+            let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
+            for index in 0..archive.len() {
+                extract(archive.by_index(index)?, staging)?;
+            }
         }
-        let relative = entry
-            .enclosed_name()
-            .filter(|p| p.components().all(|c| matches!(c, Component::Normal(_))))
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid path in the bundled mirror"))?;
-        let target = staging.join(relative);
-        fs::create_dir_all(target.parent().unwrap_or(staging))?;
-        io::copy(&mut entry, &mut fs::File::create_new(target)?)?;
+        Seed::Embedded(_) => {
+            let mut stream = zstd::Decoder::with_buffer(bytes)?;
+            while let Some(entry) = zip::read::read_zipfile_from_stream(&mut stream)? {
+                extract(entry, staging)?;
+            }
+            // Read past the central directory to verify the frame checksum before publishing.
+            io::copy(&mut stream, &mut io::sink())?;
+        }
     }
     if !staging.join("catalog-nk.yml").is_file() {
         return Err(io::Error::new(
@@ -44,9 +65,7 @@ fn unpack(seed: &Seed, bytes: &[u8], staging: &Path) -> io::Result<()> {
     }
     let manifest = staging.join("manifest.json");
     if !manifest.is_file() {
-        let bytes = seed
-            .read("rii-db.manifest.json")
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "The bundled mirror has no manifest"))?;
+        let bytes = seed.read("rii-db.manifest.json")?;
         fs::write(manifest, bytes)?;
     }
     Ok(())
@@ -99,7 +118,7 @@ pub fn seed_rii_mirror(seed: &Seed, materials: &Path) -> Result<(), String> {
         Err(err) if err.kind() == io::ErrorKind::NotFound => (),
         Err(err) => return Err(err.to_string()),
     }
-    let Some(bytes) = seed.read("rii-db.zip") else {
+    let Some(bytes) = seed.stored("rii-db.zip") else {
         return Ok(());
     };
     plain_directory(materials).map_err(|err| err.to_string())?;

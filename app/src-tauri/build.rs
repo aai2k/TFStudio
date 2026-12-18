@@ -1,7 +1,7 @@
 //! Builds the Tauri app and packs the bundled materials into it.
 //!
 //! The materials the app writes into the Materials folder on its first run (`agf/`, `library/`,
-//! `rii-db.zip` and its manifest, 23 MB) are read from a seed folder at build time and embedded
+//! `rii-db.zip` and its manifest) are compressed separately at build time and embedded
 //! in the exe, so that one file can be copied to a PC without the repository. A normal build
 //! prepares the pinned seed in the build cache. Packaging can supply the same seed as an artifact
 //! through `TFSTUDIO_SEED_DIR`.
@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 
 #[path = "src/host/seed_archive.rs"]
 mod seed_archive;
+#[path = "build/compression.rs"]
+mod compression;
 #[path = "build/node_archive.rs"]
 mod node_archive;
 
@@ -82,7 +84,10 @@ fn embed_script_runtime() {
     let os = std::env::var("CARGO_CFG_TARGET_OS").expect("Cargo target OS");
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").expect("Cargo target architecture");
     let node = root.join("staged").join(format!("{os}-{arch}"));
-    let files = staged_node_files(&node, os == "windows");
+    let mut files = staged_node_files(&node, os == "windows");
+    for (_, bytes) in &mut files {
+        *bytes = compression::compress(bytes);
+    }
     let staged = if files.is_empty() {
         Vec::new()
     } else {
@@ -104,7 +109,7 @@ fn staged_node_files(dir: &Path, windows: bool) -> Vec<(String, Vec<u8>)> {
         }
         return Vec::new();
     }
-    names
+    let mut files: Vec<_> = names
         .iter()
         .map(|&name| {
             let path = dir.join(name);
@@ -120,10 +125,14 @@ fn staged_node_files(dir: &Path, windows: bool) -> Vec<(String, Vec<u8>)> {
                     path.display()
                 )
             });
-            let bytes = if windows { node_archive::trim(&bytes) } else { bytes };
             (name.to_owned(), bytes)
         })
-        .collect()
+        .collect();
+    if windows {
+        let (_, zip) = files.pop().expect("Windows Node ZIP");
+        return node_archive::windows_files(&zip);
+    }
+    files
 }
 
 fn seed_dir() -> PathBuf {
@@ -202,6 +211,7 @@ fn embed_seed() {
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut files = Vec::new();
     read_tree(&dir, "", &mut files);
+    compression::compress_materials(&mut files);
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo")).join("materials-seed.bin");
     std::fs::write(&out, seed_archive::pack(&files)).expect("the seed blob can be written");
 }

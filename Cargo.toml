@@ -49,3 +49,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Cargo normally builds the host-side C encoder without optimization. Packing
+# the offline database and runtime at level 19 then takes several extra minutes.
+[profile.release.package.zstd-sys]
+opt-level = 3

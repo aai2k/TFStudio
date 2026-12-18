@@ -17,6 +17,7 @@ webview-scripts = []
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+zstd = { version = "0.13", default-features = false }
 
 [dependencies]
 num-complex.workspace = true
@@ -56,6 +57,7 @@ base64 = "0.23"
 trash = "5"
 ureq = "3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+zstd = { version = "0.13", default-features = false }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hex = "0.4"
 ring = "0.17"

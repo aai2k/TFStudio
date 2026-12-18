@@ -1,5 +1,6 @@
 import type { Vec3 } from './rays.js';
 import type { AppearanceQuality } from './renderer.js';
+import type { Surround } from './studio.js';
 
 /** Linear RGB9_E5 texels, ordered from the top of the equirectangular image. */
 export interface RadianceMap {
@@ -33,10 +34,44 @@ export function sampleRadianceMap({ width, height, data }: RadianceMap, u: numbe
   return [a[0] + b[0] + c[0] + d[0], a[1] + b[1] + c[1] + d[1], a[2] + b[2] + c[2] + d[2]];
 }
 
-function restoreRows(pixels: Uint32Array, width: number) {
-  // The files store differences between adjacent pixels within each row.
-  for (let row = 0; row < pixels.length; row += width)
-    for (let i = row + 1; i < row + width; i++) pixels[i] = pixels[i]! + pixels[i - 1]!;
+// Inverse of encode_rows in tools/pack_appearance_environments.py.
+function restoreStudio(bytes: Uint8Array, width: number) {
+  const pixels = new Uint32Array(bytes.length / 2);
+  for (let row = 0; row < pixels.length; row += width) {
+    let level = 0;
+    for (let i = row; i < row + width; i++) {
+      const code = bytes[i]! | (bytes[i + pixels.length]! << 8);
+      level += (code >> 1) ^ -(code & 1);
+      // Each exponent adds 64 levels. Exponent zero also holds subnormal values.
+      const exponent = Math.max(0, (level >> 6) - 1);
+      const value = level - (exponent << 6);
+      pixels[i] = (exponent << 27) | (value << 20) | (value << 11) | (value << 2);
+    }
+  }
+  return pixels;
+}
+
+function restoreColor(bytes: Uint8Array, width: number) {
+  // Only copy one scanline so the 4K map can expand in place.
+  const pixels = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+  const row = new Uint8Array(width * 4);
+  for (let start = 0; start < pixels.length; start += width) {
+    row.set(bytes.subarray(start * 4, start * 4 + row.length));
+    let redGreen = 0, green = 0, blueGreen = 0, exponent = 0;
+    for (let x = 0; x < width; x++) {
+      redGreen += row[3 * x]!;
+      green += row[3 * x + 1]!;
+      blueGreen += row[3 * x + 2]!;
+      exponent += row[3 * width + x]!;
+      pixels[start + x] = (exponent << 27) | (((blueGreen + green) & 127) << 20)
+        | ((green & 127) << 11) | (((redGreen + green) & 127) << 2);
+    }
+  }
+  return pixels;
+}
+
+function byteCount(surround: Surround, width: number, height: number) {
+  return width * height * (surround === 'studio' ? 2 : 4);
 }
 
 export async function loadAppearanceEnvironment(surround: BuiltInPanorama, quality: AppearanceQuality,
@@ -46,7 +81,7 @@ export async function loadAppearanceEnvironment(surround: BuiltInPanorama, quali
   const response = await fetch(url, { signal });
   if (!response.ok || !response.body) throw new Error('Could not read the environment asset.');
   const width = widths[quality], height = width / 2;
-  const bytes = new Uint8Array(4 * width * height);
+  const bytes = new Uint8Array(byteCount(surround, width, height));
   const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
   let offset = 0;
   try {
@@ -55,13 +90,12 @@ export async function loadAppearanceEnvironment(surround: BuiltInPanorama, quali
       offset += chunk.value.length;
     }
   } finally { await reader.cancel(); }
-  return decodeEnvironment(bytes.subarray(0, offset), quality);
+  return decodeEnvironment(bytes.subarray(0, offset), quality, surround);
 }
 
-export function decodeEnvironment(bytes: Uint8Array, quality: AppearanceQuality): RadianceMap {
+export function decodeEnvironment(bytes: Uint8Array, quality: AppearanceQuality, surround: Surround): RadianceMap {
   const width = widths[quality], height = width / 2;
-  if (bytes.length !== width * height * 4) throw new Error('Environment asset size does not match its resolution.');
-  const data = new Uint32Array(bytes.buffer, bytes.byteOffset, width * height);
-  restoreRows(data, width);
+  if (bytes.length !== byteCount(surround, width, height)) throw new Error('Environment asset size does not match its resolution.');
+  const data = surround === 'studio' ? restoreStudio(bytes, width) : restoreColor(bytes, width);
   return { width, height, data };
 }
