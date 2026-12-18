@@ -20,6 +20,7 @@ use tf_optics::{
 use tmmcore::{Stack, thickness_hessian};
 
 mod band;
+mod trials;
 
 /// Step of the central difference of the group index, as a fraction of the wavelength.
 const DN_DLAMBDA_REL_STEP: f64 = 1e-3;
@@ -46,6 +47,7 @@ pub struct Context {
     exit: Held,
     front: Vec<Layer>,
     back: Vec<Layer>,
+    trial_bands: trials::TrialBands,
     spectra: Mutex<HashMap<SpectrumKey, Arc<Spectrum>>>,
     points: Mutex<HashMap<PointKey, Arc<PolarizedPoint>>>,
     cone_grids: Mutex<HashMap<ConeReadKey, ConeRays>>,
@@ -218,6 +220,7 @@ impl Context {
             surface_mode,
             full_system,
             design,
+            trial_bands: Default::default(),
             spectra: Mutex::new(HashMap::new()),
             points: Mutex::new(HashMap::new()),
             cone_grids: Mutex::new(HashMap::new()),
@@ -271,6 +274,7 @@ impl Context {
             exit: self.exit.clone(),
             front: self.front.clone(),
             back: self.back.clone(),
+            trial_bands: self.trial_bands.share(),
             spectra: Mutex::new(HashMap::new()),
             points: Mutex::new(HashMap::new()),
             cone_grids: Mutex::new(HashMap::new()),

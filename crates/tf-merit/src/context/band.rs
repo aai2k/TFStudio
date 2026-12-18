@@ -7,7 +7,7 @@ use tmmcore::{GridLayer, GridStack};
 impl ScoredSide<'_> {
     /// Sample each material once per band. Reusing the resolved materials avoids rebuilding
     /// the interpolators of tabulated films for each row.
-    fn grid(self, wavelengths_nm: &[f64]) -> GridStack {
+    pub(super) fn grid(self, wavelengths_nm: &[f64]) -> GridStack {
         let mut rows = HashMap::new();
         let mut index = |m: &Material| {
             rows.entry(m as *const Material)
@@ -42,6 +42,9 @@ impl Context {
     ) -> Result<Spectrum, OpticsError> {
         if self.is_full_system() {
             return spectrum(&self.design, wavelengths_nm, aoi_deg, self.mode);
+        }
+        if let Some(result) = self.trial_spectrum(wavelengths_nm, aoi_deg)? {
+            return Ok(result);
         }
         let grid = self.scored_side().grid(wavelengths_nm);
         Ok(tmmcore::spectrum(wavelengths_nm, &[aoi_deg], &grid)?)
