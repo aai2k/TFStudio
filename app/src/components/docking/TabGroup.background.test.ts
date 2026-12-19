@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createElement as h, useEffect, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
@@ -122,6 +122,31 @@ it('keeps the title active while any of its calculation sources are still runnin
     expect(screen.getByTitle(`${gd.title} · ${en.windowChrome.workingPercent(65)}`)).toBeVisible();
     view.rerender(draw(null));
     expect(screen.getByTitle(`${gd.title} · ${en.windowChrome.working}`)).toBeVisible();
+});
+
+it('prevents text selection in All windows while allowing tab switching and closing', () => {
+    const node = makeGroup([gd, editor]);
+    const onTabClick = vi.fn();
+    const onTabClose = vi.fn();
+    const props = {
+        c: getPalette('Light'), t: en, locale: 'en', dragActive: false,
+        onTabClick, onTabClose, onTabDragStart: vi.fn(),
+        runsInBackground: () => false, renderContent: () => null,
+    };
+    const view = render(h(TabGroup, { ...props, node: makeGroup([gd]) }));
+    const bar = view.container.querySelector('.tabstrip-noscrollbar')!;
+    Object.defineProperty(bar, 'scrollWidth', { value: 400 });
+    view.rerender(h(TabGroup, { ...props, node }));
+    fireEvent.click(screen.getByTitle(en.docking.allTabs));
+    const menu = screen.getByRole('group', { name: en.docking.allTabs });
+    expect(menu).toHaveStyle({ userSelect: 'none' });
+
+    fireEvent.click(within(menu).getAllByTitle(en.docking.close)[0]!);
+    expect(onTabClose).toHaveBeenCalledWith(gd.id);
+    expect(onTabClick).not.toHaveBeenCalled();
+    fireEvent.click(within(menu).getByText(editor.title));
+    expect(onTabClick).toHaveBeenCalledWith(node.id, 1);
+    expect(menu).not.toBeInTheDocument();
 });
 
 it('keeps progress visible in the overflow menu until the tabs fit again', () => {

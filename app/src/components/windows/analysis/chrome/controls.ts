@@ -320,6 +320,7 @@ function menuList({ label, items, position, dropRef, pick }: { label: string; it
         ref: dropRef, role: 'menu', 'aria-label': label, className: 'tf-menu',
         style: {
             position: 'fixed', zIndex: 9999,
+            userSelect: 'none', WebkitUserSelect: 'none',
             ...(position.top != null ? { top: position.top } : { bottom: position.bottom }),
             left: position.left, width: position.width, maxHeight: position.maxH, overflowY: 'auto',
         },

@@ -30,6 +30,7 @@ it.each(['front', 'back'] as const)('saves the %s coating from the Design Editor
     const dialog = en.coatingLibrary.saveDialog;
     fireEvent.click(screen.getByRole('button', { name: side === 'front' ? frontCoating : backCoating }));
     fireEvent.click(screen.getByRole('button', { name: tools.label }));
+    expect(screen.getByRole('menu', { name: tools.label }).style.userSelect).toBe('none');
     fireEvent.click(screen.getByRole('menuitem', { name: tools.saveToLibrary }));
 
     fireEvent.click(screen.getByRole('button', { name: dialog.save }));

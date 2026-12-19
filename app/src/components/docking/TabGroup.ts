@@ -81,6 +81,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
   const ovBtnRef  = useRef<HTMLButtonElement | null>(null);
 
   const dk = (t && t.docking) || {};
+  const allTabs = dk.allTabs || 'All windows';
   // Localized tab label resolved live from the toolId, so persisted layouts
   // (which baked the English title in at creation) re-localize on language switch.
   const titleFor = (tab: Tab) => (t && t.windowTitles && t.windowTitles[tab.toolId]) || tab.title;
@@ -238,7 +239,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
       overflowing && h('div', { style: { position: 'relative', flexShrink: 0, display: 'flex', alignItems: 'stretch' } },
         h('button', {
           ref: ovBtnRef,
-          title: dk.allTabs || 'All windows',
+          title: allTabs,
           onClick: toggleMenu,
           style: {
             display: 'flex', alignItems: 'center', gap: 3,
@@ -259,10 +260,12 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
           style: { position: 'fixed', inset: 0, zIndex: 9998 }
         }),
         menuOpen && menuPos && h('div', {
+          role: 'group', 'aria-label': allTabs,
           onClick: (e) => e.stopPropagation(),
           style: {
             position: 'fixed', top: menuPos.top, right: menuPos.right, zIndex: 9999,
             minWidth: 200, maxWidth: 320, maxHeight: 360, overflowY: 'auto',
+            userSelect: 'none', WebkitUserSelect: 'none',
             background: c.panel, border: `1px solid ${c.border}`, borderRadius: 4,
             boxShadow: '0 4px 16px rgba(0,0,0,0.35)', padding: '4px 0'
           }
