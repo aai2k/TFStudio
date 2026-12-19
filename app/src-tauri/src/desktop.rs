@@ -133,6 +133,7 @@ pub fn run() {
             script_console::files::script_console_save,
             script_console::files::script_console_choose_python,
             commands::app_info::app_info,
+            commands::panorama::appearance_panorama,
             main_window::host_window_ready,
             main_window::host_set_window_background,
             commands::host::host_analysis_evaluate,

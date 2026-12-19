@@ -12,9 +12,13 @@ name = "tf_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
+flate2 = "1"
 tauri-build = { version = "2", features = [] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 zstd = { version = "0.13", default-features = false }
+
+[dev-dependencies]
+flate2 = "1"
 
 [dependencies]
 num-complex.workspace = true

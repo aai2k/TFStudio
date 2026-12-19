@@ -8,17 +8,42 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use std::convert::Infallible;
-use std::io::{Cursor, Read};
 use std::net::{Ipv4Addr, TcpListener};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tokio::net::TcpListener as AsyncListener;
-use zip::ZipArchive;
 
-const BUNDLED_MANUAL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/manual.zip"));
+const BUNDLED_MANUAL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/manual.bin"));
 const ONLINE_MANUAL: &str = "https://docs.tfstudio.xyz";
 
-type Archive = ZipArchive<Cursor<&'static [u8]>>;
 type Reply = Response<Full<Bytes>>;
+
+struct Archive {
+    files: super::seed_archive::Archive<'static>,
+    home: Bytes,
+}
+
+impl Archive {
+    fn open(bytes: &'static [u8]) -> Option<Self> {
+        let files = super::seed_archive::Archive::parse(bytes)?;
+        let home = Bytes::from(zstd::decode_all(files.get("index.html")?).ok()?);
+        Some(Self { files, home })
+    }
+
+    fn decode(&self, name: &str, frame: &[u8], size: usize) -> std::io::Result<Bytes> {
+        if name == "index.html" {
+            return Ok(self.home.clone());
+        }
+        // Only the home page is kept in memory as the other pages' dictionary.
+        let dictionary = if name.ends_with(".html") {
+            self.home.as_ref()
+        } else {
+            &[]
+        };
+        zstd::bulk::Decompressor::with_dictionary(dictionary)?
+            .decompress(frame, size)
+            .map(Bytes::from)
+    }
+}
 
 #[derive(Default)]
 pub struct Manual(Mutex<Option<Server>>);
@@ -30,11 +55,11 @@ impl Manual {
         if server.is_none() {
             *server = Server::start(BUNDLED_MANUAL);
         }
-        match server.as_mut() {
+        match server.as_ref() {
             Some(server) => format!(
                 "http://{}{}",
                 server.authority,
-                local_route(&mut server.archive, &route)
+                local_route(&server.archive, &route)
             ),
             None => format!("{ONLINE_MANUAL}{route}"),
         }
@@ -56,22 +81,23 @@ fn help_route(anchor: &str, locale: &str) -> String {
     }
 }
 
-fn local_route<'a>(archive: &mut Archive, route: &'a str) -> &'a str {
-    let has_page = |archive: &mut Archive, route: &str| {
+fn local_route<'a>(archive: &Archive, route: &'a str) -> &'a str {
+    let has_page = |route: &str| {
         archive
-            .by_name(&format!("{}index.html", route.trim_start_matches('/')))
-            .is_ok()
+            .files
+            .get(&format!("{}index.html", route.trim_start_matches('/')))
+            .is_some()
     };
-    if has_page(archive, route) {
+    if has_page(route) {
         return route;
     }
     if let Some(english) = route
         .strip_prefix("/zh")
-        .filter(|english| has_page(archive, english))
+        .filter(|english| has_page(english))
     {
         return english;
     }
-    if route.starts_with("/zh/") && has_page(archive, "/zh/") {
+    if route.starts_with("/zh/") && has_page("/zh/") {
         "/zh/"
     } else {
         "/"
@@ -80,13 +106,13 @@ fn local_route<'a>(archive: &mut Archive, route: &'a str) -> &'a str {
 
 struct Server {
     authority: String,
-    archive: Archive,
+    archive: Arc<Archive>,
     accept: tauri::async_runtime::JoinHandle<()>,
 }
 
 impl Server {
     fn start(bytes: &'static [u8]) -> Option<Self> {
-        let archive = ZipArchive::new(Cursor::new(bytes)).ok()?;
+        let archive = Arc::new(Archive::open(bytes)?);
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
         let authority = listener.local_addr().ok()?.to_string();
         listener.set_nonblocking(true).ok()?;
@@ -106,7 +132,7 @@ impl Drop for Server {
     }
 }
 
-async fn serve(listener: TcpListener, archive: Archive, authority: String) {
+async fn serve(listener: TcpListener, archive: Arc<Archive>, authority: String) {
     let Ok(listener) = AsyncListener::from_std(listener) else {
         return;
     };
@@ -115,12 +141,7 @@ async fn serve(listener: TcpListener, archive: Archive, authority: String) {
         let authority = authority.clone();
         tokio::spawn(async move {
             let service = service_fn(move |request| {
-                let mut archive = archive.clone();
-                std::future::ready(Ok::<_, Infallible>(respond(
-                    &mut archive,
-                    &authority,
-                    request,
-                )))
+                std::future::ready(Ok::<_, Infallible>(respond(&archive, &authority, request)))
             });
             let _ = http1::Builder::new()
                 .timer(TokioTimer::new())
@@ -130,7 +151,7 @@ async fn serve(listener: TcpListener, archive: Archive, authority: String) {
     }
 }
 
-fn respond<B>(archive: &mut Archive, authority: &str, request: Request<B>) -> Reply {
+fn respond<B>(archive: &Archive, authority: &str, request: Request<B>) -> Reply {
     if request
         .headers()
         .get(HOST)
@@ -147,7 +168,7 @@ fn respond<B>(archive: &mut Archive, authority: &str, request: Request<B>) -> Re
     if path.ends_with('/') {
         return asset(archive, &format!("{name}index.html"), request.method());
     }
-    if archive.by_name(&format!("{name}/index.html")).is_ok() {
+    if archive.files.get(&format!("{name}/index.html")).is_some() {
         return Response::builder()
             .status(StatusCode::PERMANENT_REDIRECT)
             .header(LOCATION, format!("/{name}/"))
@@ -157,19 +178,26 @@ fn respond<B>(archive: &mut Archive, authority: &str, request: Request<B>) -> Re
     asset(archive, name, request.method())
 }
 
-fn asset(archive: &mut Archive, name: &str, method: &Method) -> Reply {
-    let Ok(mut file) = archive.by_name(name) else {
+fn asset(archive: &Archive, name: &str, method: &Method) -> Reply {
+    let Some(frame) = archive.files.get(name) else {
         return status(StatusCode::NOT_FOUND);
     };
-    let mut bytes = Vec::new();
-    if method == Method::GET && file.read_to_end(&mut bytes).is_err() {
+    let Ok(Some(size)) = zstd::zstd_safe::get_frame_content_size(frame) else {
         return status(StatusCode::INTERNAL_SERVER_ERROR);
-    }
+    };
+    let body = if method == Method::HEAD {
+        Bytes::new()
+    } else {
+        let Ok(bytes) = archive.decode(name, frame, size as usize) else {
+            return status(StatusCode::INTERNAL_SERVER_ERROR);
+        };
+        bytes
+    };
     Response::builder()
         .header(CONTENT_TYPE, content_type(name))
-        .header(CONTENT_LENGTH, file.size())
+        .header(CONTENT_LENGTH, size)
         .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-        .body(Full::new(Bytes::from(bytes)))
+        .body(Full::new(body))
         .expect("manual asset response")
 }
 

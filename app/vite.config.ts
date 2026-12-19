@@ -10,7 +10,10 @@ const local = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
-  define: { __TFSTUDIO_NODE_BUILTINS__: JSON.stringify(builtinModules) },
+  define: {
+    __TFSTUDIO_NODE_BUILTINS__: JSON.stringify(builtinModules),
+    "import.meta.env.TFSTUDIO_DESKTOP": true,
+  },
   // The generated JavaScript binding imports these modules in the worker.
   resolve: {
     alias: process.env.VITEST ? {} : {

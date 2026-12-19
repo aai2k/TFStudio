@@ -88,6 +88,7 @@ jobs:
           cache: npm
           cache-dependency-path: docs-site/package-lock.json
       - run: npm --prefix docs-site ci
+      - run: node --test docs-site/offline-screenshots.test.mjs
       - run: npm --prefix docs-site run build
 
   qlty:

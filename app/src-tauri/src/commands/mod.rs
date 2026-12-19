@@ -9,6 +9,7 @@ pub mod host;
 pub mod materials;
 pub mod merit;
 pub mod optics;
+pub mod panorama;
 pub mod presets;
 pub mod process_files;
 pub mod refine;

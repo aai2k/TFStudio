@@ -1,3 +1,4 @@
+import { invoke } from '@tauri-apps/api/core';
 import type { Vec3 } from './rays.js';
 import type { AppearanceQuality } from './renderer.js';
 import type { Surround } from './studio.js';
@@ -13,7 +14,6 @@ export interface RadianceMap {
 export type BuiltInPanorama = 'room' | 'studio' | 'softbox';
 
 const widths: Record<AppearanceQuality, number> = { draft: 512, balanced: 1024, high: 4096 };
-const maps = import.meta.glob<string>('./environments/*.rgb9e5', { eager: true, query: '?url', import: 'default' });
 const exponentScale = Float64Array.from({ length: 32 }, (_, exponent) => 2 ** (exponent - 24));
 
 function texel(data: Uint32Array, pixel: number, weight: number): [number, number, number] {
@@ -76,21 +76,16 @@ function byteCount(surround: Surround, width: number, height: number) {
 
 export async function loadAppearanceEnvironment(surround: BuiltInPanorama, quality: AppearanceQuality,
   signal?: AbortSignal): Promise<RadianceMap> {
-  const url = maps[`./environments/${surround}-${quality}.rgb9e5`];
-  if (!url) throw new Error('Missing environment asset.');
-  const response = await fetch(url, { signal });
-  if (!response.ok || !response.body) throw new Error('Could not read the environment asset.');
-  const width = widths[quality], height = width / 2;
-  const bytes = new Uint8Array(byteCount(surround, width, height));
-  const reader = response.body.pipeThrough(new DecompressionStream('gzip')).getReader();
-  let offset = 0;
-  try {
-    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-      bytes.set(chunk.value, offset);
-      offset += chunk.value.length;
-    }
-  } finally { await reader.cancel(); }
-  return decodeEnvironment(bytes.subarray(0, offset), quality, surround);
+  signal?.throwIfAborted();
+  const name = `${surround}-${quality}.rgb9e5`;
+  const width = widths[quality];
+  // Keep the Vite asset glob outside the desktop build. Otherwise it bundles
+  // a second, gzip-compressed copy of every map alongside the native archive.
+  const bytes = import.meta.env.PROD && import.meta.env.TFSTUDIO_DESKTOP
+    ? new Uint8Array(await invoke<ArrayBuffer>('appearance_panorama', { name }))
+    : await (await import('./browserPanorama.js')).loadGzipMap(name, byteCount(surround, width, width / 2), signal);
+  signal?.throwIfAborted();
+  return decodeEnvironment(bytes, quality, surround);
 }
 
 export function decodeEnvironment(bytes: Uint8Array, quality: AppearanceQuality, surround: Surround): RadianceMap {

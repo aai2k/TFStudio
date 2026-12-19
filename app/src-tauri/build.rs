@@ -6,7 +6,7 @@
 //! prepares the pinned seed in the build cache. Packaging can supply the same seed as an artifact
 //! through `TFSTUDIO_SEED_DIR`.
 
-use std::io::Write;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 #[path = "src/host/seed_archive.rs"]
@@ -23,27 +23,41 @@ fn main() {
     tauri_build::build();
     embed_seed();
     embed_python_client();
+    embed_panoramas();
     embed_manual();
+}
+
+// The browser demo still serves the original gzip files. Desktop reuses
+// the material decoder and inflates just the requested preset and resolution.
+fn embed_panoramas() {
+    let source = Path::new("../src/features/coatingAppearance/environments");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let mut files = Vec::new();
+    read_tree(source, "", &mut files);
+    files.retain(|(name, _)| name.ends_with(".rgb9e5"));
+    for (name, bytes) in &mut files {
+        let mut rows = Vec::new();
+        flate2::read::GzDecoder::new(bytes.as_slice())
+            .read_to_end(&mut rows)
+            .unwrap_or_else(|error| panic!("cannot read {name}: {error}"));
+        *bytes = compression::compress(&rows);
+    }
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo"));
+    std::fs::write(out.join("panoramas.bin"), seed_archive::pack(&files))
+        .expect("write the Appearance panoramas");
 }
 
 fn embed_manual() {
     let dist = Path::new("../../docs-site/dist");
     println!("cargo:rerun-if-changed={}", dist.display());
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR is set by cargo"));
-    let file = std::fs::File::create(out.join("manual.zip")).expect("create the manual archive");
-    if !dist.join("index.html").is_file() {
-        return;
-    }
     let mut files = Vec::new();
-    read_tree(dist, "", &mut files);
-    let mut archive = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-    for (name, contents) in files {
-        archive.start_file(name, options).expect("add a manual file");
-        archive.write_all(&contents).expect("write the manual file");
+    if dist.join("index.html").is_file() {
+        read_tree(dist, "", &mut files);
+        compression::compress_manual(&mut files);
     }
-    archive.finish().expect("finish the manual archive");
+    std::fs::write(out.join("manual.bin"), seed_archive::pack(&files))
+        .expect("write the manual archive");
 }
 
 fn embed_python_client() {

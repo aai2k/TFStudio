@@ -31,6 +31,25 @@ const originals = {
 };
 
 describe('studio enclosure', () => {
+  it('uses the desktop scanlines and discards a panorama if the user switches presets', async () => {
+    const original = readFileSync(join(import.meta.dirname, 'environments', 'room-draft.rgb9e5'));
+    const invoke = vi.fn(async () => Uint8Array.from(gunzipSync(original)).buffer);
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+    vi.stubEnv('PROD', true);
+    try {
+      const map = await loadAppearanceEnvironment('room', 'draft');
+      expect(invoke).toHaveBeenCalledWith('appearance_panorama', { name: 'room-draft.rgb9e5' }, undefined);
+      expect(createHash('sha256').update(map.data).digest('hex')).toBe(originals.room.draft);
+      const abort = new AbortController();
+      const pending = loadAppearanceEnvironment('room', 'draft', abort.signal);
+      abort.abort();
+      await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(['draft', 'balanced', 'high'] as const)('has one softbox brightness at each pole in %s', quality => {
     const bytes = readFileSync(join(import.meta.dirname, 'environments', `softbox-${quality}.rgb9e5`));
     const map = decodeEnvironment(gunzipSync(bytes), quality, 'softbox');

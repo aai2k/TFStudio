@@ -15,8 +15,7 @@ use std::path::{Path, PathBuf};
 
 mod mirror;
 #[cfg(test)]
-#[path = "../../build/compression.rs"]
-mod compression;
+use super::compression;
 pub use mirror::seed_rii_mirror;
 pub(super) use mirror::{publish_directory, staging_directory};
 

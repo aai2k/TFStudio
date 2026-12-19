@@ -3977,6 +3977,7 @@ dependencies = [
  "dirs",
  "dunce",
  "encoding_rs",
+ "flate2",
  "futures-util",
  "gtk",
  "hex",

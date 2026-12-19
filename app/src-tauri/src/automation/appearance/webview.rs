@@ -220,6 +220,7 @@ fn serve() -> tauri::Result<()> {
     tauri::Builder::default()
         .manage(bridge())
         .invoke_handler(tauri::generate_handler![
+            crate::commands::panorama::appearance_panorama,
             appearance_request,
             appearance_step,
             appearance_spectra,

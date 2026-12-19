@@ -3,6 +3,9 @@
 //! Tauri, so it is tested on its own; `commands/host.rs` exposes it.
 
 pub mod catalogs;
+#[cfg(test)]
+#[path = "../../build/compression.rs"]
+mod compression;
 pub mod data_folder;
 pub mod design_file;
 pub mod design_import;
