@@ -10,7 +10,30 @@ import unittest
 from unittest.mock import Mock, patch
 
 from upgrade_files import NATIVE_PREDECESSOR, newer_than
-from windows_upgrade_host import LEGACY_VERSION, candidate_version, desktop, installed
+from windows_upgrade_host import LEGACY_VERSION, candidate_version, desktop, installed, wait_removed
+
+
+class WindowsUninstallTests(unittest.TestCase):
+    def test_registry_change_retries_the_whole_scan_and_checks_other_installs(self):
+        exe = Mock()
+        exe.exists.return_value = False
+        previous = {"scope": "user", "key": "other installation"}
+        for code in (2, 259, 1018):
+            with self.subTest(winerror=code), patch("windows_upgrade_host.sleep") as pause:
+                changed = OSError("Uninstall registry changed")
+                changed.winerror = code
+                with patch("windows_upgrade_host.registrations", side_effect=[changed, [], [previous]]):
+                    wait_removed(exe, remaining=[previous])
+                self.assertEqual(pause.call_count, 2)
+
+    def test_registry_access_denied_is_not_retried(self):
+        exe = Mock()
+        exe.exists.return_value = False
+        denied = PermissionError("Registry access denied")
+        denied.winerror = 5
+        with patch("windows_upgrade_host.registrations", side_effect=[denied, []]):
+            with self.assertRaises(PermissionError):
+                wait_removed(exe)
 
 
 class WindowsInstallerArtworkTests(unittest.TestCase):
