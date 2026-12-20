@@ -4,12 +4,13 @@ import { builtinModules } from "node:module";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import desktop from "./src-tauri/tauri.conf.json" with { type: "json" };
+import { scriptApi } from "./scripts/scriptApi.ts";
 
 const host = process.env.TAURI_DEV_HOST;
 const local = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), scriptApi()],
   define: {
     __TFSTUDIO_NODE_BUILTINS__: JSON.stringify(builtinModules),
     "import.meta.env.TFSTUDIO_DESKTOP": true,

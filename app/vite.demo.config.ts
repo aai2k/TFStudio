@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import appPackage from "./package.json" with { type: "json" };
+import { scriptApi } from "./scripts/scriptApi.ts";
 
 const demoFile = (path: string) => fileURLToPath(new URL(`./demo/${path}`, import.meta.url));
 const commit = process.env.GITHUB_SHA?.match(/^[a-f0-9]{12}/)?.[0];
@@ -19,6 +20,7 @@ export default defineConfig({
   base: "/demo/",
   plugins: [
     react(),
+    scriptApi(),
     {
       name: "stamp-demo-telemetry",
       transformIndexHtml: (html) => html.replace('data-build="dev"', `data-build="${buildStamp}"`),

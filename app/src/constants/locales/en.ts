@@ -5557,11 +5557,12 @@ export default {
     languages: { javascript: 'JavaScript', python: 'Python' },
     editorLabel:  'Script',
     editorPlaceholder: {
-      javascript: 'A script in JavaScript. tf holds the TFStudio API, tf.design the open design.\n\nconsole.log(tf.design.name);',
-      python: 'A script in Python. tf holds the TFStudio API, tf.design the open design.\n\nprint(tf.design.name)',
+      javascript: 'A script in JavaScript. tf holds the TFStudio API, tf.design the open design. Ctrl+Space shows suggestions.\n\nconsole.log(tf.design.name);',
+      python: 'A script in Python. tf holds the TFStudio API, tf.design the open design. Ctrl+Space shows suggestions.\n\nprint(tf.design.name)',
     },
     // The editor's own words, CodeMirror's phrases, by their English text.
     editorPhrases: {
+      'Completions': 'Suggestions',
       'Find': 'Find', 'Replace': 'Replace', 'next': 'next', 'previous': 'previous', 'all': 'all',
       'match case': 'match case', 'regexp': 'regexp', 'by word': 'by word', 'replace': 'replace',
       'replace all': 'replace all', 'close': 'close', 'current match': 'current match',

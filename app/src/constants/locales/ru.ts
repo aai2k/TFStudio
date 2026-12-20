@@ -5464,10 +5464,11 @@ const locale: LocaleShape<typeof en> = {
     languages: { javascript: 'JavaScript', python: 'Python' },
     editorLabel:  'Скрипт',
     editorPlaceholder: {
-      javascript: 'Скрипт на JavaScript. В tf находится API TFStudio, в tf.design открытый проект.\n\nconsole.log(tf.design.name);',
-      python: 'Скрипт на Python. В tf находится API TFStudio, в tf.design открытый проект.\n\nprint(tf.design.name)',
+      javascript: 'Скрипт на JavaScript. В tf находится API TFStudio, в tf.design открытый проект. Ctrl+Space открывает список подсказок.\n\nconsole.log(tf.design.name);',
+      python: 'Скрипт на Python. В tf находится API TFStudio, в tf.design открытый проект. Ctrl+Space открывает список подсказок.\n\nprint(tf.design.name)',
     },
     editorPhrases: {
+      'Completions': 'Подсказки',
       'Find': 'Найти', 'Replace': 'Заменить на', 'next': 'следующее', 'previous': 'предыдущее', 'all': 'все',
       'match case': 'с учётом регистра', 'regexp': 'регулярное выражение', 'by word': 'слово целиком', 'replace': 'заменить',
       'replace all': 'заменить все', 'close': 'закрыть', 'current match': 'текущее совпадение',

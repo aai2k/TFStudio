@@ -1,4 +1,6 @@
 import { createElement as h, useEffect } from 'react';
+import { EditorView } from '@codemirror/view';
+import { acceptCompletion, currentCompletions } from '@codemirror/autocomplete';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -74,6 +76,57 @@ afterEach(() => {
 });
 
 describe('Script Console', () => {
+    it('inserts a method without running, then shows and dismisses parameter help', async () => {
+        const host = mockHost();
+        mount('script-method');
+        const editor = screen.getByLabelText(z.editorLabel);
+        const view = EditorView.findFromDOM(editor)!;
+        const type = (text: string) => act(() => {
+            const from = view.state.selection.main.head;
+            view.dispatch({ changes: { from, insert: text }, selection: { anchor: from + text.length }, userEvent: 'input.type' });
+        });
+        act(() => view.focus());
+        type('tf.design.spectr');
+        await waitFor(() => {
+            let accepted = false;
+            act(() => { accepted = acceptCompletion(view); });
+            expect(accepted).toBe(true);
+        });
+        expect(view.state.doc.toString()).toBe('tf.design.spectrum');
+        type('(');
+        expect(await screen.findByText(/The first wavelength, nm\./)).toBeInTheDocument();
+        fireEvent.keyDown(editor, { key: 'Escape' });
+        expect(screen.queryByText(/The first wavelength, nm\./)).toBeNull();
+        expect(host.runScript).not.toHaveBeenCalled();
+    });
+
+    it('opens suggestions while typing, switches API names and keeps Ctrl+Enter for Run', async () => {
+        const host = mockHost();
+        mount('script-suggestions');
+        const editor = screen.getByLabelText(z.editorLabel);
+        const view = EditorView.findFromDOM(editor)!;
+        const names = () => currentCompletions(view.state).map(item => item.label);
+        act(() => {
+            view.focus();
+            view.dispatch({ changes: { from: 0, insert: 'tf.' }, selection: { anchor: 3 }, userEvent: 'input.type' });
+        });
+        await waitFor(() => expect(names()).toContain('newDesign'));
+        expect(names()).not.toContain('new_design');
+        fireEvent.keyDown(editor, { key: 'Escape' });
+        expect(names()).toEqual([]);
+        fireEvent.click(screen.getByRole('button', { name: 'Python' }));
+        act(() => view.focus());
+        fireEvent.keyDown(editor, { key: ' ', code: 'Space', ctrlKey: true });
+        await waitFor(() => expect(names()).toContain('new_design'));
+        expect(names()).not.toContain('newDesign');
+        expect(names()).not.toContain('print');
+        expect(host.runScript).not.toHaveBeenCalled();
+        fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true });
+        await waitFor(() => expect(host.runScript).toHaveBeenCalledWith(expect.any(String),
+            expect.objectContaining({ text: 'tf.', language: 'python' })));
+        await act(async () => host.finish({ state: 'done' }));
+    });
+
     it('explains that scripts are desktop-only when the browser host has no script bridge', async () => {
         localStorage.setItem(draftKey, JSON.stringify({ text: 'console.log(1)' }));
         Object.assign(window, { electronAPI: { loadSettings: vi.fn() } });

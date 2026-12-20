@@ -25,6 +25,14 @@ if tf.design is not None:
 
 工作文件夹为脚本所在文件夹。新脚本尚未保存时，使用 TFStudio 数据文件夹。方法和示例见 [API 参考](/zh/automation/api-reference/)。
 
+## 代码补全
+
+输入 `tf.` 查看可用的调用，输入 `tf.design.` 查看当前设计的属性和方法。按 **Ctrl+Space** 可重新打开列表，用方向键选择名称，按 **Enter** 插入。按 **Esc** 关闭提示，按 **Ctrl+Enter** 运行脚本。
+
+在 Python 中输入 `d = tf.design`，或在 JavaScript 中输入 `const d = tf.design;`。在下一行输入 `d.spectrum(` 即可查看参数和默认值。在 Python 中，输入两个波长后，再输入逗号和 `st` 即可补全为 `step=`。在 JavaScript 中，在选项对象内输入 `st` 即可补全为 `step: `。
+
+编辑器根据内置 API 和脚本文本提供离线提示，无需运行代码。它可以识别简单的赋值，但无法推断所有变量的类型，也不会检查已安装的软件包。
+
 ## JavaScript 文件和软件包
 
 使用 `require('fs')` 或 `require('fs/promises')` 读写文本和二进制文件。控制台支持 `Buffer`、类型化数组、路径处理以及 `os`、`util`、`crypto` 和 `process` 中的常用功能。使用 `await` 等待异步文件操作完成后再结束脚本。

@@ -25,6 +25,14 @@ if tf.design is not None:
 
 The working folder is the script's folder, or the TFStudio data folder for a new unsaved script. See the [API Reference](/automation/api-reference/) for methods and examples.
 
+## Code suggestions
+
+Type `tf.` to see the available calls, or `tf.design.` to see what you can do with the open design. Press **Ctrl+Space** to reopen the list, use the arrow keys to select a name and press **Enter** to insert it. **Escape** dismisses suggestions. **Ctrl+Enter** runs the script.
+
+Try `d = tf.design` in Python or `const d = tf.design;` in JavaScript. On the next line, type `d.spectrum(` to see its parameters and defaults. In Python, type `st` after the two wavelengths to complete `step=`. In JavaScript, type `st` inside the options object to complete `step: `.
+
+Suggestions use the bundled API and the text of the script. They work offline without running your code. The editor follows simple assignments but cannot infer every variable's type or inspect installed packages.
+
 ## JavaScript files and packages
 
 Use `require('fs')` or `require('fs/promises')` for text and binary files. The console supports `Buffer`, typed arrays, paths and common functions from `os`, `util`, `crypto` and `process`. Use `await` so file operations finish before the script ends.

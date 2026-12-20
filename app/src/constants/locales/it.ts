@@ -6195,10 +6195,11 @@ const locale: LocaleShape<typeof en> = {
     languages: { javascript: 'JavaScript', python: 'Python' },
     editorLabel: 'Script',
     editorPlaceholder: {
-      javascript: 'Uno script JavaScript. tf contiene l\'API di TFStudio, tf.design il design aperto.\n\nconsole.log(tf.design.name);',
-      python: 'Uno script Python. tf contiene l\'API di TFStudio, tf.design il design aperto.\n\nprint(tf.design.name)',
+      javascript: 'Uno script JavaScript. tf contiene l\'API di TFStudio, tf.design il design aperto. Ctrl+Spazio mostra i suggerimenti.\n\nconsole.log(tf.design.name);',
+      python: 'Uno script Python. tf contiene l\'API di TFStudio, tf.design il design aperto. Ctrl+Spazio mostra i suggerimenti.\n\nprint(tf.design.name)',
     },
     editorPhrases: {
+      'Completions': 'Suggerimenti',
       'Find': 'Trova', 'Replace': 'Sostituisci con', 'next': 'successivo', 'previous': 'precedente', 'all': 'tutti',
       'match case': 'maiuscole/minuscole', 'regexp': 'espressione regolare', 'by word': 'parola intera', 'replace': 'sostituisci',
       'replace all': 'sostituisci tutti', 'close': 'chiudi', 'current match': 'corrispondenza attuale',

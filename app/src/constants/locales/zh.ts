@@ -6136,10 +6136,11 @@ const locale: LocaleShape<typeof en> = {
     languages: { javascript: 'JavaScript', python: 'Python' },
     editorLabel: '脚本',
     editorPlaceholder: {
-      javascript: 'JavaScript 脚本。tf 是 TFStudio API，tf.design 是打开的设计。\n\nconsole.log(tf.design.name);',
-      python: 'Python 脚本。tf 是 TFStudio API，tf.design 是打开的设计。\n\nprint(tf.design.name)',
+      javascript: 'JavaScript 脚本。tf 是 TFStudio API，tf.design 是打开的设计。按 Ctrl+Space 查看代码提示。\n\nconsole.log(tf.design.name);',
+      python: 'Python 脚本。tf 是 TFStudio API，tf.design 是打开的设计。按 Ctrl+Space 查看代码提示。\n\nprint(tf.design.name)',
     },
     editorPhrases: {
+      'Completions': '代码补全',
       'Find': '查找', 'Replace': '替换为', 'next': '下一个', 'previous': '上一个', 'all': '全部',
       'match case': '区分大小写', 'regexp': '正则表达式', 'by word': '全字匹配', 'replace': '替换',
       'replace all': '全部替换', 'close': '关闭', 'current match': '当前匹配',

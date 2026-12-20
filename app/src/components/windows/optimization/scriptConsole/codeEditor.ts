@@ -1,6 +1,6 @@
 /**
  * The Script Console's editor: CodeMirror 6, with the script's language
- * highlighted, line numbers, bracket matching, search (Ctrl+F) and the line a
+ * highlighted, suggestions, call help, search (Ctrl+F) and the line a
  * run's error names marked. It takes the app's colours, light or dark, and
  * says its own words (the search panel's) in the app's language.
  *
@@ -13,10 +13,9 @@
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from '@codemirror/commands';
-import { HighlightStyle, LanguageSupport, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { searchKeymap } from '@codemirror/search';
-import { javascriptLanguage } from '@codemirror/lang-javascript';
-import { pythonLanguage } from '@codemirror/lang-python';
+import { scriptMode } from './scriptCompletion.js';
 import { tags } from '@lezer/highlight';
 
 import type { Text } from '@codemirror/state';
@@ -32,10 +31,9 @@ const { createElement: h, useEffect, useRef } = React;
 
 const TEXT_FONT = 'ui-monospace, Consolas, monospace';
 
-// Highlighting and indentation alone: completion of tf comes later.
 const MODES = {
-    javascript: new LanguageSupport(javascriptLanguage),
-    python: new LanguageSupport(pythonLanguage),
+    javascript: scriptMode('javascript'),
+    python: scriptMode('python'),
 };
 
 // The parts of the editor that change while it is open.
@@ -99,6 +97,22 @@ export function editorTheme(c: Palette) {
         '.cm-matchingBracket, &.cm-focused .cm-matchingBracket': { backgroundColor: 'transparent', outline: `1px solid ${c.borderStrong}` },
         '.cm-nonmatchingBracket, &.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'transparent', color: c.error },
         '.cm-placeholder': { color: c.textDim },
+        '.cm-tooltip': {
+            background: c.panel, color: c.text, border: '1px solid ' + c.borderStrong,
+            borderRadius: '4px', fontSize: '12px', boxShadow: '0 3px 12px #0002',
+        },
+        '.cm-tooltip-autocomplete > ul': { fontFamily: TEXT_FONT, maxWidth: 'min(54ch, 75vw)' },
+        '.cm-tooltip-autocomplete > ul > li': { padding: '2px 6px', overflow: 'hidden', textOverflow: 'ellipsis' },
+        '.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: c.selected, color: c.text },
+        '.cm-completionDetail': { color: c.textDim, fontStyle: 'normal' },
+        '.cm-completionMatchedText, .cm-script-signature b': { color: c.accent },
+        '.cm-script-signature, .cm-completionInfo': {
+            padding: '6px 9px', maxWidth: 'min(62ch, 85vw)', whiteSpace: 'pre-wrap',
+            lineHeight: '1.45', overflowWrap: 'anywhere',
+        },
+        '.cm-script-signature strong': { fontFamily: TEXT_FONT },
+        '.cm-script-signature div': { marginTop: '3px' },
+        '&:not(.cm-focused) .cm-script-signature': { display: 'none' },
         '.cm-errorLine': { backgroundColor: wash(c.error, c.light ? '20' : '30') },
         '.cm-searchMatch': { backgroundColor: wash(c.warning, '40') },
         '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: wash(c.warning, '80') },
