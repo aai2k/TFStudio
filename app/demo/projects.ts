@@ -4,7 +4,7 @@ import { change as updateRecord, read, write } from "./browserStorage.js";
 import type { SavedDesign } from "../src/utils/io/newDesign.js";
 
 type Item = { id: string; name: string; design: SavedDesign; mtime: number };
-export type Folder = { id: string; name: string; expanded: boolean; items: Item[] };
+export type Folder = { id: string; name: string; mtime?: number; expanded: boolean; items: Item[] };
 const KEY = "projects:v1";
 const newFolder = (id: string): Folder => ({ id, name: id.split("/").at(-1)!, expanded: true, items: [] });
 const row = (design: SavedDesign, mtime: number): Item => ({
@@ -125,7 +125,11 @@ export const projects = {
     folder.items = folder.items.filter(item => item.id !== id);
   }),
   createFolder: (id: string) => change(folders => {
-    if (!folders.some(folder => folder.id === id)) folders.push(newFolder(id));
+    const existing = folders.find(folder => folder.id === id);
+    if (existing) return { mtime: existing.mtime };
+    const mtime = Date.now();
+    folders.push({ ...newFolder(id), mtime });
+    return { mtime };
   }),
   renameFolder: (oldId: string, newId: string) => change(folders => {
     folderAt(folders, oldId);

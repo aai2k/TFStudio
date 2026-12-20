@@ -4,7 +4,7 @@ import type { SavedDesign } from './newDesign.js';
 const META_KEYS = new Set(['tfs_version', 'materials']);
 type Design = { name?: string; frontLayers?: unknown; backLayers?: unknown } & Record<string, unknown>;
 type Item = { id: string; name: string; mtime?: number; design?: SavedDesign | null };
-type Folder = { id: string; name: string; expanded?: boolean; items: Item[] };
+type Folder = { id: string; name: string; mtime?: number; expanded?: boolean; items: Item[] };
 
 // Disk snapshots include format metadata and may have a different property
 // order from the in-memory design. Dirty-state comparison uses canonical

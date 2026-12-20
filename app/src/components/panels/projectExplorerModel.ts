@@ -139,12 +139,14 @@ export function rowFileFailure(t: { explorer: { notThisDesign: (name: string) =>
   return key ? t.explorer[key]?.(name) : undefined;
 }
 
-export function sortExplorerItems<T extends { name: string; mtime?: number }>(items: T[], mode?: string) {
+export function sortExplorerItems<T extends { name: string; mtime?: number }>(
+  items: T[], mode?: string, date = (item: T) => item.mtime ?? 0,
+) {
   const sorted = (items || []).slice();
   const byName = (a: T, b: T) => String(a.name ?? '').localeCompare(
     String(b.name ?? ''), undefined, { numeric: true, sensitivity: 'base' });
-  const byDateOldest = (a: T, b: T) => ((a.mtime || 0) - (b.mtime || 0)) || byName(a, b);
-  const byDateNewest = (a: T, b: T) => ((b.mtime || 0) - (a.mtime || 0)) || byName(a, b);
+  const byDateOldest = (a: T, b: T) => (date(a) - date(b)) || byName(a, b);
+  const byDateNewest = (a: T, b: T) => (date(b) - date(a)) || byName(a, b);
 
   switch (mode) {
     case 'name-desc': return sorted.sort((a, b) => byName(b, a));
@@ -200,6 +202,22 @@ export function filterExplorerFolders(folders: Folder[], query: string) {
     .map((entry) => ({ ...entry.folder, expanded: true, items: entry.items }));
 }
 
+// Saving a design need not change its directory's timestamp. Include the
+// latest save anywhere below a folder, even when search hides that design.
+function folderDates(folders: Folder[], mode?: string) {
+  if (mode !== 'date-new' && mode !== 'date-old') return undefined;
+  const dates = new Map<string, number>();
+  for (const folder of folders) {
+    let latest = folder.mtime ?? 0;
+    for (const item of folder.items) latest = Math.max(latest, item.mtime ?? 0);
+    for (let id: string | null = folder.id; id; id = parentFolderId(id)) {
+      if ((dates.get(id) ?? 0) >= latest) break;
+      dates.set(id, latest);
+    }
+  }
+  return (folder: Folder) => dates.get(folder.id) ?? 0;
+}
+
 /**
  * The rows the explorer draws, in the order they appear on screen: at each
  * level the subfolders first and then the designs, both in the active sort.
@@ -209,7 +227,9 @@ export function filterExplorerFolders(folders: Folder[], query: string) {
  * a collapsed folder are left out unless `allExpanded` is set, which is what a
  * search does to reveal a match deep in the tree.
  */
-export function explorerRows(folders: Folder[], { sortMode, allExpanded = false }: { sortMode?: string; allExpanded?: boolean } = {}) {
+export function explorerRows(folders: Folder[], { sortMode, allExpanded = false, fullTree = folders }:
+  { sortMode?: string; allExpanded?: boolean; fullTree?: Folder[] } = {}) {
+  const folderDate = folderDates(fullTree, sortMode);
   const childFolders = new Map<string, Folder[]>();
   for (const folder of folders || []) {
     const parent = parentFolderId(folder.id) ?? '';
@@ -219,7 +239,7 @@ export function explorerRows(folders: Folder[], { sortMode, allExpanded = false 
 
   const rows: ({ key: string; type: 'folder'; depth: number; folder: Folder } | { key: string; type: 'item'; depth: number; folder: Folder; item: Item })[] = [];
   const walk = (parentId: string, depth: number) => {
-    for (const folder of sortExplorerItems(childFolders.get(parentId) || [], sortMode)) {
+    for (const folder of sortExplorerItems(childFolders.get(parentId) || [], sortMode, folderDate)) {
       rows.push({ key: `folder-${folder.id}`, type: 'folder', depth, folder });
       if (!allExpanded && !folder.expanded) continue;
       walk(folder.id, depth + 1);

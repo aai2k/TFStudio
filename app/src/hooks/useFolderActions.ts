@@ -91,22 +91,22 @@ function askNewFolder(a: Actions, parentFolder?: Folder | null) {
 }
 
 // Resolves to the new folder, or to null when it could not be made.
-async function createFolder(a: Actions, parentId: string | null, name: string) {
+async function createFolder(a: Actions, parentId: string | null, name: string): Promise<Folder | null> {
     const id = joinFolderId(parentId, name);
-    const newFolder = { id, name: folderLeafName(id), expanded: true, items: [] };
     // The parent is opened with it, or the new folder is created out of sight.
     // The ref moves with the list, so a design added to the folder straight
     // away finds it before the next render.
-    const withFolder = (folders: Folder[]) => [
-        ...folders.map(f => (f.id === parentId ? { ...f, expanded: true } : f)),
-        newFolder,
-    ];
-    let created = null;
+    let created: Folder | null = null;
     await a.persistChange(
         (window as Host).electronAPI?.createFolder
             ? () => (window as Host).electronAPI!.createFolder!(id)
             : null,
-        () => {
+        (result) => {
+            const newFolder = { id, name: folderLeafName(id), expanded: true, items: [], mtime: result?.mtime ?? Date.now() };
+            const withFolder = (folders: Folder[]) => [
+                ...folders.map(f => (f.id === parentId ? { ...f, expanded: true } : f)),
+                newFolder,
+            ];
             a.foldersRef.current = withFolder(a.foldersRef.current);
             a.setFolders(withFolder);
             a.setSelectedFolder(newFolder);

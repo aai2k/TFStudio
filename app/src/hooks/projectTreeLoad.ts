@@ -21,7 +21,7 @@ import type { useDesignStore } from './useDesignStore.js';
 
 export type Item = { id: string; name: string; mtime?: number };
 export type ProjectRow = Item & { folderId: string };
-export type Folder = { id: string; name: string; expanded?: boolean; items: Item[] };
+export type Folder = { id: string; name: string; mtime?: number; expanded?: boolean; items: Item[] };
 type Designs = Record<string, SavedDesign>;
 type History = { past: SavedDesign[]; future: SavedDesign[] };
 type Entry = { design: SavedDesign; history: History; base: string | null };

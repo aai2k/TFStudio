@@ -160,7 +160,9 @@ impl Projects {
             .filter_map(|f| self.load_design_file(folder_id, dir, f, unread))
             .collect();
         // The top level opens, the levels below it start closed.
-        let header = json!({ "id": folder_id, "name": folder_name, "expanded": !folder_id.contains('/') });
+        let header = json!({
+            "id": folder_id, "name": folder_name, "expanded": !folder_id.contains('/'), "mtime": mtime_ms(dir),
+        });
         folders.push((header, records));
 
         let mut sub_dirs: Vec<String> = entries
@@ -192,11 +194,7 @@ impl Projects {
             if let Err(error) = std::fs::create_dir_all(self.dir.join("My Designs")) {
                 return failure(error.to_string());
             }
-            return json!({
-                "success": true,
-                "folders": [{ "id": "My Designs", "name": "My Designs", "expanded": true, "items": [] }],
-                "unreadable": 0, "unreadFiles": [], "fallback": self.fallback,
-            });
+            folder_dirs.push("My Designs".to_owned());
         }
         let mut collected: Vec<(Value, Vec<Record>)> = Vec::new();
         let mut unread: Vec<String> = Vec::new();
@@ -483,7 +481,7 @@ impl Projects {
             return failure("Folder already exists");
         }
         match std::fs::create_dir_all(&path) {
-            Ok(()) => success(),
+            Ok(()) => json!({ "success": true, "mtime": mtime_ms(&path) }),
             Err(error) => failure(folder_write_error(&error, &path)),
         }
     }
@@ -653,7 +651,20 @@ mod tests {
         std::fs::create_dir_all(&projects.dir).unwrap();
         let answer = projects.load_folders(None);
         assert_eq!(answer["folders"][0]["id"], "My Designs");
+        assert!(answer["folders"][0]["mtime"].is_number());
         assert!(projects.dir.join("My Designs").is_dir());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn new_and_reloaded_folders_report_the_directory_time() {
+        let (projects, root) = tree("folder-time");
+        let created = projects.create_folder("Archive/test");
+        let stamp = mtime_ms(&projects.dir.join("Archive/test")).unwrap();
+        assert_eq!(created["mtime"], stamp);
+        let tree = projects.load_folders(None);
+        assert_eq!(tree["folders"][1]["id"], "Archive/test");
+        assert_eq!(tree["folders"][1]["mtime"], stamp);
         std::fs::remove_dir_all(root).unwrap();
     }
 

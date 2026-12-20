@@ -528,8 +528,8 @@ export function ProjectExplorer({
   // each level, both in the active sort, with collapsed folders left out.
   // Shift-range selection slices the design rows of THIS list.
   const rows = useMemo(
-    () => explorerRows(filteredFolders, { sortMode, allExpanded: isSearching }),
-    [filteredFolders, sortMode, isSearching]);
+    () => explorerRows(filteredFolders, { sortMode, allExpanded: isSearching, fullTree: folders }),
+    [filteredFolders, sortMode, isSearching, folders]);
   const visibleItems = useMemo(
     () => rows.flatMap(row => row.type === 'item' ? [{ ...row.item, folderId: row.folder.id }] : []), [rows]);
 
