@@ -4,7 +4,7 @@
  */
 
 import {
-  makeGroup, addTab, findFirstGroup, newTabId, rekeyTree, tabsIn,
+  makeGroup, addTab, cleanup, findFirstGroup, newTabId, rekeyTree, removeTab, tabsIn,
 } from './treeUtils.js';
 import { TOOL_CONFIGS } from './windowRegistry.js';
 import type { DockNode, DockTab } from './treeUtils.js';
@@ -40,11 +40,21 @@ function matchOpenCopies(slots: Position[], open: Position[], sameSession: boole
     return matched;
 }
 
+// Older layouts can still contain tools removed from the app. Closing their
+// tabs also adjusts the selected index and frees space taken by empty panes.
+function availableTree(tree: DockNode | null | undefined) {
+    const retired = tabsIn(tree).filter(tab => !Object.hasOwn(TOOL_CONFIGS, tab.toolId));
+    if (!retired.length) return tree;
+    for (const tab of retired) [tree] = removeTab(tree, tab.id);
+    return cleanup(tree);
+}
+
 /** Restore the saved rectangles and preserve the jobs and controls of surviving copies. */
 function restoreLayoutCopies(saved: SavedLayout, docked: readonly DockTab[], floating: readonly DockFloat[]) {
-    const tornOff = saved.floats || [];
-    const matched = matchOpenCopies(positions(tabsIn(saved.tree), tornOff), positions(docked, floating), saved.session === layoutSession);
-    const tree = rekeyTree(saved.tree, tab => matched.get(tab) ?? newTabId()) ?? null;
+    const available = availableTree(saved.tree);
+    const tornOff = (saved.floats || []).filter(f => Object.hasOwn(TOOL_CONFIGS, f.toolId));
+    const matched = matchOpenCopies(positions(tabsIn(available), tornOff), positions(docked, floating), saved.session === layoutSession);
+    const tree = rekeyTree(available, tab => matched.get(tab) ?? newTabId()) ?? null;
     const floats = tornOff.map(f => {
         const popupId = newTabId();
         const id = matched.get(f);

@@ -149,11 +149,8 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
 // The former File and Edit menus are gone: every entry they carried is a ribbon
 // button or a quick-access button. What is left needs a menu, and sits behind
 // the logo button (application) and the ? button (help) on the tab strip. The
-// Reload / DevTools / Optimizer Benchmark entries are offered in every build, so
-// a user who hits a broken window can see what happened and report it. The
-// experimental Deep Synthesis window opens from here until it moves to the
-// ribbon. Preferences opens a submenu of its panes; a pane opens the dialog on
-// that pane.
+// Reload, DevTools and the experimental Deep Synthesis window are available
+// when development tools are enabled. Preferences lists the settings panes.
 
 export function appMenuItems(t: Locale, devAllowed: boolean, gamesUnlocked: boolean): MenuItem[] {
     return [
@@ -171,7 +168,6 @@ export function appMenuItems(t: Locale, devAllowed: boolean, gamesUnlocked: bool
         ...(devAllowed ? [
             { label: t.menu.reload,         action: 'reload',          shortcut: 'Ctrl+R' },
             { label: t.menu.toggleDevTools, action: 'toggle-devtools', shortcut: 'Ctrl+Shift+I' },
-            { label: t.menu.optimizerBenchmark || 'Optimizer Benchmark…', action: 'tool:optimizer-benchmark' },
             { label: t.menu.deepSynthesis, action: 'tool:deep-synthesis' },
         ] : []),
         { type: 'sep' },

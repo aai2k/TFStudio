@@ -19,7 +19,7 @@ export const REFINE_METHODS = ['sqp', 'dls', 'cg', 'newton', 'newton-cg', 'trust
 // Order used by 'all'. dls-multi last (slowest).
 export const ALL_ORDER = Object.keys(REFINEMENT_CYCLE_LIMITS);
 
-// Fixed comparison budgets for Try all and the optimizer benchmark.
+// Fixed comparison budgets for Try all.
 export const MAXITER_FOR: Partial<Record<string, number>> = REFINEMENT_CYCLE_LIMITS;
 
 // Methods whose runs draw random numbers. Their runs take a seed, which the

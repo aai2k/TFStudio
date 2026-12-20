@@ -199,7 +199,6 @@ const locale: LocaleShape<typeof en> = {
     restoreLayout: 'Ripristina layout salvato',
     reload: 'Ricarica',
     toggleDevTools: 'Attiva/disattiva DevTools',
-    optimizerBenchmark: "Benchmark dell'ottimizzatore…",
     deepSynthesis: 'Sintesi profonda (sperimentale)…',
     toggleFullscreen: 'Attiva/disattiva schermo intero',
     games: 'Giochi',

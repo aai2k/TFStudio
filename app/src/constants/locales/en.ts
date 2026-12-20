@@ -196,7 +196,6 @@ export default {
     restoreLayout: 'Restore Saved Layout',
     reload: 'Reload',
     toggleDevTools: 'Toggle DevTools',
-    optimizerBenchmark: 'Optimizer Benchmark…',
     deepSynthesis: 'Deep Synthesis (experimental)…',
     toggleFullscreen: 'Toggle Fullscreen',
     games: 'Games',

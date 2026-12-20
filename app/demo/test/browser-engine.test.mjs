@@ -150,24 +150,6 @@ test("the browser completes Needle, Gradual Evolution, Structural and Deep Synth
   }
 });
 
-test("optimizer benchmark seed ranking and synthesis use a browser clock", () => {
-  const common = {
-    design: unrefined, seeds: [unrefined], operands: unrefined.meritOperands,
-    pool: ["SiO2", "TiO2"], minThicknessNm: 4, engine: "dls", refineIterations: 5,
-    budgetMs: 2500, maxLayers: 3, maxSteps: 2, consolidate: false, consolidateTolerance: 0,
-  };
-  for (const kind of ["seed", "ge"]) {
-    const { finished } = optimize("start_benchmark", { ...common, kind });
-    assert.equal(finished.end, "done", kind);
-    assert.ok(Number.isFinite(finished.merit), kind);
-    assert.ok(finished.frontLayers.length > 0, kind);
-  }
-  for (const kind of ["seed", "ge"]) {
-    const stopped = optimize("start_benchmark", { ...common, kind }, event => event === null);
-    assert.equal(stopped.finished.end, "stopped", kind);
-  }
-});
-
 test("the Filter Design wizard can generate a prototype, search and build it", async () => {
   const fixture = JSON.parse(await readFile(new URL("../../../crates/tf-filter/tests/data/filter_design.json", import.meta.url), "utf8"));
   const { p: params, search } = fixture.searches[0];

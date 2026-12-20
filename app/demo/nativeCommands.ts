@@ -8,7 +8,6 @@ const channels: Record<string, string> = {
   start_structural: "synthesis",
   start_deep: "synthesis",
   start_characterization: "characterization",
-  start_benchmark: "benchmark",
 };
 
 type Listener = (event: { payload: unknown }) => void;

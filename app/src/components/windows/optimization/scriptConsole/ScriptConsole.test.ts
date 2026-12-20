@@ -50,8 +50,11 @@ function mount(copyId: string, setInputDialog = vi.fn()) {
     }
     function Harness() {
         store = useDesignStore();
-        const { showTransientDesign } = store;
-        useEffect(() => showTransientDesign(original), [showTransientDesign]);
+        const { setDesigns, setActiveDesignId } = store;
+        useEffect(() => {
+            setDesigns({ [original.id]: original });
+            setActiveDesignId(original.id);
+        }, [setDesigns, setActiveDesignId]);
         return h(DesignProvider, {
             designs: store.designs, activeDesignId: store.activeDesignId, onDesignChange: store.handleDesignChange,
             getDesignState: store.getDesignState, onCheckpoint: store.pushCheckpoint,

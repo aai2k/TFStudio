@@ -53,7 +53,7 @@ export const App = () => {
     const store     = useDesignStore({
         onSessionFull: () => setMessageNotification({ type: 'error', message: t.dialogs.sessionFull }),
     });
-    const workspace = useWorkspaceLayout(store.activeDesignId, store.showTransientDesign);
+    const workspace = useWorkspaceLayout(store.activeDesignId);
     const project   = useProjectTree({
         store,
         openTool: workspace.openTool,

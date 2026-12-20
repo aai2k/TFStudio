@@ -44,7 +44,6 @@
                     "components/windows/analysis/plotEngine/PlotEngine.js",
                     "components/windows/information/report/ReportWindow.js",
                     "components/windows/dataExchange/nkCharacterization/NkCharacterization.js",
-                    "components/windows/optimization/optimizerBenchmark/OptimizerBenchmark.js",
                     "components/windows/optimization/deepSynthesis/DeepSynthesis.js"
                 ],
     "assets":  [

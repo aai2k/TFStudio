@@ -198,7 +198,6 @@ const locale: LocaleShape<typeof en> = {
     restoreLayout: 'Восстановить макет',
     reload: 'Перезагрузить',
     toggleDevTools: 'Инструменты разработчика',
-    optimizerBenchmark: 'Тест оптимизаторов…',
     deepSynthesis: 'Глубокий синтез (экспериментально)…',
     toggleFullscreen: 'Полноэкранный режим',
     games: 'Игры',

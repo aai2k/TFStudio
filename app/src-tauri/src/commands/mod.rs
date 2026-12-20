@@ -1,7 +1,6 @@
 //! Tauri commands, one module per area of the UI.
 
 pub mod app_info;
-pub mod benchmark;
 pub mod chart_export;
 pub mod characterization;
 pub mod design;

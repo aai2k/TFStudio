@@ -14,9 +14,6 @@
 //! - [`run_gradual_evolution`]: needle optimization with forced increases of the total optical
 //!   thickness between optimizations (Tikhonravov, Trubetskov and DeBell, Appl. Opt. 46, 704
 //!   (2007)); at the layer limit it frees a layer instead. Its best design is consolidated.
-//! - [`run_bench_synthesis`] and [`rank_bench_seeds`]: the simpler needle and gradual evolution
-//!   loop of the optimizer benchmark, which keeps the first needle that helps and has a time
-//!   limit, and its ranking of starting designs.
 //!
 //! Needle, gradual evolution, Structural and Deep can score multiple environments using
 //! the same recipe. Each candidate is evaluated on the deposited stack of each environment.
@@ -26,7 +23,6 @@
 //!
 //! All arithmetic is `f64`.
 
-mod bench;
 mod candidate;
 mod candidate_merit;
 mod deep;
@@ -45,9 +41,6 @@ mod scan;
 mod smart_seed;
 mod structural;
 
-pub use bench::{
-    BenchOutcome, BenchSettings, BenchTick, FORCED_PATIENCE, rank_bench_seeds, run_bench_synthesis,
-};
 pub use candidate_merit::{CandidateEnvironments, CandidateMerit};
 pub use deep::{
     CombSeed, DEFAULT_FLOOR_NM, DEFAULT_MAX_LAYERS, DESTROYS, DeepEvent, DeepMethod, DeepObserver,

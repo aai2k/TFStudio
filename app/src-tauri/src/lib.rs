@@ -5,7 +5,6 @@
 mod admittance_view;
 mod analysis;
 mod automation;
-mod benchmark_run;
 mod color_view;
 #[cfg(not(target_arch = "wasm32"))]
 mod commands;

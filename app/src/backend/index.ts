@@ -6,8 +6,6 @@ import { type UnlistenFn, listen } from "@tauri-apps/api/event";
 import type { AdmittanceRequest } from "./types/AdmittanceRequest";
 import type { AdmittanceView } from "./types/AdmittanceView";
 import type { AppInfo } from "./types/AppInfo";
-import type { BenchmarkEvent } from "./types/BenchmarkEvent";
-import type { BenchmarkRequest } from "./types/BenchmarkRequest";
 import type { CharacterizationEvent } from "./types/CharacterizationEvent";
 import type { CharacterizationRequest } from "./types/CharacterizationRequest";
 import type { ColorRequest } from "./types/ColorRequest";
@@ -246,19 +244,4 @@ export function stopCharacterization(run: number): Promise<boolean> {
 /** Hears the messages of every n, k fit as they come, the last of each saying how it ended. Resolves to the function that stops listening. */
 export function onCharacterization(handler: (event: CharacterizationEvent) => void): Promise<UnlistenFn> {
   return listen<CharacterizationEvent>("characterization", (message) => handler(message.payload));
-}
-
-/** Starts a Needle, Gradual Evolution or seed cell of the Optimizer Benchmark on a thread of its own and gives its number at once; its messages come to `onBenchmark`. Rejects with the reason when the request is not one a run can be made from. */
-export function startBenchmark(request: BenchmarkRequest): Promise<number> {
-  return invoke<number>("start_benchmark", { request });
-}
-
-/** Asks the benchmark run `run` to stop; it ends at the next refinement iteration with no answer. False where no such run is going. */
-export function stopBenchmark(run: number): Promise<boolean> {
-  return invoke<boolean>("stop_benchmark", { run });
-}
-
-/** Hears the messages of every benchmark run as they come, the last of each saying how it ended. Resolves to the function that stops listening. */
-export function onBenchmark(handler: (event: BenchmarkEvent) => void): Promise<UnlistenFn> {
-  return listen<BenchmarkEvent>("benchmark", (message) => handler(message.payload));
 }

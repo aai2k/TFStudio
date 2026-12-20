@@ -85,7 +85,6 @@ import { TurningSensitivity } from '../windows/analysis/turningSensitivity/Turni
 import { ProcessSimulator } from '../windows/dataExchange/processSimulator/ProcessSimulator.js';
 import { BatchMeasurements } from '../windows/dataExchange/batchMeasurements/BatchMeasurements.js';
 import { NkCharacterization } from '../windows/dataExchange/nkCharacterization/NkCharacterization.js';
-import { OptimizerBenchmark } from '../windows/optimization/optimizerBenchmark/OptimizerBenchmark.js';
 type WindowEntry = { component?: import('react').ComponentType<never> | null; title?: string; label?: string;
   help: string; theme?: boolean; dialog?: boolean; createDesign?: boolean; requiresDesign?: boolean;
   requiresResolvedMaterials?: boolean; background?: boolean };
@@ -165,9 +164,6 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   // Can report over designs picked in the explorer while none is open.
   'report-gen':      { component: ReportWindow, title: 'Report',             label: 'Report: a document built from blocks over one or several designs, saved as PDF or HTML', help: 'data-exchange/report-generator', theme: true, requiresResolvedMaterials: true, background: true },
 
-  // ── Dev / QA (opened from the dev-only View menu; not in the user ribbon) ───────
-  // Runs its own built-in cases, whatever design is open.
-  'optimizer-benchmark': { component: OptimizerBenchmark, title: 'Optimizer Benchmark', label: 'Optimizer Benchmark: live cross-optimizer comparison (dev/QA)', help: 'index', theme: true, requiresResolvedMaterials: true, background: true },
   // Experimental: opened from the application menu until it moves to the ribbon.
   'deep-synthesis':      { component: DeepSynthesis, title: 'Deep Synthesis',      label: 'Deep Synthesis: gradual evolution with the deep needle, then a search over the layer structure (experimental)', help: 'index', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
 

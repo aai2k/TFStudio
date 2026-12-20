@@ -10,15 +10,13 @@
 import { hasSavedLayout } from '../components/docking/layoutStorage.js';
 import { OPEN_TOOL_EVENT } from '../utils/misc/toolRequest.ts';
 
-import type { SavedDesign } from '../utils/io/newDesign.js';
 declare const React: typeof import('react');
 type ToolOptions = { region?: string; focusExisting?: boolean };
 type ToolRequest = ToolOptions & { toolId: string; ts: number };
 type LayoutRequest = { type: 'preset'; id: string; ts: number } | { type: 'save' | 'restore'; ts: number };
-type LoadDetail = { design?: Pick<SavedDesign, 'frontLayers' | 'backLayers'> & { id?: string } & Record<string, unknown>; openTool?: string };
 const { useState, useEffect, useCallback } = React;
 
-export function useWorkspaceLayout(activeDesignId: string | null, showTransientDesign: (design: SavedDesign) => void) {
+export function useWorkspaceLayout(activeDesignId: string | null) {
     const [toolRequests,  setToolRequests]  = useState<ToolRequest[]>([]);
     const [layoutRequest, setLayoutRequest] = useState<LayoutRequest | null>(null);
     const [openWindowIds, setOpenWindowIds] = useState<string[]>([]);
@@ -52,24 +50,6 @@ export function useWorkspaceLayout(activeDesignId: string | null, showTransientD
         if (activeDesignId && openWindowIds.length === 0) applyPreset('filter-design');
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeDesignId]);
-
-    // Show a TRANSIENT preview design (e.g. from the Optimizer Benchmark window)
-    // and optionally open a tool for it. The design is made active but is NOT
-    // added to the explorer or written to disk. A single reused id
-    // ('__bench_preview__') means repeated previews replace one orphan design
-    // rather than accumulating; it never appears in the project tree (the
-    // explorer renders from folder items, not from the designs map).
-    useEffect(() => {
-        const onLoad = (event: Event) => {
-            const e = event as CustomEvent<LoadDetail>;
-            const d = e.detail && e.detail.design;
-            if (!d) return;
-            showTransientDesign({ ...d, id: d.id || '__bench_preview__' });
-            if (e.detail.openTool) openTool(e.detail.openTool);
-        };
-        window.addEventListener('tfstudio:load-design', onLoad);
-        return () => window.removeEventListener('tfstudio:load-design', onLoad);
-    }, [showTransientDesign, openTool]);
 
     // A window pointing the user to another one, as the merit function wizard
     // does to Measured Spectra when a design has no curve (utils/misc/toolRequest.ts).

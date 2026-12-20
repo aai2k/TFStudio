@@ -238,8 +238,6 @@ pub fn run() {
             commands::synthesis::stop_synthesis,
             commands::characterization::start_characterization,
             commands::characterization::stop_characterization,
-            commands::benchmark::start_benchmark,
-            commands::benchmark::stop_benchmark,
             commands::merit::merit_values,
         ])
         .run(context())

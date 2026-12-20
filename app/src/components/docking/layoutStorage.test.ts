@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { loadSavedLayout, saveLayout } from './layoutStorage.js';
-import { makeGroup, newTabId, tabsIn } from './treeUtils.js';
+import { makeGroup, makeSplit, newTabId, tabsIn } from './treeUtils.js';
 
 const tool = { title: 'Monte Carlo', toolId: 'error-analysis' };
 const bounds = { width: 900, height: 600, left: 140, top: 100 };
@@ -11,6 +11,20 @@ const storageKey = 'tfstudio-saved-layout';
 afterEach(() => {
     localStorage.removeItem(storageKey);
     vi.unstubAllGlobals();
+});
+
+it('skips retired tools in docked and floating layouts without losing the selected tab', () => {
+    vi.stubGlobal('electronAPI', { nativeWindows: true });
+    const retired = () => ({ id: newTabId(), toolId: 'optimizer-benchmark', title: 'Optimizer Benchmark' });
+    const selected = tab(), other = tab(), running = float();
+    const tree = makeSplit('h', [makeGroup([retired()]), makeGroup([retired(), selected, other], 1)]);
+    saveLayout(tree, [{ ...retired(), bounds }, running]);
+
+    const restored = loadSavedLayout([selected, other], [running])!;
+    expect(restored.tree).toMatchObject({
+        type: 'split', sizes: [100], children: [{ tabs: [selected, other], activeTab: 0 }],
+    });
+    expect(restored.floats.map(t => t.id)).toEqual([running.id]);
 });
 
 it('restores a running float even when a docked duplicate opened after the layout was saved', () => {

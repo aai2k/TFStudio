@@ -198,7 +198,6 @@ const locale: LocaleShape<typeof en> = {
     restoreLayout: '恢复已保存布局',
     reload: '重新加载',
     toggleDevTools: '切换开发者工具',
-    optimizerBenchmark: '优化器基准测试…',
     deepSynthesis: '深度综合（实验性）…',
     toggleFullscreen: '切换全屏',
     games: '游戏',

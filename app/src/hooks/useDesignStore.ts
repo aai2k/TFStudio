@@ -359,16 +359,9 @@ export function useDesignStore({ onSessionFull }: { onSessionFull?: () => void }
             : { ...prev, [item.id]: makeDefaultDesign(item.name, item.id) }));
     }, [setActiveDesignId, setDesigns]);
 
-    // A design that is shown but never written: it is put in the store and made
-    // active without reaching the project tree or the disk.
-    const showTransientDesign = useCallback((design: SavedDesign) => {
-        setDesigns(prev => ({ ...prev, [design.id]: design }));
-        setActiveDesignId(design.id);
-    }, [setActiveDesignId, setDesigns]);
-
     return {
         designs, setDesigns, designsRef, getDesignState,
-        activeDesignId, setActiveDesignId, activateDesign, showTransientDesign,
+        activeDesignId, setActiveDesignId, activateDesign,
         dirtyDesigns, setDirtyDesigns, diskDesignsRef,
         historyRef, historyView,
         handleDesignChange, pushCheckpoint: pushCheckpointFor,

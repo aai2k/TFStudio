@@ -8,9 +8,7 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
-use crate::{
-    benchmark_run, deep_run, gradual_run, nk_run, refinement_run, structural_run, synthesis_run,
-};
+use crate::{deep_run, gradual_run, nk_run, refinement_run, structural_run, synthesis_run};
 
 thread_local! {
     static REPORT: RefCell<Option<Function>> = const { RefCell::new(None) };
@@ -80,12 +78,6 @@ impl nk_run::Sink for Sink<'_> {
     }
 }
 
-impl benchmark_run::Sink for Sink<'_> {
-    fn send(&self, event: benchmark_run::BenchmarkEvent) {
-        self.event(event);
-    }
-}
-
 fn read<T: DeserializeOwned>(value: Value) -> Result<T, JsError> {
     Ok(serde_json::from_value(value)?)
 }
@@ -103,7 +95,6 @@ pub fn run(command: &str, id: u32, payload: &str, reporter: Function) -> Result<
             "start_structural" => structural_run::execute(id, &read(request)?, None, &stop, &sink),
             "start_deep" => deep_run::execute(id, &read(request)?, None, &stop, &sink),
             "start_characterization" => nk_run::execute(id, &read(request)?, None, &stop, &sink),
-            "start_benchmark" => benchmark_run::execute(id, &read(request)?, None, &stop, &sink),
             _ => return Err(JsError::new(&format!("This browser cannot run {command}."))),
         }
         Ok(())
