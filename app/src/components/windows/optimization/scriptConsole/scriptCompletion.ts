@@ -1,4 +1,4 @@
-import { autocompletion, closeCompletion, completeFromList, ifNotIn } from '@codemirror/autocomplete';
+import { closeCompletion, completeFromList, ifNotIn } from '@codemirror/autocomplete';
 import { completionPath, javascript, javascriptLanguage, scopeCompletionSource } from '@codemirror/lang-javascript';
 import { globalCompletion, localCompletionSource, pythonLanguage } from '@codemirror/lang-python';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
@@ -139,7 +139,7 @@ export function scriptMode(language: ScriptLanguage) {
     const mode = language === 'javascript' ? javascriptLanguage : pythonLanguage;
     const source = (autocomplete: CompletionSource) => mode.data.of({ autocomplete });
     return [
-        support, signatureHelp(language), autocompletion(),
+        support, signatureHelp(language),
         language === 'python' ? [source(ifNotIn(memberNames, globalCompletion)), source(ifNotIn(memberNames, localCompletionSource))]
             : source(ifNotIn(literals, javascriptBuiltins)),
         source(ifNotIn(memberNames, completeFromList([{ label: 'tf', type: 'variable', boost: 10 }, ...globals[language]]))),

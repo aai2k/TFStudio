@@ -78,7 +78,9 @@ afterEach(() => {
 describe('Script Console', () => {
     it('inserts a method without running, then shows and dismisses parameter help', async () => {
         const host = mockHost();
+        localStorage.setItem(draftKey, JSON.stringify({ text: '', fileName: 'example.js' }));
         mount('script-method');
+        expect(screen.getByRole('button', { name: 'JavaScript' })).toHaveAttribute('aria-pressed', 'true');
         const editor = screen.getByLabelText(z.editorLabel);
         const view = EditorView.findFromDOM(editor)!;
         const type = (text: string) => act(() => {
@@ -102,7 +104,11 @@ describe('Script Console', () => {
 
     it('opens suggestions while typing, switches API names and keeps Ctrl+Enter for Run', async () => {
         const host = mockHost();
+        localStorage.setItem(draftKey, JSON.stringify({ text: '', language: 'javascript' }));
         mount('script-suggestions');
+        const languages = screen.getAllByRole('button', { name: /^(Python|JavaScript)$/ });
+        expect(languages.map(button => button.textContent)).toEqual(['Python', 'JavaScript']);
+        expect(languages[0]).toHaveAttribute('aria-pressed', 'true');
         const editor = screen.getByLabelText(z.editorLabel);
         const view = EditorView.findFromDOM(editor)!;
         const names = () => currentCompletions(view.state).map(item => item.label);
@@ -110,20 +116,20 @@ describe('Script Console', () => {
             view.focus();
             view.dispatch({ changes: { from: 0, insert: 'tf.' }, selection: { anchor: 3 }, userEvent: 'input.type' });
         });
-        await waitFor(() => expect(names()).toContain('newDesign'));
-        expect(names()).not.toContain('new_design');
-        fireEvent.keyDown(editor, { key: 'Escape' });
-        expect(names()).toEqual([]);
-        fireEvent.click(screen.getByRole('button', { name: 'Python' }));
-        act(() => view.focus());
-        fireEvent.keyDown(editor, { key: ' ', code: 'Space', ctrlKey: true });
         await waitFor(() => expect(names()).toContain('new_design'));
         expect(names()).not.toContain('newDesign');
         expect(names()).not.toContain('print');
+        fireEvent.keyDown(editor, { key: 'Escape' });
+        expect(names()).toEqual([]);
+        fireEvent.click(screen.getByRole('button', { name: 'JavaScript' }));
+        act(() => view.focus());
+        fireEvent.keyDown(editor, { key: ' ', code: 'Space', ctrlKey: true });
+        await waitFor(() => expect(names()).toContain('newDesign'));
+        expect(names()).not.toContain('new_design');
         expect(host.runScript).not.toHaveBeenCalled();
         fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true });
         await waitFor(() => expect(host.runScript).toHaveBeenCalledWith(expect.any(String),
-            expect.objectContaining({ text: 'tf.', language: 'python' })));
+            expect.objectContaining({ text: 'tf.', language: 'javascript' })));
         await act(async () => host.finish({ state: 'done' }));
     });
 
@@ -136,9 +142,10 @@ describe('Script Console', () => {
     });
 
     it('opens without executing, picks a language, and explicitly saves the script source', async () => {
-        localStorage.setItem(draftKey, JSON.stringify({ text: 'console.log(1)' }));
+        localStorage.setItem(draftKey, JSON.stringify({ text: 'console.log(1)', language: 'javascript' }));
         const host = mockHost();
         const { setInputDialog } = mount('script-files');
+        expect(screen.getByRole('button', { name: 'JavaScript' })).toHaveAttribute('aria-pressed', 'true');
         fireEvent.click(screen.getByRole('button', { name: z.openBtn }));
         expect(host.openScriptFile).not.toHaveBeenCalled();
         await act(async () => {

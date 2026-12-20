@@ -3,6 +3,7 @@ import { CompletionContext, type CompletionSource } from '@codemirror/autocomple
 import { EditorState } from '@codemirror/state';
 import { showTooltip } from '@codemirror/view';
 import { javascript, python } from 'virtual:script-api';
+import { completionPlacement } from './codeEditor.js';
 import { scriptMode } from './scriptCompletion.js';
 import type { ScriptLanguage } from '../../../../backend/scriptConsole.js';
 
@@ -45,6 +46,21 @@ describe('bundled console clients', () => {
             }
         }
     });
+});
+
+it('keeps method help outside the whole list even when the editor is narrow', () => {
+    const list = { left: 140, top: 90, right: 500, bottom: 210 };
+    const info = { left: 0, top: 0, right: 400, bottom: 110 };
+    const space = { left: 0, top: 0, right: 840, bottom: 500 };
+    const place = (bounds: typeof space) => {
+        const pane = document.createElement('div');
+        pane.style.cssText = completionPlacement(list, info, bounds, 1).style;
+        return pane.style;
+    };
+    expect(place(space).top).toBe('100%');
+    expect(place({ ...space, bottom: 250 }).bottom).toBe('100%');
+    expect(place({ ...space, right: 920 }).left).toBe('100%');
+    expect(place({ ...space, left: -300 }).right).toBe('100%');
 });
 
 for (const language of ['python', 'javascript'] as const) {

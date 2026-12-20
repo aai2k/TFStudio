@@ -6,7 +6,7 @@
 import type en from '../../../../constants/locales/en.js';
 import type { PythonProbe, ScriptLanguage } from '../../../../backend/scriptConsole.js';
 
-export const LANGUAGES = ['javascript', 'python'] as const;
+export const LANGUAGES = ['python', 'javascript'] as const;
 
 const EXTENSIONS: Record<ScriptLanguage, string> = { javascript: '.js', python: '.py' };
 

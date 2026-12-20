@@ -4,7 +4,7 @@ description: Run JavaScript and Python against the open design in TFStudio.
 ribbonIcon: script-console
 ---
 
-Open **Script Console** on the **Optimization** tab and select JavaScript or Python. **Open** loads a script into the editor. Click **Run** to execute it, and **Stop** to cancel the current run. Output appears below the editor.
+Open **Script Console** on the **Optimization** tab. A new console starts in Python. Select **JavaScript** to switch languages. **Open** loads a script and selects the language from its file extension. Click **Run** to execute it, and **Stop** to cancel the current run. Output appears below the editor.
 
 JavaScript runs in a worker in the system WebView. You can run scripts offline without installing Node.js. Python uses Python 3.8 or newer on your computer and the bundled `tfstudio` package. Select the interpreter under **Settings → Automation** if TFStudio does not find it or you want to use a specific virtual environment.
 

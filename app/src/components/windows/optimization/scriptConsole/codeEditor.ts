@@ -15,11 +15,12 @@ import { Decoration, EditorView, drawSelection, keymap, lineNumbers, placeholder
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from '@codemirror/commands';
 import { HighlightStyle, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { searchKeymap } from '@codemirror/search';
+import { autocompletion } from '@codemirror/autocomplete';
 import { scriptMode } from './scriptCompletion.js';
 import { tags } from '@lezer/highlight';
 
 import type { Text } from '@codemirror/state';
-import type { DecorationSet } from '@codemirror/view';
+import type { DecorationSet, Rect } from '@codemirror/view';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { ScriptLanguage } from '../../../../backend/scriptConsole.js';
 
@@ -101,8 +102,10 @@ export function editorTheme(c: Palette) {
             background: c.panel, color: c.text, border: '1px solid ' + c.borderStrong,
             borderRadius: '4px', fontSize: '12px', boxShadow: '0 3px 12px #0002',
         },
-        '.cm-tooltip-autocomplete > ul': { fontFamily: TEXT_FONT, maxWidth: 'min(54ch, 75vw)' },
-        '.cm-tooltip-autocomplete > ul > li': { padding: '2px 6px', overflow: 'hidden', textOverflow: 'ellipsis' },
+        '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+            fontFamily: TEXT_FONT, maxWidth: 'min(54ch, 90vw)', minWidth: 'min(250px, 90vw)',
+        },
+        '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '2px 6px', overflow: 'hidden', textOverflow: 'ellipsis' },
         '.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: c.selected, color: c.text },
         '.cm-completionDetail': { color: c.textDim, fontStyle: 'normal' },
         '.cm-completionMatchedText, .cm-script-signature b': { color: c.accent },
@@ -112,6 +115,7 @@ export function editorTheme(c: Palette) {
         },
         '.cm-script-signature strong': { fontFamily: TEXT_FONT },
         '.cm-script-signature div': { marginTop: '3px' },
+        '.cm-tooltip-autocomplete > .cm-completionInfo': { overflowY: 'auto', top: '100%' },
         '&:not(.cm-focused) .cm-script-signature': { display: 'none' },
         '.cm-errorLine': { backgroundColor: wash(c.error, c.light ? '20' : '30') },
         '.cm-searchMatch': { backgroundColor: wash(c.warning, '40') },
@@ -151,6 +155,22 @@ const wordsOf = ({ label, placeholder: empty, phrases }: Words) => [
     EditorView.contentAttributes.of({ 'aria-label': label }),
 ];
 
+// In a narrow window CodeMirror normally anchors the description to the
+// selected row. Anchor it to the outer edge of the entire menu instead.
+export function completionPlacement(list: Rect, info: Rect, space: Rect, scaleY: number) {
+    const width = info.right - info.left;
+    const above = list.top - space.top;
+    const below = space.bottom - list.bottom;
+    const right = space.right - list.right >= width;
+    if (right || list.left - space.left >= width) {
+        const align = below >= above ? 'top:0' : 'top:auto;bottom:0';
+        const height = (list.bottom - list.top + Math.max(above, below)) / scaleY;
+        return { style: (right ? 'left' : 'right') + ':100%;' + align + ';max-height:' + height + 'px' };
+    }
+    const edge = below >= above ? 'top:100%' : 'top:auto;bottom:100%';
+    return { style: 'left:0;' + edge + ';max-width:100%;max-height:' + Math.max(above, below) / scaleY + 'px' };
+}
+
 /**
  * A new editor state holding `text`: the script's `language`, the app's
  * colours `c`, the editor's `words` (wordsOf), `errorLine` the line marked,
@@ -167,6 +187,9 @@ export function editorState({ text, language, c, words: said, errorLine, onChang
             appKeys,
             keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
             mode.of(MODES[language]),
+            autocompletion({
+                positionInfo: (view, list, _option, info, space) => completionPlacement(list, info, space, view.scaleY),
+            }),
             look.of(lookOf(c)),
             words.of(wordsOf(said)),
             errorLineField.init(state => errorMarks(state.doc, errorLine)),
