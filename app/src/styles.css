@@ -28,6 +28,18 @@ label, button {
     user-select: none;
 }
 
+.tf-explorer-action {
+    background: transparent;
+    cursor: pointer;
+}
+.tf-explorer-action:enabled:hover {
+    background: var(--tf-hover);
+}
+.tf-explorer-action:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
 /* ── Modern select control (theme-aware via :root CSS vars) ──────────────── */
 select {
     appearance: none;

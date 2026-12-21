@@ -1099,6 +1099,7 @@ export default {
     newSubfolder: 'New Subfolder',
     topLevel: 'Top level',
     collapseAll: 'Collapse All',
+    expandAll: 'Expand All',
     renameF2: 'Rename (F2)',
     renameFolderF2: 'Rename Folder (F2)',
     deleteFolder: 'Delete Folder',

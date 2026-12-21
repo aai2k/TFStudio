@@ -1092,6 +1092,7 @@ const locale: LocaleShape<typeof en> = {
     newSubfolder: 'Новая вложенная папка',
     topLevel: 'Верхний уровень',
     collapseAll: 'Свернуть всё',
+    expandAll: 'Развернуть всё',
     renameF2: 'Переименовать (F2)',
     renameFolderF2: 'Переименовать папку (F2)',
     deleteFolder: 'Удалить папку',

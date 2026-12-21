@@ -168,6 +168,7 @@ export const App = () => {
                     handleItemClick:      project.handleItemClick,
                     setSelectedFolder:    project.setSelectedFolder,
                     toggleFolderExpanded: project.toggleFolderExpanded,
+                    setAllFoldersExpanded: project.setAllFoldersExpanded,
                     addItem:              project.addItem,
                     duplicateItem:        project.duplicateItem,
                     removeSelectedItems:  project.removeSelectedItems,

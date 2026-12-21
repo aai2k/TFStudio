@@ -1,0 +1,60 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { getPalette } from '../../constants/colorPalettes.js';
+import en from '../../constants/locales/en.js';
+import { useDesignStore } from '../../hooks/useDesignStore.js';
+import { useProjectTree } from '../../hooks/useProjectTree.js';
+import { ProjectExplorer } from './ProjectExplorer.js';
+
+function Explorer() {
+    const store = useDesignStore();
+    const project = useProjectTree({
+        store, openTool: vi.fn(), onRestoreLayout: vi.fn(), setInputDialog: vi.fn(),
+        setMessageNotification: vi.fn(), t: en,
+    });
+    return <ProjectExplorer {...project} c={getPalette('Light')} t={en} setInputDialog={vi.fn()}
+        showInFileManager={project.showInFileManager ?? undefined} />;
+}
+
+async function openExplorer() {
+    const folders = [
+        { id: 'Optics', name: 'Optics', expanded: true, items: [] },
+        { id: 'Optics/Filters', name: 'Filters', expanded: true, items: [{ id: 'a', name: 'Bandpass' }] },
+        { id: 'Other', name: 'Other', expanded: false, items: [{ id: 'b', name: 'Mirror' }] },
+    ];
+    vi.stubGlobal('electronAPI', { loadFolders: async () => ({ success: true, unreadable: 0, folders }) });
+    render(<Explorer />);
+    await screen.findByText('Bandpass');
+}
+
+afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+});
+
+it('collapses a mixed tree and expands every level with the same button', async () => {
+    await openExplorer();
+    const button = screen.getByRole('button', { name: en.explorer.collapseAll });
+    fireEvent.click(button);
+    expect(screen.queryByText('Filters')).toBeNull();
+    expect(screen.getByRole('button', { name: en.explorer.expandAll })).toBe(button);
+    fireEvent.click(button);
+    expect(screen.getByText('Bandpass')).toBeTruthy();
+    expect(screen.getByText('Mirror')).toBeTruthy();
+    expect(button.title).toBe(en.explorer.collapseAll);
+});
+
+it('ignores open subfolders hidden by a closed parent and keeps searches expanded', async () => {
+    await openExplorer();
+    fireEvent.click(screen.getByText('Optics'));
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'Bandpass' } });
+    expect(screen.getByText('Bandpass')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: en.explorer.collapseAll }).disabled).toBe(true);
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.queryByText('Bandpass')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.explorer.expandAll }));
+    expect(screen.getByText('Bandpass')).toBeTruthy();
+    expect(screen.getByText('Mirror')).toBeTruthy();
+});

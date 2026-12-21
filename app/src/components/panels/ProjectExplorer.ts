@@ -11,6 +11,7 @@ type Dialog = { confirm: boolean; danger: boolean; title: string; message: strin
 type Props = { folders: Folder[]; selectedFolder: Folder | null; selectedItem: ProjectRow | null; selectedItems: ProjectRow[];
   handleItemClick: (item: Item, folder: Folder, event: Pick<Click, 'ctrlKey' | 'metaKey' | 'shiftKey'> | Record<string, never>, visibleItems?: ProjectRow[]) => void;
   setSelectedFolder: (folder: Folder) => void; toggleFolderExpanded: (id: string) => void;
+  setAllFoldersExpanded: (expanded: boolean) => void;
   addItem: (folder?: Folder) => void; duplicateItem?: (item: Item, folder: Folder) => void;
   removeSelectedItems: (items?: ProjectRow[]) => void;
   setInputDialog: (dialog: Dialog | null) => void; addFolder: (folder?: Folder) => void;
@@ -88,19 +89,28 @@ function FileIcon({ color }: { color?: string }) {
     h('path', { d: 'M9 2v4h4', stroke: color || '#6fb3d2', strokeWidth: 1, fill: 'none', opacity: 0.6 }));
 }
 
-function IconBtn({ title, onClick, children, c }: { title: string; onClick: (event: Click) => void; children?: ReactNode; c: Colors }) {
-  const [hov, setHov] = useState(false);
+function IconBtn({ title, onClick, children, c, disabled }: {
+  title: string; onClick: (event: Click) => void; children?: ReactNode; c: Colors; disabled?: boolean;
+}) {
   return h('button', {
-    title, 'aria-label': title, onClick,
-    onMouseEnter: () => setHov(true),
-    onMouseLeave: () => setHov(false),
+    className: 'tf-explorer-action', title, 'aria-label': title, onClick, disabled,
     style: {
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       width: 22, height: 22, border: 'none', borderRadius: 3, padding: 0,
-      backgroundColor: hov ? c.hover : 'transparent',
-      color: c.textDim, cursor: 'pointer', outline: 'none', flexShrink: 0
+      color: c.textDim, flexShrink: 0
     }
   }, children);
+}
+
+function FolderExpansionButton({ rows, isSearching, setAllFoldersExpanded, c, t }:
+  Pick<Props, 'setAllFoldersExpanded' | 'c' | 't'> & { rows: ReturnType<typeof explorerRows>; isSearching: boolean }) {
+  const expand = !rows.some(row => row.folder.expanded);
+  return h(IconBtn, {
+    title: expand ? t.explorer.expandAll : t.explorer.collapseAll, c,
+    disabled: isSearching || rows.length === 0, onClick: () => setAllFoldersExpanded(expand),
+  }, h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    h('path', { d: 'M2 4h6M2 8h6M2 12h4' }),
+    h('path', { d: expand ? 'M10 5l3 3-3 3' : 'M13 5l-3 3 3 3' })));
 }
 
 function ExplorerSearch({ value, onChange, c, t }: { value: string; onChange: (value: string) => void; c: Colors; t: Words }) {
@@ -333,7 +343,7 @@ function FileRow({ item, depth, isSelected, isActive, isContextTarget, c, onClic
 
 export function ProjectExplorer({
   folders, selectedFolder, selectedItem, selectedItems,
-  handleItemClick, setSelectedFolder, toggleFolderExpanded,
+  handleItemClick, setSelectedFolder, toggleFolderExpanded, setAllFoldersExpanded,
   addItem, duplicateItem, removeSelectedItems, setInputDialog, addFolder,
   renameFolder, renameItem, removeFolder, moveItemsToFolder, moveFolder,
   showInFileManager,
@@ -617,10 +627,6 @@ export function ProjectExplorer({
     document.addEventListener('mouseup', onUp);
   }, [sidebarWidth]);
 
-  const collapseAll = useCallback(() => {
-    folders.forEach(f => { if (f.expanded) toggleFolderExpanded(f.id); });
-  }, [folders, toggleFolderExpanded]);
-
   const newDesignInFolder = useCallback((folder: Folder) => {
     addItem(folder);
   }, [addItem]);
@@ -708,10 +714,7 @@ export function ProjectExplorer({
           h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none' },
             h('path', { d: 'M2 5a1 1 0 011-1h3.414l.793.793A1 1 0 007.914 5H13a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1V5z', stroke: 'currentColor', strokeWidth: 1.2, fill: 'none' }),
             h('path', { d: 'M8 7v4M6 9h4', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }))),
-        h(IconBtn, { title: t.explorer.collapseAll, c, onClick: collapseAll },
-          h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none' },
-            h('path', { d: 'M2 4h6M2 8h8M2 12h4', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }),
-            h('path', { d: 'M12 6l-3 3 3 3', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', strokeLinejoin: 'round' }))),
+        h(FolderExpansionButton, { rows, isSearching, setAllFoldersExpanded, c, t }),
         h(IconBtn, { title: t.explorer.hidePanel, c, onClick: () => setIsCollapsed(true) },
           h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none' },
             h('path', { d: 'M13 2v12M10 4L6 8l4 4', stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round' })))

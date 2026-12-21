@@ -1420,6 +1420,7 @@ const locale: LocaleShape<typeof en> = {
     newSubfolder: '新建子文件夹',
     topLevel: '顶层',
     collapseAll: '全部折叠',
+    expandAll: '全部展开',
     renameF2: '重命名 (F2)',
     renameFolderF2: '重命名文件夹 (F2)',
     deleteFolder: '删除文件夹',

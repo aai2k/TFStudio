@@ -251,6 +251,9 @@ export function useProjectTree({
     const toggleFolderExpanded = useCallback((folderId: string) =>
         setFolders(prev => prev.map(f => f.id === folderId ? { ...f, expanded: !f.expanded } : f)),
     []);
+    const setAllFoldersExpanded = useCallback((expanded: boolean) =>
+        setFolders(prev => prev.map(f => f.expanded === expanded ? f : { ...f, expanded })),
+    []);
 
     useEffect(() => { loadFoldersFromDisk(); }, [loadFoldersFromDisk]);
 
@@ -272,7 +275,7 @@ export function useProjectTree({
 
     return {
         folders, selectedFolder, selectedItem, selectedItems, setSelectedFolder, setSelectedItem,
-        handleItemClick, toggleFolderExpanded, loadFoldersFromDisk, refreshFoldersFromDisk,
+        handleItemClick, toggleFolderExpanded, setAllFoldersExpanded, loadFoldersFromDisk, refreshFoldersFromDisk,
         ...designs, ...removal, ...imports, ...folderActions,
     };
 }

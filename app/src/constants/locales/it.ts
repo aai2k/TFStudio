@@ -1423,6 +1423,7 @@ const locale: LocaleShape<typeof en> = {
     newSubfolder: 'Nuova sottocartella',
     topLevel: 'Livello principale',
     collapseAll: 'Comprimi tutto',
+    expandAll: 'Espandi tutto',
     renameF2: 'Rinomina (F2)',
     renameFolderF2: 'Rinomina cartella (F2)',
     deleteFolder: 'Elimina cartella',
