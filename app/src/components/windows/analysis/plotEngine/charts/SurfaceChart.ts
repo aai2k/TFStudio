@@ -10,12 +10,13 @@ import { useWindowVisible } from '../../../windowVisibility.js';
 import { plotMargin } from '../../chrome/plot.js';
 import { rasteriseHeatmap } from '../heatmapImage.js';
 import { colorScale } from './colorScales.js';
+import { surfaceLayout, surfaceView } from './surfaceView.js';
 import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
 import {
     buildSurfaceOption, DEFAULT_BAR_HEIGHT, heatmapExtent, heatmapScale,
     readoutLines, surfaceErrorText, surfacePlotAxisLabel, surfaceZTitle,
 } from './surfaceOption.js';
-import type { EChartsType } from 'echarts';
+import type { EChartsOption, EChartsType } from 'echarts';
 import type { MouseEvent } from 'react';
 import type { Palette } from '../../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../../utils/io/newDesign.js';
@@ -25,6 +26,7 @@ declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
 type DivRef = { current: HTMLDivElement | null };
 type ChartRef = { current: EChartsType | null };
+type PlotSize = { width: number; height: number; barHeight: number };
 type Readout = { clientX: number; clientY: number; lines: string[] };
 
 const { createElement: h, useMemo, useEffect, useRef, useState } = React;
@@ -135,13 +137,14 @@ function cellAt(chart: EChartsType | null, result: SurfaceResult | null, edges: 
  * the fallback and jumping; every size after it is a resize in progress and
  * waits for the drag to stop.
  */
-function usePlotSize(divRef: DivRef, chartRef: ChartRef, fitMesh: boolean) {
+function usePlotSize(divRef: DivRef, chartRef: ChartRef) {
     const [size, setSize] = useState({ barHeight: DEFAULT_BAR_HEIGHT, width: 0, height: 0 });
     const measure = () => {
         const el = divRef.current;
         const barHeight = barHeightFor(el);
-        const width = fitMesh ? el?.clientWidth ?? 0 : 0;
-        const height = fitMesh ? el?.clientHeight ?? 0 : 0;
+        // A heatmap can switch to 3D without another resize notification.
+        const width = el?.clientWidth ?? 0;
+        const height = el?.clientHeight ?? 0;
         setSize(old => old.barHeight === barHeight && old.width === width && old.height === height
             ? old : { barHeight, width, height });
     };
@@ -210,6 +213,38 @@ export function trackHeatmapRange(chart: EChartsType | null, raster: boolean, up
     return () => { if (!chart.isDisposed?.()) chart.off('datarangeselected', onSelect); };
 }
 
+// Merge only the layout on resize. The live chart owns the selected range
+// and, once the user has moved it, the camera. Restore fits the current pane.
+export function resizeSurface(chart: EChartsType, size: PlotSize, depth: boolean, moved: boolean) {
+    const { grid3D, ...axes } = surfaceLayout(size, depth);
+    const { viewControl: _camera, ...box } = grid3D;
+    chart.setOption({
+        ...axes, grid3D: moved ? box : grid3D, visualMap: { itemHeight: size.barHeight },
+    } as EChartsOption);
+}
+
+export function trackCamera(chart: EChartsType, moved: { current: boolean }, size: PlotSize, depth: boolean) {
+    const home = surfaceView(size, depth).viewControl;
+    // GL also emits camera changes after a resize or Restore. Only user
+    // changes away from the fitted view should prevent subsequent refits.
+    const change = (event: unknown) => {
+        const { alpha, beta, center, distance } = event as typeof home;
+        moved.current = alpha !== home.alpha || beta !== home.beta || distance !== home.distance
+            || home.center.some((value, i) => value !== center[i]);
+    };
+    const restore = () => {
+        moved.current = false;
+        resizeSurface(chart, size, depth, false);
+    };
+    chart.on('grid3dcamerachanged', change);
+    chart.on('restore', restore);
+    return () => {
+        if (chart.isDisposed()) return;
+        chart.off('grid3dcamerachanged', change);
+        chart.off('restore', restore);
+    };
+}
+
 // `prompt` replaces the stand-in shown before a grid exists, for a window that
 // sweeps on its own instead of waiting for a Compute press.
 export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: SurfaceResult | null; spec: SurfaceSpec; design: SavedDesign; c: Palette; t: typeof en; prompt?: string }) {
@@ -219,7 +254,10 @@ export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: S
     const chartRef = useRef<EChartsType | null>(null);
     // The band selected on the colour bar. Null is the whole range.
     const [range, setRange] = useState<[number, number] | null>(null);
-    const size = usePlotSize(divRef, chartRef, spec.xVar === 'depth' && spec.render === 'surface');
+    const measured = usePlotSize(divRef, chartRef);
+    const { barHeight } = measured;
+    const flat = useMemo(() => ({ barHeight, width: 0, height: 0 }), [barHeight]);
+    const size = spec.render === 'heatmap' ? flat : measured;
     // Rasterised when the grid or its colours change, not when the chart is
     // merely redrawn, which is what makes a resize cheap.
     const image = useMemo(
@@ -228,17 +266,30 @@ export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: S
                 heatmapExtent(result, spec), heatmapScale(spec), range)
             : null),
         [result, spec.render, spec.colorscale, spec.z, range]);
-    const option = useMemo(
-        () => buildSurfaceOption(result, spec, design, c, { ...size, image, range, t }),
-        [result, spec, design, c, size, image, range, t]);
+    const scene = useMemo(() => ({ result, spec, design, c, image, range, t }),
+        [result, spec, design, c, image, range, t]);
+    const previous = useRef<typeof scene | null>(null);
+    const moved = useRef(false);
     // A new grid, or a different quantity, spans a different set of values, so
     // a band chosen against the old one would mean nothing against this one.
     useEffect(() => setRange(null), [result, spec.z, spec.render]);
     useEffect(() => {
-        if (option) drawChart(divRef.current, chartRef, option);
-        else disposeChart(divRef.current, chartRef);
-        return trackHeatmapRange(chartRef.current, !!image, setRange);
-    }, [option, image]);
+        const { result, spec, design, c, image, range, t } = scene;
+        const mesh = spec.render === 'surface';
+        const depth = spec.xVar === 'depth';
+        let chart = chartRef.current;
+        if (mesh && chart && previous.current === scene) {
+            resizeSurface(chart, size, depth, moved.current);
+        } else {
+            const option = buildSurfaceOption(result, spec, design, c, { ...size, image, range, t });
+            if (!option) return disposeChart(divRef.current, chartRef);
+            chart = drawChart(divRef.current, chartRef, option);
+            previous.current = scene;
+            moved.current = false;
+        }
+        if (mesh && chart) return trackCamera(chart, moved, size, depth);
+        return trackHeatmapRange(chart, !!image, setRange);
+    }, [scene, size]);
     // Only the image map reads itself out; the 3D surface keeps the tooltip
     // ECharts gives its own mesh.
     const { readout, handlers } = useHeatmapReadout(divRef, chartRef,

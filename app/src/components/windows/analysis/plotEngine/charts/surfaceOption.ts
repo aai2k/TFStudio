@@ -22,7 +22,8 @@ import type { SavedDesign } from '../../../../../utils/io/newDesign.js';
 import type en from '../../../../../constants/locales/en.js';
 import type { SurfaceViewSpec as SurfaceSpec, SurfaceResult } from '../surfaceRunner.js';
 import type { HeatmapImage } from '../heatmapImage.js';
-import { depthView, interfaceLines } from './depthSurface.js';
+import { interfaceLines } from './depthSurface.js';
+import { axis3D, surfaceLayout } from './surfaceView.js';
 type Extent = { min: number; max: number };
 type View = { t: typeof en; barHeight?: number; width?: number; height?: number; image?: HeatmapImage | null; range?: [number, number] | null };
 
@@ -119,18 +120,6 @@ function valueExtent(result: SurfaceResult, scale = 1) {
 // disagree about which colour a value is.
 export function heatmapExtent(result: SurfaceResult, spec: SurfaceSpec) {
     return valueExtent(result, heatmapScale(spec));
-}
-
-function axis3D(name: string, c: Palette, bounds: Extent | null | undefined) {
-    return {
-        type: 'value', name,
-        ...(bounds || {}),
-        nameTextStyle: { color: c.text, fontSize: 11 },
-        axisLabel: { color: c.text, fontSize: 9, formatter: formatChartNumber },
-        axisLine: { lineStyle: { color: c.border } },
-        splitLine: { lineStyle: { color: c.border } },
-        axisPointer: { lineStyle: { color: c.text } },
-    };
 }
 
 /**
@@ -351,7 +340,7 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
                 ...interfaceLines(result, yEdges)] as unknown as SeriesOption[],
         });
     }
-    const depth = spec.xVar === 'depth' ? depthView(view) : null;
+    const { grid3D, xAxis3D, yAxis3D, zAxis3D } = surfaceLayout(view, spec.xVar === 'depth');
     return {
         backgroundColor: c.panel || '#252526',
         textStyle: { color: c.text, fontFamily: 'system-ui, -apple-system, sans-serif' },
@@ -360,22 +349,19 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
         visualMap: colorBar({ label: barLabel, colors, extent, barHeight, c }),
         grid3D: {
             show: true,
-            left: 8, right: 66, top: 28, bottom: 18,
-            boxWidth: 110, boxDepth: 110, boxHeight: 76,
-            ...depth,
+            ...grid3D,
             environment: c.panel,
             axisPointer: { show: true },
             viewControl: {
-                // Leave room for both tick labels at the near corner of the box.
-                projection: 'perspective', alpha: 24, beta: -42, distance: 242,
-                ...depth?.viewControl,
+                projection: 'perspective',
+                ...grid3D.viewControl,
                 ...SURFACE_INTERACTION,
             },
             light: { main: { intensity: 1.15, shadow: false }, ambient: { intensity: 0.55 } },
         },
-        xAxis3D: axis3D(xName, c, sweptBounds(result.x)),
-        yAxis3D: axis3D(yName, c, sweptBounds(result.y)),
-        zAxis3D: axis3D(zAxisLabel, c, zBounds),
+        xAxis3D: axis3D(xName, c, sweptBounds(result.x), xAxis3D),
+        yAxis3D: axis3D(yName, c, sweptBounds(result.y), yAxis3D),
+        zAxis3D: axis3D(zAxisLabel, c, zBounds, zAxis3D),
         series: [{
             // The mesh is the one series that wants the grid as points; the
             // flat map draws an image or its own cells and never reads this.

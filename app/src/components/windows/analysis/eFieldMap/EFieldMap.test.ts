@@ -7,7 +7,7 @@ import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiv
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { plottedCurves } from '../eFieldEvaluation/profileViewModel.js';
 import { buildSurfaceOption } from '../plotEngine/charts/surfaceOption.js';
-import { depthView } from '../plotEngine/charts/depthSurface.js';
+import { surfaceView } from '../plotEngine/charts/surfaceView.js';
 import type { SurfaceResult } from '../plotEngine/surfaceRunner.js';
 import { fieldMapSession, fieldSurface } from './useFieldMap.js';
 import { EFieldMap } from './EFieldMap.js';
@@ -74,7 +74,7 @@ it.each(['amplitude', 'fractionSquared', 'absoluteSquared'])('maps each waveleng
 });
 
 it.each([[220, 480], [600, 100]])('fits a field mesh in a small %i by %i dock', (width, height) => {
-    const view = depthView({ width: width!, height: height! });
+    const view = surfaceView({ width: width!, height: height! }, true);
     const pixelsPerUnit = (height! - view.top - view.bottom) / (2 * Math.tan(25 * Math.PI / 180) * view.viewControl.distance);
     expect(view.boxWidth * pixelsPerUnit).toBeGreaterThan(20);
 });

@@ -6,7 +6,8 @@ import { makeDefaultDesign } from '../../../../../utils/io/newDesign.js';
 import { axisSteps } from '../../wavelengthAngleMap/mapSpec.js';
 import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
 import { buildSurfaceOption } from './surfaceOption.js';
-import { trackHeatmapRange } from './SurfaceChart.js';
+import { surfaceView } from './surfaceView.js';
+import { resizeSurface, trackCamera, trackHeatmapRange } from './SurfaceChart.js';
 import type { HeatmapImage } from '../heatmapImage.js';
 
 const result = { ok: true, x: [400, 412, 424, 425], y: [5, 0], z: [[.1, .2, .3, .4], [.5, .6, .7, .8]], zKey: 'T' };
@@ -68,6 +69,78 @@ it.each(['Light', 'Charcoal'])('uses the %s panel colour and keeps both colour l
         grid3D: { environment: palette.panel },
         visualMap: { hoverLink: false, textStyle: { color: palette.text, backgroundColor: palette.panel } },
     });
+});
+
+it.each([
+    ['wavelength', 1158, 611], ['wavelength', 460, 580],
+    ['depth', 1158, 632], ['depth', 460, 580],
+    ['wavelength', 160, 680], ['depth', 160, 680],
+] as const)('centers the projected %s grid in a %i by %i pane', (xVar, width, height) => {
+    const option = buildSurfaceOption(result, { ...spec, xVar, render: 'surface' }, makeDefaultDesign(),
+        getPalette('Light'), { t: en, width, height }) as { grid3D: ReturnType<typeof surfaceView> };
+    const grid = option.grid3D;
+    expect(grid).toMatchObject({ width: 'auto', height: 'auto' });
+    const { alpha, beta, center, distance, maxDistance } = grid.viewControl;
+    expect(maxDistance).toBeGreaterThan(distance);
+    const a = alpha * Math.PI / 180, b = beta * Math.PI / 180;
+    const h = height - grid.top - grid.bottom, w = width - grid.left - grid.right;
+    const focal = h / (2 * Math.tan(25 * Math.PI / 180));
+    const rows = [];
+    for (const x of [-grid.boxWidth / 2, grid.boxWidth / 2]) {
+        for (const z of [-grid.boxDepth / 2, grid.boxDepth / 2]) {
+            const forward = x * Math.sin(b) + z * Math.cos(b);
+            for (const y of [-grid.boxHeight / 2, grid.boxHeight / 2]) {
+                const dy = y - center[1]!;
+                const towards = forward * Math.cos(a) + dy * Math.sin(a);
+                expect(maxDistance - towards).toBeLessThan(2000);
+                const scale = focal / (distance - towards);
+                expect(Math.abs(scale * (x * Math.cos(b) - z * Math.sin(b)))).toBeLessThan(w / 2);
+                rows.push(grid.top + h / 2 - scale * (dy * Math.cos(a) - forward * Math.sin(a)));
+            }
+        }
+    }
+    const top = Math.min(...rows), bottom = height - Math.max(...rows);
+    expect(Math.abs(top - bottom)).toBeLessThanOrEqual(17);
+    expect(Math.min(top, bottom)).toBeGreaterThan(20);
+});
+
+it('keeps exact 3D sweep endpoints legible next to regular ticks', () => {
+    const option = buildSurfaceOption({ ...result, y: [47.1, 141.3] }, { ...spec, render: 'surface' },
+        makeDefaultDesign(), getPalette('Light'), { t: en }) as { yAxis3D: { axisLabel: { formatter: (v: number) => string } } };
+    const label = option.yAxis3D.axisLabel.formatter;
+    expect([47.1, 60, 120, 140, 141.3].map(label)).toEqual(['47.1', '60', '120', '', '141.3']);
+});
+
+it('distinguishes GL refits from rotating, zooming and panning', () => {
+    const on = vi.fn(), off = vi.fn();
+    const chart = { on, off, isDisposed: () => false } as unknown as Parameters<typeof trackCamera>[0];
+    const size = { width: 460, height: 580, barHeight: 420 };
+    const home = surfaceView(size, false).viewControl;
+    const moved = { current: false };
+    const stop = trackCamera(chart, moved, size, false);
+    const [event, change] = on.mock.calls[0]!;
+    expect(event).toBe('grid3dcamerachanged');
+    for (const edit of [{ beta: 40 }, { distance: 300 }, { center: [2, 0, 0] }]) {
+        change({ ...home, ...edit });
+        expect(moved.current).toBe(true);
+        change({ ...home, center: [...home.center] });
+        expect(moved.current).toBe(false);
+    }
+    stop();
+    expect(off).toHaveBeenCalledWith(event, change);
+});
+
+it('keeps the live color limits and only refits a camera the user has not moved', () => {
+    const setOption = vi.fn();
+    const chart = { setOption } as unknown as Parameters<typeof resizeSurface>[0];
+    const size = { width: 500, height: 580, barHeight: 420 };
+    resizeSurface(chart, size, false, true);
+    const [update] = setOption.mock.calls[0]!;
+    expect(update.visualMap).toEqual({ itemHeight: 420 });
+    expect(update.grid3D).not.toHaveProperty('viewControl');
+    expect(update).not.toHaveProperty('series');
+    resizeSurface(chart, size, false, false);
+    expect(setOption.mock.calls[1]![0].grid3D.viewControl.distance).toBeGreaterThan(0);
 });
 
 it('registers the ECharts grid and surface used by the 3D views', () => {
