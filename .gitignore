@@ -1,6 +1,8 @@
 /target
 /bindings/
 node_modules/
+__pycache__/
+*.pyc
 /app/dist
 /app/coverage/
 .VSCodeCounter
