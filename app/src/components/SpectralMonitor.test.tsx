@@ -72,7 +72,22 @@ it('requires a new preset after editing a different monitor type', async () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: w.add }).disabled).toBe(true);
 });
 
-it('keeps readings selectable and reorders only with the grip, including to the last position', async () => {
+function monitorDrag() {
+    const [first, second] = screen.getAllByTitle(w.dragTip);
+    const row = first!.parentElement!.parentElement!;
+    row.getBoundingClientRect = () => new DOMRect(0, 100, 600, 26);
+    first!.parentElement!.getBoundingClientRect = () => new DOMRect(100, 103, 180, 20);
+    second!.parentElement!.getBoundingClientRect = () => new DOMRect(286, 103, 180, 20);
+    const pointer = { button: 0, pointerId: 7, clientY: 113 };
+    const start = (grip: HTMLElement, clientX: number) => {
+        grip.setPointerCapture = vi.fn();
+        fireEvent.pointerDown(grip, { ...pointer, clientX });
+        expect(grip.setPointerCapture).toHaveBeenCalledWith(pointer.pointerId);
+    };
+    return { first: first!, second: second!, row, start, pointer };
+}
+
+it('keeps readings selectable and accepts a grip release past the last monitor', async () => {
     const evaluate = openMonitors();
     const reading = await screen.findByText('45.000%');
     evaluate.mockImplementationOnce(() => new Promise(() => {}));
@@ -80,17 +95,37 @@ it('keeps readings selectable and reorders only with the grip, including to the 
     expect(reading.parentElement?.style.userSelect).toBe('text');
     fireEvent.click(reading);
     expect(screen.queryByRole('combobox')).toBeNull();
-    const [first, second] = screen.getAllByTitle(w.dragTip);
-    const transfer = new Map<string, string>();
-    const dataTransfer = {
-        setData: (key: string, value: string) => transfer.set(key, value),
-        getData: (key: string) => transfer.get(key), get types() { return [...transfer.keys()]; },
-    };
-    fireEvent.dragStart(first!, { dataTransfer });
-    fireEvent.dragOver(second!, { dataTransfer });
-    fireEvent.drop(second!, { dataTransfer });
+    const { first, start, pointer } = monitorDrag();
+    start(first, 111);
+    fireEvent.pointerMove(first, { ...pointer, clientX: 360 });
+    fireEvent.pointerUp(first, { ...pointer, clientX: 521 });
     expect(JSON.parse(localStorage.getItem(storage)!)).toEqual([band, point]);
     expect(screen.getAllByTitle(w.dragTip)[0]!.parentElement!.textContent).toContain('80.000%');
+});
+
+it('moves a monitor left and abandons cancelled or unrelated drags', async () => {
+    openMonitors();
+    await screen.findByText('45.000%');
+    const { second, start, pointer } = monitorDrag();
+    start(second, 297);
+    fireEvent.pointerMove(second, { ...pointer, clientX: 160 });
+    fireEvent.pointerCancel(second, pointer);
+    fireEvent.pointerUp(second, { ...pointer, clientX: 160 });
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual([point, band]);
+    start(second, 297);
+    fireEvent.pointerUp(second, { ...pointer, clientX: 160, pointerId: 8 });
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual([point, band]);
+    fireEvent.pointerUp(second, { ...pointer, clientX: 160 });
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual([band, point]);
+});
+
+it('fits the readings and add button in the compact monitor row', async () => {
+    openMonitors();
+    await screen.findByText('45.000%');
+    const { first } = monitorDrag();
+    expect(first.parentElement!.style.height).toBe('20px');
+    const add = screen.getByTitle(w.addMonitor);
+    expect([add.style.width, add.style.height]).toEqual(['18px', '18px']);
 });
 
 it('opens each monitor with its own fields even when switching directly between pencils', async () => {

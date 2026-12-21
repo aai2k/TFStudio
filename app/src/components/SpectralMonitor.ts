@@ -14,6 +14,7 @@ import type { Palette } from '../constants/colorPalettes.js';
 import type en from '../constants/locales/en.js';
 import { AddForm, monitorStringsOf, type Form, type Monitor, type Strings } from './MonitorForm.js';
 import { activeFill, rowButtonStyle } from './windows/analysis/chrome/controls.js';
+import { useMonitorDrag } from './useMonitorDrag.js';
 export { AddForm, monitorTypePatch } from './MonitorForm.js';
 declare const React: typeof import('react');
 type Props = { c: Palette; t: typeof en };
@@ -158,52 +159,36 @@ export function useMonitorReadings(monitors: Monitor[]) {
 
 type ChipProps = {
     c: Palette; strings: Strings; monitor: Monitor; display: string; scope: 'front' | 'back' | null;
-    editing: boolean; edit: () => void; remove: () => void; reorder: (source: string, target: string) => void;
+    editing: boolean; edit: () => void; remove: () => void; drag: ReturnType<typeof useMonitorDrag>;
 };
 
-const DRAG_TYPE = 'application/x-tfstudio-monitor';
-
-function MonitorChip({ c, strings, monitor, display, scope, editing, edit, remove, reorder }: ChipProps) {
-    const [over, setOver] = useState(false);
+function MonitorChip({ c, strings, monitor, display, scope, editing, edit, remove, drag }: ChipProps) {
+    const over = drag.target === monitor.id;
+    const moving = drag.source === monitor.id;
     const action = (title: string, icon: 'pencil' | 'x', onClick: () => void) => h('button', {
         title, 'aria-label': title, type: 'button', onClick,
         style: {
-            display: 'grid', placeItems: 'center', height: 22, width: 21, cursor: 'pointer',
-            backgroundColor: 'transparent', border: 0, color: c.textDim,
+            display: 'grid', placeItems: 'center', height: 18, width: 18, cursor: 'pointer',
+            backgroundColor: 'transparent', border: 0, padding: 0, color: c.textDim,
         },
-    }, tablerIcon(icon, 14));
+    }, tablerIcon(icon, 12));
 
     return h('div', {
-        onDragOver: event => {
-            if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'move';
-            setOver(true);
-        },
-        onDragLeave: () => setOver(false),
-        onDrop: event => {
-            const source = event.dataTransfer.getData(DRAG_TYPE);
-            if (!source) return;
-            event.preventDefault();
-            setOver(false);
-            reorder(source, monitor.id);
-        },
+        'data-monitor-id': monitor.id,
         style: {
             display: 'inline-flex', alignItems: 'center', flexShrink: 0, whiteSpace: 'nowrap',
-            borderRadius: 6, height: 26, padding: '0 2px', fontSize: 11,
+            borderRadius: 4, height: 20, padding: '0 2px', fontSize: 11,
             backgroundColor: editing || over ? activeFill(c) : c.bg,
-            border: `1px solid ${over ? c.accent : c.border}`, fontVariantNumeric: 'tabular-nums',
+            border: `1px solid ${moving ? c.accent : c.border}`, fontVariantNumeric: 'tabular-nums',
+            boxShadow: over ? `${drag.after ? 3 : -3}px 0 ${c.accent}` : undefined,
         },
     },
         h('span', {
-            draggable: true, title: strings.dragTip, 'aria-label': strings.dragTip,
-            style: { display: 'grid', placeItems: 'center', cursor: 'grab', userSelect: 'none', color: c.textDim, width: 18, height: '100%' },
-            onDragStart: event => {
-                event.dataTransfer.effectAllowed = 'move';
-                event.dataTransfer.setData(DRAG_TYPE, monitor.id);
-            },
-            onDragEnd: () => setOver(false),
-        }, h('svg', { width: 10, height: 16, viewBox: '0 0 10 16', fill: 'currentColor', 'aria-hidden': true },
+            title: strings.dragTip, 'aria-label': strings.dragTip,
+            style: { display: 'grid', placeItems: 'center', cursor: moving ? 'grabbing' : 'grab',
+                userSelect: 'none', touchAction: 'none', color: c.textDim, width: 16, height: '100%' },
+            onPointerDown: event => drag.start(event, monitor.id),
+        }, h('svg', { width: 9, height: 14, viewBox: '0 0 10 16', fill: 'currentColor', 'aria-hidden': true },
             [3, 8, 13].flatMap(y => [3, 7].map(x => h('circle', { key: y * 10 + x, cx: x, cy: y, r: 1.15 }))))),
         scope && h('span', {
             title: strings.scopeSideTip(scope === 'front' ? strings.evalFront : strings.evalBack),
@@ -250,6 +235,7 @@ export function SpectralMonitor({ c, t }: Props) {
         });
     };
 
+    const drag = useMonitorDrag(reorderMonitors);
     return h('div', {
         style: {
             userSelect: 'text', color: c.text,
@@ -261,6 +247,7 @@ export function SpectralMonitor({ c, t }: Props) {
     },
         // Chips row
         h('div', {
+            ...drag.handlers,
             style: {
                 display: 'flex', alignItems: 'center', flexWrap: 'nowrap', gap: 6,
                 padding: '3px 8px', minHeight: 26, overflowX: 'auto',
@@ -271,7 +258,7 @@ export function SpectralMonitor({ c, t }: Props) {
             hasActiveDesign && h('span', {
                 style: {
                     fontSize: 11, color: c.text, flexShrink: 0, fontWeight: 500,
-                    padding: '2px 6px', borderRadius: 4, backgroundColor: activeFill(c)
+                    padding: '0 5px', lineHeight: '18px', borderRadius: 3, backgroundColor: activeFill(c)
                 }
             }, evalMode === 'front' ? monitorStrings.evalFront
                 : evalMode === 'back' ? monitorStrings.evalBack : monitorStrings.evalTotal),
@@ -291,7 +278,7 @@ export function SpectralMonitor({ c, t }: Props) {
                 key: m.id, c, monitor: m, strings: monitorStrings,
                 display: formatMonitorValue(m, valueOf(m), monitorStrings),
                 scope: monitorScopeBadge(m, design, hasActiveDesign),
-                editing: editingId === m.id, reorder: reorderMonitors,
+                editing: editingId === m.id, drag,
                 edit: () => {
                     setAdding(false);
                     setEditingId(prev => prev === m.id ? null : m.id);
@@ -307,8 +294,9 @@ export function SpectralMonitor({ c, t }: Props) {
                     setEditingId(null); setAdding(p => !p);
                 },
                 title: adding ? monitorStrings.cancel : monitorStrings.addMonitor,
-                style: { ...rowButtonStyle(c, { active: adding }), padding: '0 5px', flexShrink: 0 },
-            }, tablerIcon(adding ? 'x' : 'plus', 15))
+                style: { ...rowButtonStyle(c, { active: adding }), width: 18, height: 18, borderRadius: 3,
+                    padding: 0, justifyContent: 'center', flexShrink: 0 },
+            }, tablerIcon(adding ? 'x' : 'plus', 12))
         ),
 
         // Inline form — Add OR Edit (mutually exclusive)
