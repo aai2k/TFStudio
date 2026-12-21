@@ -9,6 +9,8 @@ The Electric Field window plots the field inside the coating against depth at on
 <!-- shot: efield | quarter-wave mirror at its reference wavelength, depth axis in QWOT, avg polarization -->
 ![Electric Field Evaluation](/screenshots/efield.png)
 
+To follow a peak through the layers across a wavelength band, open [Electric Field Map](/analysis/efield-map/).
+
 ## Computed quantities
 
 - **Amplitude for 1 W/m²**, in V/m: the field for an incident beam of 1 W/m². Scaling it to a real beam is one multiplication, which is what a damage threshold is compared against. This is the default.

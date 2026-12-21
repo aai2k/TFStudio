@@ -55,6 +55,7 @@ pub fn evaluate(operation: &str, payload: Value, catalogs: Option<Arc<Catalogs>>
         "designCurves" => curves::curves(payload, catalogs),
         "ellipsometrySweeps" => ellipsometry::sweeps(payload, catalogs),
         "fieldProfiles" => field::profiles(payload, catalogs),
+        "fieldMap" => field::map(payload, catalogs),
         "gdGddSpectra" => gd_gdd::spectra(payload, catalogs),
         "materialDispersion" => material_dispersion::spectrum(payload, catalogs),
         "qualifierChecks" => specification::checks(payload, catalogs),

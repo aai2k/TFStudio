@@ -111,6 +111,7 @@ export default defineConfig({
             { label: 'Appearance Simulator', translations: { 'zh-CN': '外观模拟器' },   slug: 'analysis/coating-appearance' },
             { label: 'Admittance Diagram', translations: { 'zh-CN': '导纳图' },     slug: 'analysis/admittance' },
             { label: 'Electric Field',     translations: { 'zh-CN': '电场' },       slug: 'analysis/efield' },
+            { label: 'Electric Field Map', translations: { 'zh-CN': '电场分布图' }, slug: 'analysis/efield-map' },
             { label: 'Ellipsometry',       translations: { 'zh-CN': '椭偏仪' },     slug: 'analysis/ellipsometry' },
             { label: 'GD / GDD',           slug: 'analysis/gd-gdd' },
             { label: 'Pulse Analysis',     translations: { 'zh-CN': '脉冲分析' },   slug: 'analysis/pulse-analysis' },

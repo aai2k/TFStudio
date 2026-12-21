@@ -51,7 +51,7 @@ const TOOL_GROUP: Record<string, keyof typeof GROUP_COLORS> = {
     'optical-eval': 'analysis', 'color-eval': 'analysis', 'coating-appearance': 'analysis', 'admittance': 'analysis', 'efield': 'analysis',
     'ellipsometry': 'analysis', 'gd-gdd': 'analysis', 'pulse-analysis': 'analysis', 'material-dispersion': 'analysis', 'ri-profiler': 'analysis', 'layer-thicknesses': 'analysis', 'integral-values': 'analysis',
     'plot-engine': 'analysis', 'error-analysis': 'analysis', 'sensitivity': 'analysis', 'turning-point-monitoring-sensitivity': 'analysis',
-    'wavelength-angle-map': 'analysis',
+    'wavelength-angle-map': 'analysis', 'efield-map': 'analysis',
     'inhomogeneities': 'analysis', 'systematic-dev': 'analysis', 'roughness': 'analysis',
     'stress': 'analysis', 'antireflection-limit': 'analysis', 'tilted-admittances': 'analysis',
     'merit-function': 'optimization', 'refinement': 'optimization', 'needle': 'optimization',
@@ -113,7 +113,7 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
         {
             key: 'analysis', label: tb.tabs.analysis, groups: [
                 grp('general',   ['optical-eval', 'wavelength-angle-map', stack('always', 'color-eval', 'coating-appearance'), 'integral-values',
-                                  'admittance', stack('overflow', 'efield', 'ri-profiler', 'layer-thicknesses'), 'plot-engine']),
+                                  'admittance', stack('always', 'efield', 'efield-map'), stack('overflow', 'ri-profiler', 'layer-thicknesses'), 'plot-engine']),
                 grp('phase',     [stack('overflow', 'gd-gdd', 'pulse-analysis', 'material-dispersion'), 'ellipsometry']),
                 grp('tolerance', ['error-analysis', stack('always', 'sensitivity', 'turning-point-monitoring-sensitivity', 'systematic-dev'),
                                   stack('always', 'inhomogeneities', 'roughness'), 'stress']),

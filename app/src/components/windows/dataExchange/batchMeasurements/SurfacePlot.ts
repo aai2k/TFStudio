@@ -135,7 +135,7 @@ export function SurfacePlot({ label, ...scene }: Scene & { label: string }) {
         setOrbit([yaw + x, Math.max(0.15, Math.min(1.45, tilt + y))]);
     }
     return h('canvas', { ref, className: 'bm-surface-canvas', 'aria-label': label, tabIndex: scene.three ? 0 : -1,
-        style: scene.three ? { cursor: 'grab', touchAction: 'none' } : undefined,
+        style: scene.three ? { backgroundColor: scene.c.panel, cursor: 'grab', touchAction: 'none' } : undefined,
         onPointerDown: event => {
             if (!scene.three || event.button !== 0) return;
             drag.current = { pointer: [event.clientX, event.clientY], angles: orbit };

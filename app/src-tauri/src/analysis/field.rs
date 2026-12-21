@@ -12,9 +12,20 @@ use tf_optics::{
     DesignField, FIELD_SAMPLES_PER_LAYER, FieldPolarization, FieldSide, design_field,
 };
 use tmmcore::FieldProfile;
+use super::plot_points::MAX_POINTS;
 
 fn number(value: Option<&Value>) -> Option<f64> {
     value.and_then(Value::as_f64)
+}
+
+fn conditions(options: &Value) -> (FieldSide, FieldPolarization, f64) {
+    let side = if options["side"] == "back" { FieldSide::Back } else { FieldSide::Front };
+    let pol = match options["pol"].as_str() {
+        Some("s") => FieldPolarization::S,
+        Some("p") => FieldPolarization::P,
+        _ => FieldPolarization::Average,
+    };
+    (side, pol, options["theta"].as_f64().unwrap_or(0.0))
 }
 
 /// The profile of each design in `payload.designs` under `payload.options`: `lambda` in nm,
@@ -25,14 +36,8 @@ pub(super) fn profiles(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Resul
     let designs = payload.get("designs").and_then(Value::as_array).ok_or("The payload has no designs.")?;
     let options = payload.get("options").ok_or("The payload has no options.")?;
     let wavelength_nm = number(options.get("lambda")).ok_or("The options have no wavelength.")?;
-    let theta_deg = number(options.get("theta")).unwrap_or(0.0);
-    let polarization = match options.get("pol").and_then(Value::as_str) {
-        Some("s") => FieldPolarization::S,
-        Some("p") => FieldPolarization::P,
-        _ => FieldPolarization::Average,
-    };
+    let (side, polarization, theta_deg) = conditions(options);
     let side_name = options.get("side").and_then(Value::as_str).unwrap_or("front");
-    let side = if side_name == "back" { FieldSide::Back } else { FieldSide::Front };
     let reference_nm = number(options.get("refLambda"));
     let mut answers = Vec::with_capacity(designs.len());
     for raw in designs {
@@ -45,6 +50,72 @@ pub(super) fn profiles(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Resul
         answers.push(field.map_or(Value::Null, |f| window_shape(&f, side_name)));
     }
     Ok(Value::Array(answers))
+}
+
+// Each layer adds one interval of samples. Adjacent layers share an interface.
+fn depth_count(design: &Design, side: FieldSide) -> usize {
+    let layers = match side {
+        FieldSide::Front => &design.front_layers,
+        FieldSide::Back => &design.back_layers,
+    };
+    layers.iter().filter(|layer| layer.is_present()).count() * FIELD_SAMPLES_PER_LAYER + 1
+}
+
+fn map_row(field: DesignField, pol: FieldPolarization) -> Result<FieldProfile, String> {
+    match pol {
+        FieldPolarization::S => field.s,
+        FieldPolarization::P => field.p,
+        FieldPolarization::Average => field.average,
+    }.ok_or_else(|| "Missing field profile".to_string())
+}
+
+/// Keep the profile's physical samples and send only the component being mapped.
+/// The incident index can vary across the band, so each row carries its own.
+pub(super) fn map(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result<Value, String> {
+    let mut design = Design::from_json(&payload["design"].to_string()).map_err(|e| e.to_string())?;
+    design.catalogs = catalogs;
+    let options = &payload["options"];
+    let (side, pol, theta) = conditions(options);
+    let columns = depth_count(&design, side);
+    if columns == 1 {
+        return Ok(Value::Null);
+    }
+    let from = options["lambdaStart"].as_f64().unwrap_or_default();
+    let to = options["lambdaEnd"].as_f64().unwrap_or_default();
+    let step = options["lambdaStep"].as_f64().unwrap_or_default();
+    if from <= 0.0 || to <= from || step <= 0.0 {
+        return Ok(json!({ "errorKey": "errFieldBand" }));
+    }
+    let Ok(grid) = tf_optics::wavelength_grid_up_to(from, to, step, MAX_POINTS / columns) else {
+        return Ok(json!({ "errorKey": "errGridTooLarge", "errorArgs": [MAX_POINTS] }));
+    };
+    if grid.len() < 2 || grid.windows(2).any(|w| w[0] >= w[1]) {
+        return Ok(json!({ "errorKey": "errFieldBand" }));
+    }
+    let mut result = json!({ "y": grid });
+    let mut rows = Vec::with_capacity(grid.len());
+    let mut indices = Vec::with_capacity(grid.len());
+    for wavelength in grid {
+        let Some(field) = design_field(
+            &design, side, wavelength, theta, pol, None, FIELD_SAMPLES_PER_LAYER,
+        ).map_err(|e| e.to_string())? else {
+            return Ok(Value::Null);
+        };
+        indices.push(field.incident_index);
+        let row = map_row(field, pol)?;
+        if rows.is_empty() {
+            result["x"] = json!(row.z_nm);
+            result["bounds"] = json!(row.layer_bounds_nm);
+        }
+        rows.push(match options["component"].as_str() {
+            Some("tangential") => row.e2_tangential,
+            Some("normal") => row.e2_normal,
+            _ => row.e2,
+        });
+    }
+    result["indices"] = json!(indices);
+    result["rows"] = json!(rows);
+    Ok(result)
 }
 
 /// One profile under the names the window reads.
@@ -98,6 +169,48 @@ mod tests {
             "designs": [design],
             "options": { "lambda": 550, "theta": 20, "pol": pol, "side": side, "refLambda": null },
         })
+    }
+
+    #[test]
+    fn map_rows_are_the_profile_samples_on_both_faces() {
+        for (face, side) in [("frontLayers", "front"), ("backLayers", "back")] {
+            let mut design = coated(face);
+            design[face].as_array_mut().unwrap().push(json!({
+                "id": "b", "material": "builtin:SiO2", "thickness": 47.0
+            }));
+            for (pol, component, key) in [
+                ("avg", "total", "e2"), ("s", "tangential", "e2Tangential"), ("p", "normal", "e2Normal"),
+            ] {
+                let mut req = request(design.clone(), pol, side);
+                let mut options = req["options"].clone();
+                options["lambdaStart"] = json!(500);
+                options["lambdaEnd"] = json!(575);
+                options["lambdaStep"] = json!(50);
+                options["component"] = json!(component);
+                let grid = map(json!({ "design": design, "options": options }), None).unwrap();
+                assert_eq!(grid["y"], json!([500.0, 550.0, 575.0]));
+                assert_eq!(grid["x"].as_array().unwrap().len(), 2 * FIELD_SAMPLES_PER_LAYER + 1);
+                for (i, lambda) in grid["y"].as_array().unwrap().iter().enumerate() {
+                    req["options"]["lambda"] = lambda.clone();
+                    let profile = profiles(req.clone(), None).unwrap();
+                    assert_eq!(grid["x"], profile[0][pol]["z"]);
+                    assert_eq!(grid["bounds"], profile[0][pol]["layerBounds"]);
+                    assert_eq!(grid["indices"][i], profile[0]["incidentIndex"]);
+                    assert_eq!(grid["rows"][i], profile[0][pol][key]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn map_checks_the_full_grid_size_before_sampling() {
+        let evaluate = |side: &str, step: f64| map(json!({
+            "design": coated("frontLayers"),
+            "options": { "side": side, "lambdaStart": 400, "lambdaEnd": 800, "lambdaStep": step }
+        }), None).unwrap();
+        assert_eq!(evaluate("back", 5.0), Value::Null);
+        assert_eq!(evaluate("front", 0.0)["errorKey"], "errFieldBand");
+        assert_eq!(evaluate("front", 0.01)["errorKey"], "errGridTooLarge");
     }
 
     #[test]

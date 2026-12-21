@@ -74,6 +74,18 @@ const AOI = { def: 0, min: 0, max: 89, step: 1 };
 // incidence.
 const AOI_LIST = { def: [0], min: 0, max: 89.9, maxLength: 6 };
 const POL = { def: 'avg', options: ['avg', 's', 'p'], labelsAt: 'settings.analysis.polarizations' };
+const FIELD_VALUES = {
+  pol: POL,
+  // The default is the amplitude in V/m for 1 W/m² incident.
+  quantity: {
+    def: 'amplitude', options: ['amplitude', 'fractionSquared', 'absoluteSquared'],
+    labelsAt: 'eField.quantities',
+  },
+  component: {
+    def: 'total', options: ['total', 'tangential', 'normal'],
+    labelsAt: 'eField.components',
+  },
+};
 const SIDE = { def: 'front', options: ['front', 'back'], labelsAt: 'settings.analysis.sides' };
 
 function lambdaRange(from: number, to: number) {
@@ -411,26 +423,22 @@ export const ANALYSIS_DEFAULTS = {
     booleans: { compare: false, showTable: false },
   },
 
+  eFieldMap: {
+    numbers: { ...lambdaRange(400, 800), lambdaStep: { def: 5, positive: true, step: 1 }, theta: AOI },
+    enums: {
+      ...FIELD_VALUES,
+      render: { def: 'surface', options: ['heatmap', 'surface'] },
+      colorscale: { def: 'Turbo', options: COLORSCALES },
+    },
+    booleans: { showTable: false },
+  },
+
   eFieldEvaluation: {
     // Each polarization's curve, and under All each environment's in its own colour.
     colors: { avg: '#66bb6a', s: '#4fc3f7', p: '#ef5350', ...palette('env', ENVIRONMENT_COLORS) },
     numbers: { theta: AOI },
     enums: {
-      pol: POL,
-      // Volts per metre for 1 W/m² incident is the quantity Essential Macleod
-      // plots and the one a damage threshold is quoted against, so it leads.
-      // These two store internal ids, so they name the locale tables that
-      // spell them out for the Settings dialog.
-      quantity: {
-        def: 'amplitude', options: ['amplitude', 'fractionSquared', 'absoluteSquared'],
-        labelsAt: 'eField.quantities',
-      },
-      // The resultant field, with its component along the layers and its
-      // component normal to them available separately.
-      component: {
-        def: 'total', options: ['total', 'tangential', 'normal'],
-        labelsAt: 'eField.components',
-      },
+      ...FIELD_VALUES,
       // Depth read as physical distance or as optical distance, the running
       // sum of n·d. The dimensionless units are fixed at the design's
       // reference wavelength, the same λ₀ the Design Editor's thickness column

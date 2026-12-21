@@ -44,6 +44,7 @@ import { OpticalEvaluation } from '../windows/analysis/opticalEvaluation/Optical
 import { Environments } from '../windows/design/environments/Environments.js';
 import { GDGDDEvaluation } from '../windows/analysis/gdGddEvaluation/GDGDDEvaluation.js';
 import { EFieldEvaluation } from '../windows/analysis/eFieldEvaluation/EFieldEvaluation.js';
+import { EFieldMap } from '../windows/analysis/eFieldMap/EFieldMap.js';
 import { ColorEvaluation } from '../windows/analysis/colorEvaluation/ColorEvaluation.js';
 import { AdmittanceDiagram } from '../windows/analysis/admittanceDiagram/AdmittanceDiagram.js';
 import { AntireflectionLimit } from '../windows/analysis/antireflectionLimit/AntireflectionLimit.js';
@@ -114,6 +115,7 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   'coating-appearance': { component: CoatingAppearance, title: 'Appearance Simulator', help: 'analysis/coating-appearance', requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'admittance':      { component: AdmittanceDiagram, title: 'Admittance Diagram',          label: 'Admittance Diagram: locus plot',                                  help: 'analysis/admittance', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'efield':          { component: EFieldEvaluation, title: 'Electric Field',              label: 'Electric Field: |E(z)|² vs depth',                                help: 'analysis/efield', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
+  'efield-map':      { component: EFieldMap, title: 'Electric Field Map',                 label: 'Electric field across coating depth and wavelength',               help: 'analysis/efield-map', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'ellipsometry':    { component: EllipsometryEvaluation, title: 'Ellipsometry',                label: 'Ellipsometry: Ψ(λ) and Δ(λ)',                                     help: 'analysis/ellipsometry', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'gd-gdd':          { component: GDGDDEvaluation, title: 'Group Delay / GDD',           label: 'Group Delay / GDD: dispersion',                                   help: 'analysis/gd-gdd', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },
   'pulse-analysis':  { component: PulseAnalysis, title: 'Pulse Analysis',              label: 'Pulse Analysis: an ultrashort pulse off or through the coating',  help: 'analysis/pulse-analysis', theme: true, requiresDesign: true, requiresResolvedMaterials: true, background: true },

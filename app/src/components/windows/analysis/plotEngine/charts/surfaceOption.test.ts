@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { CustomSeriesOption, CustomSeriesRenderItemAPI, CustomSeriesRenderItemParams } from 'echarts';
 import en from '../../../../../constants/locales/en.js';
 import { getPalette } from '../../../../../constants/colorPalettes.js';
@@ -6,6 +6,7 @@ import { makeDefaultDesign } from '../../../../../utils/io/newDesign.js';
 import { axisSteps } from '../../wavelengthAngleMap/mapSpec.js';
 import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
 import { buildSurfaceOption } from './surfaceOption.js';
+import { trackHeatmapRange } from './SurfaceChart.js';
 import type { HeatmapImage } from '../heatmapImage.js';
 
 const result = { ok: true, x: [400, 412, 424, 425], y: [5, 0], z: [[.1, .2, .3, .4], [.5, .6, .7, .8]], zKey: 'T' };
@@ -45,13 +46,38 @@ it('blits cells in physical coordinates and reads them using the same boundaries
     expect(heatmapSample(y, 1)).toBe(1);
 });
 
-it('registers the ECharts grid and surface used by both 3D views', () => {
+it('lets the 3D chart handle range changes without redrawing the camera, and still updates a raster', () => {
+    const on = vi.fn(), off = vi.fn(), update = vi.fn();
+    const chart = { on, off } as unknown as Parameters<typeof trackHeatmapRange>[0];
+    trackHeatmapRange(chart, false, update);
+    expect(on).not.toHaveBeenCalled();
+    const stop = trackHeatmapRange(chart, true, update);
+    const [event, select] = on.mock.calls[0]!;
+    expect(event).toBe('datarangeselected');
+    select({ selected: [12, 72] });
+    expect(update).toHaveBeenCalledWith([12, 72]);
+    stop!();
+    expect(off).toHaveBeenCalledWith(event, select);
+});
+
+it.each(['Light', 'Charcoal'])('uses the %s panel colour and keeps both colour limits readable on hover', theme => {
+    const palette = getPalette(theme);
+    const options = buildSurfaceOption(result, { ...spec, render: 'surface' }, makeDefaultDesign(), palette, { t: en });
+    expect(options).toMatchObject({
+        backgroundColor: palette.panel,
+        grid3D: { environment: palette.panel },
+        visualMap: { hoverLink: false, textStyle: { color: palette.text, backgroundColor: palette.panel } },
+    });
+});
+
+it('registers the ECharts grid and surface used by the 3D views', () => {
     const runtime = window.echarts as typeof window.echarts & {
         ComponentModel: { getClass: (kind: string) => unknown };
         SeriesModel: { getClass: (kind: string, type: string) => unknown };
     };
     expect(runtime.ComponentModel.getClass('grid3D')).toBeTruthy();
     expect(runtime.SeriesModel.getClass('series', 'surface')).toBeTruthy();
+    expect(runtime.SeriesModel.getClass('series', 'line3D')).toBeTruthy();
     const options = buildSurfaceOption(result, { ...spec, render: 'surface' }, makeDefaultDesign(), getPalette('Light'), { t: en });
     expect(options).toMatchObject({
         grid3D: { viewControl: { rotateSensitivity: 2.5 } },

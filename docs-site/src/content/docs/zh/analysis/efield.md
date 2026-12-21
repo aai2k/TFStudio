@@ -9,6 +9,8 @@ ribbonIcon: efield
 <!-- shot: efield | quarter-wave mirror at its reference wavelength, depth axis in QWOT, avg polarization -->
 ![电场评估](/screenshots/efield-zh.png)
 
+要查看不同波长下电场峰值在各膜层中的位置，请打开[电场分布图](/zh/analysis/efield-map/)。
+
 ## 计算的量
 
 - **入射 1 W/m² 的幅值**，单位 V/m：入射光束为 1 W/m² 时的电场。换算到实际光束只需一次乘法，损伤阈值正是与它比较的。这是默认选项。

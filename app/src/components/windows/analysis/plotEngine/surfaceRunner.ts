@@ -10,7 +10,10 @@ import { axisPointCount, axisValues } from '../../../../utils/physics/plotQuanti
 import { plotMeritError, quantityRequest, readPoints, valueOf } from '../../../../utils/physics/plotQuantities/pointValues.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 export type SurfaceSpec = { z: string; polarization: string; surfaceMode: string; fixedLambda_nm: number; fixedAOI_deg: number; xVar: string; xFrom: number; xTo: number; xSteps: number; xStep?: number; yVar: string; yFrom: number; yTo: number; ySteps: number; yStep?: number; colorscale?: string; render?: string; env?: string | null };
-export type SurfaceResult = { ok: boolean; x: number[]; y: number[]; z: number[][]; zKey?: string; nPoints?: number; error?: string; errorKey?: string; errorArgs?: unknown[]; env?: string | null };
+export type SurfaceViewSpec = Pick<SurfaceSpec, 'xVar' | 'yVar' | 'z' | 'colorscale' | 'render'> & {
+    titles?: { x: string; y: string; z: string };
+};
+export type SurfaceResult = { ok: boolean; x: number[]; y: number[]; z: number[][]; zKey?: string; nPoints?: number; error?: string; errorKey?: string; errorArgs?: unknown[]; env?: string | null; interfaces?: number[] };
 type Design = SavedDesign;
 type Progress = { done: number; total: number };
 type SweepRequest = {

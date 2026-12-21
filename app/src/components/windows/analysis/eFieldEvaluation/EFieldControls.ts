@@ -21,15 +21,12 @@ const { createElement: h } = React;
 // of it, so the names are kept short and this is sized to them.
 const SELECT_WIDTH = 186;
 
-/** Which field is plotted; the wavelength and angle it is computed at are settings. */
-export function EFieldControls({ c, t, ef, state, notices }: Props) {
-    return h(ControlRow, {
-        c,
-        trailing: [
-            h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),
-            h(EFieldSetup, { key: 'setup', c, t, ef, state }),
-        ],
-    },
+type FieldChoicesProps = Pick<Props, 'ef' | 'c'> & {
+    state: Pick<State, 'pol' | 'setPol' | 'side' | 'sideOffered' | 'setSide'>;
+};
+
+export function FieldChoices({ c, ef, state }: FieldChoicesProps) {
+    return h(React.Fragment, null,
         h(ChoiceGroup, {
             label: ef.pol, activeId: state.pol, onSelect: state.setPol, c,
             items: [
@@ -41,6 +38,48 @@ export function EFieldControls({ c, t, ef, state, notices }: Props) {
         h(SideChoice, {
             c, labels: ef, activeId: state.side, offered: state.sideOffered, onSelect: state.setSide,
         }),
+    );
+}
+
+type ValueProps = Pick<Props, 'ef' | 'c'> & {
+    state: Pick<State, 'theta' | 'setTheta' | 'setComponent' | 'setQuantity'> & {
+        display: Pick<State['display'], 'quantity' | 'component'>;
+    };
+};
+
+export function FieldValueRows({ c, ef, state }: ValueProps) {
+    return h(React.Fragment, null,
+        h(SettingRow, { c, label: ef.aoi },
+            h(NumInput, {
+                value: state.theta, min: 0, max: 89, step: 1, c, width: 72,
+                onChange: state.setTheta,
+            }),
+        ),
+        h(SettingRow, { c, label: ef.quantity },
+            h(SelectField, {
+                c, value: state.display.quantity, onChange: state.setQuantity, width: SELECT_WIDTH,
+                options: Y_SCALE_IDS.map(id => ({ id, label: ef.quantities[id as keyof typeof ef.quantities] })),
+            }),
+        ),
+        h(SettingRow, { c, label: ef.component },
+            h(SelectField, {
+                c, value: state.display.component, onChange: state.setComponent, width: SELECT_WIDTH,
+                options: COMPONENT_IDS.map(id => ({ id, label: ef.components[id as keyof typeof ef.components] })),
+            }),
+        ),
+    );
+}
+
+/** Which field is plotted; the wavelength and angle it is computed at are settings. */
+export function EFieldControls({ c, t, ef, state, notices }: Props) {
+    return h(ControlRow, {
+        c,
+        trailing: [
+            h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),
+            h(EFieldSetup, { key: 'setup', c, t, ef, state }),
+        ],
+    },
+        h(FieldChoices, { c, ef, state }),
     );
 }
 
@@ -80,24 +119,7 @@ export function FieldSettingRows({ c, ef, state }: FieldSettingsProps) {
                 onChange: state.setLambda,
             }),
         ),
-        h(SettingRow, { c, label: ef.aoi },
-            h(NumInput, {
-                value: state.theta, min: 0, max: 89, step: 1, c, width: 72,
-                onChange: state.setTheta,
-            }),
-        ),
-        h(SettingRow, { c, label: ef.quantity },
-            h(SelectField, {
-                c, value: state.display.quantity, onChange: state.setQuantity, width: SELECT_WIDTH,
-                options: Y_SCALE_IDS.map(id => ({ id, label: ef.quantities[id as keyof typeof ef.quantities] })),
-            }),
-        ),
-        h(SettingRow, { c, label: ef.component },
-            h(SelectField, {
-                c, value: state.display.component, onChange: state.setComponent, width: SELECT_WIDTH,
-                options: COMPONENT_IDS.map(id => ({ id, label: ef.components[id as keyof typeof ef.components] })),
-            }),
-        ),
+        h(FieldValueRows, { c, ef, state }),
         h(SettingRow, { c, label: ef.xAxis },
             h(SelectField, {
                 c, value: state.display.xUnit, onChange: state.setXUnit, width: SELECT_WIDTH,

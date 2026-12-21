@@ -8,47 +8,24 @@
  */
 
 import { useMaterialRangeNotice } from '../../../materials/MaterialRangeNotice.js';
-import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
-import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
+import { MapResults } from '../plotEngine/MapResults.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, PlotArea } from '../chrome/layout.js';
 import { SurfaceChart } from '../plotEngine/charts.js';
-import { surfaceColumns, surfaceRows } from '../plotEngine/resultTable.js';
 import { MapControls } from './MapControls.js';
 import { useWavelengthAngleMap } from './useWavelengthAngleMap.js';
 import type { ComponentProps } from 'react';
-import type { ResultsColumn } from '../../../ui/ResultsSection.js';
 import type en from '../../../../constants/locales/en.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 declare const React: typeof import('react');
 type Translation = typeof en;
 type Colors = ComponentProps<typeof MapControls>['c'] & Palette;
-type SurfaceRow = { x: number; y: number; z: number };
-const SurfaceGrid = ResultsGrid<SurfaceRow>;
-
-const { createElement: h, useCallback, useMemo } = React;
-
-// The surface's own columns, with both axes named. Only the names differ: an
-// exported angle map is read away from the window that produced it, where a
-// generic x and y say nothing about which is the wavelength.
-function mapColumns(t: Translation, result: ReturnType<typeof useWavelengthAngleMap>['result']) {
-    const wam = t.wavelengthAngleMap;
-    const [x, y, z] = surfaceColumns(t, result) as ResultsColumn<SurfaceRow>[];
-    return [{ ...x!, label: wam.colLambda }, { ...y!, label: wam.colAngle }, z!];
-}
+const { createElement: h, useCallback } = React;
 
 export function WavelengthAngleMap({ c, t }: { c: Colors; t: Translation }) {
     const state = useWavelengthAngleMap();
     const { design } = state;
     const wam = t.wavelengthAngleMap;
-    const dt = t.dataTable;
-    const columns = mapColumns(t, state.result);
-    // One row per grid point, and nothing bounds the grid: built once per map.
-    const rows = useMemo(() => surfaceRows(state.result) as SurfaceRow[], [state.result]);
-    const csv = useCsvExport(
-        () => csvFromRows(columns, rows),
-        () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_angle_map.csv`,
-    );
     // Outside a material's measured range the index is extrapolated or held
     // flat, and a map covers a whole band at once, so the warning carries the
     // range that clears it.
@@ -69,16 +46,10 @@ export function WavelengthAngleMap({ c, t }: { c: Colors; t: Translation }) {
             }),
         ),
         h(BadgeRow, { c, t, design, environment: state.environment, cone: true }),
-        h(ResultsSection, {
-            c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+        h(MapResults, {
+            c, t, design, result: state.result, fileSuffix: 'angle_map',
+            titles: { x: wam.colLambda, y: wam.colAngle },
             open: state.showTable, setOpen: value => state.set('showTable', value),
-            actions: h(ExportMenu, {
-                c, enabled: rows.length > 0, ...csv,
-                labels: {
-                    export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
-                    copied: dt.csvCopied, saved: dt.csvSaved,
-                },
-            }),
-        }, h(SurfaceGrid, { columns, rows, c })),
+        }),
     );
 }

@@ -20,10 +20,11 @@ import type { EChartsOption, CustomSeriesRenderItemParams, CustomSeriesRenderIte
 import type { Palette } from '../../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../../utils/io/newDesign.js';
 import type en from '../../../../../constants/locales/en.js';
-import type { SurfaceSpec, SurfaceResult } from '../surfaceRunner.js';
+import type { SurfaceViewSpec as SurfaceSpec, SurfaceResult } from '../surfaceRunner.js';
 import type { HeatmapImage } from '../heatmapImage.js';
+import { depthView, interfaceLines } from './depthSurface.js';
 type Extent = { min: number; max: number };
-type View = { t: typeof en; barHeight?: number; image?: HeatmapImage | null; range?: [number, number] | null };
+type View = { t: typeof en; barHeight?: number; width?: number; height?: number; image?: HeatmapImage | null; range?: [number, number] | null };
 
 const SURFACE_INTERACTION = Object.freeze({
     rotateSensitivity: 2.5,
@@ -232,13 +233,15 @@ function colorBar({ label, colors, extent, barHeight, c, legendOnly = false, ran
         type: 'continuous', min: extent.min, max: extent.max, dimension: 2,
         right: 10, top: 'middle', itemWidth: 16, itemHeight: barHeight,
         formatter: barTickFormat(extent),
-        text: [label, ''], textStyle: { color: c.text, fontSize: 10 },
+        // Hover linking fades both handle labels to 10% opacity.
+        hoverLink: false,
+        text: [label, ''], textStyle: { color: c.text, fontSize: 11, fontWeight: 600, backgroundColor: c.panel },
         inRange: { color: colors }, calculable: true,
         // An image already carries the colours, so the bar maps no series. Its
         // handles still narrow the band, which the window applies by clearing
         // the cells outside it when it rasterises. The band travels in the
         // option so a redraw leaves the handles where the user put them.
-        ...(legendOnly ? { seriesIndex: [], ...(range ? { range } : {}) } : {}),
+        ...(legendOnly ? { seriesIndex: [], ...(range ? { range } : {}) } : { seriesIndex: 0 }),
     };
 }
 
@@ -305,17 +308,17 @@ function heatmapCellSeries(zLabel: string, heatmap: number[][], xEdges: number[]
 export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSpec, design: SavedDesign, c: Palette, view: View = {} as View): EChartsOption | null {
     const { t, barHeight = DEFAULT_BAR_HEIGHT, image = null, range = null } = view;
     if (!result?.ok) return null;
-    const xName = surfacePlotAxisLabel(spec.xVar, design, t.plotEngine, t.units);
-    const yName = surfacePlotAxisLabel(spec.yVar, design, t.plotEngine, t.units);
+    const xName = spec.titles?.x ?? surfacePlotAxisLabel(spec.xVar, design, t.plotEngine, t.units);
+    const yName = spec.titles?.y ?? surfacePlotAxisLabel(spec.yVar, design, t.plotEngine, t.units);
     const colors = colorScale(spec.colorscale);
     const percent = isPercentQuantity(spec);
     const scale = heatmapScale(spec);
-    const zLabel = surfaceZTitle(result, t);
+    const zLabel = spec.titles?.z ?? surfaceZTitle(result, t);
     // The tooltip and the series name carry the quantity's full name. The
     // captions on the chart itself take the symbol instead: a colour bar sits in
     // a margin about as wide as it is, and "Transmittance (%)" centred over it
     // runs off the edge of a narrow split-pane window.
-    const barLabel = axisTitle([quantitySymbol(spec.z, t)], quantityUnit(spec.z, t));
+    const barLabel = spec.titles?.z ?? axisTitle([quantitySymbol(spec.z, t)], quantityUnit(spec.z, t));
     const zAxisLabel = percent ? '%' : zLabel;
     const extent = valueExtent(result, scale);
     const zBounds = niceAxisBounds(extent.min, extent.max, {
@@ -344,9 +347,11 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
             }) as VisualMapComponentOption,
             series: [image
                 ? heatmapImageSeries(zLabel, image, xEdges, yEdges)
-                : heatmapCellSeries(zLabel, surfaceData(result, scale, true), xEdges, yEdges, c)] as unknown as SeriesOption[],
+                : heatmapCellSeries(zLabel, surfaceData(result, scale, true), xEdges, yEdges, c),
+                ...interfaceLines(result, yEdges)] as unknown as SeriesOption[],
         });
     }
+    const depth = spec.xVar === 'depth' ? depthView(view) : null;
     return {
         backgroundColor: c.panel || '#252526',
         textStyle: { color: c.text, fontFamily: 'system-ui, -apple-system, sans-serif' },
@@ -357,10 +362,12 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
             show: true,
             left: 8, right: 66, top: 28, bottom: 18,
             boxWidth: 110, boxDepth: 110, boxHeight: 76,
-            environment: c.bg || '#1e1e1e',
+            ...depth,
+            environment: c.panel,
             axisPointer: { show: true },
             viewControl: {
                 projection: 'perspective', alpha: 24, beta: -42, distance: 220,
+                ...depth?.viewControl,
                 ...SURFACE_INTERACTION,
             },
             light: { main: { intensity: 1.15, shadow: false }, ambient: { intensity: 0.55 } },
@@ -375,7 +382,7 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
             dataShape: [result.y.length, result.x.length],
             shading: 'lambert', wireframe: { show: false },
             itemStyle: { opacity: 1 }, silent: false,
-        }],
+        }, ...interfaceLines(result)],
         animation: false,
     } as unknown as EChartsOption;
 }

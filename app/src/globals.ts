@@ -7,6 +7,7 @@ import * as ReactDOM from 'react-dom';
 import * as echarts from 'echarts';
 import 'echarts-gl/lib/component/grid3D.js';
 import 'echarts-gl/lib/chart/surface.js';
+import 'echarts-gl/lib/chart/line3D.js';
 import katex from 'katex';
 
 declare global {

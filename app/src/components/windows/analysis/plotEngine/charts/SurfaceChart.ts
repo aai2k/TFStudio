@@ -20,7 +20,7 @@ import type { MouseEvent } from 'react';
 import type { Palette } from '../../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../../utils/io/newDesign.js';
 import type en from '../../../../../constants/locales/en.js';
-import type { SurfaceSpec, SurfaceResult } from '../surfaceRunner.js';
+import type { SurfaceViewSpec as SurfaceSpec, SurfaceResult } from '../surfaceRunner.js';
 declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
 type DivRef = { current: HTMLDivElement | null };
@@ -135,22 +135,29 @@ function cellAt(chart: EChartsType | null, result: SurfaceResult | null, edges: 
  * the fallback and jumping; every size after it is a resize in progress and
  * waits for the drag to stop.
  */
-function useBarHeight(divRef: DivRef, chartRef: ChartRef) {
-    const [barHeight, setBarHeight] = useState(DEFAULT_BAR_HEIGHT);
+function usePlotSize(divRef: DivRef, chartRef: ChartRef, fitMesh: boolean) {
+    const [size, setSize] = useState({ barHeight: DEFAULT_BAR_HEIGHT, width: 0, height: 0 });
+    const measure = () => {
+        const el = divRef.current;
+        const barHeight = barHeightFor(el);
+        const width = fitMesh ? el?.clientWidth ?? 0 : 0;
+        const height = fitMesh ? el?.clientHeight ?? 0 : 0;
+        setSize(old => old.barHeight === barHeight && old.width === width && old.height === height
+            ? old : { barHeight, width, height });
+    };
     const barTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const measuredRef = useRef(false);
     useChartTeardown(divRef, chartRef, () => {
         clearTimeout(barTimerRef.current!);
         if (!measuredRef.current) {
             measuredRef.current = true;
-            setBarHeight(barHeightFor(divRef.current));
+            measure();
             return;
         }
-        barTimerRef.current = setTimeout(
-            () => setBarHeight(barHeightFor(divRef.current)), BAR_SETTLE_MS);
+        barTimerRef.current = setTimeout(measure, BAR_SETTLE_MS);
     });
     useEffect(() => () => clearTimeout(barTimerRef.current!), []);
-    return barHeight;
+    return size;
 }
 
 /** The readout the flat map draws for itself, as the pointer moves over it. */
@@ -167,9 +174,9 @@ function useHeatmapReadout(divRef: DivRef, chartRef: ChartRef, { result, spec, d
         setReadout(cell && {
             ...cell,
             lines: readoutLines([
-                [surfacePlotAxisLabel(spec.xVar, design, t.plotEngine, t.units), result!.x[cell.column]!],
-                [surfacePlotAxisLabel(spec.yVar, design, t.plotEngine, t.units), result!.y[cell.row]!],
-                [surfaceZTitle(result, t), cell.value * heatmapScale(spec)],
+                [spec.titles?.x ?? surfacePlotAxisLabel(spec.xVar, design, t.plotEngine, t.units), result!.x[cell.column]!],
+                [spec.titles?.y ?? surfacePlotAxisLabel(spec.yVar, design, t.plotEngine, t.units), result!.y[cell.row]!],
+                [spec.titles?.z ?? surfaceZTitle(result, t), cell.value * heatmapScale(spec)],
             ]),
         });
     };
@@ -190,6 +197,19 @@ function surfaceOverlay(result: SurfaceResult | null, prompt: string | undefined
     return null;
 }
 
+// ECharts filters a 3D mesh in place. Replacing the whole option on each
+// drag would also replace the camera with its starting pose. Only a raster
+// heatmap needs a new image for a changed colour range.
+export function trackHeatmapRange(chart: EChartsType | null, raster: boolean, update: (next: [number, number] | null) => void) {
+    if (!raster || !chart || chart.isDisposed?.()) return undefined;
+    const onSelect = (event: unknown) => {
+        const picked = (event as { selected?: number[] } | null | undefined)?.selected;
+        update(Array.isArray(picked) ? [picked[0]!, picked[1]!] : null);
+    };
+    chart.on('datarangeselected', onSelect);
+    return () => { if (!chart.isDisposed?.()) chart.off('datarangeselected', onSelect); };
+}
+
 // `prompt` replaces the stand-in shown before a grid exists, for a window that
 // sweeps on its own instead of waiting for a Compute press.
 export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: SurfaceResult | null; spec: SurfaceSpec; design: SavedDesign; c: Palette; t: typeof en; prompt?: string }) {
@@ -199,7 +219,7 @@ export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: S
     const chartRef = useRef<EChartsType | null>(null);
     // The band selected on the colour bar. Null is the whole range.
     const [range, setRange] = useState<[number, number] | null>(null);
-    const barHeight = useBarHeight(divRef, chartRef);
+    const size = usePlotSize(divRef, chartRef, spec.xVar === 'depth' && spec.render === 'surface');
     // Rasterised when the grid or its colours change, not when the chart is
     // merely redrawn, which is what makes a resize cheap.
     const image = useMemo(
@@ -209,25 +229,16 @@ export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: S
             : null),
         [result, spec.render, spec.colorscale, spec.z, range]);
     const option = useMemo(
-        () => buildSurfaceOption(result, spec, design, c, { barHeight, image, range, t }),
-        [result, spec, design, c, barHeight, image, range, t]);
+        () => buildSurfaceOption(result, spec, design, c, { ...size, image, range, t }),
+        [result, spec, design, c, size, image, range, t]);
     // A new grid, or a different quantity, spans a different set of values, so
     // a band chosen against the old one would mean nothing against this one.
     useEffect(() => setRange(null), [result, spec.z, spec.render]);
     useEffect(() => {
         if (option) drawChart(divRef.current, chartRef, option);
         else disposeChart(divRef.current, chartRef);
-        // The colour bar maps no series here, so narrowing it is applied by
-        // rasterising again rather than by ECharts filtering anything.
-        const chart = chartRef.current;
-        if (!chart || chart.isDisposed?.()) return undefined;
-        const onSelect = (event: unknown) => {
-            const picked = (event as { selected?: number[] } | null | undefined)?.selected;
-            setRange(Array.isArray(picked) ? [picked[0]!, picked[1]!] : null);
-        };
-        chart.on('datarangeselected', onSelect);
-        return () => { if (!chart.isDisposed?.()) chart.off('datarangeselected', onSelect); };
-    }, [option]);
+        return trackHeatmapRange(chartRef.current, !!image, setRange);
+    }, [option, image]);
     // Only the image map reads itself out; the 3D surface keeps the tooltip
     // ECharts gives its own mesh.
     const { readout, handlers } = useHeatmapReadout(divRef, chartRef,

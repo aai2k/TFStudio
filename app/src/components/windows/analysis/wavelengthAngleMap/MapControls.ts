@@ -16,6 +16,63 @@ type Props = { c: Colors; t: Translation; wam: Words; state: State; notices: Com
 
 const { createElement: h } = React;
 
+type SharedKeys = 'render' | 'colorscale' | 'lambdaStart' | 'lambdaEnd' | 'lambdaStep';
+type MapOptions = Pick<Props, 'c' | 't' | 'wam'> & {
+    state: Pick<MapSession, SharedKeys> & {
+        set(key: 'render' | 'colorscale', value: string): void;
+        set(key: 'lambdaStart' | 'lambdaEnd' | 'lambdaStep', value: number): void;
+    };
+};
+
+export function MapRenderChoice({ c, wam, state }: MapOptions) {
+    return h(React.Fragment, null,
+        h(ChoiceGroup, {
+            ariaLabel: wam.render, activeId: state.render, c,
+            onSelect: value => state.set('render', value),
+            items: [
+                { id: 'heatmap', label: wam.renderHeatmap },
+                { id: 'surface', label: wam.renderSurface },
+            ],
+        }),
+    );
+}
+
+export function MapWavelengthRows({ c, t, wam, state }: MapOptions) {
+    return h(React.Fragment, null,
+        h(SettingRow, { c, label: 'λ' },
+            h(RangeField, {
+                c, unit: t.units.nm,
+                from: {
+                    value: state.lambdaStart, positive: true, step: 10,
+                    onChange: value => state.set('lambdaStart', value as number),
+                },
+                to: {
+                    value: state.lambdaEnd, positive: true, step: 10,
+                    onChange: value => state.set('lambdaEnd', value as number),
+                },
+            }),
+        ),
+        h(SettingRow, { c, label: wam.lambdaStep },
+            h(NumInput, {
+                value: state.lambdaStep, positive: true, step: 1, c, width: 62,
+                onChange: value => state.set('lambdaStep', value as number),
+            }),
+        ),
+    );
+}
+
+export function MapColorRow({ c, wam, state }: MapOptions) {
+    return h(React.Fragment, null,
+        h(SettingRow, { c, label: wam.colorscale },
+            h(SelectField, {
+                c, width: 130, value: state.colorscale,
+                onChange: value => state.set('colorscale', value),
+                options: COLORSCALES.map(id => ({ id, label: id })),
+            }),
+        ),
+    );
+}
+
 /** "Computing 4/9" while a sweep is in flight, nothing when it is not. */
 function SweepStatus({ c, wam, computing, progress }: { c: Colors; wam: Words; computing: boolean; progress?: State['progress'] }) {
     if (!computing) return null;
@@ -61,14 +118,7 @@ export function MapControls({ c, t, wam, state, notices }: Props) {
                 { id: 'p', label: 'p' },
             ],
         }),
-        h(ChoiceGroup, {
-            ariaLabel: wam.render, activeId: state.render, c,
-            onSelect: value => state.set('render', value),
-            items: [
-                { id: 'heatmap', label: wam.renderHeatmap },
-                { id: 'surface', label: wam.renderSurface },
-            ],
-        }),
+        h(MapRenderChoice, { c, t, wam, state }),
     );
 }
 
@@ -84,25 +134,7 @@ function MapSetup({ c, t, wam, state }: Omit<Props, 'notices'>) {
         c, t, windowId: 'wavelengthAngleMap',
         label: t.analysisChrome.settings, title: t.analysisChrome.settingsTip, width: 310,
     },
-        h(SettingRow, { c, label: 'λ' },
-            h(RangeField, {
-                c, unit: t.units.nm,
-                from: {
-                    value: state.lambdaStart, positive: true, step: 10,
-                    onChange: value => state.set('lambdaStart', value as number),
-                },
-                to: {
-                    value: state.lambdaEnd, positive: true, step: 10,
-                    onChange: value => state.set('lambdaEnd', value as number),
-                },
-            }),
-        ),
-        h(SettingRow, { c, label: wam.lambdaStep },
-            h(NumInput, {
-                value: state.lambdaStep, positive: true, step: 1, c, width: 62,
-                onChange: value => state.set('lambdaStep', value as number),
-            }),
-        ),
+        h(MapWavelengthRows, { c, t, wam, state }),
         h(SettingRow, { c, label: wam.angle },
             h(RangeField, {
                 c, unit: '°',
@@ -125,12 +157,6 @@ function MapSetup({ c, t, wam, state }: Omit<Props, 'notices'>) {
         h('div', { style: { fontSize: 10, color: c.textDim, padding: '2px 0 4px' } },
             gridLabel(state, wam)),
         h(SettingDivider, { c }),
-        h(SettingRow, { c, label: wam.colorscale },
-            h(SelectField, {
-                c, width: 130, value: state.colorscale,
-                onChange: value => state.set('colorscale', value),
-                options: COLORSCALES.map(id => ({ id, label: id })),
-            }),
-        ),
+        h(MapColorRow, { c, t, wam, state }),
     );
 }

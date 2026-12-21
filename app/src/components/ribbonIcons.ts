@@ -159,6 +159,12 @@ const artwork: Record<string, ReactElement[]> = {
         fill('M8.2 2.5h4v15h-4z', teal, .22), line('M8.2 2.5v15m4-15v15', teal, 1.1),
         line('M2 11Q3.8.8 5.8 10T9.7 10t4 0q1.8 8 4.3-1', coral, 1.85),
     ],
+    'efield-map': [
+        fill('M2 13l5-6 10 2 1 4-5 5z', blue, .18),
+        line('M6 8Q8-2 10 7t4 0q1-5 3 2', teal, 1.5),
+        line('M4 11Q6 1 8 10t4 0q1-5 3 2', amber, 1.5),
+        line('M2 14Q4 4 6 13t4 0q1-5 3 2', coral, 1.7),
+    ],
     'ri-profiler': [
         fill('M2.2 4h3.6v12H2.2zm7.9 0h3.6v12h-3.6z', violet, .70), fill('M6.2 4h3.6v12H6.2zm7.9 0h3.6v12h-3.6z', green, .48),
         line('M2.3 7h3.8v5h3.9V7h4v5h3.7', ink, 1.5),

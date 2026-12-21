@@ -28,7 +28,7 @@ use tf_optics::{
 };
 
 /// The most points one request may hold.
-const MAX_POINTS: usize = 1_000_000;
+pub(super) const MAX_POINTS: usize = 1_000_000;
 
 /// Keep the interval between Stop checks short without rebuilding a spectrum per point.
 const POINTS_PER_BATCH: usize = 256;
