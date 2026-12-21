@@ -1,8 +1,8 @@
 import { createWindowSession } from '../../windowSession.js';
 
-// Which side is being edited, and which row is selected, both belong to one
-// design: they are kept per design so switching back restores the same view.
-export const designEditorSession = createWindowSession<{ activeSide: string; selectedLayerId: string | null }>({
+// Switching tabs or designs restores the editing choices for each design.
+export const designEditorSession = createWindowSession<{ activeSide: string; selectedLayerId: string | null; keepPhysical: boolean }>({
     activeSide: 'front',
     selectedLayerId: null,
+    keepPhysical: false,
 }, { scope: 'design' });

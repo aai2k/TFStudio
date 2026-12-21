@@ -8,6 +8,8 @@ import { ConeAngleControl } from './ConeAngleControl.js';
 import { StackDiagram } from './StackDiagram.js';
 import { EnvironmentRow, FieldTag } from './EnvironmentRow.js';
 import { hasEnvironments } from '../../../../utils/environments/environments.js';
+import { useWindowSession } from '../../windowSession.js';
+import { designEditorSession } from './sessionState.js';
 import { fieldEdit, fieldValue, missingConstantsWords } from '../environments/environmentFields.js';
 import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
@@ -70,6 +72,7 @@ function TemperatureRow({ field, fldLabel, unit, numStyle, t, design, current, c
  */
 export function StackSettingsFields(props: Props) {
     const { design, media, current, updateDesign, refLambda, c, t } = props;
+    const [{ keepPhysical }, setField] = useWindowSession(designEditorSession, design);
     const de = t.designEditor;
     const incident = settingsField(props, 'incidentMedium');
     const substrate = settingsField(props, 'substrateMaterial');
@@ -87,16 +90,19 @@ export function StackSettingsFields(props: Props) {
     const fldLabel = (txt: string, title?: string) => h('span', {
         title, style: { fontSize: 11, color: c.textDim, whiteSpace: 'nowrap' },
     }, txt);
-    // Preserve QWOT: a design specified in quarter-waves keeps its QW counts
-    // when λ₀ moves, so every layer's physical thickness is rescaled (d, OT and
-    // FW change, QW stays) on both sides, a symmetric mirror kept.
     // A burst of steps belongs to one design in one environment.
     const burstKey = `${design.id}|${current.id}`;
-    const setRefLambda = (next: number | null, step?: Step) => updateDesign({
-        referenceWavelength: next!,
-        frontLayers: rescaleLayersPreserveQWOT(design.frontLayers || [], refLambda, next!, design.materials),
-        backLayers:  rescaleLayersPreserveQWOT(design.backLayers  || [], refLambda, next!, design.materials),
-    }, stepWriteOptions(step));
+    const setRefLambda = (next: number | null, step?: Step) => {
+        if (next == null) return;
+        // Thicknesses are stored in nm. Only the default QWOT mode rewrites them.
+        updateDesign({
+            referenceWavelength: next,
+            ...(!keepPhysical && {
+                frontLayers: rescaleLayersPreserveQWOT(design.frontLayers, refLambda, next, design.materials),
+                backLayers: rescaleLayersPreserveQWOT(design.backLayers, refLambda, next, design.materials),
+            }),
+        }, stepWriteOptions(step));
+    };
     return h('div', { style: { maxHeight: 260, overflowY: 'auto', paddingTop: 6 } },
         many && h(EnvironmentRow, { design, current, c, t }),
         // Three media on one row: Incident · Substrate · Exit.
@@ -124,13 +130,22 @@ export function StackSettingsFields(props: Props) {
             }),
             unit(t.units.mm),
             h('div', { style: { width: 1, height: 18, background: c.border, margin: '0 6px' } }),
-            fldLabel(de.refLambdaShort || de.refLambda, de.refLambdaTip),
-            h(NumberField, {
-                value: refLambda, onChange: setRefLambda, positive: true, step: 1,
-                title: de.refLambdaTip, spin: true, burstKey, c, style: numStyle,
-                'data-tour': 'reference-wavelength',
-            }),
-            unit(t.units.nm),
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+                fldLabel(de.refLambdaShort, de.refLambdaTip),
+                h(NumberField, {
+                    value: refLambda, onChange: setRefLambda, positive: true, step: 1,
+                    title: de.refLambdaTip, spin: true, burstKey: `${burstKey}|${keepPhysical}`, c, style: numStyle,
+                    'data-tour': 'reference-wavelength',
+                }),
+                unit(t.units.nm),
+                h('label', {
+                    title: de.keepPhysicalTip,
+                    style: { display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', fontSize: 11, color: c.text, cursor: 'pointer' },
+                }, h('input', {
+                    type: 'checkbox', checked: keepPhysical, style: { margin: 0, accentColor: c.accent },
+                    onChange: (event: React.ChangeEvent<HTMLInputElement>) => setField('keepPhysical', event.target.checked),
+                }), de.keepPhysical),
+            ),
         ),
         many && h(TemperatureRow, { field: settingsField(props, 'temperatureC'), fldLabel, unit, numStyle, t, design, current, c }),
         h(Sep, { c }),

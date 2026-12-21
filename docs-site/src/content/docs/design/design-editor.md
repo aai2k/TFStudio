@@ -26,7 +26,7 @@ The four thickness columns show the same layer in different units; edit any one 
 
 ### Settings
 
-**Reference λ₀ (nm)**: the wavelength of the OT, QW and FW columns. Changing it keeps each layer's quarter-wave count and rescales its physical thickness.
+**Reference λ₀ (nm)** sets the wavelength for the OT, QW and FW columns. By default changing λ₀ keeps each layer's quarter-wave count and rescales its physical thickness. Check **Keep d** to leave the physical thicknesses on both faces unchanged and read the optical thicknesses at the new wavelength.
 
 **Substrate**: material and thickness in mm. **Incident medium** and **Exit medium**: usually air; any catalog material for an immersed or cemented part.
 

@@ -2109,6 +2109,8 @@ const locale: LocaleShape<typeof en> = {
     settingsToggleTip: "Mostra o nasconde i mezzi, la λ₀ di riferimento e le impostazioni dell'angolo di cono (il diagramma dello stack resta visibile)",
     refLambdaTip: "Lunghezza d'onda di riferimento λ₀ usata per mostrare gli spessori in QWOT / FWOT",
     refLambdaShort: 'λ₀ di riferimento',
+    keepPhysical: 'Fissa d',
+    keepPhysicalTip: 'Mantiene gli spessori fisici degli strati su entrambe le facce al variare di λ₀. Se disattivato, mantiene i valori QWOT.',
     cone: {
       title: 'Angolo di cono (fascio convergente)',
       badge: 'Cono',

@@ -7,10 +7,65 @@ import en from '../../../../constants/locales/en.js';
 import { DesignProvider } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { DesignEditor } from './DesignEditor.js';
+import { designEditorSession } from './sessionState.js';
 
 afterEach(() => {
     cleanup();
+    designEditorSession.reset();
     vi.unstubAllGlobals();
+});
+
+it('retunes both coatings by default and changes only λ₀ with Keep d checked', () => {
+    const design = {
+        ...makeDefaultDesign('Two faces'),
+        referenceWavelength: 550,
+        surfaceMode: 'both_independent',
+        frontLayers: [{ id: 'a', material: 'builtin:SiO2', thickness: 100 }],
+        backLayers: [{ id: 'b', material: 'builtin:TiO2', thickness: 75 }],
+    };
+    const state = { designs: { [design.id]: design }, activeDesignId: design.id };
+    const changed = vi.fn();
+    const { container } = render(h(DesignProvider, { ...state, onDesignChange: changed, getDesignState: () => state },
+        h(DesignEditor, { c: getPalette('Charcoal'), t: en })));
+    const checkbox = screen.getByRole('checkbox', { name: en.designEditor.keepPhysical }) as HTMLInputElement;
+    const edit = (value: string) => {
+        const input = container.querySelector('[data-tour="reference-wavelength"]')!;
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value } });
+        fireEvent.blur(input);
+        return changed.mock.lastCall![1] as typeof design;
+    };
+    expect(checkbox.checked).toBe(false);
+    const retuned = edit('620');
+    expect(retuned.referenceWavelength).toBe(620);
+    expect(retuned.frontLayers[0]!.thickness).toBeGreaterThan(100);
+    expect(retuned.backLayers[0]!.thickness).toBeGreaterThan(75);
+    fireEvent.click(checkbox);
+    expect(edit('650')).toEqual({ ...design, referenceWavelength: 650 });
+});
+
+it('starts a new undo step after toggling Keep d between wavelength nudges', () => {
+    const design = { ...makeDefaultDesign(), referenceWavelength: 550 };
+    const state = { designs: { [design.id]: design }, activeDesignId: design.id };
+    const changed = vi.fn();
+    const editor = () => h(DesignProvider, { ...state, onDesignChange: changed, getDesignState: () => state },
+        h(DesignEditor, { c: getPalette('Charcoal'), t: en }));
+    const { container, rerender } = render(editor());
+    const nudge = () => {
+        fireEvent.keyDown(container.querySelector('[data-tour="reference-wavelength"]')!, { key: 'ArrowUp' });
+        state.designs = { [design.id]: changed.mock.lastCall![1] };
+        rerender(editor());
+    };
+    nudge();
+    nudge();
+    expect(changed.mock.lastCall![2]?.transient).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: en.designEditor.keepPhysical }));
+    nudge();
+    expect(changed.mock.lastCall![2]?.transient).toBeFalsy();
+    cleanup();
+    render(editor());
+    const checkbox = screen.getByRole('checkbox', { name: en.designEditor.keepPhysical }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
 });
 
 it.each(['front', 'back'] as const)('saves the %s coating from the Design Editor Tools menu', async side => {

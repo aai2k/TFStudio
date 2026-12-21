@@ -1769,6 +1769,8 @@ const locale: LocaleShape<typeof en> = {
     settingsToggleTip: 'Показать/скрыть среды, опорную λ₀ и настройки угла конуса',
     refLambdaTip: 'Опорная длина волны λ₀ для показа толщин в QWOT / FWOT',
     refLambdaShort: 'Опорная λ₀',
+    keepPhysical: 'Сохр. d',
+    keepPhysicalTip: 'Сохранять физические толщины слоёв на обеих сторонах при изменении λ₀. Если флажок снят, сохраняется QWOT.',
     cone: {
       title: 'Угол конуса (сходящийся пучок)',
       badge: 'Конус',
