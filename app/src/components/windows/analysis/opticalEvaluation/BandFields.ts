@@ -83,7 +83,7 @@ type SettingsProps = {
     words: Words; notch: boolean; setNotch: (on: boolean) => void; absolute: boolean; setAbsolute: (on: boolean) => void;
     levels: number[]; setLevels: (levels: number[]) => void; metrics: readonly Metric[]; toggleMetric: (metric: Metric) => void;
     extrema: boolean; setExtrema: (on: boolean) => void; peakWord: string; notchWord: string;
-    flag: number; setFlag: (flag: number) => void; stepLabel: string; stepHint: string; unit: string;
+    flag?: number; setFlag: (flag: number) => void; stepLabel: string; stepHint: string; unit: string;
 };
 
 export function BandFields(props: SettingsProps) {
@@ -116,7 +116,7 @@ export function BandFields(props: SettingsProps) {
                 'aria-invalid': invalid || undefined, onBlur: apply, onChange: e => { setDraft(e.currentTarget.value); setInvalid(false); },
                 onKeyDown: e => { if (e.key === 'Enter') apply(); } })),
         invalid && h('div', { role: 'status', className: 'oe-band-error' }, absolute ? words.absoluteError : words.relativeError),
-        h('div', { className: 'oe-band-row' }, h('label', { htmlFor: id + 'step' }, props.stepLabel),
+        props.flag != null && h('div', { className: 'oe-band-row' }, h('label', { htmlFor: id + 'step' }, props.stepLabel),
             h('select', { id: id + 'step', title: props.stepHint, value: props.flag,
                 onChange: (event: ChangeEvent<HTMLSelectElement>) => props.setFlag(Number(event.currentTarget.value)),
             }, ...steps.map(flag => h('option', { key: flag, value: flag }, extremumStepNm({ flag }) + ' ' + props.unit)))),

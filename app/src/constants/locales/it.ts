@@ -2331,7 +2331,9 @@ const locale: LocaleShape<typeof en> = {
     measurement: {
       measure: 'Misura',
       extrema: 'Massimi e minimi',
-      extremaTip: 'Affina la posizione dei massimi e minimi locali trovati nei campioni del grafico.',
+      extremaTip: 'Elenca i massimi e i minimi locali della curva selezionata.',
+      measuredCurve: (curve, name) => `${curve} · Misura · ${name}`,
+      noSamples: 'La curva misurata non interseca la banda selezionata.',
       noExtrema: 'Nessun estremo locale nella banda',
       value: 'Valore',
       copy: 'Copia elenco',

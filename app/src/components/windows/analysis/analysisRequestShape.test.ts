@@ -4,6 +4,7 @@ import { createElement as h, type ContextType, type ReactNode } from 'react';
 import { DesignContext, makeDefaultDesign } from '../../../state/DesignContext.js';
 import { getPalette } from '../../../constants/colorPalettes.js';
 import en from '../../../constants/locales/en.js';
+import { makeMeasuredCurve } from '../../../utils/io/spectrumTable.js';
 import { csvFromRows } from '../../ui/ResultsSection.js';
 import { chartColors } from '../../ui/chartOptions.js';
 import { WindowCopyProvider } from '../windowSession.js';
@@ -29,7 +30,7 @@ const designWithEnvironments = (): ReturnType<typeof makeDefaultDesign> & { envi
 });
 
 const ellipsometry = { x: [500, 600], psi: [42, 43], delta: [5, 6] };
-const optical = { lambda: [500, 600], series: [{ R: [.2, .3], T: [.8, .7] }] };
+const optical = { lambda: [500, 600], series: [{ theta: 0, R: [.2, .3], T: [.8, .7] }] };
 const labels = { aoi: 'Angle', lambda: 'Wavelength' };
 
 function deferredBackend(actions = {}) {
@@ -75,6 +76,78 @@ it('blocks Optical Evaluation CSV until the selected environments have been calc
     await act(async () => answers[1]!.resolve([optical, optical]));
     await act(() => result.current.saveCSV());
     expect(spectrumSaveFile).toHaveBeenCalledWith(expect.stringContaining('Wet'), expect.any(String));
+});
+
+it('lists every plotted angle in Measure and sends only the selected curve and angle', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const oe = en.opticalEval;
+    render(h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(WindowCopyProvider, { copyId: 'oe-ruler-angles' },
+        h(OpticalEvaluation, { c: getPalette(), t: en }))));
+    const spectra = () => answers.filter(answer => answer.operation === 'opticalSpectra');
+    const scans = () => answers.filter(answer => answer.operation === 'bandMeasurements');
+    const series = (theta: number) => ({ ...optical.series[0], theta, Ts: [.9, .8] });
+    fireEvent.click(screen.getByRole('button', { name: en.analysisChrome.settings }));
+    fireEvent.click(screen.getByTitle(oe.editAoiTooltip));
+    const angle = within(screen.getByText(oe.aoi).parentElement!).getByRole('textbox');
+    fireEvent.change(angle, { target: { value: '45' } });
+    fireEvent.keyDown(angle, { key: 'Enter' });
+    expect(spectra().at(-1)?.payload).toMatchObject({ params: { thetas: [45] } });
+    await act(async () => spectra().at(-1)!.resolve([{ ...optical, series: [series(45)] }]));
+    fireEvent.click(screen.getByRole('button', { name: oe.measurement.measure }));
+    const curve = screen.getByRole<HTMLSelectElement>('combobox', { name: oe.measurement.curve });
+    const names = () => Array.from(curve.options, option => option.text);
+    expect(scans()[0]?.payload).toMatchObject({ aoi: 45, curve: 'T' });
+    expect(names()).toEqual(['T avg @ 45°', 'R avg @ 45°']);
+    fireEvent.click(screen.getByTitle(oe.addAoiTooltip(6, 89.9)));
+    const add = screen.getByRole('textbox', { name: oe.addAoiTooltip(6, 89.9) });
+    fireEvent.change(add, { target: { value: '22.5' } });
+    fireEvent.keyDown(add, { key: 'Enter' });
+    expect(names()).toHaveLength(2);
+    await act(async () => spectra().at(-1)!.resolve([{ ...optical, series: [series(45), series(22.5)] }]));
+    fireEvent.click(screen.getByTitle(oe.curveLabels.Ts));
+    expect(names()).toEqual(['T avg @ 45°', 'R avg @ 45°', 'T (s) @ 45°',
+        'T avg @ 22.5°', 'R avg @ 22.5°', 'T (s) @ 22.5°']);
+    fireEvent.change(curve, { target: { value: curve.options[5]!.value } });
+    expect(scans().at(-1)?.payload).toMatchObject({ aoi: 22.5, curve: 'Ts' });
+});
+
+it('measures a checked, trimmed spectrum on its own grid and drops it when hidden', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const design = designWithEnvironments();
+    const answers = deferredBackend();
+    const words = en.opticalEval.measurement;
+    const trace = makeMeasuredCurve({ name: 'Lot 2', quantity: 'T', pol: 'p', aoi: 8,
+        x: [450, 500, 555, 600], y: [1, 0, 0.8, 0] });
+    const plot = (visible: boolean) => h(DesignContext.Provider, {
+        value: { design: { ...design, measuredCurves: [
+            { ...trace, visible, trimMin: 500 }, { ...trace, id: 'hidden', name: 'Lot 1', visible: false },
+        ] }, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(WindowCopyProvider, { copyId: 'oe-ruler-samples' },
+        h(OpticalEvaluation, { c: getPalette(), t: en })));
+    const { rerender } = render(plot(true));
+    await act(async () => answers[0]!.resolve([optical]));
+    fireEvent.click(screen.getByRole('button', { name: words.measure }));
+    const curve = screen.getByRole<HTMLSelectElement>('combobox', { name: words.curve });
+    expect(curve.options).toHaveLength(3);
+    const sample = curve.options[2]!;
+    expect(sample.text).toContain('Lot 2');
+    expect(sample.text).toContain('T (p)');
+    expect(sample.text).toContain('8°');
+    fireEvent.change(curve, { target: { value: sample.value } });
+    const request = answers.at(-1)!;
+    expect(request.operation).toBe('bandMeasurements');
+    expect(request.payload).toMatchObject({ samples: { x: [500, 555, 600], y: [0, 0.8, 0] } });
+    expect(request.payload).not.toHaveProperty('design');
+    await act(async () => request.resolve({ levels: [{ level: 0.5, value: 0.4, left: 527.5, right: 577.5, width: 50 }] }));
+    expect(screen.getByRole('cell', { name: '50' })).toBeTruthy();
+    rerender(plot(false));
+    expect(curve.options).toHaveLength(2);
+    expect(screen.queryByRole('cell', { name: '50' })).toBeNull();
+    expect(answers.filter(answer => answer.operation === 'bandMeasurements').at(-1)?.payload).toMatchObject({ curve: 'T', aoi: 0 });
 });
 
 it('keeps the Optical Evaluation ruler usable on the plotted grid during spectral edits', async () => {

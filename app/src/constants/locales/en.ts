@@ -1962,7 +1962,9 @@ export default {
     measurement: {
       measure: 'Measure',
       extrema: 'Peaks and valleys',
-      extremaTip: 'Refine local peaks and valleys found in the plotted samples.',
+      extremaTip: 'List local peaks and valleys of the selected curve.',
+      measuredCurve: (curve: string, name: string) => `${curve} · Measured · ${name}`,
+      noSamples: 'The measured curve does not cover this band.',
       noExtrema: 'No local extrema in this band',
       value: 'Value',
       copy: 'Copy list',

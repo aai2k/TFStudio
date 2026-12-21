@@ -115,18 +115,20 @@ export function visibleOverlays(overlays: Curve[] | null | undefined) {
     return (overlays || []).filter(curve => curve && curve.visible !== false && curve.x?.length);
 }
 
-// What a curve of `result` is called: the curve's label, its angle when the
-// spectrum holds several, and its environment under All.
-function seriesLabel(label: string, result: SpectrumSeries, angles: number) {
-    return label + (angles > 1 ? ` @ ${formatTheta(result.theta)}°` : '') + environmentSuffix(result);
+export function seriesLabel(label: string, result: SpectrumSeries, showAngle: boolean) {
+    return label + (showAngle ? ` @ ${formatTheta(result.theta)}°` : '') + environmentSuffix(result);
+}
+
+export function measuredTraces(overlays: Curve[] | null | undefined, yScale: string | undefined) {
+    return visibleOverlays(overlays)
+        .filter(curve => yScaleReadsQuantity(yScale, curve.quantity))
+        .map(curve => ({ curve, data: measuredCurveData(curve) }))
+        .filter(({ data }) => data.x.length);
 }
 
 // `names` is t.legendNames; without it a curve goes by its own name.
 export function buildMeasuredSeries(overlays: Curve[] | null | undefined, yScale: string | undefined, names?: { measured: (name: string, quantity: string) => string }) {
-    return visibleOverlays(overlays)
-        .filter(curve => yScaleReadsQuantity(yScale, curve.quantity))
-        .map((curve) => {
-        const data = measuredCurveData(curve);
+    return measuredTraces(overlays, yScale).map(({ curve, data }) => {
         return lineSeries({
         x: data.x, y: data.y.map(plotPercent(yScale, curve.quantity)),
         name: names ? names.measured(curve.name, curve.quantity) : curve.name, color: curve.color,
@@ -151,7 +153,7 @@ function computedSeries(data: Spectrum, showCurves: Record<string, boolean>, cur
             output.push(lineSeries({
                 x: data.lambda,
                 y: result[curve.key]!.map(plotPercent(yScale, curve.key)),
-                name: seriesLabel(curveLabels[curve.key]!, result, angles),
+                name: seriesLabel(curveLabels[curve.key]!, result, angles > 1),
                 color: hexToRgba(resultColor(curve, result, colors), aoiAlpha(resultIndex % angles, angles)),
                 width: 1.5,
                 dash: curve.dash,
@@ -291,7 +293,7 @@ export function buildTableColumns(data: Spectrum, showCurves: Record<string, boo
             env: series.env ?? null,
             color: resultColor(curve, series, colors),
             ys: series[curve.key]!,
-            label: curveLabels ? seriesLabel(curveLabels[curve.key]!, series, angles) : null,
+            label: curveLabels ? seriesLabel(curveLabels[curve.key]!, series, angles > 1) : null,
         });
     }));
     return columns;

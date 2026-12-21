@@ -14,6 +14,9 @@ use crate::operand::{Channel, Operand, Pol};
 use crate::sampling::flag_step_nm;
 use serde_json::json;
 
+mod sampled;
+pub use sampled::SampledBand;
+
 /// Default search and crossing scan step for band measurements, monitors and checks (0.1 nm).
 pub const DEFAULT_CROSSING_FLAG: f64 = 2.0;
 
@@ -52,6 +55,16 @@ pub fn crossing_level(level: Option<f64>) -> f64 {
     level.unwrap_or(0.5).clamp(0.001, 0.999)
 }
 
+fn level_value(peak: f64, notch: bool, level: f64, absolute: bool) -> f64 {
+    if absolute {
+        level
+    } else if notch {
+        peak + (1.0 - peak) * level
+    } else {
+        peak * level
+    }
+}
+
 /// The scan's sample count: a sample at every step of the check's Step, and never fewer than
 /// 301; the check's own number of points always wins, with a floor of 11.
 fn scan_count(scan: &BandScan) -> usize {
@@ -86,17 +99,14 @@ impl BandCrossings<'_> {
     /// An absolute level is a channel value in 0..1. A relative level is a fraction of
     /// the peak, or of the recovery from a notch to 1.
     pub fn at_level(&self, level: f64, absolute: bool) -> Self {
-        let level = if absolute { level } else { crossing_level(Some(level)) };
-        let level_value = if absolute {
+        let level = if absolute {
             level
-        } else if self.scan.notch {
-            self.peak_value + (1.0 - self.peak_value) * level
         } else {
-            self.peak_value * level
+            crossing_level(Some(level))
         };
         Self {
             level,
-            level_value,
+            level_value: level_value(self.peak_value, self.scan.notch, level, absolute),
             ..*self
         }
     }

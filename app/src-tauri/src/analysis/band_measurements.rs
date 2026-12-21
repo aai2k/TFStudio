@@ -4,8 +4,8 @@ use std::sync::Arc;
 use tf_design::Design;
 use tf_materials::Catalogs;
 use tf_merit::{
-    BandScan, Channel, Context, DEFAULT_CROSSING_FLAG, Operand, Pol, RowError, band_crossings_up_to,
-    band_row_count, evaluate_in, refine_band_extrema_up_to,
+    BandScan, Channel, Context, DEFAULT_CROSSING_FLAG, Extremum, Operand, Pol, RowError,
+    SampledBand, band_crossings_up_to, band_row_count, evaluate_in, refine_band_extrema_up_to,
 };
 
 // Keep sub-nanometre searches available across ordinary spectral bands while
@@ -15,7 +15,9 @@ const MAX_SAMPLES: usize = 1_000_000;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Request {
+    #[serde(default)]
     design: Value,
+    samples: Option<Samples>,
     band: [f64; 2],
     curve: String,
     aoi: f64,
@@ -24,6 +26,13 @@ struct Request {
     absolute: bool,
     levels: Vec<f64>,
     extremum_brackets: Option<Vec<ExtremumBracket>>,
+}
+
+#[derive(Deserialize)]
+struct Samples {
+    x: Vec<f64>,
+    y: Vec<f64>,
+    extrema: bool,
 }
 
 #[derive(Deserialize)]
@@ -55,6 +64,18 @@ pub(super) fn measure(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result
     let [from, to] = request.band;
     if !(from > 0.0 && from < to) {
         return Err("The measurement band needs two increasing positive wavelengths.".into());
+    }
+    if let Some(samples) = &request.samples {
+        let Some(band) = SampledBand::new(&samples.x, &samples.y, request.band) else {
+            return Ok(json!({ "noSamples": true }));
+        };
+        return Ok(reading(
+            &request,
+            [band.peak(), band.minimum()],
+            band.mean(),
+            samples.extrema.then(|| band.extrema()),
+            |level, absolute| band.crossings(request.notch, level, absolute),
+        ));
     }
     let (channel, pol) = curve(&request.curve).ok_or("Unknown measurement curve.")?;
     let mut design =
@@ -101,11 +122,42 @@ fn read_band(
     let peak = band_crossings_up_to(&peak_scan, context, MAX_SAMPLES)?;
     let minimum = band_crossings_up_to(&min_scan, context, MAX_SAMPLES)?;
     let feature = if request.notch { &minimum } else { &peak };
-    let center = feature
-        .left()
-        .zip(feature.right())
-        .map(|(l, r)| (l + r) / 2.0);
-    let mean = evaluate_in(context, &[mean_row]).values[0].map(|v| v * 100.0);
+    let extrema = request
+        .extremum_brackets
+        .as_ref()
+        .map(|brackets| {
+            refine_band_extrema_up_to(
+                &peak_scan,
+                context,
+                brackets.iter().map(|bracket| (bracket.band, bracket.peak)),
+                MAX_SAMPLES,
+            )
+        })
+        .transpose()?;
+    Ok(reading(
+        request,
+        [peak, minimum].map(|scan| Extremum {
+            lambda_nm: scan.peak_nm,
+            value: scan.peak_value,
+        }),
+        evaluate_in(context, &[mean_row]).values[0],
+        extrema,
+        |level, absolute| {
+            let scan = feature.at_level(level, absolute);
+            (scan.level_value, scan.left(), scan.right())
+        },
+    ))
+}
+
+fn reading(
+    request: &Request,
+    [peak, minimum]: [Extremum; 2],
+    mean: Option<f64>,
+    extrema: Option<Vec<(bool, Extremum)>>,
+    crossings: impl Fn(f64, bool) -> (f64, Option<f64>, Option<f64>),
+) -> Value {
+    let (_, left, right) = crossings(0.5, false);
+    let center = left.zip(right).map(|(l, r)| (l + r) / 2.0);
     let levels: Vec<Value> = request
         .levels
         .iter()
@@ -115,26 +167,19 @@ fn read_band(
             } else {
                 level
             };
-            let scan = feature.at_level(requested, request.absolute);
-            let (left, right) = (scan.left(), scan.right());
+            let (value, left, right) = crossings(requested, request.absolute);
             json!({
-                "level": level, "value": scan.level_value, "left": left, "right": right,
+                "level": level, "value": value, "left": left, "right": right,
                 "width": left.zip(right).map(|(l, r)| r - l),
             })
         })
         .collect();
     let mut reading = json!({
-        "peak": peak.peak_value * 100.0, "peakAt": peak.peak_nm,
-        "minimum": minimum.peak_value * 100.0, "minimumAt": minimum.peak_nm,
-        "center": center, "mean": mean, "levels": levels,
+        "peak": peak.value * 100.0, "peakAt": peak.lambda_nm,
+        "minimum": minimum.value * 100.0, "minimumAt": minimum.lambda_nm,
+        "center": center, "mean": mean.map(|v| v * 100.0), "levels": levels,
     });
-    if let Some(brackets) = &request.extremum_brackets {
-        let extrema = refine_band_extrema_up_to(
-            &peak_scan,
-            context,
-            brackets.iter().map(|bracket| (bracket.band, bracket.peak)),
-            MAX_SAMPLES,
-        )?;
+    if let Some(extrema) = extrema {
         reading["extrema"] = Value::Array(
             extrema
                 .into_iter()
@@ -144,7 +189,7 @@ fn read_band(
                 .collect(),
         );
     }
-    Ok(reading)
+    reading
 }
 
 #[cfg(test)]
@@ -167,6 +212,56 @@ mod tests {
             "band": [500, 700], "curve": "T", "aoi": 0, "notch": false, "absolute": false,
             "levels": [0.5, 0.1],
         })
+    }
+
+    #[test]
+    fn oblique_crossings_land_on_the_plotted_spectrum() {
+        let mut payload = bandpass();
+        payload["band"] = json!([475, 600]);
+        let normal = measure(payload.clone(), None).unwrap();
+        payload["aoi"] = json!(45);
+        let tilted = measure(payload.clone(), None).unwrap();
+        let half = &tilted["levels"][0];
+        assert!(half["width"].is_number());
+        assert_ne!(half["width"], normal["levels"][0]["width"]);
+        let plot = evaluate(
+            "opticalSpectra",
+            json!({
+                "designs": [payload["design"]], "evalModes": ["front"],
+                "params": { "thetas": [45], "lambdas": [half["left"], tilted["peakAt"], half["right"]] },
+            }),
+            None,
+        )
+        .unwrap();
+        let transmission = &plot[0]["series"][0]["T"];
+        let peak = tilted["peak"].as_f64().unwrap() / 100.0;
+        for (i, expected) in [peak / 2.0, peak, peak / 2.0].into_iter().enumerate() {
+            assert!((transmission[i].as_f64().unwrap() - expected).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn measured_band_uses_only_the_supplied_instrument_samples() {
+        let reading = measure(
+            json!({
+                "band": [400, 800], "curve": "Ts", "aoi": 45, "notch": false, "absolute": false,
+                "levels": [0.5], "samples": {
+                    "x": [500, 510, 530, 560], "y": [0.0, 0.8, 0.8, 0.0], "extrema": true
+                }
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(reading["peak"], 80.0);
+        assert_eq!(reading["center"], 525.0);
+        assert_eq!(
+            reading["levels"][0],
+            json!({
+                "level": 0.5, "value": 0.4, "left": 505.0, "right": 545.0, "width": 40.0
+            })
+        );
+        assert!((reading["mean"].as_f64().unwrap() - 80.0 * 40.0 / 60.0).abs() < 1e-12);
+        assert_eq!(reading["extrema"].as_array().unwrap().len(), 1);
     }
 
     #[test]

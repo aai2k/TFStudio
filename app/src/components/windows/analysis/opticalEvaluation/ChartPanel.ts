@@ -1,5 +1,5 @@
 import { BandReadout } from './BandReadout.js';
-import { buildTableColumns } from './model.js';
+import { calculatedBandCurves, measuredBandCurves } from './bandCurves.js';
 import type { BandMark, WavelengthBand } from './bandMeasurements.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { SpectrumChart } from './SpectrumChart.js';
@@ -40,8 +40,11 @@ export function ChartPanel(props: Props) {
     const ready = !!data && !error && !busy;
     const open = props.measure && !editMode;
     const measuring = open && ready;
-    const columns = useMemo(() => open && data ? buildTableColumns(data, showCurves, undefined, yScale, oe.curveLabels) : [],
-        [open, data, showCurves, yScale, oe.curveLabels]);
+    const calculated = useMemo(() => open && data
+        ? calculatedBandCurves(data, props.spectrumViews, showCurves, yScale, oe.curveLabels) : [],
+        [open, data, props.spectrumViews, showCurves, yScale, oe.curveLabels]);
+    const measured = useMemo(() => open ? measuredBandCurves(design.measuredCurves, yScale, fullBand, oe) : [],
+        [open, design.measuredCurves, yScale, fullBand, oe]);
     const setBand = (band: WavelengthBand) => { selectBand(band); setMarked(null); };
     return h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' } },
@@ -79,8 +82,8 @@ export function ChartPanel(props: Props) {
                     background: c.bg
                 }
             }, oe.noFrontLayers),
-            h(BandReadout, { c, data: data ?? null, columns, band, limits: fullBand, open, ready, spectralUnit,
-                views: props.spectrumViews, t, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
+            h(BandReadout, { c, curves: [...calculated, ...measured], band, limits: fullBand, open, ready, spectralUnit,
+                t, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
         ),
     );
 }

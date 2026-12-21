@@ -2314,7 +2314,9 @@ const locale: LocaleShape<typeof en> = {
     measurement: {
       measure: '测量',
       extrema: '峰和谷',
-      extremaTip: '细化从绘图采样点找到的局部峰谷位置。',
+      extremaTip: '列出所选曲线的局部峰谷。',
+      measuredCurve: (curve, name) => `${curve} · 实测 · ${name}`,
+      noSamples: '所选波段与实测曲线的范围不重叠。',
       noExtrema: '此波段无局部极值',
       value: '数值',
       copy: '复制列表',
