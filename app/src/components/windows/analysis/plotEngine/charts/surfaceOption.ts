@@ -366,7 +366,8 @@ export function buildSurfaceOption(result: SurfaceResult | null, spec: SurfaceSp
             environment: c.panel,
             axisPointer: { show: true },
             viewControl: {
-                projection: 'perspective', alpha: 24, beta: -42, distance: 220,
+                // Leave room for both tick labels at the near corner of the box.
+                projection: 'perspective', alpha: 24, beta: -42, distance: 242,
                 ...depth?.viewControl,
                 ...SURFACE_INTERACTION,
             },
