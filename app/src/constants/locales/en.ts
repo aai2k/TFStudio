@@ -2234,7 +2234,7 @@ export default {
     designMaterialFrozen: 'This design uses a frozen copy. Editing the catalog leaves the saved values unchanged. Use Copy to my catalog to edit a copy of the values shown here.',
     copyToCatalogNoTarget: 'Create a user catalog first',
     designCatalog: 'This design',
-    designMaterialAbsent: 'No catalog on this computer holds this material, so the design is computed with the copy it carries. Copy to my catalog makes an editable material of it under a new ID; the design keeps this copy until you pick the new material for its layers.',
+    designMaterialAbsent: 'This material is stored in the design. No local catalog has its definition. Choose Copy to my catalog to edit a separate copy. To use it here, select the new material for the layers.',
     designMaterialConflict: (catalog: unknown) => `The catalog "${catalog}" on this computer holds another material under this ID, so the design is computed with the copy it carries, and that catalog's material is not offered for its layers. Copy to my catalog makes an editable material of this copy under a new ID; to use the catalog's material instead, copy that one and pick the copy.`,
     saveMaterial: 'Save material',
     revert: 'Revert',

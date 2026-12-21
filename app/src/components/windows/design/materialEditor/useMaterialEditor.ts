@@ -108,7 +108,7 @@ function catalogSelection(session: ReturnType<typeof materialEditorSession.peek>
     const record = design?.materials?.[designTarget];
     const frozen = record?.frozen === true;
     const designOnly = status === 'embedded'
-        ? { conflict: conflict && entry ? catalogLabel(entry.catalog) : null, frozen }
+        ? { conflict: conflict && entry ? catalogLabel(entry.catalog) : null, frozen: frozen && !!entry }
         : null;
     // For a frozen design the editable definition can differ from what is on screen.
     const matchingFrozen = frozen && (!record.catalogUid || record.catalogUid === entry?.catalog.uid);

@@ -2606,7 +2606,7 @@ const locale: LocaleShape<typeof en> = {
     designMaterialFrozen: 'Il progetto usa una copia bloccata. Le modifiche al catalogo lasciano invariati i valori salvati. Per modificare una copia dei valori visualizzati, scegli Copia nel mio catalogo.',
     copyToCatalogNoTarget: 'Crea prima un catalogo utente',
     designCatalog: 'Questo design',
-    designMaterialAbsent: 'Nessun catalogo su questo computer contiene questo materiale, quindi il design è calcolato con la copia che porta con sé. Copia nel mio catalogo ne crea un materiale modificabile con un nuovo ID; il design usa questa copia finché non scegli il nuovo materiale per i suoi strati.',
+    designMaterialAbsent: 'Questo materiale è salvato nel progetto e non è presente nei cataloghi locali. Scegli Copia nel mio catalogo per modificarne una copia. Per usarla qui, assegna il nuovo materiale agli strati.',
     designMaterialConflict: (catalog) => `Il catalogo "${catalog}" su questo computer contiene un altro materiale con questo ID, quindi il design è calcolato con la copia che porta con sé, e il materiale del catalogo non è proposto per i suoi strati. Copia nel mio catalogo crea da questa copia un materiale modificabile con un nuovo ID; per usare invece il materiale del catalogo, copia quello e scegli la copia.`,
     saveMaterial: 'Salva materiale',
     revert: 'Ripristina',

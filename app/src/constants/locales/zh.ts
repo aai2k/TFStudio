@@ -2585,7 +2585,7 @@ const locale: LocaleShape<typeof en> = {
     designMaterialFrozen: '此设计使用冻结的副本。编辑目录不会改变已保存的数值。要编辑此处显示的数值，请选择“复制到我的目录”。',
     copyToCatalogNoTarget: '请先创建用户目录',
     designCatalog: '此设计',
-    designMaterialAbsent: '本机没有目录保存此材料，因此设计按它自带的副本计算。“复制到我的目录”会以新的 ID 将它创建为可编辑的材料；在您为设计的膜层选择这个新材料之前，设计仍使用此副本。',
+    designMaterialAbsent: '此材料保存在设计中，本机目录中没有对应的材料。选择“复制到我的目录…”可编辑单独的副本。要在此设计中使用它，请为相应的膜层选择新材料。',
     designMaterialConflict: (catalog) => `本机的目录“${catalog}”在此 ID 下保存的是另一种材料，因此设计按它自带的副本计算，该目录的这种材料也不会提供给设计的膜层。“复制到我的目录”会以新的 ID 将此副本创建为可编辑的材料；要改用该目录的材料，请复制它并选择复制出的材料。`,
     saveMaterial: '保存材料',
     revert: '还原',

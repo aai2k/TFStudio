@@ -91,6 +91,7 @@ it('keeps frozen definitions when deleting a catalog material', () => {
 it.each(['missing', 'conflicting'])('copies the displayed definition for a %s source', kind => {
     initCatalogs({ lab: catalog() });
     select(kind === 'missing' ? 'missing:glass:1' : id, { ...frozen, catalogUid: 'elsewhere' });
+    if (kind === 'missing') expect(screen.getByText(me.designMaterialAbsent)).toBeTruthy();
     expect(screen.queryByRole('button', { name: me.editInCatalog })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: me.copyToCatalog }));
     const { query, editDraft } = materialEditorSession.peek(null);
