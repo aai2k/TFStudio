@@ -179,10 +179,10 @@ export function ConeAngleControl({ design, updateDesign, c, t, field = null }: {
     const rows: ReactNode[] = [
         h('label', {
             key: 'en',
-            style: { display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', padding: '3px 0' },
+            style: { display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', padding: '3px 0' },
             title: cc.enableTip,
         },
-            h(Checkbox, { c, checked: !!cone.enabled, onChange: (e) => patch({ enabled: e.target.checked }) }),
+            h(Checkbox, { c, compact: true, checked: !!cone.enabled, onChange: (e) => patch({ enabled: e.target.checked }) }),
             h('span', { style: { fontSize: 11, color: c.text } }, cc.enable || 'Average over illumination cone'),
         ),
     ];

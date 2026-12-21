@@ -15,7 +15,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('retunes both coatings by default and changes only λ₀ with Keep d checked', () => {
+it('retunes both coatings by default and changes only λ₀ when keeping physical thickness', () => {
     const design = {
         ...makeDefaultDesign('Two faces'),
         referenceWavelength: 550,
@@ -40,11 +40,12 @@ it('retunes both coatings by default and changes only λ₀ with Keep d checked'
     expect(retuned.referenceWavelength).toBe(620);
     expect(retuned.frontLayers[0]!.thickness).toBeGreaterThan(100);
     expect(retuned.backLayers[0]!.thickness).toBeGreaterThan(75);
-    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByText('Keep phys. thickness'));
+    expect(checkbox.checked).toBe(true);
     expect(edit('650')).toEqual({ ...design, referenceWavelength: 650 });
 });
 
-it('starts a new undo step after toggling Keep d between wavelength nudges', () => {
+it('starts a new undo step after toggling physical thickness between wavelength nudges', () => {
     const design = { ...makeDefaultDesign(), referenceWavelength: 550 };
     const state = { designs: { [design.id]: design }, activeDesignId: design.id };
     const changed = vi.fn();

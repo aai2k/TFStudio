@@ -2094,7 +2094,7 @@ const locale: LocaleShape<typeof en> = {
     settingsToggleTip: '显示/隐藏介质、参考 λ₀ 与锥角设置（堆栈图保持可见）',
     refLambdaTip: '用于显示 QWOT / FWOT 厚度的参考波长 λ₀',
     refLambdaShort: '参考 λ₀',
-    keepPhysical: '保持 d',
+    keepPhysical: '保持物理厚度',
     keepPhysicalTip: '更改 λ₀ 时保持两面各层的物理厚度不变。取消勾选时保持 QWOT 不变。',
     cone: {
       title: '锥角（会聚光束）',

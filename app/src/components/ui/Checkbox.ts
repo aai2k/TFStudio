@@ -15,7 +15,7 @@ const { createElement: h, useRef, useEffect } = React;   // React is a window gl
  * unchanged. Set `indeterminate` to render the tri-state dash (managed via a ref;
  * do not also pass your own `ref`). Any `style` is merged over the defaults.
  */
-export function Checkbox({ c, style, indeterminate = false, disabled = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "ref"> & { c?: { accent?: string }; indeterminate?: boolean }) {
+export function Checkbox({ c, style, compact = false, indeterminate = false, disabled = false, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "ref"> & { c?: { accent?: string }; compact?: boolean; indeterminate?: boolean }) {
     const ref = useRef<HTMLInputElement>(null);
     useEffect(() => { if (ref.current) ref.current.indeterminate = !!indeterminate; }, [indeterminate]);
     return h('input', {
@@ -24,6 +24,8 @@ export function Checkbox({ c, style, indeterminate = false, disabled = false, ..
             accentColor: c?.accent,
             cursor: disabled ? 'default' : 'pointer',
             flexShrink: 0,
+            // In a centered flex row the 11px label's ink sits just below its line center.
+            ...(compact && { width: 12, height: 12, marginTop: 2 }),
             ...style,
         },
     });

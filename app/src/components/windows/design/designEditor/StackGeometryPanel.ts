@@ -1,4 +1,5 @@
 import { DebouncedInput } from '../../../ui/DebouncedInput.js';
+import { Checkbox } from '../../../ui/Checkbox.js';
 import { NumberField, stepWriteOptions } from '../../../ui/numberField.js';
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
 import { usePersistentBool } from '../../../ui/usePersistentState.js';
@@ -118,32 +119,33 @@ export function StackSettingsFields(props: Props) {
             h('span', null, '⚠'),
             h('span', null, de.substrateNoK)
         ),
-        // Substrate thickness and reference λ₀ on one row — separated by a
-        // vertical divider + distinct units (mm vs nm) to make clear they
-        // are unrelated quantities that merely share the line.
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0', flexWrap: 'wrap' } },
-            fldLabel(de.substrateThick, de.substrateThickTip),
-            thickness.tag,
-            h(NumberField, {
-                value: (thickness.value ?? 1.0) as number, onChange: thickness.set, min: 0, step: 0.1,
-                spin: true, burstKey, c, style: numStyle,
-            }),
-            unit(t.units.mm),
-            h('div', { style: { width: 1, height: 18, background: c.border, margin: '0 6px' } }),
-            h('div', { style: { display: 'flex', alignItems: 'center', gap: 5 } },
-                fldLabel(de.refLambdaShort, de.refLambdaTip),
+        // Keep each number with its label and unit when the dock is narrow.
+        h('div', { style: { display: 'flex', alignItems: 'center', columnGap: 24, rowGap: 6, padding: '4px 0', flexWrap: 'wrap' } },
+            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+                fldLabel(de.substrateThick, de.substrateThickTip),
+                thickness.tag,
                 h(NumberField, {
-                    value: refLambda, onChange: setRefLambda, positive: true, step: 1,
-                    title: de.refLambdaTip, spin: true, burstKey: `${burstKey}|${keepPhysical}`, c, style: numStyle,
-                    'data-tour': 'reference-wavelength',
+                    value: (thickness.value ?? 1.0) as number, onChange: thickness.set, min: 0, step: 0.1,
+                    spin: true, burstKey, c, style: numStyle,
                 }),
-                unit(t.units.nm),
+                unit(t.units.mm),
+            ),
+            h('div', { style: { display: 'flex', alignItems: 'center', columnGap: 14, rowGap: 4, flexWrap: 'wrap' } },
+                h('div', { style: { display: 'flex', alignItems: 'center', gap: 5 } },
+                    fldLabel(de.refLambdaShort, de.refLambdaTip),
+                    h(NumberField, {
+                        value: refLambda, onChange: setRefLambda, positive: true, step: 1,
+                        title: de.refLambdaTip, spin: true, burstKey: `${burstKey}|${keepPhysical}`, c, style: numStyle,
+                        'data-tour': 'reference-wavelength',
+                    }),
+                    unit(t.units.nm),
+                ),
                 h('label', {
                     title: de.keepPhysicalTip,
-                    style: { display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', fontSize: 11, color: c.text, cursor: 'pointer' },
-                }, h('input', {
-                    type: 'checkbox', checked: keepPhysical, style: { margin: 0, accentColor: c.accent },
-                    onChange: (event: React.ChangeEvent<HTMLInputElement>) => setField('keepPhysical', event.target.checked),
+                    style: { display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', fontSize: 11, color: c.text, cursor: 'pointer' },
+                }, h(Checkbox, {
+                    c, compact: true, checked: keepPhysical,
+                    onChange: event => setField('keepPhysical', event.target.checked),
                 }), de.keepPhysical),
             ),
         ),

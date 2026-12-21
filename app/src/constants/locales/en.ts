@@ -1807,7 +1807,7 @@ export default {
     settingsToggleTip: 'Show/hide media, reference λ₀ and cone-angle settings (the stack diagram stays visible)',
     refLambdaTip: 'Reference wavelength λ₀ used for QWOT / FWOT thickness display',
     refLambdaShort: 'Reference λ₀',
-    keepPhysical: 'Keep d',
+    keepPhysical: 'Keep phys. thickness',
     keepPhysicalTip: 'Keep physical layer thicknesses on both faces when λ₀ changes. Clear to keep QWOT instead.',
     cone: {
       title: 'Cone angle (convergent beam)',

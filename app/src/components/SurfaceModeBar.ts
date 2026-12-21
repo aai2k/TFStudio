@@ -187,7 +187,7 @@ function ModeCheckbox({ c, checked, onChange, disabled, text, tip, tour }: { c: 
             opacity: disabled ? 0.45 : 1,
         },
     },
-        h(Checkbox, { c, checked, onChange, disabled }),
+        h(Checkbox, { c, checked, onChange, disabled, compact: true }),
         h('span', { style: { whiteSpace: 'nowrap' } }, text),
     );
 }
