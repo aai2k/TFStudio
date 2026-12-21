@@ -1,6 +1,6 @@
 ---
 title: Material Editor
-description: "Browse, import and create optical materials: the n(λ), k(λ) data every coating layer uses."
+description: Import refractive index and extinction coefficient data, fit a dispersion model and save optical materials in a TFStudio catalog for use in coating designs.
 ribbonIcon: material-editor
 ---
 

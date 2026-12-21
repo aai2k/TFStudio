@@ -1,6 +1,6 @@
 ---
 title: Wavelength vs Angle
-description: Map T, R or A over wavelength and angle of incidence at once, as a heatmap or a 3D surface.
+description: Map reflectance, transmittance or absorptance against wavelength and incidence angle. Track how a filter edge shifts for s and p polarization.
 ribbonIcon: wavelength-angle-map
 ---
 

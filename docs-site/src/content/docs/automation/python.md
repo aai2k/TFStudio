@@ -1,7 +1,10 @@
 ---
 title: Python
-description: Run TFStudio's Rust executable from a standalone Python program.
+description: Use the TFStudio Python client to open coating designs, edit layers and run calculations. Start a separate process or connect to the desktop window.
 ribbonIcon: script-console
+head:
+  - tag: title
+    content: Python Scripting for Optical Coating Design | TFStudio Docs
 ---
 
 The existing `tfstudio` Python package starts a separate copy of `TFStudio.exe` without opening a window. Use it to open and save designs, edit layers, and run the calculations listed as available in the [API Reference](/automation/api-reference/).

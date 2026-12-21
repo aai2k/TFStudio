@@ -1,6 +1,6 @@
 ---
 title: Script Console
-description: Run JavaScript and Python against the open design in TFStudio.
+description: Run Python or JavaScript on the open coating design in TFStudio. Use code suggestions to find API calls, calculate spectra and edit layers.
 ribbonIcon: script-console
 ---
 

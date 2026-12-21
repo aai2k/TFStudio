@@ -1,7 +1,10 @@
 ---
 title: Group Delay / GDD
-description: Spectral phase and its derivatives for chirped mirrors and ultrafast coatings.
+description: Plot spectral phase, group delay and group delay dispersion (GDD) in reflection or transmission. Check a chirped mirror against its dispersion targets.
 ribbonIcon: gd-gdd
+head:
+  - tag: title
+    content: Group Delay and GDD of Optical Coatings | TFStudio Docs
 ---
 
 The GD/GDD window computes the spectral phase of a coating in reflection or transmission and its derivatives against angular frequency. These say how the coating delays and spreads the parts of an optical pulse, which is what chirped mirrors and other ultrafast coatings are designed on.

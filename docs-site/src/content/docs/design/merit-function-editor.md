@@ -1,6 +1,6 @@
 ---
 title: Merit Function Editor
-description: "Targets, operands, weights and thickness constraints: what the optimizer drives toward."
+description: Set spectral targets, weights and layer thickness constraints for coating optimization. Compare the optical merit with the full merit function.
 ribbonIcon: merit-function
 ---
 

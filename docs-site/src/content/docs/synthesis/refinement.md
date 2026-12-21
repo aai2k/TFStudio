@@ -1,6 +1,6 @@
 ---
 title: Refinement
-description: Adjust layer thicknesses to minimize the merit function, with a choice of optimization methods.
+description: Optimize the thicknesses of unlocked coating layers with SQP, damped least squares or another method. Track the merit function as the design changes.
 ribbonIcon: refinement
 ---
 

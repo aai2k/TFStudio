@@ -1,6 +1,6 @@
 ---
 title: n,k 表征
-description: 从实测 R/T 或椭偏 Ψ/Δ 求出单层薄膜的 n、k 和厚度。
+description: 用实测反射率和透射率光谱或椭偏角 Ψ、Δ，拟合已知基底上单层薄膜的折射率 n 和消光系数 k。膜厚可固定或同时拟合，结果可保存为设计用材料。
 ribbonIcon: nk-characterization
 ---
 

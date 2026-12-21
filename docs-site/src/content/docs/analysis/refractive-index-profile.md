@@ -1,6 +1,6 @@
 ---
 title: Refractive Index Profile
-description: n(z) and k(z), the index step profile of the stack at a chosen wavelength.
+description: Plot refractive index n and extinction coefficient k against depth at a chosen wavelength. Check the index contrast and locate absorbing layers.
 ribbonIcon: ri-profiler
 ---
 

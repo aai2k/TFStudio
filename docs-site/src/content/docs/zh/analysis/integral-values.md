@@ -1,6 +1,6 @@
 ---
 title: 积分值与特性
-description: Tvis、Tsol、TUV、TNIR 等加权光谱平均值，可使用标准或自定义的光源与探测器。
+description: 用标准或自定义光源光谱和探测器响应，对指定波段的透射率、反射率或吸收率加权平均，计算可见光透射率 Tvis、太阳光透射率 Tsol 等指标。
 ribbonIcon: integral-values
 ---
 

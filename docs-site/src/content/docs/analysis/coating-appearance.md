@@ -1,6 +1,6 @@
 ---
 title: Appearance Simulator
-description: See how the coatings on a plate, lens or STEP part reflect a lamp and transmit the scene behind it.
+description: Turn a coated plate, lens or STEP model under a lamp in TFStudio. Apply different coatings to individual faces and compare their reflections.
 ribbonIcon: coating-appearance
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Gradual Evolution (GE)
-description: Needle optimization with a forced structural step each time it stalls, to get out of local minima.
+description: See how Gradual Evolution adds a layer at either end of a coating when needle optimization stalls, then resumes the search for a better design.
 ribbonIcon: gradual
 ---
 

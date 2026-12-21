@@ -1,6 +1,6 @@
 ---
 title: API 参考
-description: "TFStudio 脚本所用的对象，JavaScript 与 Python 两种写法：每个方法和属性接受什么、给出什么、拒绝什么，并附两种语言的示例。"
+description: "查阅 TFStudio 的 JavaScript 和 Python 脚本 API，核对 Rust 版支持的调用、各方法的参数、返回值和报错条件，并对照两种语言的示例。"
 ribbonIcon: script-console
 ---
 

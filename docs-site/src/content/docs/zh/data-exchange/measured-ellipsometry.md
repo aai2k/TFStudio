@@ -1,6 +1,6 @@
 ---
 title: 实测椭偏
-description: 导入光谱椭偏仪测得的一对 Ψ 与 Δ，与设计比较，并把实测或计算的 Ψ/Δ 导出为 CSV。
+description: 导入光谱椭偏仪实测的 Ψ 和 Δ，核对入射角、测量面和 Δ 的符号约定。将实测数据与设计曲线比较，导出为 CSV，或用于拟合单层薄膜的 n 和 k。
 ribbonIcon: measured-ellipsometry
 ---
 

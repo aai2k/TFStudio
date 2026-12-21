@@ -1,6 +1,6 @@
 ---
 title: 波长与角度
-description: 将 T、R 或 A 同时映射到波长与入射角，以热图或 3D 曲面显示。
+description: 在给定波长和入射角范围内绘制透射率、反射率或吸收率的热图或 3D 曲面。切换 s、p 偏振，查看滤光片的通带边缘随入射角移动了多少。
 ribbonIcon: wavelength-angle-map
 ---
 

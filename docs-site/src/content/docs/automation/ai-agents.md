@@ -1,6 +1,6 @@
 ---
 title: AI Agents
-description: Connect an AI assistant to TFStudio over MCP to design and check optical coatings.
+description: Set up TFStudio as an MCP server for an AI assistant. Edit coatings and run calculations in a background process or in the open desktop window.
 ribbonIcon: interactive
 ---
 

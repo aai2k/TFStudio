@@ -1,7 +1,10 @@
 ---
 title: Stress
-description: Per-film stress, the bow a coating leaves in its substrate, and how close the stack is to cracking or letting go.
+description: Estimate thin-film stress and substrate bow from deposition conditions and material data. Compare coating designs for risk of cracking and delamination.
 ribbonIcon: stress
+head:
+  - tag: title
+    content: Thin-Film Stress and Substrate Bow | TFStudio Docs
 ---
 
 A coating pulls on the part it is deposited on. If the substrate is thin enough the part bends; if the film stores enough energy it cracks, or lets go of what is under it. Stress predicts all three from the constants on your materials and four numbers about the run.

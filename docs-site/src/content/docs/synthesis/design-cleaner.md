@@ -1,6 +1,6 @@
 ---
 title: Design Cleaner
-description: Merge adjacent same-material layers and remove very thin layers, then optionally re-refine.
+description: Preview which coating layers fall below your thickness limit, remove them and merge adjacent layers of the same material. Refine the cleaned design.
 ribbonIcon: design-cleaner
 ---
 

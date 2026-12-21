@@ -1,6 +1,6 @@
 ---
 title: AI 智能体
-description: 通过 MCP 将 AI 助手连接到 TFStudio，以设计和检查光学镀膜。
+description: 将 TFStudio 配置为 MCP 服务器，让 AI 助手读写镀膜设计、计算光谱并预览镀膜外观。使用交互模式时，可在批准连接后操作桌面窗口中打开的设计。
 ribbonIcon: interactive
 ---
 

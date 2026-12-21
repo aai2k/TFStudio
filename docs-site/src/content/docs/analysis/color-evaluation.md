@@ -1,6 +1,6 @@
 ---
 title: Color Evaluation
-description: CIE chromaticity, Lab and color readouts that show what your coating looks like to the eye.
+description: Calculate the reflected or transmitted color of a coating under a chosen illuminant. Trace the shift with viewing angle on a CIE chromaticity diagram.
 ribbonIcon: color-eval
 ---
 

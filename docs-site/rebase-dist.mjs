@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync } from 'fs';
 import { join, relative, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { compactApiReference } from './compact-api-reference.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const distDir = resolve(__dirname, 'dist');
@@ -52,6 +53,10 @@ function processHtml(filePath) {
   // url('/...') and url("/...") in inline style / script blocks
   out = out.replace(/\burl\('\/(?!\/)/g, `url('${pfx}`);
   out = out.replace(/\burl\("\/(?!\/)/g, `url("${pfx}`);
+
+  if (filePath.endsWith(join('automation', 'api-reference', 'index.html'))) {
+    out = compactApiReference(out);
+  }
 
   if (out !== original) {
     writeFileSync(filePath, out, 'utf-8');

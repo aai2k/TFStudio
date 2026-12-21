@@ -1,13 +1,13 @@
 ---
 title: TFStudio
-description: Reference manual for TFStudio, free open-source software for designing, analyzing and synthesizing multilayer optical thin-film coatings.
+description: Learn how to build a thin-film stack in TFStudio, calculate reflectance and transmittance, optimize coatings and automate designs with Python or JavaScript.
 head:
   - tag: title
     content: 'TFStudio Docs: Optical Thin-Film Coating Design Manual'
   - tag: script
     attrs:
       type: application/ld+json
-    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://tfstudio.xyz/#software","name":"TFStudio","url":"https://tfstudio.xyz/","applicationCategory":"ScientificApplication","operatingSystem":["Windows","Linux"],"isAccessibleForFree":true,"softwareHelp":{"@type":"CreativeWork","url":"https://docs.tfstudio.xyz/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}'
+    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://tfstudio.xyz/#software","name":"TFStudio","url":"https://tfstudio.xyz/","applicationCategory":"ScientificApplication","operatingSystem":["Windows 10 or later","Linux","macOS (experimental)"],"inLanguage":["en","ru","zh","it"],"isAccessibleForFree":true,"softwareHelp":{"@type":"CreativeWork","url":"https://docs.tfstudio.xyz/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}'
 hero:
   tagline: Design, analyze and synthesize multilayer optical thin-film coatings.
   actions:
@@ -33,12 +33,13 @@ numerical needle, Tikhonravov gradual evolution).
 
 This is the reference manual for TFStudio. The Help ribbon opens the bundled manual in your default browser, and the question mark in a tool opens its page. The bundled manual and its search work offline.
 
-## Install TFStudio 2.2
+## Install TFStudio
 
 Save open designs in 2.1.0 before upgrading. TFStudio opens saved designs and catalogs from your selected data folder, which defaults to `Documents/TFStudio`.
 
 - **Windows x64.** Use the installer on Windows 10 or newer with WebView2. To update a portable copy, put the new executable beside its existing `AppData` folder. Windows 7 and 8.1 use the [2.1.0 Win7 builds](https://github.com/aai2k/TFStudio/releases/tag/2.1.0).
 - **Linux x64.** Install the Debian package on Ubuntu 24.04, run the AppImage, or install the Flatpak bundle. [Downloads and installation](https://github.com/aai2k/TFStudio#platforms-and-downloads)
+- **macOS.** [Experimental builds](https://github.com/aai2k/TFStudio#platforms-and-downloads) are available for Apple silicon and Intel Macs.
 
 To build TFStudio, follow the platform prerequisites and commands in the [source README](https://github.com/aai2k/TFStudio#build-from-source). For standalone automation, see [Python](/automation/python/).
 

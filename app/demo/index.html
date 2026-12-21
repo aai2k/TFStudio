@@ -3,11 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TFStudio Browser Demo</title>
+    <title>Online Thin-Film Coating Simulator | TFStudio Demo</title>
+    <meta name="description" content="Design optical coatings in your browser with TFStudio. Edit layer thicknesses and materials, then plot reflectance and transmittance without installing software." />
+    <link rel="canonical" href="https://tfstudio.xyz/demo/" />
+    <link rel="icon" href="https://tfstudio.xyz/assets/logo-144.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Online Thin-Film Coating Simulator | TFStudio Demo" />
+    <meta property="og:description" content="Design optical coatings in your browser with TFStudio. Edit layer thicknesses and materials, then plot reflectance and transmittance without installing software." />
+    <meta property="og:url" content="https://tfstudio.xyz/demo/" />
+    <meta property="og:image" content="https://tfstudio.xyz/assets/shot-main-window.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      #root:not(:empty) + .demo-intro { display: none; }
+      .demo-intro { max-width: 38rem; margin: 10vh auto; padding: 1.5rem; font: 1rem/1.5 system-ui, sans-serif; }
+      .demo-intro h1 { font-size: 1.5rem; }
+      .demo-intro p { margin-top: 1rem; }
+    </style>
     <script defer src="/demo-telemetry.js" data-build="dev"></script>
   </head>
   <body>
     <div id="root"></div>
+    <main class="demo-intro">
+      <h1>TFStudio thin-film coating simulator</h1>
+      <p>Loading the editor… Change a layer’s thickness or material to see how the reflection and transmission spectra change.</p>
+      <noscript><p>Enable JavaScript to run the simulator.</p></noscript>
+      <p><a href="https://tfstudio.xyz/blog/design-antireflection-coating/">Design your first antireflection coating</a> · <a href="https://tfstudio.xyz/">Download TFStudio</a></p>
+    </main>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

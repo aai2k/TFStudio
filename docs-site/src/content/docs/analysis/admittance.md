@@ -1,6 +1,6 @@
 ---
 title: Admittance Diagram
-description: The admittance of a coating as it is built up layer by layer at one wavelength, and the reflection coefficient that goes with it.
+description: Read an optical admittance diagram layer by layer. Switch to the reflection coefficient plot to see how each layer changes reflectance and phase.
 ribbonIcon: admittance
 ---
 

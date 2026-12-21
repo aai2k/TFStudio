@@ -1,6 +1,6 @@
 ---
 title: Monte Carlo
-description: See how manufacturing errors affect spectra, electric fields, dispersion, and specification yield.
+description: Estimate coating yield with Monte Carlo trials. See how random errors in thickness and refractive index affect the spectrum, electric field and group delay.
 ribbonIcon: error-analysis
 ---
 

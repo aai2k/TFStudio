@@ -1,6 +1,6 @@
 ---
 title: Pulse Analysis
-description: An ultrashort pulse off or through the coating, against the shortest pulse its spectrum allows.
+description: Compare an ultrashort pulse reflected or transmitted by a coating with its Fourier limit. See how dispersion changes the pulse shape and peak intensity.
 ribbonIcon: pulse-analysis
 ---
 

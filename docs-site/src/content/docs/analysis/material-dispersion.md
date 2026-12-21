@@ -1,6 +1,6 @@
 ---
 title: Material Dispersion
-description: Phase, group delay, GDD, CDC and TOD for propagation through a bulk material.
+description: Calculate the phase, group delay, GDD and third-order dispersion of a pulse after one pass through a glass substrate or window of a given thickness.
 ribbonIcon: material-dispersion
 ---
 

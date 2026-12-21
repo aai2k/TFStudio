@@ -1,6 +1,6 @@
 ---
 title: Design Editor
-description: "Build and edit the coating: layer stack, substrate, media, and the surface you are designing."
+description: Build a multilayer coating on either face of a substrate in TFStudio. Choose materials and media, then edit physical or optical layer thicknesses.
 ribbonIcon: design-editor
 ---
 

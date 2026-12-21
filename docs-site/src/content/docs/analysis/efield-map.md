@@ -1,6 +1,6 @@
 ---
 title: Electric Field Map
-description: Locate peaks in the electric field across a wavelength band and see which layers carry them.
+description: Map electric field strength by depth and wavelength in a multilayer coating. Use the layer boundaries on the heatmap to locate standing-wave peaks.
 ribbonIcon: efield-map
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Structural Optimizer
-description: Restructure the stack by adding, removing, splitting, merging or perturbing layers, with a simulated-annealing accept.
+description: Search for a better coating by adding, removing, splitting or merging layers. See how simulated annealing selects which designs to try next.
 ribbonIcon: structural
 ---
 

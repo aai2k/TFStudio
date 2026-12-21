@@ -1,6 +1,6 @@
 ---
 title: Surface & Evaluation Modes
-description: The two Design Editor controls that decide which coating the optimizers move and whether results are for one surface or the whole part.
+description: Choose which coating to optimize in TFStudio. Compare a single coated surface with the complete part, including the substrate and the back coating.
 ribbonIcon: design-editor
 ---
 

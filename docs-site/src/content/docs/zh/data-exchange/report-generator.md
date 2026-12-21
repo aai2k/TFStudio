@@ -1,6 +1,6 @@
 ---
 title: 报告
-description: 用区块为一个或多个设计组装一份文档，然后保存为 PDF 或单个 HTML 文件。
+description: 为一个或多个镀膜设计生成报告。选择膜层表、光谱图、颜色、群延迟和规格判定等内容，调整排列顺序，预览并保存为 PDF 或单个 HTML 文件。
 ribbonIcon: report-gen
 ---
 

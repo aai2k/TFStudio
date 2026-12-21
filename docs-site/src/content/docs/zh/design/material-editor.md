@@ -1,6 +1,6 @@
 ---
 title: 材料编辑器
-description: "浏览、导入和创建光学材料：每个镀膜层所用的 n(λ)、k(λ) 数据。"
+description: "在材料编辑器中查看和编辑折射率 n 与消光系数 k 随波长的变化。导入 Zemax AGF、TFCalc、Macleod 或 OptiLayer 材料，设置插值和外推方式。"
 ribbonIcon: material-editor
 ---
 

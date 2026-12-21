@@ -1,6 +1,6 @@
 ---
 title: 膜层厚度
-description: 镀膜的每一层画为一个条形，以物理或光学厚度为单位，按材料着色。
+description: 用按材料着色的条形图比较各层的物理厚度和光学厚度。切换到四分之一波长单位，查看啁啾镜的厚度渐变，或找出针法优化插入的极薄层。
 ribbonIcon: layer-thicknesses
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: 光谱文件格式
-description: 实测光谱导入器能读取的内容：各种常见排布的分隔文本、JCAMP-DX，以及它自动处理的仪器格式怪癖。
+description: 核对 TFStudio 支持的分光光度计和椭偏仪文件格式，包括分隔文本和 JCAMP-DX。查看导入器如何识别波长单位、小数分隔符和同一文件中的多个样品。
 ribbonIcon: spectrum-exchange
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: 实测光谱
-description: 导入实测的 R/T/A 光谱，与设计比较，把设计拟合到实测结果，并将设计曲线或实测曲线导出为 CSV 或 JCAMP-DX。
+description: 导入分光光度计实测的反射率、透射率或吸收率光谱，与设计曲线叠加比较。根据实测数据拟合各层厚度，并将光谱导出为 CSV 或 JCAMP-DX。
 ribbonIcon: spectrum-exchange
 ---
 

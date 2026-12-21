@@ -1,6 +1,6 @@
 ---
 title: Needle Variation
-description: Insert thin "needle" layers where they lower the merit function, then refine every thickness.
+description: Find where a thin layer will lower the merit function of a coating. Insert needles by hand or let TFStudio repeat insertion and thickness refinement.
 ribbonIcon: needle
 ---
 

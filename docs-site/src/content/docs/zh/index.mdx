@@ -1,13 +1,13 @@
 ---
 title: TFStudio
-description: 光学薄膜镀膜设计参考手册。TFStudio 是一款用于设计、分析和合成多层光学薄膜镀膜的桌面应用程序。
+description: TFStudio 光学薄膜设计软件中文手册。学习如何设置基片和膜层材料、计算反射率和透射率、优化膜厚、分析制造公差，以及用 Python 或 JavaScript 批量处理膜系。
 head:
   - tag: title
     content: TFStudio 光学薄膜镀膜设计参考手册
   - tag: script
     attrs:
       type: application/ld+json
-    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://tfstudio.xyz/#software","name":"TFStudio","url":"https://tfstudio.xyz/","applicationCategory":"ScientificApplication","operatingSystem":["Windows","Linux"],"isAccessibleForFree":true,"softwareHelp":{"@type":"CreativeWork","url":"https://docs.tfstudio.xyz/zh/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}'
+    content: '{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://tfstudio.xyz/#software","name":"TFStudio","url":"https://tfstudio.xyz/","applicationCategory":"ScientificApplication","operatingSystem":["Windows 10 or later","Linux","macOS (experimental)"],"inLanguage":["en","ru","zh","it"],"isAccessibleForFree":true,"softwareHelp":{"@type":"CreativeWork","url":"https://docs.tfstudio.xyz/zh/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}'
 hero:
   tagline: 设计、分析和合成多层光学薄膜镀膜。
   actions:
@@ -29,12 +29,13 @@ TFStudio 是一款用于设计、分析和合成多层光学薄膜镀膜的桌�
 
 这是 TFStudio 的参考手册。功能区的“帮助”按钮会在默认浏览器中打开随应用提供的手册，工具窗口中的问号会打开对应页面。随应用提供的手册及其搜索功能均可离线使用。
 
-## 安装 TFStudio 2.2
+## 安装 TFStudio
 
 从 2.1.0 升级前，请先保存打开的设计。TFStudio 会从已选择的数据文件夹读取设计和材料目录，默认位置为 `Documents/TFStudio`。
 
 - **Windows x64。** Windows 10 及以上版本可使用安装程序，需要 WebView2。升级便携版时，将新程序放在原有 `AppData` 文件夹旁。Windows 7 和 8.1 请使用 [2.1.0 的 Win7 版本](https://github.com/aai2k/TFStudio/releases/tag/2.1.0)。
 - **Linux x64。** Ubuntu 24.04 可安装 Debian 软件包，也可以运行 AppImage 或安装 Flatpak 软件包。[下载与安装说明](https://github.com/aai2k/TFStudio/blob/main/README.zh-CN.md#平台与下载)
+- **macOS。** [实验版](https://github.com/aai2k/TFStudio/blob/main/README.zh-CN.md#平台与下载)支持 Apple 芯片和 Intel 处理器的 Mac。
 
 如需从源码构建，请参阅 [构建说明](https://github.com/aai2k/TFStudio/blob/main/README.zh-CN.md#从源码构建)。独立自动化的使用方法见 [Python](/zh/automation/python/)。
 

@@ -1,6 +1,6 @@
 ---
 title: 材料色散
-description: 光在块状材料中传播的相位、群延迟、GDD、CDC 和 TOD。
+description: 选择基底或窗口材料，指定厚度和波长范围，单独计算光脉冲穿过材料一次产生的相移、群延迟、群延迟色散（GDD）、色散系数（CDC）和三阶色散（TOD）。
 ribbonIcon: material-dispersion
 ---
 

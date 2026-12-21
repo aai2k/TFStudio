@@ -1,6 +1,6 @@
 ---
 title: 滤光片设计
-description: 通过几个引导步骤构建一个多腔法布里-珀罗带通原型（DWDM、LWDM 或陷波）。
+description: 用滤光片设计向导建立由反射镜和法布里-珀罗腔交替组成的多腔膜系。为 DWDM、LWDM 或窄陷波滤光片生成起始设计及相应的评价函数，供后续精炼使用。
 ribbonIcon: filter-design
 ---
 

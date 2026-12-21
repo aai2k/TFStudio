@@ -1,6 +1,6 @@
 ---
 title: 脚本控制台
-description: 在 TFStudio 中对当前打开的设计运行 JavaScript 和 Python。
+description: 在 TFStudio 脚本控制台中用 Python 或 JavaScript 读取和修改当前设计。了解如何选择 Python 解释器、使用代码补全、查看输出和撤销修改。
 ribbonIcon: script-console
 ---
 

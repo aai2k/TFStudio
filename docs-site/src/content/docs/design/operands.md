@@ -1,6 +1,6 @@
 ---
 title: Operand Reference
-description: "Every merit-function operand: what it computes, the columns it reads, and how it scores."
+description: Look up each TFStudio merit function operand, its inputs and its score. Check how spectral bands are sampled and how the optimizer finds peaks and dips.
 ribbonIcon: merit-function
 ---
 

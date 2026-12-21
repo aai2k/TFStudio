@@ -1,6 +1,6 @@
 ---
 title: Filter Design
-description: Build a multi-cavity Fabry-Perot bandpass prototype (DWDM, LWDM, or notch) in a few guided steps.
+description: Design a multi-cavity Fabry-Perot filter for DWDM, LWDM or a narrow notch. Generate the layer stack and merit function targets for refinement.
 ribbonIcon: filter-design
 ---
 

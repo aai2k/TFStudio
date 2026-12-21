@@ -1,6 +1,6 @@
 ---
 title: 颜色评价
-description: 显示镀膜在人眼中外观的 CIE 色度、Lab 及各项颜色读数。
+description: 选择照明体和标准观察者，把镀膜的反射或透射光谱换算成 CIE 色度坐标和 Lab 值。在色度图上连起各入射角对应的点，查看颜色随角度的变化。
 ribbonIcon: color-eval
 ---
 

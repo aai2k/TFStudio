@@ -1,6 +1,6 @@
 ---
 title: 斜入射导纳
-description: 在固定入射角下绘制各材料的 s、p 偏振复光学导纳随波长的变化。
+description: 指定入射角，绘制各材料的 s、p 偏振复光学导纳随波长变化的曲线。切换实部或虚部，比较同一界面两侧的材料在两种偏振下的导纳差异。
 ribbonIcon: tilted-admittances
 ---
 

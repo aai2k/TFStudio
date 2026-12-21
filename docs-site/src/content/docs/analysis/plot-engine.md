@@ -1,6 +1,6 @@
 ---
 title: Plot Engine
-description: Plot any quantity the analysis windows compute against any other as the wavelength, the angle or a layer parameter changes, or map one quantity over two of them as a heatmap or a 3D surface.
+description: Compare coating spectra at different angles or plot GDD against layer thickness. Map the merit function over two thicknesses as a heatmap or 3D surface.
 ribbonIcon: plot-engine
 ---
 

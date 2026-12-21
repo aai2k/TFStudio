@@ -1,6 +1,6 @@
 ---
 title: 折射率分布
-description: n(z) 和 k(z)，膜系在选定波长下的折射率阶梯剖面。
+description: 选定波长，沿膜系深度绘制折射率 n 和消光系数 k 的阶梯曲线。核对相邻膜层的折射率差和吸收层位置，再对照电场分布判断驻波峰值落在哪一层。
 ribbonIcon: ri-profiler
 ---
 

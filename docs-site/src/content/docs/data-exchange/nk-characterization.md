@@ -1,6 +1,6 @@
 ---
 title: n,k Characterization
-description: Get n, k and thickness for one deposited film from measured R and T or from ellipsometric Ψ and Δ.
+description: Fit the refractive index, extinction coefficient and thickness of a single film from measured reflectance and transmittance or ellipsometric Ψ and Δ.
 ribbonIcon: nk-characterization
 ---
 

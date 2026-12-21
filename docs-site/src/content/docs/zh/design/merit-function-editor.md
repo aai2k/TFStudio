@@ -1,6 +1,6 @@
 ---
 title: 评价函数编辑器
-description: "目标、操作数、权重与厚度约束：优化器所趋向的方向。"
+description: "在评价函数编辑器中设置光谱和颜色目标，为各操作数指定权重并添加膜厚约束。比较总评价函数 MF 与光学评价函数 OMF，区分光学误差和厚度约束的影响。"
 ribbonIcon: merit-function
 ---
 

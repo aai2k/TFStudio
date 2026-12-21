@@ -1,6 +1,6 @@
 ---
 title: Optical Evaluation
-description: Spectral reflectance, transmittance and absorptance of the active design.
+description: Plot reflectance, transmittance and absorptance spectra for s and p polarization. Compare the coating with its targets over a wavelength band.
 ribbonIcon: optical-eval
 ---
 

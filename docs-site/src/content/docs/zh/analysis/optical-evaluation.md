@@ -1,6 +1,6 @@
 ---
 title: 光学评价
-description: 当前设计的光谱反射率、透射率与吸收率。
+description: 绘制镀膜的透射率、反射率和吸收率光谱，比较 s 偏振、p 偏振及两者的平均值。叠加评价函数目标，查看修改膜层厚度后哪些波段仍偏离目标。
 ribbonIcon: optical-eval
 ---
 

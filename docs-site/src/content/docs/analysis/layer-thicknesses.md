@@ -1,6 +1,6 @@
 ---
 title: Layer Thicknesses
-description: Every layer of a coating as a bar, in physical or optical thickness units, colored by material.
+description: Plot physical or optical thickness by layer and material. Spot the taper in a chirped mirror or find thin layers left by needle optimization.
 ribbonIcon: layer-thicknesses
 ---
 

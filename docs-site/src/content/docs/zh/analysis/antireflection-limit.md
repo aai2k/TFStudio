@@ -1,6 +1,6 @@
 ---
 title: 减反射极限
-description: 估算双材料减反膜的总光学厚度增加时可以达到的平均反射率。
+description: 选定波段和两种膜料的折射率，比较 Amotchkina 和 Willey 两种经验估算，判断增加宽带减反膜的总光学厚度还能把正入射平均反射率降低多少。
 ribbonIcon: antireflection-limit
 ---
 

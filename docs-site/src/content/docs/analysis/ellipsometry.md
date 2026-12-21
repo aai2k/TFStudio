@@ -1,7 +1,10 @@
 ---
 title: Ellipsometry Evaluation
-description: Ψ and Δ, the amplitude-ratio and phase quantities an ellipsometer measures, predicted for the design.
+description: Predict ellipsometric angles Ψ and Δ for a thin-film coating as a function of wavelength or incidence angle. Match the Δ convention to your instrument.
 ribbonIcon: ellipsometry
+head:
+  - tag: title
+    content: Thin-Film Ellipsometry with Ψ and Δ Spectra | TFStudio Docs
 ---
 
 The Ellipsometry window computes the ellipsometric angles $\Psi$ and $\Delta$ of the active design, the two numbers an ellipsometer reports. Use it to **predict what your instrument should see** for a coating, or to compare against a measurement. Only reflection off an isotropic sample is modelled; transmission, generalized and Mueller-matrix ellipsometry are outside it.

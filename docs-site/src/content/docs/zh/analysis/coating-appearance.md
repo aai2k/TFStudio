@@ -1,6 +1,6 @@
 ---
 title: 外观模拟器
-description: 在可移动的灯光下，观察镀膜平板、透镜或 STEP 零件的反射，以及透过零件看到的景物。
+description: 转动镀膜平板或透镜，移动光源，观察表面反射色和透过零件看到的景物。还可以导入 STEP 模型，为不同表面分别指定膜系，比较各面的反光。
 ribbonIcon: coating-appearance
 ---
 

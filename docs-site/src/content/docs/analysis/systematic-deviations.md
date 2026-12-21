@@ -1,6 +1,6 @@
 ---
 title: Systematic Deviations
-description: Apply a correlated thickness or index shift across the whole stack, then see or sweep its effect on the spectrum.
+description: Model a systematic error in layer thickness or refractive index. Compare the shifted spectrum with the original or map the effect over a range of errors.
 ribbonIcon: systematic-dev
 ---
 

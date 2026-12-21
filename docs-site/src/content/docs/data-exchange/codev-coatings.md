@@ -1,6 +1,6 @@
 ---
 title: CODE V Coatings
-description: Read and write CODE V MULTILAYER (MUL) coatings, importing the layers of a .seq or .mul file into a design or the Coating Library, or exporting the active design as a .seq file.
+description: Import a CODE V MULTILAYER coating from a .seq or .mul file into a design or the Coating Library. Export either side of a design as a .seq file.
 ribbonIcon: codev-coatings
 ---
 
