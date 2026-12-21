@@ -1,4 +1,5 @@
-import { observeResize } from '../../../ui/observeResize.js';
+import { observeMapResize } from '../../../ui/mapResize.js';
+import { useWindowVisible } from '../../windowVisibility.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import { dimensions, number, type Geometry, type XY } from './model.js';
 import { sliceContour, type Point, type Triangle } from './surfaceModel.js';
@@ -120,17 +121,15 @@ function draw(canvas: HTMLCanvasElement, scene: Scene, orbit: XY) {
 }
 
 export function SurfacePlot({ label, ...scene }: Scene & { label: string }) {
+    const visible = useWindowVisible();
     const ref = useRef<HTMLCanvasElement>(null);
     const drag = useRef<{ pointer: XY; angles: XY } | null>(null);
     const [orbit, setOrbit] = useState<XY>(orbitDefault);
     useLayoutEffect(() => {
         const canvas = ref.current;
-        if (!canvas) return;
-        const repaint = () => draw(canvas, scene, orbit);
-        repaint();
-        const observer = observeResize(canvas, repaint);
-        return () => observer?.disconnect();
-    }, [scene.geometry, scene.triangles, scene.points, scene.unit, scene.distanceUnit, scene.three, scene.contours, scene.markers, scene.c, orbit]);
+        if (!canvas || !visible) return;
+        return observeMapResize(canvas, () => draw(canvas, scene, orbit));
+    }, [visible, scene.geometry, scene.triangles, scene.points, scene.unit, scene.distanceUnit, scene.three, scene.contours, scene.markers, scene.c, orbit]);
     function rotate([yaw, tilt]: XY, x: number, y: number) {
         setOrbit([yaw + x, Math.max(0.15, Math.min(1.45, tilt + y))]);
     }

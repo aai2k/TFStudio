@@ -7,7 +7,7 @@ import { axisSteps } from '../../wavelengthAngleMap/mapSpec.js';
 import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
 import { buildSurfaceOption } from './surfaceOption.js';
 import { surfaceView } from './surfaceView.js';
-import { resizeSurface, trackCamera, trackHeatmapRange } from './SurfaceChart.js';
+import { resizeSurface, trackCamera, trackHeatmapRange } from './surfaceResize.js';
 import type { HeatmapImage } from '../heatmapImage.js';
 
 const result = { ok: true, x: [400, 412, 424, 425], y: [5, 0], z: [[.1, .2, .3, .4], [.5, .6, .7, .8]], zKey: 'T' };
@@ -131,16 +131,30 @@ it('distinguishes GL refits from rotating, zooming and panning', () => {
 });
 
 it('keeps the live color limits and only refits a camera the user has not moved', () => {
-    const setOption = vi.fn();
-    const chart = { setOption } as unknown as Parameters<typeof resizeSurface>[0];
+    const setOption = vi.fn(), resize = vi.fn();
+    const chart = { setOption, resize, getWidth: () => 480, getHeight: () => 580 } as unknown as Parameters<typeof resizeSurface>[0];
     const size = { width: 500, height: 580, barHeight: 420 };
-    resizeSurface(chart, size, false, true);
+    resizeSurface(chart, size, { depth: false, moved: { current: true } });
     const [update] = setOption.mock.calls[0]!;
     expect(update.visualMap).toEqual({ itemHeight: 420 });
     expect(update.grid3D).not.toHaveProperty('viewControl');
     expect(update).not.toHaveProperty('series');
-    resizeSurface(chart, size, false, false);
+    expect(setOption.mock.calls[0]![1]).toEqual({ lazyUpdate: true });
+    expect(resize).toHaveBeenCalledOnce();
+    expect(setOption.mock.invocationCallOrder[0]).toBeLessThan(resize.mock.invocationCallOrder[0]!);
+    resizeSurface(chart, size, { depth: false, moved: { current: false } });
     expect(setOption.mock.calls[1]![0].grid3D.viewControl.distance).toBeGreaterThan(0);
+});
+
+it('resizes a heatmap with just the scale height and skips an unchanged viewport', () => {
+    const setOption = vi.fn(), resize = vi.fn();
+    const chart = { setOption, resize, getWidth: () => 640, getHeight: () => 480 } as unknown as Parameters<typeof resizeSurface>[0];
+    const size = { width: 640, height: 480, barHeight: 340 };
+    resizeSurface(chart, size, null);
+    expect(resize).not.toHaveBeenCalled();
+    resizeSurface(chart, { ...size, height: 420, barHeight: 280 }, null);
+    expect(setOption).toHaveBeenCalledWith({ visualMap: { itemHeight: 280 } }, { lazyUpdate: true });
+    expect(resize).toHaveBeenCalledOnce();
 });
 
 it('registers the ECharts grid and surface used by the 3D views', () => {

@@ -325,17 +325,27 @@ export function disposeChart(element: HTMLElement | null | undefined, chartRef?:
     if (chartRef) chartRef.current = null;
 }
 
-/** Observe non-React size changes and dispose the renderer on unmount. */
-export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResize?: (chart: EChartsType | null) => void) {
+/** Chart lifetime is shared by ordinary plots and the more expensive maps. */
+export function useChartCleanup(divRef: ElementRef, chartRef: ChartRef) {
     const visible = useWindowVisible();
-    const resizeCallbackRef = useRef(onResize);
-    resizeCallbackRef.current = onResize;
     useEffect(() => {
         if (visible) return;
         const chart = chartRef.current || chartForElement(divRef.current);
         // The tooltip is attached to the document body, outside the hidden pane.
         if (chart && !chart.isDisposed?.()) chart.dispatchAction({ type: 'hideTip' });
     }, [chartRef, divRef, visible]);
+    useEffect(() => {
+        const element = divRef.current;
+        return () => disposeChart(element, chartRef);
+    }, []);
+    return visible;
+}
+
+/** Observe non-React size changes and dispose the renderer on unmount. */
+export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResize?: (chart: EChartsType | null) => void) {
+    useChartCleanup(divRef, chartRef);
+    const resizeCallbackRef = useRef(onResize);
+    resizeCallbackRef.current = onResize;
     useEffect(() => {
         const element = divRef.current;
         if (!element) return undefined;
@@ -346,11 +356,6 @@ export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResiz
             resizeChart(element, chartRef);
             resizeCallbackRef.current?.(chartRef.current);
         });
-        return () => {
-            observer?.disconnect();
-            const chart = chartRef.current || chartForElement(element);
-            if (chart && !chart.isDisposed?.()) chart.dispose();
-            chartRef.current = null;
-        };
+        return () => observer?.disconnect();
     }, []);
 }
