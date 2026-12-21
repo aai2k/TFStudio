@@ -23,7 +23,7 @@ export function keepRemovedMaterials(
         const kept = savedMaterialIds(design).filter((materialId: string) => {
             const record = removed[materialId];
             const own = design.materials?.[materialId];
-            return record && (!own?.catalogUid || own.catalogUid === record.catalogUid);
+            return record && own?.frozen !== true && (!own?.catalogUid || own.catalogUid === record.catalogUid);
         });
         if (kept.length === 0) {
             next[id] = design;

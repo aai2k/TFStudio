@@ -11,7 +11,7 @@ The Material Editor holds every source of refractive index TFStudio knows. Each 
 | **Built-in** | Common optical materials, including aluminum, germanium, and PMMA (acrylic). | Read-only |
 | **AGF** | Zemax `.agf` files in the data folder's `Materials\agf` subfolder. | Through the file |
 | **User** | Materials and catalogs you create. | Yes |
-| **RefractiveIndex** | Materials imported from refractiveindex.info. | Yes |
+| **This design** | The materials used by the open design. | **Edit in catalog** for a writable source, or **Copy to my catalog…** |
 | **This design** | The open design's materials; one that came inside a design file and that no catalog here holds is listed only here. | Read-only, **Copy to my catalog…** |
 
 Built-in PMMA models clear acrylic from 380 to 1600 nm using the [published PMMA #1 dispersion fit](https://doi.org/10.1364/OE.19.00A280). The model sets $k = 0$. Use measured data from your grade to model bulk absorption.
@@ -64,8 +64,8 @@ Catalogs are saved in the data folder's `Materials` subfolder. **Refresh all**, 
 
 ## Materials inside a design
 
-- A design refers to each material by catalog and ID, and its file keeps a copy of every material that is not built in. A catalog you create gets an ID of its own, so a same-named catalog on another computer is a different catalog.
-- While a catalog here holds the material, the design computes with the catalog: an edit here changes every design using it, and the copy is updated when the design is saved.
+- Select a material under **This design** and click **Edit in catalog** beside its name. The editor clears the search and opens the exact source entry. Saving changes affects every design that follows that entry. A frozen design keeps its saved values even when the catalog changes.
+- For a read-only or missing source, choose **Copy to my catalog…**. The editor opens a copy of the displayed values in a user catalog. To use the copy in the design, select the new material for the relevant layers.
 - The copy is used only where no catalog here holds the material: a design from another computer, a deleted material or catalog, or a catalog here with a different material under the same ID. It is listed under **This design**; **Copy to my catalog…** makes an editable material of it under a new ID, and the design keeps its copy until you pick the new material for its layers.
 - Where a catalog here has a different material under the same ID, that catalog's material is not offered for the design's layers. A deleted material's ID is never given to a new material in its catalog.
 - A material TFStudio cannot compute, a formula with no evaluator or a table with no row holding both a wavelength and an n, is never given a stand-in index: the design lists it as unavailable and calculations stop until it is replaced. Saving keeps its definition as written.

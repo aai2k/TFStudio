@@ -73,11 +73,11 @@ export function materialIdTaken(cat: Partial<Catalog> | null | undefined, id: st
  * Generate a unique material ID within a user catalog, derived from name.
  * Safe for use as the key in cat.materials.
  */
-export function generateMaterialId(catalogId: string, name: string) {
+export function generateMaterialId(catalogId: string, name: string, reserved?: ReadonlySet<string>) {
     const cat = peekRegistry()[catalogId] || {};
     let base = (name || 'material').replace(/[^a-zA-Z0-9_-]/g, '_').replace(/^_+|_+$/g, '') || 'material';
     let id = base, n = 2;
-    while (materialIdTaken(cat, id)) id = base + '_' + n++;
+    while (materialIdTaken(cat, id) || reserved?.has(`${catalogId}:${id}`)) id = base + '_' + n++;
     return id;
 }
 
@@ -111,7 +111,7 @@ function materialToUserCopy(mat: CatalogMaterial) {
     // The stamp of the catalog a design's copy came from (see designMaterials.js)
     // says nothing about the catalog the copy goes into.
     // eslint-disable-next-line no-unused-vars
-    const { getNK, catalogUid: _catalogUid, ...rest } = mat;
+    const { getNK, catalogUid: _catalogUid, frozen: _frozen, ...rest } = mat;
     if (mat.formulaNum === 0 && typeof getNK === 'function') {
         return {
             ...rest,
@@ -148,12 +148,12 @@ export function freeMaterialName(cat: Partial<Catalog> | null | undefined, name:
  * fresh, unique id, and a name no material there has. Returns the stored
  * material, or null on failure.
  */
-export function copyMaterialToCatalog(srcMaterial: CatalogMaterial | null | undefined, targetCatalogId: string) {
+export function copyMaterialToCatalog(srcMaterial: CatalogMaterial | null | undefined, targetCatalogId: string, reserved?: ReadonlySet<string>) {
     const catalogs = getRegistry();
     const cat = catalogs[targetCatalogId];
     if (!cat || cat.source !== 'user' || !srcMaterial) return null;
     const copy = materialToUserCopy(srcMaterial);
-    copy.id = generateMaterialId(targetCatalogId, copy.name || copy.id || 'material');
+    copy.id = generateMaterialId(targetCatalogId, copy.name || copy.id || 'material', reserved);
     if (copy.name) copy.name = freeMaterialName(cat, copy.name);
     cat.materials[copy.id] = copy;
     persistCatalog(cat, null, { materials: { [copy.id]: undefined } });

@@ -2229,6 +2229,8 @@ export default {
     addFromFiles: 'From TFCalc, Macleod or OptiLayer files…',
     newMaterialPickTitle: 'New material in…',
     copyToCatalog: 'Copy to my catalog…',
+    editInCatalog: 'Edit in catalog',
+    designMaterialFrozen: 'This design uses a frozen copy. Editing the catalog leaves the saved values unchanged. Use Copy to my catalog to edit a copy of the values shown here.',
     copyToCatalogNoTarget: 'Create a user catalog first',
     designCatalog: 'This design',
     designMaterialAbsent: 'No catalog on this computer holds this material, so the design is computed with the copy it carries. Copy to my catalog makes an editable material of it under a new ID; the design keeps this copy until you pick the new material for its layers.',

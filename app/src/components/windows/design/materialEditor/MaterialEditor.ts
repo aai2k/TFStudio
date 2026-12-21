@@ -68,7 +68,7 @@ export function MaterialEditor({ c, t, setInputDialog }: Parameters<typeof useMa
                 : renderReadOnlyMaterial({
                     selectedMat: selectedMat as unknown as Parameters<typeof renderReadOnlyMaterial>[0]['selectedMat'], sampledTable, chartRef,
                     openCopyPicker: openCopyPicker as unknown as Parameters<typeof renderReadOnlyMaterial>[0]['openCopyPicker'],
-                    designOnly: s.designOnly, onExtrapolate: s.openExtension,
+                    designOnly: s.designOnly, editSource: s.editSource, onExtrapolate: s.openExtension,
                     detailTab: s.detailTab, setDetailTab: s.setDetailTab, me, t, c,
                 })
     );

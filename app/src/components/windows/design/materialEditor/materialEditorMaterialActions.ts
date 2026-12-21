@@ -18,10 +18,11 @@ import type en from '../../../../constants/locales/en.js';
 type Material = Parameters<typeof materialToDraft>[1];
 type Catalog = ReturnType<typeof getCatalogs>[number];
 type Context = { catFilter: string; me: typeof en.materialEditor; catalogs: Catalog[]; editDraft: MaterialDraft | null; isDirty: boolean;
+    designMaterials?: Record<string, unknown>;
     designs: Parameters<typeof countDesignsUsing>[0]; loadCatalogs: () => void; notify: (type: string, message: string) => void;
     setNewMaterialPicker: (open: boolean) => void; setCatFilter: (id: string) => void; setSelectedId: (id: string | null) => void;
     setEditDraft: (draft: MaterialDraft | null) => void; setCopyPickerFor: (material: Material | null) => void;
-    setInputDialog?: ((dialog: object | null) => void) | null };
+    setQuery?: (value: string) => void; setInputDialog?: ((dialog: object | null) => void) | null };
 
 // A blank material goes into the selected catalog when that is one of the
 // user's own. Otherwise it goes into one of theirs: the only one straight
@@ -123,10 +124,9 @@ export function saveMaterial(ctx: Context) {
 // the edit draft. Auto-copies when there is exactly
 // one user catalog; otherwise defers to the destination-catalog modal.
 export function openCopyPicker(srcMat: Material | null | undefined, ctx: Context) {
-    const { catalogs, notify, me, setCopyPickerFor } = ctx;
+    const { catalogs, setCopyPickerFor } = ctx;
     if (!srcMat) return;
     const userCats = catalogs.filter(cat => cat.source === 'user');
-    if (userCats.length === 0) { notify('error', me.copyToCatalogNoTarget); return; }
     if (userCats.length === 1) { copyToCatalog(srcMat, userCats[0]!.id, ctx); return; }
     setCopyPickerFor(srcMat);
 }
@@ -134,12 +134,15 @@ export function openCopyPicker(srcMat: Material | null | undefined, ctx: Context
 export function copyToCatalog(srcMat: Material, targetCatId: string, ctx: Context, keepDraft = ctx.isDirty) {
     const { loadCatalogs, setSelectedId, setCatFilter, setEditDraft, notify, me, setCopyPickerFor } = ctx;
     setCopyPickerFor(null);
-    const saved = copyMaterialToCatalog(srcMat as Parameters<typeof copyMaterialToCatalog>[0], targetCatId);
+    // Filling a missing catalog ID would silently reconnect the design to its new copy.
+    const reserved = new Set(Object.keys(ctx.designMaterials || {}));
+    const saved = copyMaterialToCatalog(srcMat as Parameters<typeof copyMaterialToCatalog>[0], targetCatId, reserved);
     if (!saved) { notify('error', me.copyMaterialFailed); return false; }
     loadCatalogs();
     const cat = getCatalogs().find(cc => cc.id === targetCatId);
     if (!keepDraft && cat?.materials?.[saved.id!]) {
         setSelectedId(null);
+        ctx.setQuery?.('');
         setCatFilter(targetCatId);
         setEditDraft(materialToDraft(targetCatId, cat.materials[saved.id!] as Material));
     }

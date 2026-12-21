@@ -15,6 +15,7 @@ import {
     coefficientChips, formatNm, formatK, formatN, unitLabel,
 } from './materialEditorUI.js';
 import { ActionButton } from '../../analysis/chrome/controls.js';
+import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { useVirtualRows, virtualBody } from '../../../ui/virtualRows.js';
 import { computeReadOnlyCurves, sampleReadOnlyTable } from './readOnlySampling.js';
 import type { CSSProperties, RefObject } from 'react';
@@ -28,7 +29,8 @@ type Material = Parameters<typeof computeReadOnlyCurves>[0] & { id: string; name
     mechanical?: Record<string, number> | null; color?: string };
 type TableOptions = { c: EditorColors; units: Units; wrapStyle?: CSSProperties; fill?: boolean };
 type ViewProps = { onExtrapolate?: () => void; selectedMat: Material; sampledTable: number[][]; chartRef: RefObject<HTMLDivElement | null>;
-    openCopyPicker: (material: Material) => void; designOnly?: { conflict?: string | null } | null; detailTab?: string | null;
+    openCopyPicker: (material: Material) => void; designOnly?: { conflict?: string | null; frozen?: boolean } | null; detailTab?: string | null;
+    editSource?: { name: string; open: () => void } | null;
     setDetailTab: (tab: string) => void; me: Words; t: typeof en; c: EditorColors };
 
 const { createElement: h } = React;
@@ -63,7 +65,8 @@ function designOriginBlock(designOnly: ViewProps['designOnly'], me: Words, c: Ed
             borderRadius: 4, backgroundColor: c.panel, color: c.textDim,
             border: `1px solid ${c.border}`,
         },
-    }, designOnly.conflict ? me.designMaterialConflict(designOnly.conflict) : me.designMaterialAbsent);
+    }, designOnly.conflict ? me.designMaterialConflict(designOnly.conflict)
+        : designOnly.frozen ? me.designMaterialFrozen : me.designMaterialAbsent);
 }
 
 function readOnlyPropsBlock(selectedMat: Material, me: Words, c: EditorColors, units: Units) {
@@ -161,7 +164,7 @@ export function readOnlyNkTable(title: string, rows: number[][], { c, units, wra
 }
 
 export function renderReadOnlyMaterial({
-    selectedMat, sampledTable, chartRef, openCopyPicker, onExtrapolate, designOnly,
+    selectedMat, sampledTable, chartRef, openCopyPicker, onExtrapolate, designOnly, editSource,
     detailTab, setDetailTab, me, t, c,
 }: ViewProps) {
     const hasStoredTab = selectedMat.formulaNum === -1 && selectedMat.tabData?.length! > 0;
@@ -174,6 +177,7 @@ export function renderReadOnlyMaterial({
             selectedMat.status != null && statusBadge(selectedMat.status, t),
             h('div', { style: { marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } },
                 selectedMat.nd && h('span', { style: { fontSize: 12, color: c.textDim } }, `n_d = ${selectedMat.nd.toFixed(5)}`),
+                editSource && h(ActionButton, { c, label: me.editInCatalog, title: editSource.name, onClick: editSource.open }, tablerIcon('pencil', 14)),
                 onExtrapolate && h(ActionButton, { c, label: me.extrapolate.action, onClick: onExtrapolate }),
                 !selectedMat.shiftOf && h(ActionButton, { c, onClick: () => openCopyPicker(selectedMat), label: me.copyToCatalog })
             )

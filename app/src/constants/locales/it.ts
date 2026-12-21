@@ -2601,6 +2601,8 @@ const locale: LocaleShape<typeof en> = {
     addFromFiles: 'Da file TFCalc, Macleod o OptiLayer…',
     newMaterialPickTitle: 'Nuovo materiale in…',
     copyToCatalog: 'Copia nel mio catalogo…',
+    editInCatalog: 'Modifica nel catalogo',
+    designMaterialFrozen: 'Il progetto usa una copia bloccata. Le modifiche al catalogo lasciano invariati i valori salvati. Per modificare una copia dei valori visualizzati, scegli Copia nel mio catalogo.',
     copyToCatalogNoTarget: 'Crea prima un catalogo utente',
     designCatalog: 'Questo design',
     designMaterialAbsent: 'Nessun catalogo su questo computer contiene questo materiale, quindi il design è calcolato con la copia che porta con sé. Copia nel mio catalogo ne crea un materiale modificabile con un nuovo ID; il design usa questa copia finché non scegli il nuovo materiale per i suoi strati.',

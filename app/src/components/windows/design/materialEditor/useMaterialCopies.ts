@@ -38,7 +38,7 @@ function draftSource(ctx: ActionContext) {
 }
 
 type Extension = { source: CatalogMaterial; catalogId: string; dirty: boolean };
-function useExtrapolation(ctx: ActionContext, selected: CatalogMaterial | null | undefined, setQuery: (s: string) => void) {
+function useExtrapolation(ctx: ActionContext, selected: CatalogMaterial | null | undefined) {
     const [extension, setExtension] = useState<Extension | null>(null);
     const { editDraft, isDirty } = ctx;
     const readOnlySource = selected ? extensionSource(selected) : null;
@@ -53,7 +53,6 @@ function useExtrapolation(ctx: ActionContext, selected: CatalogMaterial | null |
     function saveExtension(record: CatalogMaterial, target: string, newName: string) {
         const catalogId = target || createUserCatalog(newName).id;
         if (copyToCatalog(record as Material, catalogId, ctx)) {
-            if (!isDirty) setQuery('');
             setExtension(null);
         }
     }
@@ -81,8 +80,8 @@ function rowActions(ctx: ActionContext, dialog: ReturnType<typeof useExtrapolati
     return items;
 }
 
-export function useMaterialCopies(ctx: ActionContext, selected: CatalogMaterial | null | undefined, setQuery: (s: string) => void) {
-    const dialog = useExtrapolation(ctx, selected, setQuery);
+export function useMaterialCopies(ctx: ActionContext, selected: CatalogMaterial | null | undefined) {
+    const dialog = useExtrapolation(ctx, selected);
     function handleCopyUserMaterial() {
         const record = checkedDraft(ctx);
         if (record) openCopyPicker(record, ctx);

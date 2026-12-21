@@ -2580,6 +2580,8 @@ const locale: LocaleShape<typeof en> = {
     addFromFiles: '从 TFCalc、Macleod 或 OptiLayer 文件导入…',
     newMaterialPickTitle: '将新材料放入…',
     copyToCatalog: '复制到我的目录…',
+    editInCatalog: '在目录中编辑',
+    designMaterialFrozen: '此设计使用冻结的副本。编辑目录不会改变已保存的数值。要编辑此处显示的数值，请选择“复制到我的目录”。',
     copyToCatalogNoTarget: '请先创建用户目录',
     designCatalog: '此设计',
     designMaterialAbsent: '本机没有目录保存此材料，因此设计按它自带的副本计算。“复制到我的目录”会以新的 ID 将它创建为可编辑的材料；在您为设计的膜层选择这个新材料之前，设计仍使用此副本。',

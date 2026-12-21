@@ -58,12 +58,14 @@ async function runImportGuarded(fn: (ctx: ActionContext) => Promise<void>, ctx: 
     try { await fn(ctx); } finally { setImporting(false); }
 }
 
-// The name of the catalog a compound material id points into.
-function catalogNameOf(id: string) {
+// A material id may itself contain a colon. Only the first one separates its catalog.
+function sourceEntry(id: string) {
     const cut = id.indexOf(':');
-    if (cut <= 0) return id;
+    if (cut <= 0) return null;
     const catalog = getCatalog(id.slice(0, cut));
-    return catalog ? catalogLabel(catalog) : id.slice(0, cut);
+    const key = id.slice(cut + 1);
+    const material = catalog?.materials[key];
+    return catalog && material?.id === key ? { id, catalog, material: material as Material } : null;
 }
 
 // Redraw the read-only chart when the selection changes. No-op while a user
@@ -100,15 +102,19 @@ function catalogSelection(session: ReturnType<typeof materialEditorSession.peek>
     const selectedMat = (editDraft || !selectedId) ? null
         : designTarget ? designCatalog!.materials[designTarget]
         : getMaterialById(selectedId);
-    // Carried by the design and computed from its own copy, which can be copied
-    // out but not edited: held by no catalog here, or by a catalog, named in
-    // `conflict`, with another material under the same id.
-    const designResolution = designTarget != null ? resolveDesignMaterial(design, designTarget) : null;
-    const designOnly = designResolution?.status === 'embedded'
-        ? { conflict: designResolution.conflict ? catalogNameOf(designTarget!) : null }
+    if (!designTarget || !selectedMat) return { selectedMat, designOnly: null, source: null };
+    const entry = sourceEntry(designTarget);
+    const { status, conflict } = resolveDesignMaterial(design, designTarget);
+    const record = design?.materials?.[designTarget];
+    const frozen = record?.frozen === true;
+    const designOnly = status === 'embedded'
+        ? { conflict: conflict && entry ? catalogLabel(entry.catalog) : null, frozen }
         : null;
-
-    return { selectedMat, designOnly };
+    // For a frozen design the editable definition can differ from what is on screen.
+    const matchingFrozen = frozen && (!record.catalogUid || record.catalogUid === entry?.catalog.uid);
+    const source = entry?.catalog.source === 'user' && !conflict && !selectedMat.shiftOf
+        && (status === 'catalog' || matchingFrozen) ? entry : null;
+    return { selectedMat, designOnly, source };
 }
 
 export function useMaterialEditor({ c, t, setInputDialog }: Props) {
@@ -186,7 +192,7 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
 
     // The registry can replace a material without changing the catalog or the search text.
     const results = useMemo(() => materialResults(query, catFilter, designCatalog), [query, catFilter, designCatalog, catalogs]);
-    const { selectedMat, designOnly } = catalogSelection(session, designCatalog, design);
+    const { selectedMat, designOnly, source } = catalogSelection(session, designCatalog, design);
     const currentCatalog = catFilter !== 'all' ? browseCatalogs.find(cat => cat.id === catFilter) : null;
     const isUserCatalog = currentCatalog?.source === 'user';
 
@@ -205,7 +211,7 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
     // an action might need, in one place, so handlers below stay one-liners.
     const ctx = {
         c, t, me, notify, loadCatalogs, setInputDialog, designs,
-        catalogs, catFilter, setCatFilter,
+        catalogs, catFilter, setCatFilter, setQuery, designMaterials: designCatalog?.materials,
         selectedId, setSelectedId, editDraft, setEditDraft, isDirty,
         copyPickerFor, setCopyPickerFor, setFileImport, setNewMaterialPicker,
     } as unknown as ActionContext;
@@ -222,7 +228,15 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
     const handleNewMaterialIn = (catalogId: string) => leavingDraft(() => startBlankMaterial(catalogId, ctx));
     const handleSelectMaterial = (compId: string, catalogId: string, mat: Material) => leavingDraft(() => selectMaterial(compId, catalogId, mat, ctx));
     const handleCatalogChange = (catalogId: string) => leavingDraft(() => { setCatFilter(catalogId); setEditDraft(null); });
-    const copies = useMaterialCopies(ctx, selectedMat, setQuery);
+    const editSource = source && {
+        name: catalogLabel(source.catalog),
+        open: () => leavingDraft(() => {
+            setQuery('');
+            setCatFilter(source.catalog.id);
+            selectMaterial(source.id, source.catalog.id, source.material, ctx);
+        }),
+    };
+    const copies = useMaterialCopies(ctx, selectedMat);
     const handleSaveMaterial = () => saveMaterial(ctx);
     const handleDeleteMaterial = () => deleteMaterialWithConfirm(ctx);
     const openCopyPicker = (srcMat: Material) => openCopyPickerAction(srcMat, ctx);
@@ -264,7 +278,7 @@ export function useMaterialEditor({ c, t, setInputDialog }: Props) {
         ...copies,
         detailTab, setDetailTab, tableHeight, setTableHeight,
         results, selectedMat, currentCatalog, isUserCatalog,
-        catalogOptions: options, designOnly, workingNm,
+        catalogOptions: options, designOnly, editSource, workingNm,
         handleImport, handleImportFiles, doImportFiles,
         handleRemoveCatalog, handleCreateCatalog, handleRenameCatalog, handleDuplicateCatalog,
         handleNewMaterial, handleNewMaterialIn, handleSelectMaterial, handleSaveMaterial, handleDeleteMaterial,

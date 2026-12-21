@@ -154,11 +154,27 @@ function materialSubtitle(material: Material, catalogName: string, catFilter: st
 type Menu = { id: string; x: number; y: number; parent: HTMLElement; ariaLabel: string;
     items: React.ComponentProps<typeof ContextMenu>['items'] };
 
+function useMaterialRows({ results, editDraft, catFilter, query }: State) {
+    const rows = useVirtualRows(results.length, MATERIAL_ROW_HEIGHT);
+    const { paneRef, scrollToRow } = rows;
+    React.useLayoutEffect(() => scrollToRow(0), [catFilter, query, scrollToRow]);
+    const activeId = editDraft?.catalogId === catFilter ? editDraft.originalId : null;
+    React.useLayoutEffect(() => {
+        const pane = paneRef.current;
+        if (!pane || query || !activeId) return;
+        const index = results.findIndex(row => row.catalogId === catFilter && row.material.id === activeId);
+        const top = index * MATERIAL_ROW_HEIGHT;
+        if (index >= 0 && (top < pane.scrollTop || top + MATERIAL_ROW_HEIGHT > pane.scrollTop + pane.clientHeight)) {
+            scrollToRow(index);
+        }
+    }, [activeId, catFilter, query, results, paneRef, scrollToRow]);
+    return rows;
+}
+
 function MaterialList({ s }: { s: State }) {
     const [menu, setMenu] = React.useState<Menu | null>(null);
     const { c, me, units, results, editDraft, selectedId, handleSelectMaterial, catFilter } = s;
-    const { paneRef, onScroll, first, end, scrollToRow } = useVirtualRows(results.length, MATERIAL_ROW_HEIGHT);
-    React.useLayoutEffect(() => scrollToRow(0), [catFilter, s.query, scrollToRow]);
+    const { paneRef, onScroll, first, end } = useMaterialRows(s);
     if (results.length === 0) {
         return h('div', { style: { padding: 12, color: c.textDim, fontSize: 12, textAlign: 'center' } }, me.noMaterials);
     }
