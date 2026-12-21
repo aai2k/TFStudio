@@ -13,6 +13,13 @@ const t = getLocale('en');
 
 afterEach(cleanup);
 
+it('gives both electric field tools their own full-size Analysis ribbon buttons', () => {
+    const analysis = makeTabs(t).find(tab => tab.key === 'analysis')!;
+    const buttons = analysis.groups.flatMap(group => group.columns)
+        .flatMap(column => 'stack' in column ? [] : [column.id]);
+    expect(buttons).toEqual(expect.arrayContaining(['efield', 'efield-map']));
+});
+
 it('supplies individually painted artwork for every ribbon command, including both environment arrows', () => {
     const commands = makeTabs(t, { number: 2, count: 3 }).flatMap(tab => tab.groups.flatMap(group => group.items));
     const monochrome = ['undo', 'redo', 'environment-previous', 'environment-next', 'preferences', 'history'];

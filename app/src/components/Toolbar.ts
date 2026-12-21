@@ -113,7 +113,7 @@ export function makeTabs(t: Locale, environment: { number: number; count: number
         {
             key: 'analysis', label: tb.tabs.analysis, groups: [
                 grp('general',   ['optical-eval', 'wavelength-angle-map', stack('always', 'color-eval', 'coating-appearance'), 'integral-values',
-                                  'admittance', stack('always', 'efield', 'efield-map'), stack('overflow', 'ri-profiler', 'layer-thicknesses'), 'plot-engine']),
+                                  'admittance', 'efield', 'efield-map', stack('overflow', 'ri-profiler', 'layer-thicknesses'), 'plot-engine']),
                 grp('phase',     [stack('overflow', 'gd-gdd', 'pulse-analysis', 'material-dispersion'), 'ellipsometry']),
                 grp('tolerance', ['error-analysis', stack('always', 'sensitivity', 'turning-point-monitoring-sensitivity', 'systematic-dev'),
                                   stack('always', 'inhomogeneities', 'roughness'), 'stress']),
