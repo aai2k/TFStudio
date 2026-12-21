@@ -29,6 +29,49 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it('clears the previous reading immediately when the second design is still computing', async () => {
+    localStorage.setItem(storage, JSON.stringify([point]));
+    const first = makeDefaultDesign('Mirror');
+    const second = makeDefaultDesign('Filter');
+    const designs = { [first.id]: first, [second.id]: second };
+    const analysisEvaluate = vi.fn(async () => [45]);
+    vi.stubGlobal('electronAPI', { analysisEvaluate });
+    const view = (activeDesignId: string) => <DesignProvider designs={designs} activeDesignId={activeDesignId}
+        getDesignState={() => ({ designs, activeDesignId })} onDesignChange={vi.fn()}>
+        <SpectralMonitor c={getPalette('Light')} t={en} />
+    </DesignProvider>;
+    const { rerender } = render(view(first.id));
+    await screen.findByText('45.000%');
+    analysisEvaluate.mockImplementation(() => new Promise(() => {}));
+    rerender(view(second.id));
+    expect(screen.queryByText('45.000%')).toBeNull();
+});
+
+it('shows the oblique angle, feature direction and fractional level on a width monitor', async () => {
+    localStorage.setItem(storage, JSON.stringify([{ ...band, type: 'fwhm', aoi: 45, direction: 'min', level: 0.001 }]));
+    const design = makeDefaultDesign('Mirror');
+    const state = { designs: { [design.id]: design }, activeDesignId: design.id };
+    vi.stubGlobal('electronAPI', { analysisEvaluate: async () => [50] });
+    render(<DesignProvider {...state} getDesignState={() => state} onDesignChange={vi.fn()}>
+        <SpectralMonitor c={getPalette('Light')} t={en} />
+    </DesignProvider>);
+    expect(await screen.findByText(/notch @0\.1% .*@45°/)).toBeTruthy();
+});
+
+it('requires a new preset after editing a different monitor type', async () => {
+    openMonitors();
+    await screen.findByText('45.000%');
+    fireEvent.click(screen.getByTitle(w.addMonitor));
+    const picker = screen.getByRole('combobox', { name: w.type });
+    fireEvent.change(picker, { target: { value: 'integral' } });
+    const preset = screen.getByRole<HTMLSelectElement>('combobox', { name: w.preset });
+    fireEvent.change(preset, { target: { value: preset.options[1]!.value } });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: w.add }).disabled).toBe(false);
+    fireEvent.change(picker, { target: { value: 'avg' } });
+    fireEvent.change(picker, { target: { value: 'integral' } });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: w.add }).disabled).toBe(true);
+});
+
 it('keeps readings selectable and reorders only with the grip, including to the last position', async () => {
     const evaluate = openMonitors();
     const reading = await screen.findByText('45.000%');

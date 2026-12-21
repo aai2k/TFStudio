@@ -31,6 +31,9 @@ function genId() { return Math.random().toString(36).slice(2, 9); }
 // layers 1 to DEFAULT_CONSTRAINT_LAST_LAYER, as a merit row does, so it keeps
 // covering the layers synthesis adds.
 export function monitorTypePatch(form: Form, value: string) {
+    if (value === 'integral' && form.type !== 'integral') return {
+        type: value, presetKey: undefined, presetLabel: undefined, source: undefined, detector: undefined,
+    };
     if (value.startsWith('fact:')) return { type: 'fact', fact: value.slice(5) };
     if (value === 'MNT' || value === 'MXT') return {
         type: value, layerStart: form.layerStart ?? 1,

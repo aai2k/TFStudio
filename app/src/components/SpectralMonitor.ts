@@ -60,8 +60,16 @@ function monitorScopeBadge(m: Form, design: SavedDesign, hasActiveDesign: boolea
     return design.surfaceMode === 'back_only' ? 'back' : 'front';
 }
 
+function featureLabel(m: Form, strings: Strings) {
+    const qty = `${m.qty || 'T'}${m.pol === 'avg' ? '' : m.pol || ''}`;
+    const level = Number(((m.level ?? 0.5) * 100).toPrecision(12));
+    const feature = m.direction === 'min' ? strings.notch : strings.peak;
+    return `${qty} ${feature} @${level}${strings.units.percent} ${m.lambdaStart}–${m.lambdaEnd} ${strings.units.nm}`;
+}
+
 function monitorLabel(m: Form, strings: Strings = {} as Strings) {
     const localized = (key: string) => strings.types?.[key as keyof typeof strings.types];
+    const aoiStr = m.aoi ? ` @${m.aoi}${strings.units.deg}` : '';
     if (m.type === 'fact') return localized(`fact:${m.fact}`);
     const direct = DIRECT_MONITOR_META[m.type];
     if (direct) {
@@ -69,20 +77,13 @@ function monitorLabel(m: Form, strings: Strings = {} as Strings) {
         if (direct.mode === 'fact') return baseLabel;
         if (direct.mode === 'layers') return `${baseLabel} L${m.layerStart ?? 1}–${m.layerEnd ?? strings.rangeEnd}`;
         const polStr = direct.noPol || m.pol === 'avg' ? '' : ` ${m.pol}`;
-        const aoiStr = m.aoi ? ` @${m.aoi}${strings.units.deg}` : '';
         if (direct.mode === 'point') return `${baseLabel}${polStr} @${m.lambda} ${strings.units.nm}${aoiStr}`;
         const target = direct.level ? ` ${strings.about} ${m.target ?? 0}${unitSuffix(direct.unit, strings)}` : '';
         return `${baseLabel}${polStr}${target} ${m.lambdaStart}–${m.lambdaEnd} ${strings.units.nm}${aoiStr}`;
     }
-    if (DERIVED_MONITOR_META[m.type]) {
-        const qty = `${m.qty || 'T'}${m.pol === 'avg' ? '' : m.pol}`;
-        const level = Math.round((m.level ?? 0.5) * 100);
-        return `${localized(m.type)} ${qty} @${level}${strings.units.percent} ${m.lambdaStart}–${m.lambdaEnd} ${strings.units.nm}`;
-    }
+    if (DERIVED_MONITOR_META[m.type]) return `${localized(m.type)} ${featureLabel(m, strings)}${aoiStr}`;
     const polStr = m.pol === 'avg' ? '' : m.pol;
     const qty = m.qty! + polStr!;
-    // AOI suffix only at oblique incidence (normal incidence stays uncluttered).
-    const aoiStr = m.aoi ? ` @${m.aoi}${strings.units.deg}` : '';
     if (m.type === 'point') return `${qty} @${m.lambda} ${strings.units.nm}${aoiStr}`;
     if (m.type === 'integral') {
         // Preset name (Tvis, Rsol, custom_…) is the canonical identity; the
@@ -120,7 +121,9 @@ export function useMonitorReadings(monitors: Monitor[]) {
     const { design } = useLiveDesign();
     const missingMaterialIds = useUnresolvedMaterials(design);
     const missingMaterialKey = missingMaterialIds.join('\u0000');
-    const [readings, setReadings] = useState<{ monitors: Monitor[]; values: (number | null)[] }>(() => ({ monitors, values: monitors.map(() => null) }));
+    const [readings, setReadings] = useState<{
+        designId: string; evalMode: typeof evalMode; monitors: Monitor[]; values: (number | null)[];
+    } | null>(null);
     const coneActive = missingMaterialIds.length === 0
         && coneIsActive(makeConeSpec(design?.cone || {}));
     const evaluable = hasActiveDesign && missingMaterialIds.length === 0 && monitors.length > 0;
@@ -128,19 +131,20 @@ export function useMonitorReadings(monitors: Monitor[]) {
     const evaluation = useAnalysisEvaluation<(number | null)[], typeof monitorPayload>(evaluable, 'statusMonitors', monitorPayload);
 
     useEffect(() => {
-        if (!evaluable) setReadings({ monitors, values: monitors.map(() => null) });
+        if (!evaluable) setReadings(null);
         // A previous answer can still be visible while the new order is computing.
         else if (evaluation.payload !== monitorPayload) return;
-        else if (Array.isArray(evaluation.data)) setReadings({ monitors, values: evaluation.data });
+        else if (Array.isArray(evaluation.data)) setReadings({ designId: design.id, evalMode, monitors, values: evaluation.data });
         // Without a worker the monitors are worked out here.
         else if (evaluation.error) {
             const values = monitorValues({ monitors, design, hasActiveDesign, missingMaterialIds, coneActive });
-            setReadings({ monitors, values });
+            setReadings({ designId: design.id, evalMode, monitors, values });
         }
     }, [evaluable, evaluation.data, evaluation.error, evaluation.payload, monitorPayload, monitors, design, evalMode,
         missingMaterialKey, coneActive, hasActiveDesign]);
 
     const valueOf = (monitor: Monitor) => {
+        if (!evaluable || !readings || readings.designId !== design.id || readings.evalMode !== evalMode) return null;
         const at = readings.monitors.indexOf(monitor);
         return at < 0 ? null : readings.values[at];
     };
