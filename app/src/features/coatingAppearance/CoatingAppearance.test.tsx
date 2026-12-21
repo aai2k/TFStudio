@@ -77,6 +77,15 @@ describe('Coating Appearance window', () => {
         vi.unstubAllGlobals();
     });
 
+    it('keeps the settings gear on the toggle when the panel closes', () => {
+        mount();
+        const button = screen.getByRole('button', { name: w.settings, pressed: true });
+        expect(button.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+        fireEvent.click(button);
+        expect(screen.queryByRole('complementary', { name: w.settings })).toBeNull();
+        expect(screen.getByRole('button', { name: w.settings, pressed: false }).querySelector('svg')).toBeTruthy();
+    });
+
     it('explains how to load a matching engine when a flat plate response is incompatible', async () => {
         await vi.mocked(useAppearanceOptics).withImplementation(
             () => ({ optics: null, busy: false, error: PLATE_ENGINE_MISMATCH }), async () => {

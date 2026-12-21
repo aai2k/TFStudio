@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, t
 import { useDesign } from '../../state/DesignContext.js';
 import { ActionButton, ChoiceGroup, ToggleButton } from '../../components/windows/analysis/chrome/controls.js';
 import { ControlRow } from '../../components/windows/analysis/chrome/layout.js';
+import { GEAR } from '../../components/windows/analysis/chrome/popover.js';
 import { useRetainedResult } from '../../components/windows/analysis/useRetainedResult.js';
 import { TabBtn } from '../../components/ui/tabBtn.js';
 import { createWindowSession, useWindowSession } from '../../components/windows/windowSession.js';
@@ -210,7 +211,7 @@ function AppearanceEditor({ design, c, t }: Props & { design: SavedDesign }) {
         <ControlRow c={c} trailing={<>
             <ActionButton c={c} label={w.resetView} onClick={resetView}/>
             <ToggleButton c={c} label={w.settings} active={state.inspectorOpen}
-                onClick={() => setField('inspectorOpen', !state.inspectorOpen)}/>
+                onClick={() => setField('inspectorOpen', !state.inspectorOpen)}>{GEAR}</ToggleButton>
         </>}>
             <ChoiceGroup c={c} ariaLabel={w.preview} activeId={settings.reflectionOnly ? 'reflection' : 'scene'}
                 items={[{ id: 'scene', label: w.scene }, { id: 'reflection', label: w.reflectionOnly }]}
