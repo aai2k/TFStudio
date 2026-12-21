@@ -1732,8 +1732,8 @@ const locale: LocaleShape<typeof en> = {
     stackFormulaTip: 'Построить покрытие из символьной формулы (напр. Air | (HL)^4 H | BK7)',
     moveUpRow: 'Вверх',
     moveDownRow: 'Вниз',
-    thicknessStepUp: 'Увеличить толщину (Shift ×10, Ctrl ×0,1). Колесо мыши меняет толщину в ячейке, выделенной рамкой.',
-    thicknessStepDown: 'Уменьшить толщину (Shift ×10, Ctrl ×0,1). Колесо мыши меняет толщину в ячейке, выделенной рамкой.',
+    thicknessStepUp: 'Увеличить толщину (Shift ×10, Ctrl ×0,1)',
+    thicknessStepDown: 'Уменьшить толщину (Shift ×10, Ctrl ×0,1)',
     duplicate: 'Дублировать',
     remove: 'Удалить',
     dragLayer: 'Перетащить для изменения порядка слоёв',
@@ -4579,8 +4579,8 @@ const locale: LocaleShape<typeof en> = {
   },
 
   numberField: {
-    stepUp: 'Увеличить (Shift ×10, Ctrl ×0,1). Колесо мыши меняет значение в поле, где стоит курсор.',
-    stepDown: 'Уменьшить (Shift ×10, Ctrl ×0,1). Колесо мыши меняет значение в поле, где стоит курсор.',
+    stepUp: 'Увеличить (Shift ×10, Ctrl ×0,1)',
+    stepDown: 'Уменьшить (Shift ×10, Ctrl ×0,1)',
   },
 
   coatingLibrary: {

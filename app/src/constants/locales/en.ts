@@ -1770,8 +1770,8 @@ export default {
     stackFormulaTip: 'Generate a layer stack from a symbolic formula (e.g. Air | (HL)^4 H | BK7)',
     moveUpRow: 'Move up',
     moveDownRow: 'Move down',
-    thicknessStepUp: 'Increase thickness (Shift ×10, Ctrl ×0.1). The mouse wheel steps the outlined cell.',
-    thicknessStepDown: 'Decrease thickness (Shift ×10, Ctrl ×0.1). The mouse wheel steps the outlined cell.',
+    thicknessStepUp: 'Increase thickness (Shift ×10, Ctrl ×0.1)',
+    thicknessStepDown: 'Decrease thickness (Shift ×10, Ctrl ×0.1)',
     duplicate: 'Duplicate',
     remove: 'Remove',
     dragLayer: 'Drag to reorder layers',
@@ -4660,8 +4660,8 @@ export default {
   },
 
   numberField: {
-    stepUp: 'Increase (Shift ×10, Ctrl ×0.1). The mouse wheel steps the field you clicked into.',
-    stepDown: 'Decrease (Shift ×10, Ctrl ×0.1). The mouse wheel steps the field you clicked into.',
+    stepUp: 'Increase (Shift ×10, Ctrl ×0.1)',
+    stepDown: 'Decrease (Shift ×10, Ctrl ×0.1)',
   },
 
   coatingLibrary: {

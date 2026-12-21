@@ -2072,8 +2072,8 @@ const locale: LocaleShape<typeof en> = {
     stackFormulaTip: 'Genera uno stack di strati da una formula simbolica (per esempio Aria | (HL)^4 H | BK7)',
     moveUpRow: 'Sposta su',
     moveDownRow: 'Sposta giù',
-    thicknessStepUp: 'Aumenta lo spessore (Shift ×10, Ctrl ×0,1). La rotella del mouse cambia lo spessore della cella con il bordo.',
-    thicknessStepDown: 'Riduci lo spessore (Shift ×10, Ctrl ×0,1). La rotella del mouse cambia lo spessore della cella con il bordo.',
+    thicknessStepUp: 'Aumenta lo spessore (Shift ×10, Ctrl ×0,1)',
+    thicknessStepDown: 'Riduci lo spessore (Shift ×10, Ctrl ×0,1)',
     duplicate: 'Duplica',
     remove: 'Rimuovi',
     dragLayer: 'Trascina per riordinare gli strati',
@@ -5302,8 +5302,8 @@ const locale: LocaleShape<typeof en> = {
   },
 
   numberField: {
-    stepUp: 'Aumenta (Shift ×10, Ctrl ×0,1). La rotella del mouse cambia il valore del campo in cui hai cliccato.',
-    stepDown: 'Riduci (Shift ×10, Ctrl ×0,1). La rotella del mouse cambia il valore del campo in cui hai cliccato.',
+    stepUp: 'Aumenta (Shift ×10, Ctrl ×0,1)',
+    stepDown: 'Riduci (Shift ×10, Ctrl ×0,1)',
   },
 
   coatingLibrary: {

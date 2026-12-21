@@ -2057,8 +2057,8 @@ const locale: LocaleShape<typeof en> = {
     stackFormulaTip: '从符号公式生成膜层堆栈（例如 Air | (HL)^4 H | BK7）',
     moveUpRow: '上移',
     moveDownRow: '下移',
-    thicknessStepUp: '增加厚度（Shift ×10，Ctrl ×0.1）。鼠标滚轮调整带边框的单元格的厚度。',
-    thicknessStepDown: '减小厚度（Shift ×10，Ctrl ×0.1）。鼠标滚轮调整带边框的单元格的厚度。',
+    thicknessStepUp: '增加厚度（Shift ×10，Ctrl ×0.1）',
+    thicknessStepDown: '减小厚度（Shift ×10，Ctrl ×0.1）',
     duplicate: '复制',
     remove: '移除',
     dragLayer: '拖动以重排膜层',
@@ -5271,8 +5271,8 @@ const locale: LocaleShape<typeof en> = {
   },
 
   numberField: {
-    stepUp: '增加（Shift ×10，Ctrl ×0.1）。鼠标滚轮调整光标所在输入框的数值。',
-    stepDown: '减小（Shift ×10，Ctrl ×0.1）。鼠标滚轮调整光标所在输入框的数值。',
+    stepUp: '增加（Shift ×10，Ctrl ×0.1）',
+    stepDown: '减小（Shift ×10，Ctrl ×0.1）',
   },
 
   coatingLibrary: {
