@@ -58,17 +58,16 @@ it('shows the oblique angle, feature direction and fractional level on a width m
     expect(await screen.findByText(/notch @0\.1% .*@45°/)).toBeTruthy();
 });
 
-it('shows each monitor type’s own tooltip independently of the selected type', async () => {
+it('keeps the monitor type picker and its options free of tooltips', async () => {
     openMonitors();
     await screen.findByText('45.000%');
     fireEvent.click(screen.getByTitle(w.addMonitor));
     const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: w.type });
-    for (const value of ['avg', 'GDDFLAT'] as const) {
-        fireEvent.change(picker, { target: { value } });
-        expect(picker.title).toBe(w.types[value]);
-        for (const option of picker.options) expect(option.title).toBe(option.textContent);
-        for (const group of picker.querySelectorAll('optgroup')) expect(group.getAttribute('title')).toBe('');
-    }
+    expect(picker.closest('[title]')).toBeNull();
+    expect(picker.querySelector('[title]')).toBeNull();
+    fireEvent.change(picker, { target: { value: 'GDDFLAT' } });
+    expect(picker.selectedOptions[0]?.textContent).toBe(w.types.GDDFLAT);
+    expect(picker.title).toBe('');
 });
 
 it('requires a new preset after editing a different monitor type', async () => {
