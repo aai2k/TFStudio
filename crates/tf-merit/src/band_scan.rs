@@ -15,7 +15,7 @@ use crate::sampling::flag_step_nm;
 use serde_json::json;
 
 mod sampled;
-pub use sampled::SampledBand;
+pub use sampled::{SampledBand, SampledBandError};
 
 /// Default search and crossing scan step for band measurements, monitors and checks (0.1 nm).
 pub const DEFAULT_CROSSING_FLAG: f64 = 2.0;

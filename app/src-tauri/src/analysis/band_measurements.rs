@@ -66,8 +66,12 @@ pub(super) fn measure(payload: Value, catalogs: Option<Arc<Catalogs>>) -> Result
         return Err("The measurement band needs two increasing positive wavelengths.".into());
     }
     if let Some(samples) = &request.samples {
-        let Some(band) = SampledBand::new(&samples.x, &samples.y, request.band) else {
-            return Ok(json!({ "noSamples": true }));
+        let band = match SampledBand::new(&samples.x, &samples.y, request.band) {
+            Ok(band) => band,
+            Err(tf_merit::SampledBandError::NoSamples) => return Ok(json!({ "noSamples": true })),
+            Err(tf_merit::SampledBandError::ConflictingSamples) => {
+                return Ok(json!({ "conflictingSamples": true }));
+            }
         };
         return Ok(reading(
             &request,

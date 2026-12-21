@@ -13,7 +13,7 @@ type Setup = {
     notch: boolean; absolute: boolean; levels: number[]; flag?: number;
 };
 type Request = Setup & { band: WavelengthBand; extremumBrackets: ExtremumBracket[] | undefined };
-type Answer = Reading | { sampleLimit: number } | { noSamples: true };
+type Answer = Reading | { sampleLimit: number } | { noSamples: true } | { conflictingSamples: true };
 
 export function useBandMeasurement(open: boolean, selected: BandCurve | undefined, band: WavelengthBand,
     { notch, absolute, levels, flag, extrema }: Options) {

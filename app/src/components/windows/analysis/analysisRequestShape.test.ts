@@ -115,6 +115,31 @@ it('lists every plotted angle in Measure and sends only the selected curve and a
     expect(scans().at(-1)?.payload).toMatchObject({ aoi: 22.5, curve: 'Ts' });
 });
 
+it('measures each legacy trace separately when their IDs collide and explains conflicting samples', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const answers = deferredBackend();
+    const words = en.opticalEval.measurement;
+    const first = makeMeasuredCurve({ name: 'Wide', quantity: 'T', x: [500, 550, 600], y: [0, 1, 0] });
+    const narrow = { ...first, name: 'Narrow', x: [530, 550, 570] };
+    const bad = { ...first, id: '', name: 'Conflict', x: [500, 550, 550, 600], y: [0, 0, 1, 0] };
+    const design = { ...designWithEnvironments(), measuredCurves: [first, narrow, bad, { ...bad, name: 'Missing ID' }] };
+    render(h(DesignContext.Provider, { value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext> },
+        h(WindowCopyProvider, { copyId: 'oe-ruler-legacy' }, h(OpticalEvaluation, { c: getPalette(), t: en }))));
+    await act(async () => answers[0]!.resolve([optical]));
+    fireEvent.click(screen.getByRole('button', { name: words.measure }));
+    const curve = screen.getByRole<HTMLSelectElement>('combobox', { name: words.curve });
+    const options = Array.from(curve.options).slice(-4);
+    expect(new Set(options.map(option => option.value)).size).toBe(4);
+    for (const [i, trace] of [first, narrow, bad].entries()) {
+        fireEvent.change(curve, { target: { value: options[i]!.value } });
+        const request = answers.at(-1)!;
+        expect(request.payload).toMatchObject({ samples: { x: trace.x, y: trace.y } });
+        await act(async () => request.resolve(i === 2 ? { conflictingSamples: true }
+            : { levels: [{ level: 0.5, value: 0.5, width: i === 0 ? 50 : 20 }] }));
+    }
+    expect(screen.getByText(words.conflictingSamples)).toBeTruthy();
+});
+
 it('measures a checked, trimmed spectrum on its own grid and drops it when hidden', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const design = designWithEnvironments();

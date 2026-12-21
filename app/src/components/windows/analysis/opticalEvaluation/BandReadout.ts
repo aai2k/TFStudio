@@ -164,6 +164,7 @@ function measurementStatus(words: typeof en.opticalEval.measurement, reply: Retu
     error: string | null | undefined, hasCurve: boolean) {
     if (reply && 'sampleLimit' in reply) return words.scanTooLarge;
     if (reply && 'noSamples' in reply) return words.noSamples;
+    if (reply && 'conflictingSamples' in reply) return words.conflictingSamples;
     if (error) return words.failed;
     return hasCurve ? '' : words.noCurve;
 }

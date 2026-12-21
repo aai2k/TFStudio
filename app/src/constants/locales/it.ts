@@ -2340,6 +2340,7 @@ const locale: LocaleShape<typeof en> = {
       extremaTip: 'Elenca i massimi e i minimi locali della curva selezionata.',
       measuredCurve: (curve, name) => `${curve} · Misura · ${name}`,
       noSamples: 'La curva misurata non interseca la banda selezionata.',
+      conflictingSamples: 'La banda contiene valori diversi alla stessa lunghezza d’onda. Controlla lo spettro misurato.',
       noExtrema: 'Nessun estremo locale nella banda',
       value: 'Valore',
       copy: 'Copia elenco',

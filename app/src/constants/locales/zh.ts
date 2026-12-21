@@ -2323,6 +2323,7 @@ const locale: LocaleShape<typeof en> = {
       extremaTip: '列出所选曲线的局部峰谷。',
       measuredCurve: (curve, name) => `${curve} · 实测 · ${name}`,
       noSamples: '所选波段与实测曲线的范围不重叠。',
+      conflictingSamples: '此波段使用的同一波长有不同的测量值。请检查实测光谱。',
       noExtrema: '此波段无局部极值',
       value: '数值',
       copy: '复制列表',

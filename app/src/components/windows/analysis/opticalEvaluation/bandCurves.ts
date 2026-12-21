@@ -28,12 +28,17 @@ export function measuredBandCurves(overlays: Parameters<typeof measuredTraces>[0
     yScale: string | undefined, limits: WavelengthBand, oe: Words): BandCurve[] {
     const curves: BandCurve[] = [];
     const labels: Record<string, string> = oe.curveLabels;
+    // Older files can have missing or duplicate IDs until Measured Spectra opens.
+    // Count before filtering so toggling a trace never renumbers the others.
+    const ids = (overlays || []).map(curve => curve?.id);
     for (const { curve, data: samples } of measuredTraces(overlays, yScale)) {
         if (samples.x[0]! > limits[1] || samples.x.at(-1)! < limits[0]) continue;
         const key = curve.quantity + (curve.pol === 's' || curve.pol === 'p' ? curve.pol : '');
         const aoi = curve.aoi ?? 0;
         const label = oe.measurement.measuredCurve(`${labels[key]} @ ${aoi}°`, curve.name);
-        curves.push({ id: 'measured/' + curve.id, key, aoi, label, samples });
+        const unique = curve.id && ids.indexOf(curve.id) === ids.lastIndexOf(curve.id);
+        const id = unique ? 'measured/' + curve.id : 'measured-row/' + overlays!.indexOf(curve);
+        curves.push({ id, key, aoi, label, samples });
     }
     return curves;
 }

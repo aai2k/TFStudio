@@ -102,7 +102,10 @@
 .oe-band-row input[aria-invalid=true] { border-color: var(--tf-error); }
 .oe-band-error { color: var(--tf-error); margin: 3px 0; }
 .oe-band-body:has(.oe-band-bound[aria-invalid=true]) .oe-band-values { display: none; }
-.oe-band-curve { max-width: calc(100% - 75px); }
+.oe-band-window:has(.oe-band-curve option[value^="measured"]) {
+    width: min(320px, calc(100% - 12px));
+}
+.oe-band-curve { flex: 1; text-overflow: ellipsis; }
 .oe-band-muted { color: var(--tf-textdim); }
 
 .oe-band-bound {

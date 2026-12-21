@@ -6,6 +6,12 @@
 use super::{crossing_level, level_value};
 use crate::Extremum;
 
+#[derive(Debug, PartialEq)]
+pub enum SampledBandError {
+    NoSamples,
+    ConflictingSamples,
+}
+
 /// A measured trace clipped to the part of the requested band it covers.
 pub struct SampledBand {
     points: Vec<Extremum>,
@@ -21,14 +27,35 @@ fn interpolate(x: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> f64 {
 impl SampledBand {
     /// Wavelengths in ascending order, values in fractions of incident power.
     /// A band end between samples cuts their segment without extrapolation.
-    pub fn new(nm: &[f64], values: &[f64], [low, high]: [f64; 2]) -> Option<Self> {
+    pub fn new(
+        nm: &[f64],
+        values: &[f64],
+        [low, high]: [f64; 2],
+    ) -> Result<Self, SampledBandError> {
         if nm.len() != values.len() || !nm.is_sorted() || low > high {
-            return None;
+            return Err(SampledBandError::NoSamples);
         }
         let start = nm.partition_point(|&x| x < low);
         let end = nm.partition_point(|&x| x <= high);
         if start == nm.len() || end == 0 {
-            return None;
+            return Err(SampledBandError::NoSamples);
+        }
+        // Include both samples supporting each interpolated boundary. The order
+        // of conflicting readings at one wavelength cannot define a crossing.
+        let first = if start > 0 && nm[start] > low {
+            start - 1
+        } else {
+            start
+        };
+        let last = if end < nm.len() && nm[end - 1] < high {
+            end
+        } else {
+            end - 1
+        };
+        let from = nm.partition_point(|&x| x < nm[first]);
+        let to = nm.partition_point(|&x| x <= nm[last]);
+        if (from + 1..to).any(|i| nm[i] == nm[i - 1] && values[i] != values[i - 1]) {
+            return Err(SampledBandError::ConflictingSamples);
         }
         let boundary = |x, i: usize| Extremum {
             lambda_nm: x,
@@ -56,7 +83,7 @@ impl SampledBand {
                 minimum = i;
             }
         }
-        Some(Self {
+        Ok(Self {
             points,
             peak,
             minimum,
@@ -171,10 +198,28 @@ mod tests {
     }
 
     #[test]
+    fn only_rejects_conflicting_repeats_that_contribute_to_the_band() {
+        let x = [500., 550., 550., 550., 600., 650.];
+        let y = [0., 0., 1., 0., 0., 1.];
+        for limits in [[500., 600.], [560., 590.], [510., 540.]] {
+            assert!(matches!(
+                SampledBand::new(&x, &y, limits),
+                Err(SampledBandError::ConflictingSamples)
+            ));
+        }
+        assert!(SampledBand::new(&x, &y, [600., 650.]).is_ok());
+        let band = SampledBand::new(&x, &[0., 1., 1., 1., 0., 1.], [500., 600.]).unwrap();
+        assert_eq!(
+            band.crossings(false, 0.5, false),
+            (0.5, Some(525.), Some(575.))
+        );
+    }
+
+    #[test]
     fn clips_segments_at_band_limits_without_extrapolating_missing_edges() {
         let band = |range| SampledBand::new(&[500., 520., 560.], &[0., 1., 0.], range);
-        assert!(band([400., 490.]).is_none());
-        assert!(band([570., 600.]).is_none());
+        assert!(band([400., 490.]).is_err());
+        assert!(band([570., 600.]).is_err());
         let clipped = band([515., 600.]).unwrap();
         assert_eq!(
             clipped.crossings(false, 0.5, false),

@@ -1971,6 +1971,7 @@ export default {
       extremaTip: 'List local peaks and valleys of the selected curve.',
       measuredCurve: (curve: string, name: string) => `${curve} · Measured · ${name}`,
       noSamples: 'The measured curve does not cover this band.',
+      conflictingSamples: 'This band uses conflicting readings at the same wavelength. Check the measured spectrum.',
       noExtrema: 'No local extrema in this band',
       value: 'Value',
       copy: 'Copy list',

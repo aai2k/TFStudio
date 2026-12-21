@@ -70,7 +70,7 @@ mod weighting;
 
 pub use adaptive_sampling::densify_for_run;
 pub use band_scan::{
-    BandCrossings, BandScan, DEFAULT_CROSSING_FLAG, SampledBand, band_crossings,
+    BandCrossings, BandScan, DEFAULT_CROSSING_FLAG, SampledBand, SampledBandError, band_crossings,
     band_crossings_up_to, crossing_level, refine_band_extrema_up_to,
 };
 pub use color_rows::COLOR_QUANTITIES;
