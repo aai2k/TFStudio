@@ -54,13 +54,13 @@ function MonitorType({ c, w, form, set }: Fields) {
     const value = form.type === 'fact' ? `fact:${form.fact || 'layerCount'}` : form.type;
     const label = (id: string) => w.types[id as keyof typeof w.types];
     return <Labeled c={c} label={w.type}>
-        <select value={value} title={label(value)} aria-label={w.type}
+        <select className="tf-monitor-type" value={value} title={label(value)} aria-label={w.type}
             onChange={event => set(monitorTypePatch(form, event.target.value))}
             style={{ height: 24, width: 180, backgroundColor: c.field, color: c.text,
                 border: `1px solid ${c.border}`, borderRadius: 3, fontSize: 11, padding: '0 5px', cursor: 'pointer' }}>
             {MONITOR_TYPE_GROUPS.map(([group, types]) =>
-                <optgroup key={group} label={w.groups[group as keyof typeof w.groups]}>
-                    {types.map(id => <option key={id} value={id}>{label(id)}</option>)}
+                <optgroup key={group} label={w.groups[group as keyof typeof w.groups]} title="">
+                    {types.map(id => <option key={id} value={id} title={label(id)}>{label(id)}</option>)}
                 </optgroup>)}
         </select>
     </Labeled>;

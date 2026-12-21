@@ -130,6 +130,11 @@ select option:checked {
         transition: opacity 0.13s ease, transform 0.13s ease,
                     overlay 0.13s allow-discrete, display 0.13s allow-discrete;
     }
+    select.tf-monitor-type::picker(select) {
+        max-height: min(320px, 45vh);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
     ::picker(select):popover-open {
         opacity: 1;
         transform: translateY(0);
