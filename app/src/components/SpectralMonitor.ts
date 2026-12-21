@@ -188,7 +188,7 @@ function MonitorChip({ c, strings, monitor, display, scope, editing, edit, remov
             style: { display: 'grid', placeItems: 'center', cursor: moving ? 'grabbing' : 'grab',
                 userSelect: 'none', touchAction: 'none', color: c.textDim, width: 16, height: '100%' },
             onPointerDown: event => drag.start(event, monitor.id),
-        }, h('svg', { width: 9, height: 14, viewBox: '0 0 10 16', fill: 'currentColor', 'aria-hidden': true },
+        }, h('svg', { width: 8, height: 12, viewBox: '0 0 10 16', fill: 'currentColor', 'aria-hidden': true },
             [3, 8, 13].flatMap(y => [3, 7].map(x => h('circle', { key: y * 10 + x, cx: x, cy: y, r: 1.15 }))))),
         scope && h('span', {
             title: strings.scopeSideTip(scope === 'front' ? strings.evalFront : strings.evalBack),
