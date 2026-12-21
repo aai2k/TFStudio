@@ -67,7 +67,7 @@ it.each(['Light', 'Charcoal'])('uses the %s panel colour and keeps both colour l
     expect(options).toMatchObject({
         backgroundColor: palette.panel,
         grid3D: { environment: palette.panel },
-        visualMap: { hoverLink: false, textStyle: { color: palette.text, backgroundColor: palette.panel } },
+        visualMap: { hoverLink: true, indicatorIcon: 'circle', textStyle: { color: palette.text, backgroundColor: palette.panel } },
     });
 });
 

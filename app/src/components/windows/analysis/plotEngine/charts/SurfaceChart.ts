@@ -11,6 +11,7 @@ import { plotMargin } from '../../chrome/plot.js';
 import { rasteriseHeatmap } from '../heatmapImage.js';
 import { colorScale } from './colorScales.js';
 import { surfaceLayout, surfaceView } from './surfaceView.js';
+import { trackSurfaceHover } from './surfaceHover.js';
 import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
 import {
     buildSurfaceOption, DEFAULT_BAR_HEIGHT, heatmapExtent, heatmapScale,
@@ -287,7 +288,11 @@ export function SurfaceChart({ result, spec, design, c, t, prompt }: { result: S
             previous.current = scene;
             moved.current = false;
         }
-        if (mesh && chart) return trackCamera(chart, moved, size, depth);
+        if (mesh && chart) {
+            const stopCamera = trackCamera(chart, moved, size, depth);
+            const stopHover = trackSurfaceHover(chart);
+            return () => { stopCamera(); stopHover(); };
+        }
         return trackHeatmapRange(chart, !!image, setRange);
     }, [scene, size]);
     // Only the image map reads itself out; the 3D surface keeps the tooltip

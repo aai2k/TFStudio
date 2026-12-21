@@ -222,8 +222,9 @@ function colorBar({ label, colors, extent, barHeight, c, legendOnly = false, ran
         type: 'continuous', min: extent.min, max: extent.max, dimension: 2,
         right: 10, top: 'middle', itemWidth: 16, itemHeight: barHeight,
         formatter: barTickFormat(extent),
-        // Hover linking fades both handle labels to 10% opacity.
-        hoverLink: false,
+        // A raster heatmap has its own pointer readout and no individual cells.
+        hoverLink: !legendOnly, indicatorIcon: 'circle', indicatorSize: '75%',
+        indicatorStyle: { borderWidth: 2, borderColor: '#fff', shadowBlur: 3, shadowColor: '#111' },
         text: [label, ''], textStyle: { color: c.text, fontSize: 11, fontWeight: 600, backgroundColor: c.panel },
         inRange: { color: colors }, calculable: true,
         // An image already carries the colours, so the bar maps no series. Its
