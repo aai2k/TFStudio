@@ -64,6 +64,15 @@ export function resamplePlan(table: Table, step: number) {
     return { problem, first, rowCount };
 }
 
+// Compare the finished samples, including blank cells (NaN). A matching
+// wavelength grid alone does not mean the values stayed the same.
+function sameSamples(previous: number[][], next: number[][]) {
+    return previous.length === next.length && previous.every((row, i) => {
+        const other = next[i]!;
+        return row.length === other.length && row.every((value, j) => Object.is(value, other[j]));
+    });
+}
+
 /** The table resampled onto `step`, every column on one grid; see resamplePlan. */
 export function resampleTable(table: Table, step: number) {
     const plan = resamplePlan(table, step);
@@ -88,7 +97,7 @@ export function resampleTable(table: Table, step: number) {
             if (row) row[index + 1] = reading(sampled.targets[at]!);
         });
     });
-    return { table: { ...table, rows }, problem: null };
+    return { table: sameSamples(table.rows, rows) ? table : { ...table, rows }, problem: null };
 }
 
 // Δ and a spectral phase are smoothed as unwrapped angles, and each point put

@@ -138,7 +138,7 @@ export const App = () => {
             onDesignChange:   store.handleDesignChange,
             getDesignState:   store.getDesignState,
             onCheckpoint:     store.pushCheckpoint,
-            historyView:      store.historyView as Parameters<typeof DesignProvider>[0]['historyView'],
+            historyView:      store.historyView,
             onJumpToHistory:  store.jumpToHistory,
         },
         h(UpdateProvider, {

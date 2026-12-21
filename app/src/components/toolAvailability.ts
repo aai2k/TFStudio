@@ -1,5 +1,7 @@
 /** Which ribbon commands are available in the current host. */
 
+import { useContext } from 'react';
+import { DesignContext } from '../state/DesignContext.js';
 import { WINDOW_REGISTRY } from './docking/windowRegistry.js';
 
 // Buttons that run a command of the shell itself (hooks/useAppCommands.js).
@@ -25,4 +27,15 @@ export function isToolAvailable(id: string, action?: string | null) {
     if (action) return MENU_ACTIONS.has(action);
     const capability = HOST_TOOLS.get(id);
     return capability ? typeof host?.[capability] === 'function' : SHELL_COMMANDS.has(id) || !!WINDOW_REGISTRY[id]?.component;
+}
+
+/** Quick Access, the ribbon and tool search all follow the active design's timeline. */
+export function useToolAvailability(): typeof isToolAvailable {
+    const design = useContext(DesignContext);
+    const history = design?.hasActiveDesign ? design.history : null;
+    return (id, action) => {
+        if (id === 'undo') return !!history && history.currentIndex > 0;
+        if (id === 'redo') return !!history && history.currentIndex >= 0 && history.currentIndex + 1 < history.entries.length;
+        return isToolAvailable(id, action);
+    };
 }

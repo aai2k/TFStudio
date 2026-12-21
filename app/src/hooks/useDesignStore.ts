@@ -343,7 +343,7 @@ export function useDesignStore({ onSessionFull }: { onSessionFull?: () => void }
         const past    = h?.past   || [];
         const future  = h?.future || [];
         const present = activeDesignId ? designs[activeDesignId] : null;
-        if (!present && past.length === 0 && future.length === 0) {
+        if (!present) {
             return { entries: [], currentIndex: -1 };
         }
         return { entries: [...past, present, ...future], currentIndex: past.length };

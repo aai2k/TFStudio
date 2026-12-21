@@ -5,7 +5,7 @@ import { toolIcon } from './ribbonIcons.js';
 import { useUpdate } from './ui/UpdateContext.js';
 import { settingsCategoryIds } from './dialogs/settings/categories.js';
 import { environmentGroup, useRibbonEnvironment } from './ribbonEnvironments.js';
-import { isToolAvailable } from './toolAvailability.js';
+import { isToolAvailable, useToolAvailability } from './toolAvailability.js';
 import type { CSSProperties, ReactNode, MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { useAppSettings } from '../hooks/useAppSettings.js';
 import type { electronApi } from '../backend/electronApi.js';
@@ -85,14 +85,14 @@ export const RIBBON_TABS = ['setup', 'analysis', 'optimization', 'production', '
 
 // `environment` places the current environment of a design with more than
 // one (ribbonEnvironments.js), for the Environment group.
-export function makeTabs(t: Locale, environment: { number: number; count: number } | null = null): RibbonTab[] {
+export function makeTabs(t: Locale, environment: { number: number; count: number } | null = null, available = isToolAvailable): RibbonTab[] {
     const tb = t.toolbar;
     // Most buttons open a tool. A few run an application action instead (the
     // welcome tour, the tutorials, About, an update check); those carry the
     // action and are routed to the same handler the application menu uses.
     const btn = (id: string, action?: string): RibbonItem => ({
         id, label: (tb.buttons as Record<string, string>)[id]!, title: (tb.tooltips as Record<string, string>)[id]!, action,
-        disabled: !isToolAvailable(id, action),
+        disabled: !available(id, action),
     });
     const stack = (when: CommandStack['stack'], ...ids: string[]): CommandStack => ({
         stack: when, items: ids.map(id => btn(id)),
@@ -413,7 +413,7 @@ function RibbonSearch({ c, t, tabs, ribbonStyle, onPick }: { c: Colors; t: Local
     }, [open]);
 
     const choose = (hit: SearchHit | undefined) => {
-        if (!hit) return;
+        if (!hit || hit.disabled) return;
         setQuery('');
         setOpen(false);
         onPick(hit);
@@ -485,14 +485,15 @@ function RibbonSearch({ c, t, tabs, ribbonStyle, onPick }: { c: Colors; t: Local
                 borderRadius: 5, boxShadow: '0 6px 18px rgba(0,0,0,0.35)', padding: 4,
             }
         }, hits.map((hit, i) =>
-            h('div', {
-                key: hit.id,
+            h('button', {
+                key: hit.id, className: 'tf-ribbon-search-hit', type: 'button', tabIndex: -1, disabled: hit.disabled,
                 onMouseEnter: () => setCursor(i),
-                onMouseDown: (e) => { e.preventDefault(); choose(hit); },
+                onMouseDown: (e) => e.preventDefault(),
+                onClick: () => choose(hit),
                 title: hit.title,
                 style: {
                     display: 'flex', alignItems: 'center', gap: 9,
-                    padding: '6px 9px', borderRadius: 4, cursor: 'pointer',
+                    padding: '6px 9px', borderRadius: 4, width: '100%', border: 'none', textAlign: 'start',
                     background: i === cursor ? c.hover : 'transparent',
                     color: c.text, fontSize: 12.5,
                     fontFamily: 'system-ui, -apple-system, sans-serif',
@@ -550,7 +551,8 @@ const readCollapsed = () => {
 
 export function useRibbonCommands(t: Locale, onToolAction: (id: string) => void, onMenuAction: (id: string) => void) {
     const ribbonEnvironment = useRibbonEnvironment();
-    const tabs = makeTabs(t, ribbonEnvironment.environment);
+    const available = useToolAvailability();
+    const tabs = makeTabs(t, ribbonEnvironment.environment, available);
     const update = useUpdate();
     const ribbonActions: Record<string, () => void> = { 'check-updates': () => update?.onBadgeClick?.(), ...ribbonEnvironment.actions };
     const runAction = (action: string) => {

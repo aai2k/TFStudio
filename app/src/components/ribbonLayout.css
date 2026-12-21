@@ -60,3 +60,13 @@
 .tf-ribbon-command:disabled .tf-multicolor-icon {
     filter: grayscale(1);
 }
+
+.tf-ribbon-search-hit {
+    cursor: pointer;
+}
+
+.tf-ribbon-search-hit:disabled {
+    cursor: default;
+    opacity: 0.45;
+    filter: grayscale(1);
+}

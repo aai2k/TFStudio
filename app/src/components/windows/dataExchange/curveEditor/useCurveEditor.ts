@@ -46,9 +46,15 @@ const INITIAL_TOOLS: Tools = {
 };
 
 function tableActions(ed: ToolEditor, setHistory: Dispatch<SetStateAction<History<Table>>>, setEditCell: Dispatch<SetStateAction<EditCell | null>>) {
+    function moveHistory(step: (current: History<Table>) => History<Table>) {
+        setHistory(step);
+        setEditCell(null);
+        // A toolbar button may become disabled. Keep the next shortcut in this table.
+        ed.sel.tableRef.current?.focus({ preventScroll: true });
+    }
     return {
-        undo: () => { setHistory(undoTable); setEditCell(null); },
-        redo: () => { setHistory(redoTable); setEditCell(null); },
+        undo: () => moveHistory(undoTable),
+        redo: () => moveHistory(redoTable),
         clear: () => clearSelected(ed),
         copy: () => copyCells(ed),
         cut: () => cutCells(ed),

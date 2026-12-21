@@ -414,6 +414,27 @@ it('rejects uneven or oversized clipboard blocks before they can overwrite a par
     expect(screen.getByRole('alert').textContent).toBe(me.pasteMismatch);
 });
 
+it('keeps the n/k history at its limits when sorting an already sorted table', () => {
+    editor();
+    const { click, select, paste, rows, shell } = sheet();
+    const undo = screen.getByRole<HTMLButtonElement>('button', { name: en.curveEditor.undo });
+    const redo = screen.getByRole<HTMLButtonElement>('button', { name: en.curveEditor.redo });
+    expect([undo.disabled, redo.disabled]).toEqual([true, true]);
+    select(0, 2);
+    paste('0.12');
+    expect([undo.disabled, redo.disabled]).toEqual([false, true]);
+    fireEvent.click(undo);
+    expect([undo.disabled, redo.disabled]).toEqual([true, false]);
+    click(me.sortRows);
+    expect([undo.disabled, redo.disabled]).toEqual([true, false]);
+    fireEvent.click(redo);
+    expect(rows()[0]!.k).toBe('0.12');
+    expect([undo.disabled, redo.disabled]).toEqual([false, true]);
+    select(0, 2);
+    fireEvent.keyDown(shell, { key: 'F3', ctrlKey: true });
+    expect(shell.querySelector('[aria-selected=true]')).toBeTruthy();
+});
+
 it('keeps Undo and Redo together with space at the end of the toolbar', () => {
     editor();
     const group = screen.getByRole('button', { name: en.curveEditor.undo }).parentElement!;

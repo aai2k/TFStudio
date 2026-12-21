@@ -7,7 +7,7 @@ import { useGridSelection } from '../../../ui/grid/useGridSelection.js';
 import { useSpreadsheetFill } from '../../../ui/grid/useSpreadsheetFill.js';
 import type { Range } from '../../../ui/grid/gridModel.js';
 import type { EditCell } from '../../../ui/grid/Spreadsheet.js';
-import { addedRow, cellText, changeCells, kGrid, nkGrid, pasteEdits, reduceRows, type NkRow, type PasteProblem } from './nkTable.js';
+import { addedRow, cellText, changeCells, kGrid, nkGrid, pasteEdits, reduceRows, sortByWavelength, zeroK, type NkRow, type PasteProblem } from './nkTable.js';
 import type { MaterialDraft } from './materialDraft.js';
 
 type Snapshot = { rows: NkRow[]; fit: MaterialDraft['dispersionFit'] };
@@ -105,13 +105,11 @@ function rowActions(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => num
         ...spreadsheetNavigation(sel, grid.columns, rows.length, append),
         add: () => { append(); sel.place(rows.length, 'lam'); focus(); },
         deleteRows: () => remove(), deleteOne: (i: number) => remove(new Set([i])), insertRows,
-        undo: () => reset(sheet.undo), redo: () => reset(sheet.redo),
+        undo: () => { if (sheet.canUndo) reset(sheet.undo); },
+        redo: () => { if (sheet.canRedo) reset(sheet.redo); },
         reduce: (size: number) => reset(() => edit(all => reduceRows(all, size))),
-        sort: () => reset(() => edit(all => [...all].sort((a, b) => parseNumberStrict(a.lam) - parseNumberStrict(b.lam)))),
-        zeroK: () => {
-            edit(all => all.every(row => row.k === '0') ? all : all.map(row => ({ ...row, k: '0' })));
-            focus();
-        },
+        sort: () => reset(() => edit(sortByWavelength)),
+        zeroK: () => { edit(zeroK); focus(); },
     };
 }
 

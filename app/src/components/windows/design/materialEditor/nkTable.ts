@@ -75,6 +75,15 @@ function pasteBlock(grid: Grid, rows: NkRow[], selection: Selection, block: stri
     return grid.pasteTargets({ rows: target, grid: block, focus, range });
 }
 
+export function sortByWavelength(rows: NkRow[]) {
+    const sorted = [...rows].sort((a, b) => parseNumberStrict(a.lam) - parseNumberStrict(b.lam));
+    return sorted.every((row, i) => row === rows[i]) ? rows : sorted;
+}
+
+export function zeroK(rows: NkRow[]) {
+    return rows.every(row => row.k === '0') ? rows : rows.map(row => ({ ...row, k: '0' }));
+}
+
 // Keep measured samples, including both endpoints. Spacing is by row, so no indices are interpolated.
 export function reduceRows(rows: NkRow[], count: number) {
     if (!Number.isInteger(count) || count < 2 || count >= rows.length) return rows;

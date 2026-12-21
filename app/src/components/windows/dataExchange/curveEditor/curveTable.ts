@@ -171,11 +171,13 @@ export function setCells(table: Table, cells: CellEdit[]) {
     const rows = table.rows.slice();
     const copied = new Set<number>();
     for (const { rowIdx, colKey, value } of cells) {
-        if (!rows[rowIdx]) continue;
-        if (!copied.has(rowIdx)) { rows[rowIdx] = rows[rowIdx]!.slice(); copied.add(rowIdx); }
-        rows[rowIdx]![columnIndex(colKey)] = value;
+        const row = rows[rowIdx];
+        const column = columnIndex(colKey);
+        if (!row || Object.is(row[column], value)) continue;
+        if (!copied.has(rowIdx)) { rows[rowIdx] = row.slice(); copied.add(rowIdx); }
+        rows[rowIdx]![column] = value;
     }
-    return withRows(table, rows);
+    return copied.size ? withRows(table, rows) : table;
 }
 
 /** Empty the given cells, [{ rowIdx, colKey }]. */
@@ -227,16 +229,18 @@ export function removeColumn(table: Table, index: number) {
 
 /** Value column `index` with `patch` applied; a new quantity keeps the unit it can. */
 export function setColumn(table: Table, index: number, patch: Partial<Column>) {
-    const columns = table.columns.map((column, at) => {
-        if (at !== index) return column;
-        const next = { ...column, ...patch };
-        return { ...next, unit: unitForQuantity(next.quantity, next.unit)! };
-    });
+    const column = table.columns[index];
+    if (!column) return table;
+    const next = { ...column, ...patch };
+    next.unit = unitForQuantity(next.quantity, next.unit)!;
+    if (column.quantity === next.quantity && column.unit === next.unit && column.name === next.name) return table;
+    const columns = table.columns.slice();
+    columns[index] = next;
     return { ...table, columns };
 }
 
 export function setXUnit(table: Table, xUnit: string) {
-    return { ...table, xUnit };
+    return table.xUnit === xUnit ? table : { ...table, xUnit };
 }
 
 /**
