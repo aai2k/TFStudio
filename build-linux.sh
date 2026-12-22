@@ -42,12 +42,14 @@ build_tools() {
     for tool in git curl cc c++ make pkg-config dpkg-deb file flatpak flatpak-builder xz rsync flock; do
         command -v "$tool" >/dev/null || return 1
     done
-    pkg-config --exists webkit2gtk-4.1 openssl librsvg-2.0 &&
+    [[ -f /usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstapp.so &&
+       -f /usr/lib/x86_64-linux-gnu/gtk-3.0/modules/libcanberra-gtk3-module.so ]] &&
+        pkg-config --exists webkit2gtk-4.1 openssl librsvg-2.0 &&
         { pkg-config --exists ayatana-appindicator3-0.1 || pkg-config --exists appindicator3-0.1; } &&
         printf '#include <xdo.h>\n' | cc -E - >/dev/null 2>&1
 }
 install_build_tools() {
-    apt_install git curl build-essential pkg-config dpkg-dev file xz-utils rsync util-linux libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev flatpak flatpak-builder
+    apt_install git curl build-essential pkg-config dpkg-dev file xz-utils rsync util-linux libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base libcanberra-gtk3-module flatpak flatpak-builder
 }
 node_ready() { command -v node >/dev/null && command -v npm >/dev/null && node "$root/tools/check-build-node.cjs"; }
 install_node() {

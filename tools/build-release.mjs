@@ -40,7 +40,8 @@ stage('Building the offline manual, desktop app and packages');
 const targetArgs = windows && !env.CARGO_BUILD_TARGET ? [] : ['--target', triple];
 const release = join(targetDir, ...(targetArgs.length ? [triple] : []), 'release');
 npmRun(['run', 'tauri', 'build', '--', '--ci', '--no-sign', ...(env.TFSTUDIO_BUILD_VERBOSE ? ['--verbose'] : []), ...targetArgs, '--bundles', windows ? 'nsis' : 'deb,appimage',
-    '--config', 'src-tauri/tauri.rehearsal.conf.json', '--', '--locked'], join(root, 'app'));
+    '--config', 'src-tauri/tauri.rehearsal.conf.json',
+    ...(windows ? [] : ['--config', '../packaging/linux/appimage.conf.json']), '--', '--locked'], join(root, 'app'));
 const packages = windows ? [
     [join(release, 'bundle/nsis', names.windows[0]), names.windows[0]], [join(release, 'TFStudio.exe'), names.windows[1]],
 ] : [[join(release, 'bundle/deb', names.linux[0].replace('TFStudio', 'tfstudio')), names.linux[0]],

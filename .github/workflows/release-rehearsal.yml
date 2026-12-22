@@ -101,7 +101,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth xdotool
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base libcanberra-gtk3-module xvfb xauth xdotool
       - name: Install Rust
         shell: bash
         run: |
@@ -122,7 +122,12 @@ jobs:
           BUNDLE: ${{ matrix.bundle }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
         shell: bash
-        run: npm run tauri build -- --ci --no-sign --target "$BUILD_TARGET" --bundles "$BUNDLE" --config src-tauri/tauri.rehearsal.conf.json -- --locked
+        run: |
+          config=(--config src-tauri/tauri.rehearsal.conf.json)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            config+=(--config ../packaging/linux/appimage.conf.json)
+          fi
+          npm run tauri build -- --ci --no-sign --target "$BUILD_TARGET" --bundles "$BUNDLE" "${config[@]}" -- --locked
       - name: Stage packages and checksums
         shell: bash
         env:
@@ -190,10 +195,16 @@ jobs:
           RUST_BACKTRACE: '1'
           WEBKIT_DISABLE_COMPOSITING_MODE: '1'
           APPIMAGE_EXTRACT_AND_RUN: '1'
+          GTK_MODULES: canberra-gtk-module
         run: |
+          set -o pipefail
           images=(rehearsal/*.AppImage)
           test "${#images[@]}" -eq 1
-          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-rehearsal-package.py --launcher "${images[0]}" "$RUNNER_TEMP/tfstudio-seed"
+          log="$RUNNER_TEMP/tfstudio-appimage.log"
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 tools/check-rehearsal-package.py --launcher "${images[0]}" "$RUNNER_TEMP/tfstudio-seed" 2>&1 | tee "$log"
+          if grep -F -e 'GStreamer element appsink not found' -e 'Failed to load module "canberra-gtk-module"' "$log"; then
+            exit 1
+          fi
 
   windows-upgrade:
     needs: package
