@@ -44,6 +44,23 @@ pub fn native_window_drag() -> bool {
     false
 }
 
+/// Configure the main window and torn-off tools, which both accept only
+/// the blank tool pages checked by their new-window handlers.
+pub fn configure_owner(window: &tauri::WebviewWindow) {
+    crate::window_shortcuts::reserve_refinement_f5(window);
+    #[cfg(target_os = "linux")]
+    {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+
+        // WebKit does not count a plot's context menu as a popup gesture.
+        let _ = window.with_webview(|view| {
+            if let Some(settings) = view.inner().settings() {
+                settings.set_javascript_can_open_windows_automatically(true);
+            }
+        });
+    }
+}
+
 /// The torn-off windows opened and not yet claimed by the renderer.
 #[derive(Default)]
 pub struct FloatWindows {
@@ -109,7 +126,7 @@ pub fn on_new_window(
         .build();
         match built {
             Ok(window) => {
-                crate::window_shortcuts::reserve_refinement_f5(&window);
+                configure_owner(&window);
                 if let Some(position) = wanted {
                     let _ = place_page_at(&window, position.x, position.y);
                 }

@@ -252,12 +252,12 @@ describe("the electronAPI bridge", () => {
     const [one, two] = open.mock.calls.map(([url]) => url.split("#")[1]);
     expect(open).toHaveBeenCalledWith(expect.stringMatching(/^about:blank#float-measure-\d+$/), "_blank", "width=258");
     expect(one).not.toEqual(two);
-    first.electronAPI.fitMeasure(258, 220);
+    first.electronAPI.fitMeasure(258, 220, { x: -420, y: 120 });
     first.electronAPI.startWindowDrag();
     second.electronAPI.windowControl("hide");
     await Promise.resolve();
     expect(invoke.mock.calls).toEqual([
-      ["host_measure_size", { label: one, width: 258, height: 220 }],
+      ["host_measure_size", { label: one, width: 258, height: 220, position: { x: -420, y: 120 } }],
       ["host_float_control", { label: one, action: "drag" }],
       ["host_float_control", { label: two, action: "hide" }],
     ]);

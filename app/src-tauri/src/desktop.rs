@@ -108,7 +108,7 @@ pub fn run() {
                 .initialization_script(format!("window.__TFSTUDIO_NATIVE_WINDOW_DRAG__ = {native_window_drag};"))
                 .on_new_window(float_windows::on_new_window(app.handle().clone()))
                 .build()?;
-            crate::window_shortcuts::reserve_refinement_f5(&window);
+            float_windows::configure_owner(&window);
             main_window::reveal_after_fallback(app.handle().clone());
             if !native_window_drag {
                 drag_ghost::prepare(app.handle());

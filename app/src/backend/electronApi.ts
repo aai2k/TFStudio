@@ -146,8 +146,8 @@ export const electronApi = {
     const child = owner.open(`about:blank#${label}`, "_blank", features);
     const api = {
       ...floatBridge(Promise.resolve(label)),
-      fitMeasure: (width: number, height: number) =>
-        void invoke("host_measure_size", { label, width, height }).catch(console.error),
+      fitMeasure: (width: number, height: number, position?: { x: number; y: number }) =>
+        void invoke("host_measure_size", { label, width, height, position }).catch(console.error),
     };
     return child && Object.assign(child, { electronAPI: api });
   },

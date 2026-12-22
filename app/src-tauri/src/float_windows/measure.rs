@@ -45,8 +45,31 @@ pub(super) fn open(
         let _ = window.set_title(&title);
     });
     match builder.parent(&parent).and_then(|child| child.build()) {
-        Ok(window) => NewWindowResponse::Create { window },
+        Ok(window) => {
+            #[cfg(windows)]
+            disable_transitions(&window);
+            NewWindowResponse::Create { window }
+        }
         Err(_) => NewWindowResponse::Deny,
+    }
+}
+
+#[cfg(windows)]
+fn disable_transitions(window: &WebviewWindow) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
+    use windows::core::BOOL;
+
+    if let Ok(hwnd) = window.hwnd() {
+        let disabled = BOOL(1);
+        // SAFETY: this live window owns the handle and DWM reads one BOOL during the call.
+        let _ = unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_TRANSITIONS_FORCEDISABLED,
+                std::ptr::from_ref(&disabled).cast(),
+                size_of::<BOOL>() as u32,
+            )
+        };
     }
 }
 
@@ -56,6 +79,7 @@ pub fn host_measure_size(
     label: String,
     width: f64,
     height: f64,
+    position: Option<tauri::LogicalPosition<f64>>,
 ) -> Result<(), String> {
     if !is_measure(&label) || !(width > 0.0 && height > 0.0) {
         return Err("Invalid Measure window or size.".into());
@@ -63,6 +87,9 @@ pub fn host_measure_size(
     let Some(window) = app.get_webview_window(&label) else {
         return Ok(());
     };
+    if let Some(at) = position {
+        super::place_page_at(&window, at.x, at.y).map_err(|e| e.to_string())?;
+    }
     fit(&window, LogicalSize::new(width, height)).map_err(|e| e.to_string())
 }
 
@@ -72,6 +99,18 @@ fn within_axis(at: i32, length: u32, start: i32, available: u32) -> i32 {
 
 // Keep the bottom controls reachable when the panel grows near a screen edge.
 fn fit(window: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<()> {
+    #[cfg(target_os = "linux")]
+    {
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
+        // GTK uses the size request for a non-resizable window. WebKit supplies
+        // no initial dimensions from window.open on this platform.
+        let gtk = window.gtk_window()?;
+        let (width, height) = (size.width as i32, size.height as i32);
+        gtk.set_default_size(width, height);
+        gtk.set_size_request(width, height);
+        gtk.resize(width, height);
+    }
+    #[cfg(not(target_os = "linux"))]
     window.set_size(size)?;
     if super::native_window_drag() {
         return Ok(());

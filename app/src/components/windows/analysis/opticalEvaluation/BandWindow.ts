@@ -18,7 +18,7 @@ type Props = {
 const gutter = 6;
 const width = 258;
 const topInset = 38;
-type Bridge = Pick<typeof electronApi, 'openMeasureWindow'>;
+type Bridge = Pick<typeof electronApi, 'openMeasureWindow' | 'platform' | 'nativeWindowDrag'>;
 type MeasureWindow = typeof window & NonNullable<ReturnType<Bridge['openMeasureWindow']>>;
 
 function withinView(point: Point, panel: HTMLElement): Point {
@@ -83,13 +83,27 @@ function useBandWindowPosition(open: boolean) {
     };
 }
 
-function fitToReadout(node: HTMLElement) {
+function screenPosition(plot: HTMLElement) {
+    const owner = plot.ownerDocument.defaultView!;
+    const { x, y } = initialPosition(plot);
+    return { x: owner.screenX + x, y: owner.screenY + y };
+}
+
+function fitToReadout(node: HTMLElement, initial?: Point) {
     const view = node.ownerDocument.defaultView as MeasureWindow;
     const limit = () => { node.style.maxHeight = (view.screen.availHeight - gutter * 2) + 'px'; };
     limit();
     view.addEventListener('resize', limit);
     // Only the child document sees layout changes when fields or settings are toggled.
-    const observer = new view.ResizeObserver(() => view.electronAPI.fitMeasure(width, node.offsetHeight));
+    let height = 0;
+    const fit = () => {
+        const next = node.offsetHeight;
+        if (!next || next === height) return;
+        view.electronAPI.fitMeasure(width, next, height === 0 ? initial : undefined);
+        height = next;
+    };
+    fit();
+    const observer = new view.ResizeObserver(fit);
     observer.observe(node);
     node.focus({ preventScroll: true });
     return () => {
@@ -98,17 +112,27 @@ function fitToReadout(node: HTMLElement) {
     };
 }
 
-function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, toggleSettings, close, children, desktop }: Props & { desktop?: boolean }) {
-    const { panel, position, grab } = useBandWindowPosition(!desktop);
+type PanelProps = Props & { desktop?: boolean; plot?: HTMLElement };
+
+function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, toggleSettings, close, children, open, desktop, plot }: PanelProps) {
+    const { panel, position, grab } = useBandWindowPosition(!desktop && open);
+    const first = useRef(true);
     useLayoutEffect(() => {
-        if (desktop && panel.current) return fitToReadout(panel.current);
-    }, [desktop]);
+        if (desktop && open && panel.current) {
+            // The plot may have moved since the hidden window was created.
+            const point = first.current && plot ? screenPosition(plot) : undefined;
+            first.current = false;
+            return fitToReadout(panel.current, point);
+        }
+    }, [desktop, open, plot]);
+    if (!open) return null;
     function drag(event: ReactMouseEvent<HTMLElement>) {
-        if (!desktop) return grab(event);
-        if (event.button !== 0) return;
-        event.preventDefault();
-        const view = event.currentTarget.ownerDocument.defaultView as MeasureWindow;
-        view.electronAPI.startWindowDrag();
+        if (!desktop) grab(event);
+        else if (event.button === 0) {
+            event.preventDefault();
+            const view = event.currentTarget.ownerDocument.defaultView as MeasureWindow;
+            view.electronAPI.startWindowDrag();
+        }
     }
     function escape(event: KeyboardEvent<HTMLElement>) {
         if (event.key !== 'Escape') return;
@@ -129,20 +153,33 @@ function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, tog
         h('div', { className: 'oe-band-body' }, children));
 }
 
+// WebView2 takes longer to create a window than to draw the readout. Prepare
+// it while the plot is idle. Other hosts open on demand and reuse the window.
+function useMeasureHost(open: boolean, visible: boolean, prewarm: boolean) {
+    const [prepared, setPrepared] = useState(false);
+    React.useEffect(() => {
+        if (open || !visible) return setPrepared(open);
+        if (prepared || !prewarm || !window.requestIdleCallback) return;
+        const id = window.requestIdleCallback(() => setPrepared(true));
+        return () => window.cancelIdleCallback(id);
+    }, [open, visible, prepared, prewarm]);
+    return { mounted: open || prepared, reset: () => setPrepared(false) };
+}
+
 export function BandWindow(props: Props) {
     const visible = useWindowVisible();
     const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
     const [blocked, setBlocked] = useState(false);
-    if (!props.open) return null;
-    const open = (window as Window & { electronAPI?: Partial<Bridge> }).electronAPI?.openMeasureWindow;
-    if (!open || blocked) return h(ReadoutPanel, props);
+    const api = (window as Window & { electronAPI?: Partial<Bridge> }).electronAPI;
+    const open = api?.openMeasureWindow;
+    const host = useMeasureHost(props.open, visible, !!open && !blocked && api?.platform === 'win32');
+    if (!open || blocked) return props.open ? h(ReadoutPanel, props) : null;
     const plot = anchor?.parentElement;
     const owner = plot?.ownerDocument.defaultView;
-    const position = plot && initialPosition(plot);
     return h(React.Fragment, null, h('span', { ref: setAnchor, hidden: true }),
-        owner && position && h(PopoutWindow, {
-            id: 'measure', title: props.title, visible, onClose: props.close, onBlocked: () => setBlocked(true),
-            bounds: { width, left: owner.screenX + position.x, top: owner.screenY + position.y },
-            openWindow: features => open(owner, features),
-        }, h(ReadoutPanel, { ...props, desktop: true })));
+        host.mounted && owner && h(PopoutWindow, {
+            id: 'measure', title: props.title, visible: visible && props.open,
+            onClose: () => { host.reset(); props.close(); }, onBlocked: () => setBlocked(true),
+            bounds: { width }, openWindow: features => open(owner, features),
+        }, h(ReadoutPanel, { ...props, desktop: true, plot: api?.nativeWindowDrag ? undefined : plot })));
 }

@@ -96,11 +96,32 @@ export function toClientPoint(win: Window, screenX: number, screenY: number) {
     return { x, y };
 }
 
-function revealAfterPaint(container: HTMLDivElement | null, visible: boolean) {
+// A tool sized from its content must measure styled controls before the first reveal.
+function pendingStyles(doc: Document) {
+    return Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
+        .filter(link => !link.sheet)
+        .map(link => new Promise<void>(resolve => {
+            link.onload = link.onerror = () => resolve();
+        }));
+}
+
+function mountPortal(win: ChildWindow, controlled: boolean, mount: (node: HTMLDivElement) => void) {
+    const doc = win.document;
+    const node = doc.createElement('div');
+    node.style.cssText = 'width:100vw;height:100vh;display:flex;flex-direction:column;overflow:hidden';
+    doc.body.appendChild(node);
+    const pending = controlled ? pendingStyles(doc) : [];
+    if (!pending.length) mount(node);
+    else void Promise.all(pending).then(() => mount(node));
+}
+
+function revealWindow(container: HTMLDivElement | null, visible?: boolean) {
     const win = container?.ownerDocument.defaultView as ChildWindow | null | undefined;
     if (!win?.electronAPI?.windowReady) return;
-    if (!visible) {
-        win.electronAPI.windowControl?.('hide');
+    // Controlled tools size themselves during layout, before this parent effect.
+    if (visible !== undefined) {
+        if (visible) win.electronAPI.windowReady();
+        else win.electronAPI.windowControl?.('hide');
         return;
     }
 
@@ -144,7 +165,7 @@ type Props = {
     children?: ReactNode | ((win: ChildWindow | null) => ReactNode);
 };
 
-export function PopoutWindow({ id, title, bounds, background, onClose, onWindowReady, openWindow, onBlocked, visible = true, children }: Props) {
+export function PopoutWindow({ id, title, bounds, background, onClose, onWindowReady, openWindow, onBlocked, visible, children }: Props) {
     const [container, setContainer] = useState<HTMLDivElement | null>(null);
     const winRef = useRef<ChildWindow | null>(null);
     const held = useAppHeld();
@@ -176,10 +197,9 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         doc.body.style.overflow = 'hidden';
         doc.body.style.background = background || '#1e1e1e';
 
-        const mount = doc.createElement('div');
-        mount.style.cssText = 'width:100vw;height:100vh;display:flex;flex-direction:column;overflow:hidden';
-        doc.body.appendChild(mount);
-        setContainer(mount);
+        mountPortal(win, visible !== undefined, node => {
+            if (winRef.current === win) setContainer(node);
+        });
         onWindowReady?.(win);
 
         const close = linkWindowLifetime(win, onClose);
@@ -201,7 +221,7 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         if (winRef.current) winRef.current.document.body.style.background = background || '#1e1e1e';
     }, [background]);
 
-    useEffect(() => revealAfterPaint(container, visible), [container, visible]);
+    React.useLayoutEffect(() => revealWindow(container, visible), [container, visible]);
 
     if (!container || !view) return null;
     // `children` may be a function so the frame can reach the window it is

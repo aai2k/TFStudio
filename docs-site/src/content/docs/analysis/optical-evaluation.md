@@ -34,7 +34,7 @@ Optical Evaluation plots **how your coating transmits, reflects and absorbs ligh
 
 ## Measure a band
 
-Right-click the plot or click the **Measure** ruler to open or close the floating readout. In the desktop app, drag its title anywhere on the desktop, including another monitor. Measure stays above other applications and hides when you switch away from its Optical Evaluation tab or minimize its window.
+Right-click the plot or click the **Measure** ruler to open or close the floating readout. In the desktop app, drag its title anywhere on the desktop, including another monitor. Measure hides when you switch away from its Optical Evaluation tab or minimize its window. It stays above other apps on Windows. On Linux, the window manager decides whether to keep it on top.
 
 Enter both band limits in the plot's current unit or drag across the plot. **Curve** lists each plotted spectrum by quantity, polarization and angle of incidence, even at a single angle. With **All** environments shown, each calculated curve also names its environment. Open the list or hover over the field to read a long curve name.
 
