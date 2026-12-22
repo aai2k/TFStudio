@@ -1,4 +1,5 @@
-import { buildTableColumns, measuredTraces, seriesLabel } from './model.js';
+import { buildTableColumns, seriesLabel } from './model.js';
+import { sampledSpectra, traceLabel } from './sampledSpectra.js';
 import type { WavelengthBand } from './bandMeasurements.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
@@ -24,20 +25,13 @@ export function calculatedBandCurves(data: Parameters<typeof buildTableColumns>[
     return curves;
 }
 
-export function measuredBandCurves(overlays: Parameters<typeof measuredTraces>[0],
-    yScale: string | undefined, limits: WavelengthBand, oe: Words): BandCurve[] {
+export function measuredBandCurves(overlays: Parameters<typeof sampledSpectra>[0],
+    targets: Parameters<typeof sampledSpectra>[1], yScale: string | undefined, limits: WavelengthBand, oe: Words): BandCurve[] {
     const curves: BandCurve[] = [];
-    const labels: Record<string, string> = oe.curveLabels;
-    // Older files can have missing or duplicate IDs until Measured Spectra opens.
-    // Count before filtering so toggling a trace never renumbers the others.
-    const ids = (overlays || []).map(curve => curve?.id);
-    for (const { curve, data: samples } of measuredTraces(overlays, yScale)) {
+    for (const trace of sampledSpectra(overlays, targets, yScale)) {
+        const { id, key, aoi, samples } = trace;
         if (samples.x[0]! > limits[1] || samples.x.at(-1)! < limits[0]) continue;
-        const key = curve.quantity + (curve.pol === 's' || curve.pol === 'p' ? curve.pol : '');
-        const aoi = curve.aoi ?? 0;
-        const label = oe.measurement.measuredCurve(`${labels[key]} @ ${aoi}°`, curve.name);
-        const unique = curve.id && ids.indexOf(curve.id) === ids.lastIndexOf(curve.id);
-        const id = unique ? 'measured/' + curve.id : 'measured-row/' + overlays!.indexOf(curve);
+        const label = traceLabel(trace, oe.curveLabels, oe.measurement.measuredCurve);
         curves.push({ id, key, aoi, label, samples });
     }
     return curves;

@@ -36,17 +36,24 @@ Optical Evaluation plots **how your coating transmits, reflects and absorbs ligh
 
 Right-click the plot or click the **Measure** ruler to open or close the floating readout. Drag its title to move it. Enter both band limits in the plot's current unit or drag across the plot. **Curve** lists each plotted spectrum by quantity, polarization and angle of incidence, even at a single angle. With **All** environments shown, each calculated curve also names its environment.
 
-Click a level to mark its crossings. The width is the distance between the two crossings in the plot unit. For FWHM, choose **Peak** and **Peak fraction** and read the **0.5** row.
+Click a level to mark its crossings. The width is the distance between the two crossings in the plot unit.
+
+- For FWHM, choose **Peak** and **Peak fraction**. The **0.5** row gives the width at half the selected peak. For a peak of 72% T, the **T (%)** column shows 36. If the curve stays above 36% on one side, dashes mark the missing crossing and width.
+- For a blocking band in transmission, choose **Notch**. With **Notch recovery**, 0.5 is halfway from the minimum to 100%.
+- For crossings at exactly 50% and 10% T, choose **Absolute (%)** and enter **50, 10**. Peak searches outwards from the maximum and Notch from the minimum.
 
 <!-- shot: optical-eval-measure | 550 nm bandpass measured from 500 to 700 nm at peak fractions 0.5 and 0.1 -->
 ![Floating measurement readout for a 550 nm bandpass](/screenshots/optical-eval-measure.png)
 
-Use the readout's gear to choose fields and levels. Enter levels as fractions of the peak or as absolute percentages. For a notch, a fraction measures recovery from the minimum toward 100%. The centre wavelength is the midpoint of the two relative 0.5 crossings. Shift+right-click opens the usual webview menu.
+Use the readout's gear to choose fields and edit levels. The centre wavelength is always the midpoint of the two relative 0.5 crossings. Shift+right-click opens the usual webview menu.
 
 Enable **Peaks and valleys** to inspect or copy local extrema.
 
 - **Calculated curves** have a search step in the gear menu. The default **0.1 nm** matches FWHM and edge readings in Specification and the status monitors. If a scan needs more than a million samples, narrow the band or increase the step. Measure finds local extrema on the plotted grid and refines them with the coating model. A finer plot step can separate closer features.
 - **Measured curves** appear when **Visible** is checked in [Measured Spectra](/data-exchange/measured-spectra/). Choose the trace by name. Measure uses the part of the band covered by its trimmed samples, interpolating linearly between adjacent points for the band limits and crossings. The mean is weighted by wavelength interval. The instrument sets the sample spacing.
+- **MCURVE** entries appear when **Targets** is on. The number identifies the merit function row whose samples Measure uses. If a visible measurement matches the row, the two share an entry with both names. Copied rows remain separately selectable.
+
+Hover over the plot to compare readings. When the nearest sample is at a different wavelength, the tooltip shows that wavelength beside the value.
 
 A dash marks a missing reading. The width and centre wavelength each need both crossings inside the band. Hover over a reading for its definition.
 

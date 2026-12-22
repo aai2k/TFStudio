@@ -19,6 +19,8 @@ The Ellipsometry window computes the ellipsometric angles $\Psi$ and $\Delta$ of
 
 Measured $\Psi$ and $\Delta$ added in [Measured Ellipsometry](/data-exchange/measured-ellipsometry/) are drawn over the spectral sweep, dotted with hollow points, on the side they were measured on and with $\Delta$ moved into the convention the window shows.
 
+Hover over the plot to compare the calculated and imported curves. Each measured reading shows the angle of incidence and, when its grid differs from the cursor position, the wavelength of the nearest sample.
+
 ## Controls and settings
 
 **Ψ / Δ**: show or hide each curve; the last one shown cannot be switched off.

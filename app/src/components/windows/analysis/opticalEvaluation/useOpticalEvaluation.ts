@@ -175,7 +175,12 @@ function designSummary(design: SavedDesign, views: Environment['views'], data: S
 // bands read, each material once.
 function useEnvironmentShown(design: SavedDesign, environment: Environment) {
     const { every, views } = environment;
-    const targets = useMemo(() => rowsShown(design, every, views), [design, every, views]);
+    const targets = useMemo(() => {
+        // The MCURVE label refers to the row in the merit editor, across environments.
+        const meritOperands = design.meritOperands?.map((row, i) =>
+            row.type === 'MCURVE' ? { ...row, meritRow: i + 1 } : row);
+        return rowsShown<SavedDesign>({ ...design, meritOperands }, every, views);
+    }, [design, every, views]);
     const materials = useMemo(() => views.flatMap(view => rangeMaterials(view.design)), [views]);
     return { targets, rangeMaterials: materials };
 }

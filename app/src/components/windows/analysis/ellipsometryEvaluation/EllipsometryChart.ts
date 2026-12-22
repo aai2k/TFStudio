@@ -104,7 +104,7 @@ export function buildEllipsometryOption(data: Sweep, colors: ChartColors, xLabel
         grid: plotMargin({ rightAxis: !!show.delta }),
         fileName: 'ellipsometry',
         legend: key?.legend,
-        tooltip: axisTooltip({ colors, valueSuffix: '°', series }),
+        tooltip: axisTooltip({ colors, valueSuffix: '°', series, spectralUnit: spectral ? 'nm' : undefined }),
         xAxis: valueAxis({ name: xLabel, color: colors.text, gridColor: colors.grid, wavelength: spectral }),
         yAxis: [
             valueAxis({ name: axisNames[0], color: axisColors[0], gridColor: colors.grid, min: 0, max: 90, interval: 10, position: 'left' }),

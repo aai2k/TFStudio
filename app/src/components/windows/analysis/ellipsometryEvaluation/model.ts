@@ -1,6 +1,7 @@
 import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
 import { isEllipsometricMeasuredCurve } from '../../../../utils/physics/optimizer.js';
 import { convertDeltaConvention } from '../../../../utils/physics/thinFilmMath.js';
+import { orderedFitSamples } from '../fitSamples.js';
 import type { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
 import type { SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 
@@ -56,14 +57,14 @@ export function measuredEllipsometryOverlays(design: Design, view: View, names?:
         });
     });
     const snapshot = (op: Operand) => op.enabled !== false && isEllipsometricMeasuredCurve(op)
-        && (op.sampleLambdas?.length ?? 0) > 0;
+        && (op.sampleLambdas?.length ?? 0) > 0 && op.sampleLambdas?.length === op.sampleTargets?.length;
     const orphaned = (op: Operand) => !drawnIds.has(op.curveId!) && onSide(op) && onAxis(op);
     const targets = (design?.meritOperands || [])
         .map(op => op as Operand)
         .filter(op => snapshot(op) && orphaned(op))
         .map(op => overlay({
             id: op.id, name: op.curveName || names?.unnamedCurve || '', color: null,
-            aoi: op.aoi, quantity: op.quantity, x: op.sampleLambdas!, y: op.sampleTargets!,
+            aoi: op.aoi, quantity: op.quantity, ...orderedFitSamples(op.sampleLambdas!, op.sampleTargets!),
             from: op.deltaConvention, to: deltaConvention, fitTarget: true,
         }));
     return [...curves, ...targets];

@@ -175,6 +175,40 @@ it('measures a checked, trimmed spectrum on its own grid and drops it when hidde
     expect(answers.filter(answer => answer.operation === 'bandMeasurements').at(-1)?.payload).toMatchObject({ curve: 'T', aoi: 0 });
 });
 
+it('measures a visible fit target at peak fractions or absolute stopband levels', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    const answers = deferredBackend();
+    const words = en.opticalEval.measurement;
+    const target = { type: 'MCURVE', enabled: true, id: 'm', quantity: 'T', aoi: 45, pol: 'avg',
+        curveName: 'Witness', sampleLambdas: [500, 530, 580, 600], sampleTargets: [0.8, 0.02, 0.04, 0.7] };
+    const design = { ...designWithEnvironments(), meritOperands: [
+        { ...target, id: 'other', env: 'wet', curveName: 'Wet sample' }, target,
+    ] };
+    render(h(DesignContext.Provider, { value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext> },
+        h(WindowCopyProvider, { copyId: 'oe-ruler-fit' }, h(OpticalEvaluation, { c: getPalette(), t: en }))));
+    await act(async () => answers[0]!.resolve([optical]));
+    fireEvent.click(screen.getByRole('button', { name: words.measure }));
+    const curve = screen.getByRole<HTMLSelectElement>('combobox', { name: words.curve });
+    expect(within(curve).queryByRole('option', { name: /Wet sample/ })).toBeNull();
+    const option = within(curve).getByRole<HTMLOptionElement>('option', { name: /45°.*MCURVE 2.*Witness/ });
+    fireEvent.change(curve, { target: { value: option.value } });
+    const request = answers.at(-1)!;
+    expect(request.payload).toMatchObject({ curve: 'T', aoi: 45, notch: false, absolute: false,
+        samples: { x: target.sampleLambdas, y: target.sampleTargets } });
+    expect(request.payload).not.toHaveProperty('design');
+    await act(async () => request.resolve({ levels: [{ level: 0.5, value: 0.4, left: null, right: 515, width: null }] }));
+    expect(screen.getByRole('columnheader', { name: 'T (%)' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '40' })).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: words.feature }), { target: { value: 'min' } });
+    expect(answers.at(-1)?.payload).toMatchObject({ notch: true, absolute: false, levels: [0.5, 0.1] });
+    fireEvent.change(screen.getByRole('combobox', { name: words.basis }), { target: { value: 'abs' } });
+    expect(answers.at(-1)?.payload).toMatchObject({ notch: true, absolute: true, levels: [50, 10] });
+    expect(screen.queryByRole('columnheader', { name: 'T (%)' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: en.opticalEval.targets }));
+    expect(within(curve).queryByRole('option', { name: /MCURVE/ })).toBeNull();
+    expect(answers.at(-1)?.payload).toHaveProperty('design');
+});
+
 it('keeps the Optical Evaluation ruler usable on the plotted grid during spectral edits', async () => {
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     const design = designWithEnvironments();

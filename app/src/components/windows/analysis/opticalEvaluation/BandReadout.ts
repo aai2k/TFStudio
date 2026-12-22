@@ -5,8 +5,8 @@ import { useBandMeasurement } from './useBandMeasurement.js';
 import { DEFAULT_CROSSING_FLAG } from '../../../../utils/synthesis/qualifiers.js';
 import { fromNm, spectralSymbol, type SpectralUnitId } from '../../../../utils/physics/spectralAxis.js';
 import { BandWindow } from './BandWindow.js';
-import { BandFields, BandRange } from './BandFields.js';
-import { METRICS, crossingWidth, formatReading, nmMetric, type BandMark, type Extremum, type LevelCrossing, type Metric, type Reading, type WavelengthBand } from './bandMeasurements.js';
+import { BandFields, BandRange, CrossingControls } from './BandFields.js';
+import { METRICS, crossingReadings, formatReading, nmMetric, type BandMark, type Extremum, type LevelCrossing, type Metric, type Reading, type WavelengthBand } from './bandMeasurements.js';
 import type { BandCurve } from './bandCurves.js';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
@@ -53,18 +53,19 @@ function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
                         h('td', null, formatReading(row.value * 100))))))));
 }
 
-function CrossingTable({ rows, levels, basis, absolute, spectralUnit, chosen, onPick, words, stale }: {
-    rows?: LevelCrossing[]; levels: number[]; basis: string; absolute: boolean; spectralUnit: string; chosen?: number;
+function CrossingTable({ rows, levels, basis, absolute, quantity, spectralUnit, chosen, onPick, words, stale }: {
+    rows?: LevelCrossing[]; levels: number[]; basis: string; absolute: boolean; quantity?: string; spectralUnit: string; chosen?: number;
     onPick: (row: LevelCrossing) => void; words: typeof en.opticalEval.measurement; stale: boolean;
 }) {
     const dist = (value: number | null | undefined, missing = words.noCrossing) => h('td', { title: value === null ? missing : undefined },
         value === undefined ? '…' : formatReading(value));
-    const edge = (nm: number | null | undefined) => dist(nm == null ? nm : fromNm(nm, spectralUnit));
     return h('table', { 'aria-label': words.crossings },
         h('thead', null, h('tr', null, h('th', { scope: 'col', title: basis }, words.level),
+            !absolute && h('th', { scope: 'col', title: basis, className: 'oe-band-percent' }, quantity + ' (%)'),
             ...[words.left, words.right, words.width].map(label => h('th', { key: label, scope: 'col' }, label)))),
         h('tbody', null, ...levels.map((level, index) => {
             const row = rows?.[index];
+            const cells = crossingReadings(row, spectralUnit);
             const active = chosen === level && row != null;
             const label = absolute ? level + ' %' : String(level);
             return h('tr', { key: level, className: row ? 'oe-band-level' : undefined,
@@ -72,7 +73,8 @@ function CrossingTable({ rows, levels, basis, absolute, spectralUnit, chosen, on
                 h('th', { scope: 'row' }, row ? h('button', {
                     type: 'button', disabled: stale, 'aria-pressed': active, title: words.mark,
                 }, label) : label),
-                edge(row?.left), edge(row?.right), dist(row ? crossingWidth(row, spectralUnit) : undefined, words.widthNeedsCrossings));
+                !absolute && dist(cells.percent),
+                dist(cells.left), dist(cells.right), dist(cells.width, words.widthNeedsCrossings));
         })));
 }
 
@@ -147,15 +149,16 @@ export function BandReadout({ c, curves, band, limits, open, ready, spectralUnit
                 value: selected?.id ?? '', title: selected?.label,
                 onChange: (event: ChangeEvent<HTMLSelectElement>) => { setChosen(event.currentTarget.value); select({ level: levels[0]! }); },
             }, ...curves.map(item => h('option', { key: item.id, value: item.id }, item.label)))),
+        h(CrossingControls, { words, labels: t.statusMonitors, notch, setNotch, absolute, setAbsolute }),
         status && h('div', { role: 'status', className: 'oe-band-muted' }, status),
         settings ? h(BandFields, {
-            words, notch, setNotch, absolute, setAbsolute, levels, setLevels: absolute ? setPercent : setFractions,
-            metrics, toggleMetric, extrema, setExtrema, peakWord: t.statusMonitors.peak, notchWord: t.statusMonitors.notch,
+            key: String(absolute), words, absolute, levels, setLevels: absolute ? setPercent : setFractions,
+            metrics, toggleMetric, extrema, setExtrema,
             flag: selected && 'samples' in selected ? undefined : flag, setFlag,
             stepLabel: t.specification.step, stepHint: t.specification.stepTips.scan, unit: t.units.nm,
         }) : !status && h('div', { className: 'oe-band-values', 'aria-busy': pending },
             h(BandMetrics, { result, metrics, t, spectralUnit: displayUnit }),
-            h(CrossingTable, { rows: result?.levels, levels, basis, absolute, spectralUnit, chosen: crossing?.level,
+            h(CrossingTable, { rows: result?.levels, levels, basis, absolute, quantity: curve?.[0], spectralUnit, chosen: crossing?.level,
                 onPick: row => select({ level: row.level }), words, stale }),
             items && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }), stale })));
 }

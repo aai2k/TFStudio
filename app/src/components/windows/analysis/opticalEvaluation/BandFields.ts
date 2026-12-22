@@ -79,15 +79,29 @@ export function BandRange({ c, band, limits, onChange, words, unit, spectralUnit
             words.rangeError(low, high, unit)));
 }
 
+export function CrossingControls({ words, labels, notch, setNotch, absolute, setAbsolute }: {
+    words: Words; labels: typeof en.statusMonitors; notch: boolean; setNotch: (on: boolean) => void;
+    absolute: boolean; setAbsolute: (on: boolean) => void;
+}) {
+    return h('div', { className: 'oe-band-row oe-band-crossings' },
+        h('select', { 'aria-label': words.feature, title: words.feature, value: notch ? 'min' : 'max',
+            onChange: (e: ChangeEvent<HTMLSelectElement>) => setNotch(e.currentTarget.value === 'min') },
+            h('option', { value: 'max' }, labels.peak), h('option', { value: 'min' }, labels.notch)),
+        h('select', { 'aria-label': words.basis, title: words.basis, value: absolute ? 'abs' : 'rel',
+            onChange: (e: ChangeEvent<HTMLSelectElement>) => setAbsolute(e.currentTarget.value === 'abs') },
+            h('option', { value: 'rel' }, notch ? words.notchFraction : words.fraction),
+            h('option', { value: 'abs' }, words.absolute)));
+}
+
 type SettingsProps = {
-    words: Words; notch: boolean; setNotch: (on: boolean) => void; absolute: boolean; setAbsolute: (on: boolean) => void;
+    words: Words; absolute: boolean;
     levels: number[]; setLevels: (levels: number[]) => void; metrics: readonly Metric[]; toggleMetric: (metric: Metric) => void;
-    extrema: boolean; setExtrema: (on: boolean) => void; peakWord: string; notchWord: string;
+    extrema: boolean; setExtrema: (on: boolean) => void;
     flag?: number; setFlag: (flag: number) => void; stepLabel: string; stepHint: string; unit: string;
 };
 
 export function BandFields(props: SettingsProps) {
-    const { words, absolute, setAbsolute, notch, setNotch, levels, setLevels, metrics, toggleMetric, extrema, setExtrema } = props;
+    const { words, absolute, levels, setLevels, metrics, toggleMetric, extrema, setExtrema } = props;
     const id = useId();
     const [draft, setDraft] = useState<string | null>(null);
     const [invalid, setInvalid] = useState(false);
@@ -101,16 +115,6 @@ export function BandFields(props: SettingsProps) {
         }
     }
     return h('div', { className: 'oe-band-settings' },
-        h('div', { className: 'oe-band-row' }, h('label', { htmlFor: id + 'feature' }, words.feature),
-            h('select', { id: id + 'feature', value: notch ? 'min' : 'max', onChange: (e: ChangeEvent<HTMLSelectElement>) => setNotch(e.currentTarget.value === 'min') },
-                h('option', { value: 'max' }, props.peakWord), h('option', { value: 'min' }, props.notchWord))),
-        h('div', { className: 'oe-band-row' }, h('label', { htmlFor: id + 'basis' }, words.basis),
-            h('select', { id: id + 'basis', value: absolute ? 'abs' : 'rel', onChange: (e: ChangeEvent<HTMLSelectElement>) => {
-                setAbsolute(e.currentTarget.value === 'abs');
-                setDraft(null);
-                setInvalid(false);
-            } }, h('option', { value: 'rel' }, notch ? words.notchFraction : words.fraction),
-                h('option', { value: 'abs' }, words.absolute))),
         h('div', { className: 'oe-band-row' }, h('label', { htmlFor: id + 'levels' }, words.levels),
             h('input', { id: id + 'levels', value: draft ?? levels.join(', '), title: words.levelExample,
                 'aria-invalid': invalid || undefined, onBlur: apply, onChange: e => { setDraft(e.currentTarget.value); setInvalid(false); },

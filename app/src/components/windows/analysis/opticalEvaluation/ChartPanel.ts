@@ -43,8 +43,9 @@ export function ChartPanel(props: Props) {
     const calculated = useMemo(() => open && data
         ? calculatedBandCurves(data, props.spectrumViews, showCurves, yScale, oe.curveLabels) : [],
         [open, data, props.spectrumViews, showCurves, yScale, oe.curveLabels]);
-    const measured = useMemo(() => open ? measuredBandCurves(design.measuredCurves, yScale, fullBand, oe) : [],
-        [open, design.measuredCurves, yScale, fullBand, oe]);
+    const measured = useMemo(() => open
+        ? measuredBandCurves(design.measuredCurves, showTargets ? targets : null, yScale, fullBand, oe) : [],
+        [open, design.measuredCurves, showTargets, targets, yScale, fullBand, oe]);
     const setBand = (band: WavelengthBand) => { selectBand(band); setMarked(null); };
     return h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' } },

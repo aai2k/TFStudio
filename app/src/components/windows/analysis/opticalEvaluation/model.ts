@@ -19,7 +19,7 @@ import {
     formatYExport, isLogYScale, plotPercent, yScaleAxisOption, yScaleOf, yScaleReadsQuantity,
     yScaleTooltip,
 } from './yScale.js';
-import { measuredCurveData } from '../../../../utils/io/spectrumTable.js';
+import { sampledSpectra, traceLabel } from './sampledSpectra.js';
 import type { Curves } from '../../../../backend/types/Curves.js';
 import type { SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import type { makeMeasuredCurve } from '../../../../utils/io/spectrumTable.js';
@@ -111,32 +111,17 @@ function hexToRgba(hex: string, alpha: number) {
     return `rgba(${red},${green},${blue},${alpha})`;
 }
 
-export function visibleOverlays(overlays: Curve[] | null | undefined) {
-    return (overlays || []).filter(curve => curve && curve.visible !== false && curve.x?.length);
-}
-
 export function seriesLabel(label: string, result: SpectrumSeries, showAngle: boolean) {
     return label + (showAngle ? ` @ ${formatTheta(result.theta)}°` : '') + environmentSuffix(result);
 }
 
-export function measuredTraces(overlays: Curve[] | null | undefined, yScale: string | undefined) {
-    return visibleOverlays(overlays)
-        .filter(curve => yScaleReadsQuantity(yScale, curve.quantity))
-        .map(curve => ({ curve, data: measuredCurveData(curve) }))
-        .filter(({ data }) => data.x.length);
-}
-
-// `names` is t.legendNames; without it a curve goes by its own name.
-export function buildMeasuredSeries(overlays: Curve[] | null | undefined, yScale: string | undefined, names?: { measured: (name: string, quantity: string) => string }) {
-    return measuredTraces(overlays, yScale).map(({ curve, data }) => {
+function sampledSeries({ overlays, targetsVisible, targets, yScale, curveLabels, legendNames }: SeriesOptions) {
+    return sampledSpectra(overlays, targetsVisible ? targets : null, yScale).map(trace => {
+        const name = traceLabel(trace, curveLabels, (channel, title) => legendNames ? legendNames.measured(title, channel) : title);
         return lineSeries({
-        x: data.x, y: data.y.map(plotPercent(yScale, curve.quantity)),
-        name: names ? names.measured(curve.name, curve.quantity) : curve.name, color: curve.color,
-        // `emptyCircle` draws the reading hollow, so measured points stay
-        // distinct from a computed curve, while the tooltip swatch keeps the
-        // curve's real colour. Filling the symbol with transparent instead
-        // leaves the tooltip with an invisible marker.
-        width: 1.4, dash: 'dotted', symbol: 'emptyCircle', symbolSize: 4,
+            name, color: trace.color, x: trace.samples.x, y: trace.samples.y.map(plotPercent(yScale, trace.key)),
+            ...(trace.target ? { width: 2, dash: trace.target.dash, z: 6, sampling: 'minmax' }
+                : { width: 1.4, dash: 'dotted', symbol: 'emptyCircle', symbolSize: 4 }),
         });
     });
 }
@@ -189,17 +174,15 @@ function drawableTargetGeometry(geometry: Geometry) {
     };
 }
 
-export function buildChartSeries({
-    data, showCurves, targets, targetsVisible, overlays, curveColors, yScale, curveLabels, legendNames,
-}: SeriesOptions) {
+export function buildChartSeries(options: SeriesOptions) {
+    const { data, showCurves, targets, targetsVisible, curveColors, yScale, curveLabels, legendNames } = options;
     const output: ReturnType<typeof targetSeries> = data?.lambda && data?.series?.length
         ? computedSeries(data, showCurves, curveColors, yScale, curveLabels) : [];
-    output.push(...buildMeasuredSeries(overlays, yScale, legendNames));
+    output.push(...sampledSeries(options));
     if (targetsVisible) {
-        // A fit target whose curve is already drawn above must not be drawn a
-        // second time from its own snapshot.
-        const drawnCurveIds = new Set(visibleOverlays(overlays).map(curve => curve.id));
-        const geometry = buildTargetGeometry(readableTargets(targets, yScale), { drawnCurveIds, names: legendNames }) as Geometry;
+        // Only ordinary target annotations can share an unnamed series.
+        const annotations = readableTargets(targets, yScale).filter(row => row.type !== 'MCURVE');
+        const geometry = buildTargetGeometry(annotations, { names: legendNames }) as Geometry;
         output.push(...targetSeries(isLogYScale(yScale) ? drawableTargetGeometry(geometry) : geometry));
     }
     return output;
@@ -243,12 +226,12 @@ export function buildChartOption(options: ChartOptions) {
         : null;
     if (key) series.push(...key.series);
     // The pointer is read in the unit the axis is labelled in.
-    const formatX = (nm: number) => formatChartReadout(fromNm(nm, spectralUnit));
+    const formatX = (nm: number, digits?: number) => formatChartReadout(fromNm(nm, spectralUnit), digits);
     return cartesianOption({
         colors: palette,
         grid: plotMargin(),
         legend: key?.legend,
-        tooltip: drawing ? { show: false } : axisTooltip({ ...yScaleTooltip(yScale), formatX, series }),
+        tooltip: drawing ? { show: false } : axisTooltip({ ...yScaleTooltip(yScale), formatX, series, spectralUnit }),
         toolbox: chartToolbox('spectrum', { dataZoom: !drawing, restore: true }),
         xAxis,
         yAxis: {

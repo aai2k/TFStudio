@@ -2,6 +2,7 @@
 
 import { getCurrentLocale, getLocale } from '../../constants/locales/index.js';
 import { toCompactExponential, toSignificantFigures } from '../../utils/math/significantFigures.js';
+import { escapeHtml } from '../../utils/report/svgChart/escapeHtml.js';
 import type {
     EChartsOption, LineSeriesOption, ScatterSeriesOption, GridComponentOption,
     XAxisComponentOption, YAxisComponentOption, TooltipComponentOption,
@@ -21,6 +22,7 @@ type ReadSeries = { data?: unknown; name?: string | number; type?: string;
 type TooltipRow = Exclude<TooltipComponentFormatterCallbackParams, unknown[]> & { axisValue: number };
 type TooltipRows = TooltipRow | TooltipRow[];
 type Readout = (value: number) => string;
+type AxisReadout = (value: number, significantDigits?: number) => string;
 type LineArgs = Pick<LineSeriesOption, 'name' | 'data' | 'symbol' | 'symbolSize' | 'showSymbol' | 'yAxisIndex' | 'xAxisIndex' | 'connectNulls' | 'areaStyle' | 'stack' | 'z' | 'silent' | 'emphasis' | 'tooltip' | 'sampling' | 'encode' | 'step'> & {
     x?: ArrayLike<number>; y?: ArrayLike<number | null>; color?: string; width?: number; dash?: string;
     lineCap?: 'butt' | 'round' | 'square'; lineJoin?: 'bevel' | 'round' | 'miter';
@@ -402,7 +404,7 @@ function axisRows(params: TooltipRows, include: (row: TooltipRow) => boolean, fo
         `<div style="margin-bottom:3px">${formatX(rows[0]!.axisValue)}</div>`,
         ...rows.map(row => [
             '<div style="display:flex;gap:14px;align-items:baseline">',
-            `<span style="flex:1">${row.marker}${row.seriesName}</span>`,
+            `<span style="flex:1">${row.marker}${escapeHtml(row.seriesName)}</span>`,
             `<span style="font-weight:600">${formatValue(
                 (Array.isArray(row.value) ? row.value[1] : row.value) as number)}${valueSuffix}</span>`,
             '</div>',
@@ -440,14 +442,28 @@ function readingAt(series: ReadSeries, x: number) {
     }
     const a = pointXY(data[low]), b = pointXY(data[high]);
     const nearest = Math.abs(a![0]! - x) <= Math.abs(b![0]! - x) ? a! : b!;
-    return Number.isFinite(nearest[1]) ? nearest[1]! : null;
+    return Number.isFinite(nearest[1]) ? nearest : null;
 }
 
 const swatch = (color: unknown) =>
-    `<span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${color}"></span>`;
+    `<span style="display:inline-block;margin-right:4px;border-radius:10px;width:10px;height:10px;background-color:${escapeHtml(color)}"></span>`;
 
 const seriesColor = (series: ReadSeries) =>
     series?.itemStyle?.color || series?.lineStyle?.color || 'transparent';
+
+function seriesPoint(entry: ReadSeries, hit: TooltipRow | undefined, x: number) {
+    if (!hit) return readingAt(entry, x);
+    const [position, value] = Array.isArray(hit.value) ? hit.value : [x, hit.value];
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+    return [typeof position === 'number' ? position : x, value];
+}
+
+// Keep the usual short labels unless two distinct wavelengths would look identical.
+function sampleDigits(x: number, at: number, format: AxisReadout) {
+    let digits = 5;
+    while (digits < 13 && format(x, digits) === format(at, digits)) digits++;
+    return digits;
+}
 
 /**
  * Every named series read at the pointer, not only the ones ECharts matched.
@@ -461,29 +477,35 @@ const seriesColor = (series: ReadSeries) =>
  * Unnamed series are skipped: those are the target lines, markers and band
  * decoration, which are annotations on the plot rather than readings.
  */
-function allSeriesRows(params: TooltipRows, series: ReadSeries[], formatValue: Readout, valueSuffix: string, formatX: Readout) {
+function allSeriesRows(params: TooltipRows, series: ReadSeries[], format: { x: AxisReadout; y: Readout; unit: string }) {
     const matched = Array.isArray(params) ? params : [params];
     if (!matched.length) return '';
     const x = matched[0]!.axisValue;
     const byIndex = new Map(matched.map(entry => [entry.seriesIndex, entry]));
 
     const rows: string[] = [];
+    let digits = 5;
     series.forEach((entry, index) => {
         if (!entry?.name) return;
         const hit = byIndex.get(index);
-        const value = hit
-            ? (Array.isArray(hit.value) ? hit.value[1] : hit.value)
-            : readingAt(entry, x);
-        if (value == null) return;
+        const point = seriesPoint(entry, hit, x);
+        if (!point) return;
+        let sample = '';
+        if (format.unit && point[0] !== x) {
+            const precision = sampleDigits(x, point[0]!, format.x);
+            digits = Math.max(digits, precision);
+            sample = format.x(point[0]!, precision) + format.unit;
+        }
         rows.push([
             '<div style="display:flex;gap:14px;align-items:baseline">',
-            `<span style="flex:1">${hit ? hit.marker : swatch(seriesColor(entry))}${entry.name}</span>`,
-            `<span style="font-weight:600">${formatValue(value as number)}${valueSuffix}</span>`,
+            `<span style="flex:1">${hit ? hit.marker : swatch(seriesColor(entry))}${escapeHtml(entry.name)}</span>`,
+            sample && `<span style="opacity:0.8">${sample}</span>`,
+            `<span style="font-weight:600">${format.y(point[1]!)}</span>`,
             '</div>',
         ].join(''));
     });
     if (!rows.length) return '';
-    return [`<div style="margin-bottom:3px">${formatX(x)}</div>`, ...rows].join('');
+    return [`<div style="margin-bottom:3px">${format.x(x, digits)}${format.unit}</div>`, ...rows].join('');
 }
 
 /**
@@ -498,14 +520,18 @@ function allSeriesRows(params: TooltipRows, series: ReadSeries[], formatValue: R
  *   formatX  writes the x value under the pointer, in the readout's first line
  *            and on the axis label. A chart whose axis is labelled in another
  *            unit than its data passes the conversion.
+ *   spectralUnit  label the nearest sample when its wavelength differs from the pointer.
  */
 export function axisTooltip({
     cross = true, colors, valueSuffix = '', formatValue = formatChartReadout, formatX = formatChartReadout,
-    include, series,
-}: { cross?: boolean; colors?: Palette; valueSuffix?: string; formatValue?: Readout; formatX?: Readout;
-    include?: (row: TooltipRow) => boolean; series?: ReadSeries[] } = {}): TooltipComponentOption {
+    include, series, spectralUnit,
+}: { cross?: boolean; colors?: Palette; valueSuffix?: string; formatValue?: Readout; formatX?: AxisReadout;
+    include?: (row: TooltipRow) => boolean; series?: ReadSeries[]; spectralUnit?: string } = {}): TooltipComponentOption {
+    const units: Record<string, string> = getLocale(getCurrentLocale()).units;
+    const unit = spectralUnit && units[spectralUnit];
+    const format = { x: formatX, y: (value: number) => formatValue(value) + valueSuffix, unit: unit ? ' ' + unit : '' };
     const formatter = series
-        ? (params: TooltipComponentFormatterCallbackParams) => allSeriesRows(params as TooltipRows, series, formatValue, valueSuffix, formatX)
+        ? (params: TooltipComponentFormatterCallbackParams) => allSeriesRows(params as TooltipRows, series, format)
         : include
             ? (params: TooltipComponentFormatterCallbackParams) => axisRows(params as TooltipRows, include, formatValue, valueSuffix, formatX)
             : null;

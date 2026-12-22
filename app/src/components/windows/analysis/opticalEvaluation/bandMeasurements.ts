@@ -48,6 +48,13 @@ export function crossingWidth(row: LevelCrossing, unit: string) {
     return unit === 'nm' ? row.width : Math.abs(fromNm(row.right, unit) - fromNm(row.left, unit));
 }
 
+/** Undefined cells are still pending. A null crossing is a completed search with no match. */
+export function crossingReadings(row: LevelCrossing | undefined, unit: string) {
+    if (!row) return {};
+    const edge = (nm: number | null) => nm == null ? null : fromNm(nm, unit);
+    return { percent: row.value * 100, left: edge(row.left), right: edge(row.right), width: crossingWidth(row, unit) };
+}
+
 /** Bracket each turning point with its neighbors, including both sides of any flat run. */
 export function bracketExtrema(lambda: number[], values: number[], [low, high]: WavelengthBand): ExtremumBracket[] {
     const found: ExtremumBracket[] = [];
