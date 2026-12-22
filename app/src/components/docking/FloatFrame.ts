@@ -13,8 +13,10 @@
 // to the compositor and the Dock button returns the tool to the layout.
 
 import { ribbonDefaults } from '../../utils/theme/appearance.js';
+import { observeResize } from '../ui/observeResize.js';
 import { HelpButton } from '../ui/HelpButton.js';
 import { desktopWindowBorder } from '../ui/ownerWindow.js';
+import { trackFloatDrag } from './floatDrag.js';
 import { TabIcon, WindowTitle } from './TabGroup.js';
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
@@ -70,12 +72,20 @@ function stripDrag(win: FloatWindow | null, dk: DockingWords, onMouseDown: (even
     };
 }
 
-// Where the window's origin goes so that the point it was grabbed by stays
-// under the pointer. `grab` is that point's offset from the origin, fixed at
-// the mousedown; the pointer is taken in screen coordinates as the event
-// reports them.
-export function dragOrigin(grab: Point, event: { screenX: number; screenY: number }) {
-    return { x: event.screenX - grab.x, y: event.screenY - grab.y };
+// WebKit can report a zero viewport until GTK shows a new window. Mount
+// the tool at its first real size so its initial plot has room to draw.
+// Keep the tool mounted if the window is hidden again.
+function useToolViewport(win: FloatWindow | null) {
+    const [ready, setReady] = useState(() => win?.innerWidth !== 0 && win?.innerHeight !== 0);
+    React.useLayoutEffect(() => {
+        if (ready || !win) return;
+        const observer = observeResize(win.document.documentElement, () => {
+            if (win.innerWidth && win.innerHeight) setReady(true);
+        });
+        if (!observer) setReady(true);
+        return () => observer?.disconnect();
+    }, [ready, win]);
+    return ready;
 }
 
 export function FloatFrame({
@@ -85,6 +95,7 @@ export function FloatFrame({
     helpAnchor?: string | null; onDock: () => void; onClose: () => void; onDragOver?: (point: Point) => void;
     onDrop?: (point: Point) => void; children?: ReactNode }) {
     const dk = (t && t.docking) || {};
+    const ready = useToolViewport(win);
     const [isMaximized, setIsMaximized] = useState(false);
 
     // The child window's own bridge, not this document's: `window.electronAPI`
@@ -99,48 +110,10 @@ export function FloatFrame({
         } catch (_) {}
     }, [win]);
 
-    // The pointer's place on the desktop is read off each event. It is not the
-    // window's own position plus the pointer inside it: the window is moved by
-    // this very drag, and the position it reports lags those moves by a frame
-    // or more and skips some, while the pointer inside it is already measured
-    // from where the window really is. That sum lands a step behind, the
-    // window jumps back, and the drag shakes.
     const handleStripMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
         if (e.button !== 0 || !win) return;
         e.preventDefault();
-        const doc = e.currentTarget.ownerDocument;
-        const grab = { x: e.clientX, y: e.clientY };
-        let moved = false;
-
-        const screenPoint = (me: MouseEvent) => ({ x: me.screenX, y: me.screenY });
-
-        const onMove = (me: MouseEvent) => {
-            // A mouseup can be lost to a focus change mid-drag; the next move
-            // then arrives with no button held. Finishing the drag here keeps
-            // the window from following a released pointer, and closes the
-            // window-move bracket the lost mouseup would have closed.
-            if (me.buttons === 0) { onUp(me); return; }
-            if (!moved && Math.hypot(me.clientX - grab.x, me.clientY - grab.y) <= 4) return;
-            moved = true;
-            // Position only. The size is the main process's business: measuring
-            // it here, in CSS pixels, resized the window a little on every grab.
-            try { win.electronAPI?.moveWindow?.(dragOrigin(grab, me)); } catch (_) {}
-            onDragOver?.(screenPoint(me));
-        };
-
-        const onUp = (me: MouseEvent) => {
-            doc.removeEventListener('mousemove', onMove);
-            doc.removeEventListener('mouseup', onUp);
-            if (moved) {
-                // Closes the drag bracket: resize events after this are the
-                // user's again. See the window-move handler.
-                try { win.electronAPI?.moveWindow?.({ end: true }); } catch (_) {}
-                onDrop?.(screenPoint(me));
-            }
-        };
-
-        doc.addEventListener('mousemove', onMove);
-        doc.addEventListener('mouseup', onUp);
+        trackFloatDrag(e, win.electronAPI?.moveWindow, onDragOver, onDrop);
     };
 
     return h('div', {
@@ -213,6 +186,6 @@ export function FloatFrame({
         h('div', {
             'data-tutorial-tool': toolId,
             style: { flex: 1, overflow: 'hidden', position: 'relative', backgroundColor: c.panel }
-        }, children)
+        }, ready && children)
     );
 }
