@@ -681,7 +681,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                 backgroundColor: c.panel,
                 borderBottom: `1px solid ${c.border}`,
                 padding: '4px 8px 0',
-                gap: 0, userSelect: 'none',
+                gap: 0, userSelect: 'none', WebkitUserSelect: 'none',
                 overflowX: 'auto', overflowY: 'hidden'
             }
         },
@@ -696,7 +696,9 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                         ? h('div', { key: column.items[0]!.id, 'data-command-stack': column.stack }, column.items.map(renderCommand))
                         : renderCommand(column))
                 )
-            )
+            ),
+            // Only the unused width moves the window. Keep the scrollbar outside the drag region.
+            h('div', { 'data-tauri-drag-region': 'true', style: { flex: 1 } })
         )
     );
 }

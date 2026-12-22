@@ -33,6 +33,12 @@ it('gives the native host the title and empty ribbon space, keeping the overflow
     expect(spacer.getAttribute(region)).toBe('true');
     expect(strip.querySelector('input')!.hasAttribute(region)).toBe(false);
     expect(strip.querySelector('button[' + region + ']')).toBeNull();
+    const body = container.querySelector<HTMLElement>('.tf-ribbon')!;
+    const blank = body.lastElementChild as HTMLElement;
+    expect(blank.getAttribute(region)).toBe('true');
+    expect(blank.style.flexGrow).toBe('1');
+    expect(body.hasAttribute(region)).toBe(false);
+    expect(body.querySelector('button')!.closest('[' + region + ']')).toBeNull();
 });
 
 it('dismisses open menus even when Tauri consumes title or ribbon presses', () => {
