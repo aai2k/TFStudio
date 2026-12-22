@@ -124,6 +124,23 @@ it('keeps the title active while any of its calculation sources are still runnin
     expect(screen.getByTitle(`${gd.title} · ${en.windowChrome.working}`)).toBeVisible();
 });
 
+it('prevents a tab press selecting text without skipping field blur or the drag threshold', () => {
+    const onTabDragStart = vi.fn(), onBlur = vi.fn();
+    const view = render(h(TabGroup, {
+        c: getPalette('Light'), t: en, locale: 'en', dragActive: false, node: makeGroup([gd]),
+        onTabClick: vi.fn(), onTabClose: vi.fn(), onTabDragStart,
+        runsInBackground: () => false, renderContent: () => h('input', { onBlur }),
+    }));
+    view.container.querySelector('input')!.focus();
+    const tab = screen.getByTitle(gd.title);
+    expect(fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 })).toBe(false);
+    expect(onBlur).toHaveBeenCalledOnce();
+    fireEvent.mouseMove(document, { clientX: 23, clientY: 10 });
+    expect(onTabDragStart).not.toHaveBeenCalled();
+    fireEvent.mouseMove(document, { clientX: 35, clientY: 10 });
+    expect(onTabDragStart).toHaveBeenCalledOnce();
+});
+
 it('prevents text selection in All windows while allowing tab switching and closing', () => {
     const node = makeGroup([gd, editor]);
     const onTabClick = vi.fn();

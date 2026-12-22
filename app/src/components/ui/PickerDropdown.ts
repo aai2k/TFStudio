@@ -51,6 +51,7 @@ type State = { dropRef: RefObject<HTMLDivElement | null>; dropPos: Position; c: 
 const { createElement: h, useState, useEffect, useLayoutEffect, useMemo, useRef } = React;
 
 import { PickerTabs } from './pickerTabs.js';
+import { mix } from '../../constants/colorPalettes.js';
 import { dotStyle, triggerEl } from './pickerTrigger.js';
 import { firstRow, handleListKey } from './pickerKeys.js';
 import { ownerWindow, listenForDismiss } from './ownerWindow.js';
@@ -198,6 +199,9 @@ export function restingPlace(cells: Cell[], tops: number[], { opening, query, ac
 // current entry without hiding that entry's own marking.
 function itemRow(item: PickerItem, key: string, { c, activeOf, select }: Pick<State, 'c' | 'activeOf' | 'select'>, highlighted: boolean) {
     const active = activeOf(item);
+    // Keep an opaque surface behind the glyphs in both states. WebKitGTK
+    // can render text on transparent rows heavier than on the hovered row.
+    const background = active ? mix(c.bg, c.accent, 0.21) : c.bg;
     return h('div', {
         key,
         onClick: () => select(item.id),
@@ -206,12 +210,12 @@ function itemRow(item: PickerItem, key: string, { c, activeOf, select }: Pick<St
             display: 'flex', alignItems: 'center', gap: 6,
             height: ROW_H, boxSizing: 'border-box',
             padding: '3px 8px', lineHeight: '15px', cursor: 'pointer',
-            backgroundColor: active ? c.accent + '33' : 'transparent',
+            backgroundColor: background,
             boxShadow: highlighted ? `inset 0 0 0 1px ${c.accent}` : 'none',
-            color: active ? c.accent : c.text, fontSize: 12,
+            color: active ? mix(c.text, c.accent, 0.6) : c.text, fontSize: 12, fontWeight: 400,
         },
-        onMouseEnter: (e) => { e.currentTarget.style.backgroundColor = c.hover!; },
-        onMouseLeave: (e) => { e.currentTarget.style.backgroundColor = active ? c.accent + '33' : 'transparent'; }
+        onMouseEnter: (e) => { if (!active) e.currentTarget.style.backgroundColor = mix(c.hover ?? c.bg, c.text, 0.09); },
+        onMouseLeave: (e) => { e.currentTarget.style.backgroundColor = background; }
     },
         item.color != null && h('span', { style: dotStyle(item.color) }),
         h('span', { style: { flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.label),

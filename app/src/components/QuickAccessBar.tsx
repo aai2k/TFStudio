@@ -39,7 +39,7 @@ function Overflow({ items, run, label }: {
         return () => node.ownerDocument.removeEventListener('pointerdown', outside);
     }, [open]);
 
-    return <details ref={details} onToggle={e => setOpen(e.currentTarget.open)} onKeyDown={navigateOverflow}
+    return <details ref={details} data-tauri-drag-region="false" onToggle={e => setOpen(e.currentTarget.open)} onKeyDown={navigateOverflow}
         onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
         <summary ref={trigger} title={label} aria-label={label}>{tablerIcon('chevron-right', 14)}</summary>
         <div className="tf-shortcut-list" role="group" aria-label={label}>

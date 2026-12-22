@@ -196,12 +196,9 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
       ids: missingMaterialIds, c, t,
       onRepair: () => setReplaceMaterialsOpen(true),
     }),
-    // Nothing docked, whether or not tools are floating: tearing the last window
-    // out used to leave the workspace blank, with no pane and so no compass, and
-    // that window could then only be brought back from its dock button.
-    !tree
-      ? h(EmptyWorkspace, { c, t, onCreateProject })
-      : renderNode(tree, nodeCtx),
+    tree && renderNode(tree, nodeCtx),
+    !tree && !hasActiveDesign && h(EmptyWorkspace, { c, t, onCreateProject }),
+    // The last detached tool still needs a drop target over the blank workspace.
     !tree && dragActive && h(EmptyDropTarget, {
       c, t, lit: !!(forcedZone && forcedZone.zone === 'center'),
     }),

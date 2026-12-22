@@ -424,6 +424,11 @@ function DockTab({ tab, idx, isActive, c, ribbonStyle, displayTitle, words, show
 
   const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
+    // WebKit can start selecting the workspace before the drag threshold.
+    // Commit the current field just as a normal click outside it would.
+    e.preventDefault();
+    const active = e.currentTarget.ownerDocument.activeElement;
+    if (active instanceof HTMLElement) active.blur();
     const startX = e.clientX, startY = e.clientY;
 
     const onMove = (me: MouseEvent) => {

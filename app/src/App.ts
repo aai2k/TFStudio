@@ -27,6 +27,7 @@ import { useWelcomeAndTutorials } from './hooks/useWelcomeAndTutorials.js';
 import { useAppDialogs } from './hooks/useAppDialogs.js';
 import { AppShortcut, useAppCommands } from './hooks/useAppCommands.js';
 import { useNativeContextMenu } from './components/ui/nativeContextMenu.js';
+import { desktopWindowBorder } from './components/ui/ownerWindow.js';
 import { LiveBridgeHost, startInteractive } from './components/live/LiveBridgeHost.js';
 import type { InputDialog } from './components/dialogs/InputDialog.js';
 
@@ -152,6 +153,7 @@ export const App = () => {
         h('div', {
             style: {
                 display: 'flex', flexDirection: 'column', height: '100vh',
+                border: desktopWindowBorder(c.border),
                 backgroundColor: c.bg, color: c.text,
                 fontFamily: 'system-ui, -apple-system, sans-serif'
             }

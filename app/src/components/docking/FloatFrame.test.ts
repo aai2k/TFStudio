@@ -1,14 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement as h } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
 import { FloatFrame } from './FloatFrame.js';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function frame(nativeWindowDrag: boolean) {
-    vi.stubGlobal('electronAPI', { nativeWindowDrag });
+function frame(nativeWindowDrag: boolean, platform = 'linux') {
+    vi.stubGlobal('electronAPI', { nativeWindowDrag, platform });
     const startWindowDrag = vi.fn();
     const moveWindow = vi.fn();
     const props = {
@@ -16,9 +16,19 @@ function frame(nativeWindowDrag: boolean) {
         locale: 'en', win: { electronAPI: { startWindowDrag, moveWindow } } as unknown as Window,
         onDock: vi.fn(), onClose: vi.fn(), onDragOver: vi.fn(), onDrop: vi.fn(),
     };
-    render(h(FloatFrame, props));
-    return { ...props, startWindowDrag, moveWindow };
+    const { container } = render(h(FloatFrame, props));
+    return { ...props, startWindowDrag, moveWindow, panel: container.firstElementChild as HTMLElement };
 }
+
+it.each([true, false])('draws a complete Linux frame with compositor drag set to %s', native => {
+    const { panel } = frame(native);
+    expect(panel.style.borderWidth).toBe('1px');
+    expect(panel.style.borderStyle).toBe('solid');
+});
+
+it('keeps the existing native edge on Windows', () => {
+    expect(frame(false, 'win32').panel.style.border).toBe('');
+});
 
 it('hands a Wayland title drag to the compositor and keeps Dock clickable', () => {
     const { startWindowDrag, moveWindow, onDragOver, onDrop, onDock } = frame(true);

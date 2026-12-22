@@ -17,6 +17,12 @@ export function ownerWindow(element: Element | null | undefined) {
     return element?.ownerDocument?.defaultView || window;
 }
 
+/** Frameless GTK windows can touch the workspace with no visible edge. */
+export function desktopWindowBorder(color: string) {
+    const host = window as Window & { electronAPI?: { platform?: string } };
+    return host.electronAPI?.platform === 'linux' ? '1px solid ' + color : undefined;
+}
+
 /**
  * The documents an outside-click or Escape listener has to cover: the one
  * holding the overlay, plus the main document when the overlay is in a torn-off
@@ -37,7 +43,9 @@ export function listenForDismiss(element: Element | null | undefined, handlers: 
     const docs = dismissDocuments(element);
     const entries = Object.entries(handlers);
     const each = (method: 'addEventListener' | 'removeEventListener') => {
-        for (const doc of docs) for (const [type, fn] of entries) doc[method](type, fn);
+        // Tauri consumes title-bar presses at document bubble time. Observe
+        // presses in capture, leaving Escape to focused controls first.
+        for (const doc of docs) for (const [type, fn] of entries) doc[method](type, fn, type === 'mousedown');
     };
     each('addEventListener');
     return () => each('removeEventListener');

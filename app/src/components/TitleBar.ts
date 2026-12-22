@@ -67,6 +67,8 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, onMenuActi
   };
 
   return React.createElement('div', {
+    // Include the title and empty Quick Access space. Tauri skips buttons.
+    'data-tauri-drag-region': 'deep',
     style: {
       position: 'relative',
       display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(138px, 1fr)', alignItems: 'center',
@@ -74,6 +76,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, onMenuActi
       backgroundColor: c.bg,
       borderBottom: `1px solid ${c.border}`,
       WebkitAppRegion: 'drag',
+      WebkitUserSelect: 'none',
       userSelect: 'none'
     }
   },

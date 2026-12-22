@@ -14,6 +14,7 @@
 
 import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import { HelpButton } from '../ui/HelpButton.js';
+import { desktopWindowBorder } from '../ui/ownerWindow.js';
 import { TabIcon, WindowTitle } from './TabGroup.js';
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
@@ -146,6 +147,7 @@ export function FloatFrame({
         style: {
             display: 'flex', flexDirection: 'column',
             width: '100%', height: '100%', overflow: 'hidden',
+            border: desktopWindowBorder(c.border),
             backgroundColor: c.panel, color: c.text,
             fontFamily: 'system-ui, -apple-system, sans-serif',
         }

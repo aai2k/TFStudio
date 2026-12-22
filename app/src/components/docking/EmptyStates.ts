@@ -10,12 +10,6 @@ declare const React: typeof import('react');
 type Words = { docking?: { dropHere?: string; empty?: { hint?: string; createProject?: string } } };
 const { createElement: h } = React;
 
-// ── Empty state ───────────────────────────────────────────────────────────────
-// Shown at startup (no design opened) and whenever every window is closed. A
-// single primary action — create a new project — which the renderer wires to
-// "create + open a design + arrange the default layout". The user's other path
-// is simply to pick an existing design in the Explorer.
-
 // The drop target for an empty workspace. There is no pane to aim at and only
 // one place the window can go, so the whole area is the target rather than the
 // five-way compass a populated pane offers.
@@ -63,6 +57,7 @@ export function EmptyDropTarget({ c, t, lit }: { c: Palette; t?: Words | null; l
       (t && t.docking && t.docking.dropHere) || 'Drop to dock'));
 }
 
+// Invite the user to start a design only when there is no active design.
 export function EmptyWorkspace({ c, t, onCreateProject }: { c: Palette; t?: Words | null; onCreateProject?: (() => void) | null }) {
   const e = (t && t.docking && t.docking.empty) || {};
   const [hov, setHov] = React.useState(false);

@@ -3,6 +3,7 @@ import './ribbonLayout.css';
 import APP_ICON from '../constants/icon.js';
 import { toolIcon } from './ribbonIcons.js';
 import { useUpdate } from './ui/UpdateContext.js';
+import { listenForDismiss } from './ui/ownerWindow.js';
 import { settingsCategoryIds } from './dialogs/settings/categories.js';
 import { environmentGroup, useRibbonEnvironment } from './ribbonEnvironments.js';
 import { isToolAvailable, useToolAvailability } from './toolAvailability.js';
@@ -265,14 +266,10 @@ export function MenuButton({ c, items, title, tourId, onAction, align = 'left', 
 
     useEffect(() => {
         if (!open) return;
-        const outside = (e: MouseEvent) => { if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) setOpen(false); };
-        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        document.addEventListener('mousedown', outside);
-        document.addEventListener('keydown', esc);
-        return () => {
-            document.removeEventListener('mousedown', outside);
-            document.removeEventListener('keydown', esc);
-        };
+        return listenForDismiss(wrapRef.current, {
+            mousedown: e => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); },
+            keydown: e => { if ((e as KeyboardEvent).key === 'Escape') setOpen(false); },
+        });
     }, [open]);
 
     const toggle = () => {
@@ -407,9 +404,9 @@ function RibbonSearch({ c, t, tabs, ribbonStyle, onPick }: { c: Colors; t: Local
 
     useEffect(() => {
         if (!open) return;
-        const outside = (e: MouseEvent) => { if (wrapRef.current && e.target instanceof Node && !wrapRef.current.contains(e.target)) setOpen(false); };
-        document.addEventListener('mousedown', outside);
-        return () => document.removeEventListener('mousedown', outside);
+        return listenForDismiss(wrapRef.current, {
+            mousedown: e => { if (!wrapRef.current?.contains(e.target as Node)) setOpen(false); },
+        });
     }, [open]);
 
     const choose = (hit: SearchHit | undefined) => {
@@ -612,12 +609,13 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
         // beyond the 32px title bar.
         h('div', {
             className: 'tf-ribbon-tabs',
+            'data-tauri-drag-region': 'true',
             style: {
                 display: 'flex', alignItems: 'stretch',
                 height: 30, minHeight: 30,
                 backgroundColor: c.bg,
                 borderBottom: `1px solid ${c.border}`,
-                padding: '0 6px', gap: 2, userSelect: 'none',
+                padding: '0 6px', gap: 2, userSelect: 'none', WebkitUserSelect: 'none',
                 WebkitAppRegion: 'drag'
             }
         },
@@ -632,7 +630,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                 h('span', { style: { fontSize: 15, opacity: 0.9, lineHeight: 1 } }, '▾')
             ),
 
-            h('div', { style: { width: 1, backgroundColor: c.border, margin: '6px 4px' } }),
+            h('div', { 'data-tauri-drag-region': 'true', style: { width: 1, backgroundColor: c.border, margin: '6px 4px' } }),
 
             tabs.map(x => h(TabBtn, {
                 key: x.key,
@@ -644,7 +642,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                 onDoubleClick: () => { if (!wasCollapsed.current && x.key === activeTab) setCollapsed(true); },
             })),
 
-            h('div', { style: { flex: 1, minWidth: 8 } }),
+            h('div', { 'data-tauri-drag-region': 'true', style: { flex: 1, minWidth: 8 } }),
 
             h(RibbonSearch, {
                 c, t, tabs, ribbonStyle,
