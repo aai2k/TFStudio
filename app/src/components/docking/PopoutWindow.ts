@@ -21,7 +21,11 @@ import { useNativeContextMenu } from '../ui/nativeContextMenu.js';
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
-type ChildWindow = Window & { electronAPI?: { windowControl?: (action: 'close' | 'hide') => void; windowReady?: () => void } };
+type ChildWindow = Window & { electronAPI?: {
+    windowControl?: (action: 'close' | 'hide') => void;
+    windowReady?: () => void;
+    onNativeClose?: (callback: () => void) => () => void;
+} };
 const { createElement: h, useState, useEffect, useRef } = React;
 
 // Over the window while the live link holds the app: it takes every press,
@@ -117,7 +121,7 @@ function mountPortal(win: ChildWindow, controlled: boolean, mount: (node: HTMLDi
 
 function revealWindow(container: HTMLDivElement | null, visible?: boolean) {
     const win = container?.ownerDocument.defaultView as ChildWindow | null | undefined;
-    if (!win?.electronAPI?.windowReady) return;
+    if (win?.closed || !win?.electronAPI?.windowReady) return;
     // Controlled tools size themselves during layout, before this parent effect.
     if (visible !== undefined) {
         if (visible) win.electronAPI.windowReady();
@@ -135,14 +139,22 @@ function revealWindow(container: HTMLDivElement | null, visible?: boolean) {
 function linkWindowLifetime(win: ChildWindow, onClose?: () => void) {
     // The user closing the OS window closes the tool, and closing the main
     // window has to take its floats with it or they outlive the app.
-    const closed = () => onClose?.();
+    let notified = false;
+    const closed = () => {
+        if (notified) return;
+        notified = true;
+        onClose?.();
+    };
+    const stop = win.electronAPI?.onNativeClose?.(closed);
     win.addEventListener('beforeunload', closed);
     const closeOnExit = () => { try { win.close(); } catch (_) {} };
     window.addEventListener('beforeunload', closeOnExit);
 
     return () => {
-        win.removeEventListener('beforeunload', closed);
+        stop?.();
         window.removeEventListener('beforeunload', closeOnExit);
+        if (win.closed) return;
+        win.removeEventListener('beforeunload', closed);
         // Closing the page does not end the OS window in every host: here it is a window of the
         // desktop that outlives its page as a blank frame, so the host is asked to close it too.
         try { win.electronAPI?.windowControl?.('close'); } catch (_) {}

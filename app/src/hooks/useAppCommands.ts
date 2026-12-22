@@ -14,7 +14,10 @@ import type { useWelcomeAndTutorials } from './useWelcomeAndTutorials.js';
 declare const React: typeof import('react');
 type Workspace = { applyPreset: (name: string) => void; saveLayout: () => void; restoreLayout: () => void; openTool: (id: string) => void };
 type Host = Window & { electronAPI?: { openHelp?: (request: { anchor: string; locale: string }) => void } };
-const { useEffect, useRef } = React;
+const { useCallback, useEffect, useRef } = React;
+
+// Owned panels share the React tree, but their keystrokes never reach the main document.
+export const AppShortcut = React.createContext<((event: KeyboardEvent) => void) | null>(null);
 
 function openDocs(locale: string) {
     (window as Host).electronAPI?.openHelp?.({ anchor: 'index', locale });
@@ -92,16 +95,16 @@ export function useAppCommands({ store, project, workspace, dialogs, welcome, lo
     const shortcutsRef = useRef(shortcuts);
     shortcutsRef.current = shortcuts;
 
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            const action = appShortcutFor(e);
-            if (!action) return;
-            e.preventDefault();
-            shortcutsRef.current[action]?.();
-        };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
+    const onShortcut = useCallback((event: KeyboardEvent) => {
+        const action = appShortcutFor(event);
+        if (!action) return;
+        event.preventDefault();
+        shortcutsRef.current[action]?.();
     }, []);
+    useEffect(() => {
+        document.addEventListener('keydown', onShortcut);
+        return () => document.removeEventListener('keydown', onShortcut);
+    }, [onShortcut]);
 
-    return { handleMenuAction, handleToolAction };
+    return { handleMenuAction, handleToolAction, onShortcut };
 }

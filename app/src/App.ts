@@ -25,7 +25,7 @@ import { useWorkspaceLayout } from './hooks/useWorkspaceLayout.js';
 import { useProjectTree } from './hooks/useProjectTree.js';
 import { useWelcomeAndTutorials } from './hooks/useWelcomeAndTutorials.js';
 import { useAppDialogs } from './hooks/useAppDialogs.js';
-import { useAppCommands } from './hooks/useAppCommands.js';
+import { AppShortcut, useAppCommands } from './hooks/useAppCommands.js';
 import { useNativeContextMenu } from './components/ui/nativeContextMenu.js';
 import { LiveBridgeHost, startInteractive } from './components/live/LiveBridgeHost.js';
 import type { InputDialog } from './components/dialogs/InputDialog.js';
@@ -70,7 +70,7 @@ export const App = () => {
         locale, t,
     });
     const dialogs = useAppDialogs();
-    const { handleMenuAction, handleToolAction } = useAppCommands({
+    const { handleMenuAction, handleToolAction, onShortcut } = useAppCommands({
         store, project, workspace, dialogs, welcome, locale, gamesUnlocked,
         onInteractive: () => void startInteractive(liveReady, t, setMessageNotification),
     });
@@ -191,7 +191,7 @@ export const App = () => {
                         workspace.openTool('design-editor', { focusExisting: true });
                     }
                 }),
-                h(DockingLayout, {
+                h(AppShortcut.Provider, { value: onShortcut }, h(DockingLayout, {
                     c, theme, t, locale,
                     toolRequests:       workspace.toolRequests,
                     layoutRequest:      workspace.layoutRequest,
@@ -200,7 +200,7 @@ export const App = () => {
                     onCreateDesign:     project.createDesignFromWindow as unknown as Parameters<typeof DockingLayout>[0]['onCreateDesign'],
                     setInputDialog: setInputDialog as unknown as Parameters<typeof DockingLayout>[0]['setInputDialog'],
                     ribbonStyle
-                })
+                }))
             ),
             h(SpectralMonitor, { c, t }),
             h(LiveBridgeHost, { c, t, store, project, notify: setMessageNotification, onReady: setLiveReady, available: liveAvailable }),

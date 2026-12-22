@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useDismiss } from './PickerDropdown.js';
 import { ownerWindow } from './ownerWindow.js';
@@ -128,14 +128,15 @@ export function ExportMenu({
  * Clipboard and file writes for a CSV the caller builds on demand, with the
  * short-lived "copied" / "saved" acknowledgements the menu shows.
  */
-export function useCsvExport(buildCsv: () => string | null | undefined, fileName: () => string) {
+export function useCsvExport(buildCsv: () => string | null | undefined, fileName: () => string, source?: RefObject<HTMLElement | null>) {
     const [copied, setCopied] = useState(false);
     const [saved, setSaved] = useState(false);
     const copyCSV = async () => {
         const csv = buildCsv();
-        if (!csv || !navigator.clipboard) return;
+        const clipboard = ownerWindow(source?.current).navigator.clipboard;
+        if (!csv || !clipboard) return;
         try {
-            await navigator.clipboard.writeText(csv);
+            await clipboard.writeText(csv);
         } catch {
             return;
         }

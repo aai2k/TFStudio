@@ -12,7 +12,7 @@
 //! the windows were opened.
 
 use serde_json::json;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
@@ -36,7 +36,8 @@ const MIN_HEIGHT: f64 = 240.0;
 #[cfg(target_os = "linux")]
 pub fn native_window_drag() -> bool {
     use gtk::prelude::ObjectExt;
-    gtk::gdk::Display::default().is_some_and(|display| display.type_().name() == "GdkWaylandDisplay")
+    gtk::gdk::Display::default()
+        .is_some_and(|display| display.type_().name() == "GdkWaylandDisplay")
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -61,11 +62,12 @@ pub fn configure_owner(window: &tauri::WebviewWindow) {
     }
 }
 
-/// The torn-off windows opened and not yet claimed by the renderer.
+/// Unclaimed tear-offs and the plot window that owns each Measure panel.
 #[derive(Default)]
 pub struct FloatWindows {
     next: AtomicU32,
     unclaimed: Mutex<VecDeque<String>>,
+    measure_owners: Mutex<HashMap<String, String>>,
 }
 
 impl FloatWindows {

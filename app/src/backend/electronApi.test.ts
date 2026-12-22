@@ -264,6 +264,28 @@ describe("the electronAPI bridge", () => {
     expect(electronApi.openMeasureWindow(owner, "")).toBeNull();
   });
 
+  it("reports display and close events only to the matching Measure panel", async () => {
+    // Each app instance subscribes to the native stream only once.
+    vi.resetModules();
+    const { electronApi: instance } = await import("./electronApi");
+    const open = vi.fn((_url: string) => ({}));
+    const { electronAPI } = instance.openMeasureWindow({ open } as unknown as Window, "")!;
+    const label = open.mock.calls[0]![0].split("#")[1];
+    const close = vi.fn(), height = vi.fn();
+    const stopClose = electronAPI.onNativeClose(close);
+    const stopHeight = electronAPI.onWorkHeight(height);
+    const notify = listen.mock.calls.find(([name]) => name === "float-window")![1];
+    notify({ payload: { label: "float-0", closed: true } });
+    notify({ payload: { label, availableHeight: 720 } });
+    expect(height).toHaveBeenCalledWith(720);
+    expect(close).not.toHaveBeenCalled();
+    notify({ payload: { label, closed: true } });
+    stopClose();
+    stopHeight();
+    notify({ payload: { label, closed: true } });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it("shows, moves and hides the drag preview window", () => {
     electronApi.dragGhost!.show({ x: 1, y: 2, title: "T" });
     electronApi.dragGhost!.move({ x: 30, y: 40 });

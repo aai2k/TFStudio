@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { AppShortcut } from '../../../../hooks/useAppCommands.js';
+import { appShortcutFor } from '../../../../utils/misc/appShortcuts.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { BandWindow } from './BandWindow.js';
 
@@ -9,16 +11,21 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function panel(visible = true, open = true) {
+function panel(visible = true, open = true, close = vi.fn()) {
     return <WindowVisibilityProvider visible={visible}>
         <BandWindow open={open} title="Measure" settingsLabel="Fields" closeLabel="Close" settings={false}
-            close={vi.fn()} toggleSettings={vi.fn()}>Readings</BandWindow>
+            close={close} toggleSettings={vi.fn()}>Readings<input /></BandWindow>
     </WindowVisibilityProvider>;
 }
 
 function nativeWindow(platform = 'linux', nativeWindowDrag = false) {
     const frame = document.body.appendChild(document.createElement('iframe'));
-    const api = { windowReady: vi.fn(), windowControl: vi.fn(), startWindowDrag: vi.fn(), fitMeasure: vi.fn() };
+    const stopClose = vi.fn(), stopHeight = vi.fn();
+    const api = {
+        windowReady: vi.fn(), windowControl: vi.fn(), startWindowDrag: vi.fn(), fitMeasure: vi.fn(),
+        onNativeClose: vi.fn((_close: () => void) => stopClose),
+        onWorkHeight: vi.fn((_resize: (height: number) => void) => stopHeight),
+    };
     let fit!: () => void;
     const disconnect = vi.fn();
     const child = Object.assign(frame.contentWindow!, {
@@ -31,7 +38,7 @@ function nativeWindow(platform = 'linux', nativeWindowDrag = false) {
     });
     const openMeasureWindow = vi.fn(() => child);
     vi.stubGlobal('electronAPI', { openMeasureWindow, platform, nativeWindowDrag });
-    return { child, api, openMeasureWindow, fit: () => fit(), disconnect };
+    return { child, api, openMeasureWindow, fit: () => fit(), disconnect, stopClose, stopHeight };
 }
 
 it('keeps the same desktop readout across tab changes and closes it with its plot', () => {
@@ -70,6 +77,8 @@ it('prepares WebView2 while idle, sizes before showing and reuses the dragged wi
     expect(api.fitMeasure).not.toHaveBeenCalled();
     const proto = Object.getPrototypeOf(child.document.createElement('section'));
     Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 275 });
+    vi.stubGlobal('screenX', -2560);
+    vi.stubGlobal('screenY', 112);
     vi.spyOn(view.container, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 30, 700, 500));
     view.rerender(panel());
     expect(api.fitMeasure).toHaveBeenCalledWith(258, 275, { x: 446, y: 68 });
@@ -84,6 +93,43 @@ it('prepares WebView2 while idle, sizes before showing and reuses the dragged wi
     expect(openMeasureWindow).toHaveBeenCalledOnce();
     view.rerender(panel(false, false));
     expect(api.windowControl).toHaveBeenLastCalledWith('close');
+});
+
+it('forgets a panel destroyed by the desktop and can reopen it', () => {
+    const { api, child, openMeasureWindow, stopClose, stopHeight } = nativeWindow();
+    const close = vi.fn();
+    const view = render(panel(true, true, close));
+    act(() => {
+        api.onNativeClose.mock.calls[0]![0]();
+        fireEvent(child, new Event('beforeunload'));
+        view.rerender(panel(true, false, close));
+    });
+    expect(close).toHaveBeenCalledOnce();
+    expect(stopClose).toHaveBeenCalledOnce();
+    expect(stopHeight).toHaveBeenCalledOnce();
+    view.rerender(panel(true, true, close));
+    expect(openMeasureWindow).toHaveBeenCalledTimes(2);
+});
+
+it('limits expanded results on a shorter display without a viewport resize', () => {
+    const { api, child } = nativeWindow();
+    render(panel());
+    const readout = child.document.querySelector<HTMLElement>('.oe-band-window')!;
+    api.onWorkHeight.mock.calls[0]![0](720);
+    expect(readout.style.maxHeight).toBe('708px');
+    api.onWorkHeight.mock.calls[0]![0](1050);
+    expect(readout.style.maxHeight).toBe('1038px');
+});
+
+it('keeps Save available in the child document and leaves text undo to the field', () => {
+    const { child } = nativeWindow();
+    const shortcut = vi.fn(appShortcutFor);
+    render(<AppShortcut.Provider value={shortcut}>{panel()}</AppShortcut.Provider>);
+    const input = child.document.querySelector('input')!;
+    fireEvent.keyDown(input, { key: 's', ctrlKey: true });
+    fireEvent.keyDown(input, { key: 's', metaKey: true });
+    fireEvent.keyDown(input, { key: 'z', ctrlKey: true });
+    expect(shortcut.mock.results.map(call => call.value)).toEqual(['save', 'save', null]);
 });
 
 it('keeps the window hidden until the stylesheet for the first layout has loaded', async () => {
@@ -119,11 +165,14 @@ it('waits for the click on WebKit and leaves placement to the Wayland compositor
 it('keeps the readout usable outside the plot if desktop windows are unavailable', () => {
     vi.stubGlobal('electronAPI', { openMeasureWindow: () => null });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    const { container } = render(panel());
+    const { container, rerender } = render(panel());
     const readout = container.querySelector<HTMLElement>('.oe-band-window')!;
     fireEvent.mouseDown(readout.querySelector('.oe-band-title span')!, { button: 0, clientX: 16, clientY: 48 });
     fireEvent.mouseMove(document, { buttons: 1, clientX: 250, clientY: 200 });
     fireEvent.mouseUp(document);
     expect(readout.style.left).toBe('240px');
     expect(readout.style.top).toBe('190px');
+    rerender(panel(true, false));
+    rerender(panel());
+    expect(container.querySelector<HTMLElement>('.oe-band-window')!.style.left).toBe('240px');
 });

@@ -1,9 +1,10 @@
 import { GEAR } from '../chrome/popover.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
+import { AppShortcut } from '../../../../hooks/useAppCommands.js';
 import { PopoutWindow } from '../../../docking/PopoutWindow.js';
 import { useWindowVisible } from '../../windowVisibility.js';
 import type { electronApi } from '../../../../backend/electronApi.js';
-import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 
 import './bandWindow.css';
 
@@ -83,17 +84,13 @@ function useBandWindowPosition(open: boolean) {
     };
 }
 
-function screenPosition(plot: HTMLElement) {
-    const owner = plot.ownerDocument.defaultView!;
-    const { x, y } = initialPosition(plot);
-    return { x: owner.screenX + x, y: owner.screenY + y };
-}
-
 function fitToReadout(node: HTMLElement, initial?: Point) {
     const view = node.ownerDocument.defaultView as MeasureWindow;
-    const limit = () => { node.style.maxHeight = (view.screen.availHeight - gutter * 2) + 'px'; };
-    limit();
-    view.addEventListener('resize', limit);
+    const limit = (available: number) => { node.style.maxHeight = (available - gutter * 2) + 'px'; };
+    const screenLimit = () => limit(view.screen.availHeight);
+    screenLimit();
+    const stop = view.electronAPI.onWorkHeight(limit);
+    view.addEventListener('resize', screenLimit);
     // Only the child document sees layout changes when fields or settings are toggled.
     let height = 0;
     const fit = () => {
@@ -108,23 +105,28 @@ function fitToReadout(node: HTMLElement, initial?: Point) {
     node.focus({ preventScroll: true });
     return () => {
         observer.disconnect();
-        view.removeEventListener('resize', limit);
+        stop();
+        view.removeEventListener('resize', screenLimit);
     };
+}
+
+function useDesktopSize(panel: RefObject<HTMLElement | null>, active?: boolean, plot?: HTMLElement) {
+    const first = useRef(true);
+    useLayoutEffect(() => {
+        if (!active || !panel.current) return;
+        // The plot may have moved since the hidden window was created.
+        const point = first.current && plot ? initialPosition(plot) : undefined;
+        first.current = false;
+        return fitToReadout(panel.current, point);
+    }, [panel, active, plot]);
 }
 
 type PanelProps = Props & { desktop?: boolean; plot?: HTMLElement };
 
 function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, toggleSettings, close, children, open, desktop, plot }: PanelProps) {
     const { panel, position, grab } = useBandWindowPosition(!desktop && open);
-    const first = useRef(true);
-    useLayoutEffect(() => {
-        if (desktop && open && panel.current) {
-            // The plot may have moved since the hidden window was created.
-            const point = first.current && plot ? screenPosition(plot) : undefined;
-            first.current = false;
-            return fitToReadout(panel.current, point);
-        }
-    }, [desktop, open, plot]);
+    const onShortcut = React.useContext(AppShortcut);
+    useDesktopSize(panel, desktop && open, plot);
     if (!open) return null;
     function drag(event: ReactMouseEvent<HTMLElement>) {
         if (!desktop) grab(event);
@@ -134,15 +136,18 @@ function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, tog
             view.electronAPI.startWindowDrag();
         }
     }
-    function escape(event: KeyboardEvent<HTMLElement>) {
-        if (event.key !== 'Escape') return;
+    function keyDown(event: KeyboardEvent<HTMLElement>) {
+        if (event.key !== 'Escape') {
+            if (desktop && !event.defaultPrevented) onShortcut?.(event.nativeEvent);
+            return;
+        }
         event.stopPropagation();
         if (settings) toggleSettings();
         else close();
     }
     return h('section', {
         className: 'oe-band-window', ref: panel, role: 'dialog', 'aria-label': title,
-        tabIndex: -1, onKeyDown: escape,
+        tabIndex: -1, onKeyDown: keyDown,
         'data-desktop': desktop, style: { width, left: position?.x, top: position?.y },
     },
         h('header', { className: 'oe-band-title' },
@@ -173,7 +178,7 @@ export function BandWindow(props: Props) {
     const api = (window as Window & { electronAPI?: Partial<Bridge> }).electronAPI;
     const open = api?.openMeasureWindow;
     const host = useMeasureHost(props.open, visible, !!open && !blocked && api?.platform === 'win32');
-    if (!open || blocked) return props.open ? h(ReadoutPanel, props) : null;
+    if (!open || blocked) return h(ReadoutPanel, props);
     const plot = anchor?.parentElement;
     const owner = plot?.ownerDocument.defaultView;
     return h(React.Fragment, null, h('span', { ref: setAnchor, hidden: true }),

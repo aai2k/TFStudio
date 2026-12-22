@@ -41,6 +41,22 @@ function clipboard(writeText?: (text: string) => Promise<void>) {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: writeText ? { writeText } : undefined } }));
 }
 
+it('writes to the clipboard of the window containing the results', async () => {
+    const main = vi.fn(), child = vi.fn().mockResolvedValue(undefined);
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    try {
+        clipboard(main);
+        Object.defineProperty(frame.contentWindow!.navigator, 'clipboard', { value: { writeText: child } });
+        const source = { current: frame.contentDocument!.body };
+        const { result } = renderHook(() => useCsvExport(() => 'Peaks', () => '', source));
+        await act(() => result.current.copyCSV());
+        expect(child).toHaveBeenCalledWith('Peaks');
+        expect(main).not.toHaveBeenCalled();
+    } finally {
+        frame.remove();
+    }
+});
+
 it('confirms a CSV copy only after the clipboard write resolves', async () => {
     vi.useFakeTimers();
     let finish!: () => void;

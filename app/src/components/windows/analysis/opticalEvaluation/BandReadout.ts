@@ -32,9 +32,10 @@ function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
     const current = Math.min(page, Math.max(0, pages - 1));
     const label = (peak: boolean) => peak ? t.statusMonitors.peak : t.statusMonitors.notch;
     const header = [words.feature, t.spectralAxis[spectralUnit], words.value + ' (%)'];
+    const list = React.useRef<HTMLDetailsElement>(null);
     const copy = useCsvExport(() => [header, ...rows.map(row =>
-        [label(row.peak), fromNm(row.nm, spectralUnit), row.value * 100])].map(row => row.join('\t')).join('\n'), () => '');
-    return h('details', { className: 'oe-band-extrema' },
+        [label(row.peak), fromNm(row.nm, spectralUnit), row.value * 100])].map(row => row.join('\t')).join('\n'), () => '', list);
+    return h('details', { className: 'oe-band-extrema', ref: list },
         h('summary', { title: words.extremaTip }, words.extrema + ' (' + rows.length + ')'),
         !rows.length ? words.noExtrema : h(React.Fragment, null,
             h('div', { className: 'oe-band-extrema-actions' },
