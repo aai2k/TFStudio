@@ -7,7 +7,7 @@ import type en from '../../../../constants/locales/en.js';
 type View = { number: number; design: SavedDesign };
 type Words = typeof en.opticalEval;
 type Source = { design: SavedDesign; lambda: number[]; ys: number[] } | { samples: { x: number[]; y: number[] } };
-export type BandCurve = { id: string; label: string; key: string; aoi: number } & Source;
+export type BandCurve = { id: string; label: string; compact?: string; key: string; aoi: number } & Source;
 
 /** Measure always names the angle, including when a single angle is plotted. */
 export function calculatedBandCurves(data: Parameters<typeof buildTableColumns>[0], views: View[],
@@ -32,7 +32,8 @@ export function measuredBandCurves(overlays: Parameters<typeof sampledSpectra>[0
         const { id, key, aoi, samples } = trace;
         if (samples.x[0]! > limits[1] || samples.x.at(-1)! < limits[0]) continue;
         const label = traceLabel(trace, oe.curveLabels, oe.measurement.measuredCurve);
-        curves.push({ id, key, aoi, label, samples });
+        const compact = traceLabel(trace, oe.curveLabels, (channel, name) => channel + ' · ' + name);
+        curves.push({ id, key, aoi, label, compact, samples });
     }
     return curves;
 }

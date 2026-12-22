@@ -148,7 +148,8 @@ export function BandReadout({ c, curves, band, limits, open, ready, spectralUnit
             h('select', { id: curveId, className: 'oe-band-curve', disabled: !selected,
                 value: selected?.id ?? '', title: selected?.label,
                 onChange: (event: ChangeEvent<HTMLSelectElement>) => { setChosen(event.currentTarget.value); select({ level: levels[0]! }); },
-            }, ...curves.map(item => h('option', { key: item.id, value: item.id }, item.label)))),
+            }, h('button', { type: 'button', tabIndex: -1, 'aria-hidden': true }, selected?.compact ?? selected?.label),
+            ...curves.map(item => h('option', { key: item.id, value: item.id }, item.label)))),
         h(CrossingControls, { words, labels: t.statusMonitors, notch, setNotch, absolute, setAbsolute }),
         status && h('div', { role: 'status', className: 'oe-band-muted' }, status),
         settings ? h(BandFields, {

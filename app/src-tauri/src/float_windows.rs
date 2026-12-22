@@ -21,6 +21,8 @@ use tauri::{
     Wry,
 };
 
+pub mod measure;
+
 /// The label of the main window.
 pub const MAIN_LABEL: &str = "main";
 /// What every torn-off window's label starts with.
@@ -75,14 +77,13 @@ fn is_float(label: &str) -> bool {
 }
 
 /// Opens a torn-off window for a `window.open` of the main window, at the size and place the
-/// features string asks for. Anything but a blank page is refused: the app never opens other
-/// documents in a window of its own.
+/// features string asks for. Measure uses a fragment on a blank page to identify its window.
 pub fn on_new_window(
     app: AppHandle,
 ) -> impl Fn(Url, NewWindowFeatures) -> NewWindowResponse<Wry> + Send + 'static {
     move |url, features| {
         if !matches!(url.as_str(), "about:blank" | "") {
-            return NewWindowResponse::Deny;
+            return measure::open(&app, MAIN_LABEL, &url, features);
         }
         let floats = app.state::<FloatWindows>();
         let label = floats.reserve();
@@ -97,6 +98,10 @@ pub fn on_new_window(
         .visible(false)
         .decorations(false)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
+        .on_new_window({
+            let (app, owner) = (app.clone(), label.clone());
+            move |url, features| measure::open(&app, &owner, &url, features)
+        })
         .title("TFStudio")
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
@@ -171,6 +176,7 @@ pub fn host_float_control(app: AppHandle, label: String, action: String) -> Resu
     };
     match action.as_str() {
         "show" => window.show().and_then(|()| window.set_focus()),
+        "hide" => window.hide(),
         "drag" => window.start_dragging(),
         "minimize" => window.minimize(),
         "maximize" => match window.is_maximized() {

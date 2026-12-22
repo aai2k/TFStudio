@@ -21,7 +21,7 @@ import { useNativeContextMenu } from '../ui/nativeContextMenu.js';
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
-type ChildWindow = Window & { electronAPI?: { windowControl?: (action: string) => void; windowReady?: () => void } };
+type ChildWindow = Window & { electronAPI?: { windowControl?: (action: 'close' | 'hide') => void; windowReady?: () => void } };
 const { createElement: h, useState, useEffect, useRef } = React;
 
 // Over the window while the live link holds the app: it takes every press,
@@ -96,9 +96,13 @@ export function toClientPoint(win: Window, screenX: number, screenY: number) {
     return { x, y };
 }
 
-function revealAfterPaint(container: HTMLDivElement | null) {
+function revealAfterPaint(container: HTMLDivElement | null, visible: boolean) {
     const win = container?.ownerDocument.defaultView as ChildWindow | null | undefined;
     if (!win?.electronAPI?.windowReady) return;
+    if (!visible) {
+        win.electronAPI.windowControl?.('hide');
+        return;
+    }
 
     // The opener's frame callbacks run even while the native popout is hidden.
     let frame = requestAnimationFrame(() => {
@@ -133,7 +137,14 @@ function usePopoutInput(container: HTMLDivElement | null) {
     return { view, shortcuts };
 }
 
-export function PopoutWindow({ id, title, bounds, background, onClose, onWindowReady, children }: { id: string; title: string; bounds?: { width?: number; height?: number; left?: number; top?: number } | null; background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => void; children?: ReactNode | ((win: ChildWindow | null) => ReactNode) }) {
+type Props = {
+    id: string; title: string; bounds?: { width?: number; height?: number; left?: number; top?: number } | null;
+    background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => void;
+    openWindow?: (features: string) => ChildWindow | null; onBlocked?: () => void; visible?: boolean;
+    children?: ReactNode | ((win: ChildWindow | null) => ReactNode);
+};
+
+export function PopoutWindow({ id, title, bounds, background, onClose, onWindowReady, openWindow, onBlocked, visible = true, children }: Props) {
     const [container, setContainer] = useState<HTMLDivElement | null>(null);
     const winRef = useRef<ChildWindow | null>(null);
     const held = useAppHeld();
@@ -148,8 +159,8 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
             `top=${Math.round(b.top ?? 120)}`,
         ].join(',');
 
-        const win = window.open('', `tfstudio-float-${id}`, features) as ChildWindow | null;
-        if (!win) { onClose?.(); return; }
+        const win: ChildWindow | null = openWindow ? openWindow(features) : window.open('', `tfstudio-float-${id}`, features);
+        if (!win) { (onBlocked ?? onClose)?.(); return; }
         winRef.current = win;
 
         const doc = win.document;
@@ -190,7 +201,7 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         if (winRef.current) winRef.current.document.body.style.background = background || '#1e1e1e';
     }, [background]);
 
-    useEffect(() => revealAfterPaint(container), [container]);
+    useEffect(() => revealAfterPaint(container, visible), [container, visible]);
 
     if (!container || !view) return null;
     // `children` may be a function so the frame can reach the window it is

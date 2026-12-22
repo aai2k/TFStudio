@@ -208,6 +208,7 @@ pub fn run() {
             float_windows::host_float_claim,
             float_windows::host_float_control,
             float_windows::host_float_move,
+            float_windows::measure::host_measure_size,
             drag_ghost::host_drag_ghost_show,
             drag_ghost::host_drag_ghost_move,
             drag_ghost::host_drag_ghost_hide,

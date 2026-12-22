@@ -163,6 +163,8 @@ it('measures a checked, trimmed spectrum on its own grid and drops it when hidde
     expect(sample.text).toContain('T (p)');
     expect(sample.text).toContain('8°');
     fireEvent.change(curve, { target: { value: sample.value } });
+    expect(curve.title).toBe(sample.text);
+    expect(curve.querySelector('button')!.textContent).toContain('Lot 2');
     const request = answers.at(-1)!;
     expect(request.operation).toBe('bandMeasurements');
     expect(request.payload).toMatchObject({ samples: { x: [500, 555, 600], y: [0, 0.8, 0] } });

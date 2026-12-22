@@ -19,6 +19,7 @@ type UpdateAnswer = { ok: true; current: string; tag: string; notes: string; url
   | { ok: false; current: string; reason: string };
 
 type WindowAction = "minimize" | "maximize" | "close";
+let nextMeasure = 0;
 
 const windowControl = async (action: WindowAction): Promise<void> => {
   const window = getCurrentWindow();
@@ -77,7 +78,7 @@ const floatBridge = (label: Promise<string | null>) => {
   return {
     windowReady: (): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action: "show" })),
-    windowControl: (action: WindowAction): void =>
+    windowControl: (action: WindowAction | "hide"): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action })),
     startWindowDrag: (): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action: "drag" }).catch(console.error)),
@@ -139,6 +140,17 @@ export const electronApi = {
   platform: hostPlatform(),
   /** This host can give a tool a top-level window of its own, so a tab may be torn out of the layout. */
   nativeWindows: true,
+  /** Open from the document containing the plot so a torn-off plot owns its own readout. */
+  openMeasureWindow(owner: Window, features: string) {
+    const label = `float-measure-${++nextMeasure}`;
+    const child = owner.open(`about:blank#${label}`, "_blank", features);
+    const api = {
+      ...floatBridge(Promise.resolve(label)),
+      fitMeasure: (width: number, height: number) =>
+        void invoke("host_measure_size", { label, width, height }).catch(console.error),
+    };
+    return child && Object.assign(child, { electronAPI: api });
+  },
   /** GTK has opened a Wayland display, where the compositor owns window placement. */
   get nativeWindowDrag(): boolean {
     return (window as Window & { __TFSTUDIO_NATIVE_WINDOW_DRAG__?: boolean }).__TFSTUDIO_NATIVE_WINDOW_DRAG__ === true;

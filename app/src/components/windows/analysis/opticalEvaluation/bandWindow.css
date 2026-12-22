@@ -1,8 +1,8 @@
 .oe-band-window {
-    position: absolute;
-    z-index: 8;
+    position: fixed;
+    z-index: 40;
     box-sizing: border-box;
-    width: min(258px, calc(100% - 12px));
+    max-width: calc(100% - 12px);
     max-height: calc(100% - 12px);
     display: flex;
     flex-direction: column;
@@ -15,6 +15,15 @@
     line-height: 1.35;
     font-variant-numeric: tabular-nums;
     outline: none;
+}
+
+.oe-band-window[data-desktop=true] {
+    position: relative;
+    flex: none;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .oe-band-title {
@@ -102,14 +111,36 @@
 .oe-band-row input[aria-invalid=true] { border-color: var(--tf-error); }
 .oe-band-error { color: var(--tf-error); margin: 3px 0; }
 .oe-band-body:has(.oe-band-bound[aria-invalid=true]) .oe-band-values { display: none; }
-.oe-band-window:has(.oe-band-curve option[value^="measured"]:checked) {
-    width: max-content;
-    min-width: min(258px, calc(100% - 12px));
-    max-width: min(420px, calc(100% - 12px));
-}
 .oe-band-crossings select:first-child { flex: 0 0 70px; text-transform: capitalize; }
 .oe-band-crossings select:last-child { flex: 1; }
-.oe-band-curve { flex: 1 1 auto; text-overflow: ellipsis; }
+.oe-band-curve { flex: 1 1 0; width: 0; text-overflow: ellipsis; }
+.oe-band-curve > button { display: none; }
+@supports (appearance: base-select) {
+    .oe-band-curve > button {
+        display: block;
+        min-width: 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: start;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .oe-band-curve::picker(select) {
+        box-sizing: border-box;
+        max-width: calc(100vw - 12px);
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+    .oe-band-window[data-desktop=true] .oe-band-curve::picker(select) {
+        width: calc(100vw - 12px);
+        position-area: block-end span-inline-start;
+    }
+    .oe-band-curve option { white-space: normal; overflow-wrap: anywhere; }
+}
 .oe-band-muted { color: var(--tf-textdim); }
 
 .oe-band-bound {

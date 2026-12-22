@@ -244,6 +244,26 @@ describe("the electronAPI bridge", () => {
     expect(heard).toHaveBeenCalledOnce();
   });
 
+  it("opens each Measure panel from its own plot without claiming the next torn-off window", async () => {
+    const open = vi.fn().mockReturnValueOnce({}).mockReturnValueOnce({}).mockReturnValue(null);
+    const owner = { open } as unknown as Window;
+    const first = electronApi.openMeasureWindow(owner, "width=258")!;
+    const second = electronApi.openMeasureWindow(owner, "width=258")!;
+    const [one, two] = open.mock.calls.map(([url]) => url.split("#")[1]);
+    expect(open).toHaveBeenCalledWith(expect.stringMatching(/^about:blank#float-measure-\d+$/), "_blank", "width=258");
+    expect(one).not.toEqual(two);
+    first.electronAPI.fitMeasure(258, 220);
+    first.electronAPI.startWindowDrag();
+    second.electronAPI.windowControl("hide");
+    await Promise.resolve();
+    expect(invoke.mock.calls).toEqual([
+      ["host_measure_size", { label: one, width: 258, height: 220 }],
+      ["host_float_control", { label: one, action: "drag" }],
+      ["host_float_control", { label: two, action: "hide" }],
+    ]);
+    expect(electronApi.openMeasureWindow(owner, "")).toBeNull();
+  });
+
   it("shows, moves and hides the drag preview window", () => {
     electronApi.dragGhost!.show({ x: 1, y: 2, title: "T" });
     electronApi.dragGhost!.move({ x: 30, y: 40 });
