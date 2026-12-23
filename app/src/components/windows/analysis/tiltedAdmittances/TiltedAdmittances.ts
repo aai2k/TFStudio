@@ -3,15 +3,14 @@ import type en from '../../../../constants/locales/en.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
 import { DesignContext } from '../../../../state/DesignContext.js';
 import { resolveDesignMaterial } from '../../../../utils/materials/designMaterials.js';
-import { uncoveredMaterialRegions } from '../../../../utils/materials/materialRange.js';
 import { useCatalogRevision } from '../../../../utils/materials/useCatalogRevision.js';
 import { useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
-import { materialCoverageBands } from '../../../ui/chartOptions.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { ChartSurface } from '../../optimization/synthesisShared/ChartSurface.js';
 import { useWindowSession } from '../../windowSession.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../chrome/layout.js';
+import { useMaterialBands } from '../chrome/materialBands.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import { tiltedChart } from './chart.js';
 import { requestForMaterials, resultColumns, resultRows, type Response } from './model.js';
@@ -23,6 +22,17 @@ const { createElement: h, useContext, useMemo } = React;
 
 function selectedMaterials(design: Parameters<typeof resolveDesignMaterial>[0], incidentMedium: string, ids: string[]) {
     return [...new Set([incidentMedium, ...ids])].map(id => ({ id, ...resolveDesignMaterial(design, id) }));
+}
+
+// While a new calculation is pending, the title and bands belong to the curves still on screen.
+function usePlotLabels(plotted: ReturnType<typeof requestForMaterials> | null | undefined, t: typeof en, showBands: boolean) {
+    const materials = useMemo(() => plotted
+        ? selectedMaterials(plotted.design, plotted.incidentMedium, plotted.materials) : [], [plotted]);
+    const bands = useMaterialBands(materials, plotted ? [plotted.from, plotted.to] : null, t, showBands);
+    if (!plotted) return null;
+    const medium = materials[0]!.material.name || plotted.incidentMedium;
+    const title = `${medium} · θ₀ = ${plotted.angle}° · ${t.tiltedAdmittances.normalizations[plotted.normalization]}`;
+    return { title, bands };
 }
 
 export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: unknown }) {
@@ -48,16 +58,7 @@ export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: 
     if (current && answer.error) message = answer.errorDetail || text.calculationFailed;
 
     const rangeNotice = useMaterialsRangeNotice(selected, start, end, t, ([start, end]) => patch({ start, end }));
-    const plotted = answer.payload;
-    const plotLabels = useMemo(() => {
-        if (!plotted) return null;
-        const materials = selectedMaterials(plotted.design, plotted.incidentMedium, plotted.materials);
-        const medium = materials[0]!.material.name || plotted.incidentMedium;
-        return {
-            title: `${medium} · θ₀ = ${plotted.angle}° · ${text.normalizations[plotted.normalization]}`,
-            bands: materialCoverageBands(uncoveredMaterialRegions(materials, [plotted.from, plotted.to]), t.materialRange.bandLabel),
-        };
-    }, [plotted, t]);
+    const plotLabels = usePlotLabels(answer.payload, t, state.showMaterialBands);
     const notices = [
         rangeNotice,
         result?.series.some(m => m.p.re.some((v, i) => v === null && m.s.re[i] !== null)) && { label: text.critical },

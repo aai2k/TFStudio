@@ -563,6 +563,7 @@ const locale: LocaleShape<typeof en> = {
         showChart: '打开图表面板',
         showWhole: '打开整体结果表',
         showTargets: '显示目标',
+        showMaterialBands: '显示“无数据”阴影区域',
         showRef: '显示参考线',
         showBaseline: '显示基线',
         showPsi: '显示 Ψ',

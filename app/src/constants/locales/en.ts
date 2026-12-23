@@ -564,6 +564,7 @@ export default {
         showChart:       'Chart panel open',
         showWhole:       'Whole-part table open',
         showTargets:     'Targets shown',
+        showMaterialBands: 'Show “no data” overlays',
         showRef:         'Reference line shown',
         showBaseline:    'Baseline shown',
         showPsi:         'Ψ shown',

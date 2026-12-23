@@ -21,9 +21,11 @@ import { computedMaterialIds, offsetMaterialModel, resolveDesignMaterial } from 
 import { materialTableExtentsNm } from './materialDispersion.js';
 
 export type RangeNm = [number, number];
+type CoveragePurpose = 'data' | 'warning';
 export type RangeOffender = { id: string; name: string; rangeNm: RangeNm; heldFlat: boolean };
 export type RangeCoverage = { offenders: RangeOffender[]; covered: RangeNm | null };
-export type RangeMaterial = { name?: string; lambdaMin?: number | string | null; lambdaMax?: number | string | null; rangeDeclared?: boolean; tabData?: unknown[]; getNK?: { nInterpolator?: unknown } };
+export type RangeMaterial = { name?: string; lambdaMin?: number | string | null; lambdaMax?: number | string | null;
+    rangeDeclared?: boolean; tabData?: unknown[]; getNK?: ((nm: number) => number[]) & { nInterpolator?: unknown } };
 type RangeLayer = { material?: string | null };
 export type RangeDesign = {
     materials?: Record<string, unknown> | null;
@@ -62,29 +64,20 @@ function indexHeldFlat(material: RangeMaterial) {
 }
 
 /**
- * Range of one material, over the wavelengths its optical constants can
- * actually be evaluated at.
- *
- * A stated range and the tables behind it can disagree, and the difference is
- * what a reader loses without notice: where a table stops short, the point
- * evaluators refuse that wavelength while the stated range says it is covered.
- * A table extent is itself a declaration, so it counts on its own — a k table
- * beside a formula stops the material dead whether or not the file it came from
- * stated a range.
- *
- * @param   {object} material
- * @returns {[number, number]|null} `[minNm, maxNm]`, or null when the material
- *          declares no range and one must not be invented for it.
+ * Intersect the stated range with the tables used for n and k. Fitting and
+ * data validation need both constants within their source ranges.
  */
-export function materialRangeNm(material: RangeMaterial | null | undefined): RangeNm | null {
+export function materialRangeNm(material: RangeMaterial | null | undefined, purpose: CoveragePurpose = 'data'): RangeNm | null {
     if (!material) return null;
     const model: RangeMaterial = offsetMaterialModel(material) || material;
 
     const bounds: RangeNm[] = [];
     const declared: RangeNm = [Number(model.lambdaMin) * UM_TO_NM, Number(model.lambdaMax) * UM_TO_NM];
-    const declares = model.rangeDeclared === true || hasTabulatedData(model);
-    if (declares && declared.every(Number.isFinite)) bounds.push(declared);
-    bounds.push(...materialTableExtentsNm(model) as RangeNm[]);
+    const tabulated = hasTabulatedData(model);
+    if ((model.rangeDeclared === true || tabulated) && declared.every(Number.isFinite)) bounds.push(declared);
+    const warning = purpose === 'warning' && !tabulated && bounds.length
+        ? { nRange: declared, getNK: material.getNK } : undefined;
+    bounds.push(...materialTableExtentsNm(model, warning));
     if (!bounds.length) return null;
 
     const min = Math.max(...bounds.map(bound => bound[0]));
@@ -151,6 +144,10 @@ export function designRangeCoverage(design: RangeDesign, evaluated: readonly num
     return materialsRangeCoverage(rangeMaterials(design, side), evaluated);
 }
 
+export function designWarningCoverage(design: RangeDesign, evaluated: readonly number[] | null, side?: string) {
+    return materialsRangeCoverage(rangeMaterials(design, side), evaluated, 'warning');
+}
+
 /**
  * The same check over an explicit set of materials, for a window that computes
  * with a stack other than the design's own. The Process Exporter reads the part
@@ -164,7 +161,7 @@ export function designRangeCoverage(design: RangeDesign, evaluated: readonly num
  *                         heldFlat: boolean}[],
  *             covered: [number, number]|null }}
  */
-export function materialsRangeCoverage(materials: RangeEntry[], evaluated: readonly number[] | null): RangeCoverage {
+export function materialsRangeCoverage(materials: RangeEntry[], evaluated: readonly number[] | null, purpose: CoveragePurpose = 'data'): RangeCoverage {
     const span = normalizedRange(evaluated);
     if (!span) return { offenders: [], covered: null };
 
@@ -177,7 +174,7 @@ export function materialsRangeCoverage(materials: RangeEntry[], evaluated: reado
         if (!id || seen.has(id)) continue;
         seen.add(id);
 
-        const rangeNm = materialRangeNm(material);
+        const rangeNm = materialRangeNm(material, purpose);
         if (!rangeNm) continue;
 
         low = Math.max(low, rangeNm[0]);
@@ -244,7 +241,7 @@ export function clampLambdaToCovered(covered: RangeNm | null, lambdaNm: number) 
  * Contiguous parts of an evaluated wavelength range that at least one material
  * does not cover, in a shape spectral plots can draw as bands.
  *
- * Follows the same rule as `designRangeCoverage`: only declared ranges count,
+ * Follows the same rule as `designWarningCoverage`: only declared ranges count,
  * so a band is never drawn from a reader's placeholder span. Parts contributed
  * by different materials are merged where they overlap or touch, one region per
  * contiguous span, carrying the names of every material short there.
@@ -254,7 +251,7 @@ export function clampLambdaToCovered(covered: RangeNm | null, lambdaNm: number) 
  * @returns {{ x0: number, x1: number, materials: string[] }[]} ascending, in nm
  */
 export function uncoveredRegions(design: RangeDesign, evaluated: readonly number[] | null): Region[] {
-    return regionsFromOffenders(designRangeCoverage(design, evaluated).offenders, evaluated);
+    return regionsFromOffenders(designWarningCoverage(design, evaluated).offenders, evaluated);
 }
 
 /**
@@ -268,7 +265,7 @@ export function uncoveredRegions(design: RangeDesign, evaluated: readonly number
  * @returns {{ x0: number, x1: number, materials: string[] }[]} ascending, in nm
  */
 export function uncoveredMaterialRegions(materials: RangeEntry[], evaluated: readonly number[] | null): Region[] {
-    return regionsFromOffenders(materialsRangeCoverage(materials, evaluated).offenders, evaluated);
+    return regionsFromOffenders(materialsRangeCoverage(materials, evaluated, 'warning').offenders, evaluated);
 }
 
 function regionsFromOffenders(offenders: RangeOffender[], evaluated: readonly number[] | null): Region[] {

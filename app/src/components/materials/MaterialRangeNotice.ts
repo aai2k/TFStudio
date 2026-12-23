@@ -8,14 +8,14 @@
  * user may well want to see; the banner says what part of it to distrust.
  */
 import {
-    clampLambdaToCovered, clampToCovered, designRangeCoverage, materialsRangeCoverage,
+    clampLambdaToCovered, clampToCovered, designWarningCoverage, materialsRangeCoverage,
 } from '../../utils/materials/materialRange.js';
 import { operandWavelengthSpan } from '../../utils/physics/optimizer.js';
 import type { RangeNm, RangeOffender, RangeCoverage } from '../../utils/materials/materialRange.js';
 import type en from '../../constants/locales/en.js';
 declare const React: typeof import('react');
 type Translation = typeof en;
-type Design = Parameters<typeof designRangeCoverage>[0];
+type Design = Parameters<typeof designWarningCoverage>[0];
 type Materials = Parameters<typeof materialsRangeCoverage>[0];
 type Colors = { textDim: string; warning?: string; error: string; text: string };
 type FixRange = (range: RangeNm) => void;
@@ -86,7 +86,7 @@ export function MaterialRangeBanner({ offenders, evaluated, c, t }: { offenders:
  */
 export function MaterialRangeWarning({ design, fromNm, toNm, c, t }: { design: Design; fromNm: number; toNm: number; c: Colors; t: Translation }) {
     const { offenders } = useMemo(
-        () => designRangeCoverage(design, [fromNm, toNm]),
+        () => designWarningCoverage(design, [fromNm, toNm]),
         [design, fromNm, toNm],
     );
     return h(MaterialRangeBanner, { offenders, evaluated: [fromNm, toNm], c, t });
@@ -111,7 +111,7 @@ function offenderDetail(offenders: RangeOffender[], t: Translation) {
  */
 export function useMaterialRangeNotice(design: Design, fromNm: number, toNm: number, t: Translation, onFix?: FixRange) {
     const coverage = useMemo(
-        () => designRangeCoverage(design, [fromNm, toNm]),
+        () => designWarningCoverage(design, [fromNm, toNm]),
         [design, fromNm, toNm],
     );
     return useCoverageNotice(coverage, fromNm, toNm, t, onFix);
@@ -125,7 +125,7 @@ export function useMaterialRangeNotice(design: Design, fromNm: number, toNm: num
  */
 export function useMaterialsRangeNotice(materials: Materials, fromNm: number, toNm: number, t: Translation, onFix?: FixRange) {
     const coverage = useMemo(
-        () => materialsRangeCoverage(materials, [fromNm, toNm]),
+        () => materialsRangeCoverage(materials, [fromNm, toNm], 'warning'),
         [materials, fromNm, toNm],
     );
     return useCoverageNotice(coverage, fromNm, toNm, t, onFix);
@@ -163,7 +163,7 @@ function useCoverageNotice({ offenders, covered }: RangeCoverage, fromNm: number
 export function useMeritRangeNotice(design: Design & { meritOperands?: Parameters<typeof operandWavelengthSpan>[0] }, t: Translation) {
     const operands = design?.meritOperands;
     const span = useMemo(() => operandWavelengthSpan(operands || []), [operands]);
-    const { offenders } = useMemo(() => designRangeCoverage(design, span), [design, span]);
+    const { offenders } = useMemo(() => designWarningCoverage(design, span), [design, span]);
     return useMemo(() => {
         if (!span || !offenders.length) return null;
         return {
@@ -185,9 +185,9 @@ export function useMeritRangeNotice(design: Design & { meritOperands?: Parameter
  * @returns {{ label: string, detail: string,
  *             action?: { label: string, onClick: () => void } } | null}
  */
-export function useMaterialLambdaNotice(design: Design, lambdaNm: number, t: Translation, onFix?: FixLambda, side?: Parameters<typeof designRangeCoverage>[2]) {
+export function useMaterialLambdaNotice(design: Design, lambdaNm: number, t: Translation, onFix?: FixLambda, side?: Parameters<typeof designWarningCoverage>[2]) {
     const coverage = useMemo(
-        () => designRangeCoverage(design, [lambdaNm, lambdaNm], side),
+        () => designWarningCoverage(design, [lambdaNm, lambdaNm], side),
         [design, lambdaNm, side],
     );
     return useLambdaNotice(coverage, lambdaNm, t, onFix);
@@ -201,7 +201,7 @@ export function useMaterialLambdaNotice(design: Design, lambdaNm: number, t: Tra
  */
 export function useMaterialsLambdaNotice(materials: Materials, lambdaNm: number, t: Translation, onFix?: FixLambda) {
     const coverage = useMemo(
-        () => materialsRangeCoverage(materials, [lambdaNm, lambdaNm]),
+        () => materialsRangeCoverage(materials, [lambdaNm, lambdaNm], 'warning'),
         [materials, lambdaNm],
     );
     return useLambdaNotice(coverage, lambdaNm, t, onFix);

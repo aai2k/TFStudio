@@ -564,6 +564,7 @@ const locale: LocaleShape<typeof en> = {
         showChart: 'Pannello del grafico aperto',
         showWhole: 'Tabella del pezzo intero aperta',
         showTargets: 'Target mostrati',
+        showMaterialBands: 'Mostra le aree «nessun dato»',
         showRef: 'Linea di riferimento mostrata',
         showBaseline: 'Riferimento mostrato',
         showPsi: 'Ψ mostrato',

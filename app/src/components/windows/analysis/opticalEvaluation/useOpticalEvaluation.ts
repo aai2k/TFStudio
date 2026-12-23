@@ -143,6 +143,7 @@ function useDisplayOptions(params: EvalParams, setParams: PatchParams, design: S
     return {
         showCurves, showTable, setShowTable: (value: SetStateAction<boolean>) => setField('showTable', value),
         showTargets, setShowTargets: (value: SetStateAction<boolean>) => setField('showTargets', value),
+        showMaterialBands: session.showMaterialBands, setShowMaterialBands: (value: boolean) => setField('showMaterialBands', value),
         yAuto, setYAuto: (value: SetStateAction<boolean>) => setField('yAuto', value),
         yMin, setYMin: (value: number | null) => setField('yMin', value as number),
         yMax, setYMax: (value: number | null) => setField('yMax', value as number),

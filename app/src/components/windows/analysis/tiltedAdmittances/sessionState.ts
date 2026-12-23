@@ -5,7 +5,7 @@ export type Session = {
     material: string; comparison: string; incidentMedium: string;
     start: number; end: number; step: number; angle: number;
     normalization: 'ordinary' | 'modified'; component: 're' | 'im';
-    compare: boolean; showTable: boolean;
+    compare: boolean; showMaterialBands: boolean; showTable: boolean;
 };
 
 export const tiltedAdmittancesSession = createWindowSession<Session>({

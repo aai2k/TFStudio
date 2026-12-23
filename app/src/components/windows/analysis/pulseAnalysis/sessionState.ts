@@ -8,7 +8,7 @@ type Design = { id?: string | number | null; frontLayers?: Layer[]; backLayers?:
 type RunKey = { design: object | null | undefined; env: string | null; requestKey: string | null };
 type State = { side: string; order: number; gdd: number; tod: number; passes: number; source: string;
     result: (RunKey & { data: PulseAnalysisResult }) | null; stoppedFor: RunKey | null; centerWavelength: number; duration: number; bandwidth: number;
-    theta: number; shape: string; target: string; pol: string; domain: string; timeAxis: string; showTable: boolean };
+    theta: number; shape: string; target: string; pol: string; domain: string; timeAxis: string; showMaterialBands: boolean; showTable: boolean };
 
 /** Side to show when a design is selected: whichever side carries the coating. */
 function preferredSide(design: Design) {

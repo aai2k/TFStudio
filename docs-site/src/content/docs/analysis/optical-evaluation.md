@@ -27,6 +27,9 @@ Optical Evaluation plots **how your coating transmits, reflects and absorbs ligh
 - **Range and step**, in the axis unit, 400–800 nm in 0.5 nm steps by default. A coarse grid can step over a narrow dip.
 - **Axis unit**: nm, µm, cm⁻¹, THz or eV, for the axis, the readout, the table and the CSV. In nm and µm the points are evenly spaced in wavelength, in the others evenly in that unit, as an FTIR spectrum is in wavenumber. Moving between the two groups keeps the number of points. The calculation always runs in vacuum wavelength.
 - **Y**: **Auto**, or a minimum and maximum, and the unit.
+- Clear **Show “no data” overlays** to hide the shaded bands and their labels. The ⚠ badge still lists the affected materials. **Save as default** remembers the choice for this window.
+
+If a material has a formula for $n$ and a shorter table for $k$, TFStudio holds the nearest tabulated $k$ outside the table. Within the formula range, the plot and the merit function warn only if that held value is nonzero. A held zero is an assumption about absorption beyond the table.
 
 **Environment**: on a design with more than one [environment](/design/environments/), **Current** follows the environment the Design Editor shows, a numbered one holds the plot on it even while it is switched off, and **All** draws every environment that is on in its own color. The targets drawn are the rows scored in the environment shown, or every row under All. The choice is not saved with the design.
 

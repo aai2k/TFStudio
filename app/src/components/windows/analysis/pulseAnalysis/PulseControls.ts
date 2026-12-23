@@ -2,6 +2,7 @@ import {
     ActionButton, ChoiceGroup, NumInput, ResponseChoice, SelectField,
 } from '../chrome/controls.js';
 import { ControlRow } from '../chrome/layout.js';
+import { MaterialBandSetting } from '../chrome/materialBands.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import {
     transformLimitedOmegaWidth, wavelengthWidthFromOmegaWidth,
@@ -207,5 +208,6 @@ function PulseSetup({ c, t, text, analysis }: Common & { t: Translation }) {
         h(ChirpRows, { c, text, analysis }),
         h(SettingDivider, { c }),
         h(GeometryRows, { c, text, session, setField }),
+        h(MaterialBandSetting, { c, t, checked: session.showMaterialBands, onChange: value => setField('showMaterialBands', value) }),
     );
 }

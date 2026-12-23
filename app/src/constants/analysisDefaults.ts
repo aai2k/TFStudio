@@ -211,7 +211,7 @@ export const ANALYSIS_DEFAULTS = {
     // This window draws one set of curves per angle. Entered as a list because
     // it is a list: a single number would lose the comparison it is for.
     lists: { thetas: AOI_LIST },
-    booleans: { yAuto: false, showTargets: true, showTable: false },
+    booleans: { yAuto: false, showTargets: true, showMaterialBands: true, showTable: false },
   },
 
   wavelengthAngleMap: {
@@ -305,7 +305,7 @@ export const ANALYSIS_DEFAULTS = {
     // The manual Y bounds are not here: the window clears them whenever the
     // quantity changes, because a range in fs means nothing once the curve is
     // in fs³, so a saved pair would not survive to be used.
-    booleans: { showRef: true, showTargets: true, showTable: false, yAuto: true },
+    booleans: { showRef: true, showTargets: true, showMaterialBands: true, showTable: false, yAuto: true },
   },
 
   pulseAnalysis: {
@@ -334,7 +334,7 @@ export const ANALYSIS_DEFAULTS = {
         labelsAt: 'pulseAnalysis.timeAxes',
       },
     },
-    booleans: { showTable: false },
+    booleans: { showMaterialBands: true, showTable: false },
   },
 
   materialDispersion: {
@@ -349,7 +349,7 @@ export const ANALYSIS_DEFAULTS = {
       thicknessUnit: { def: 'mm', options: ['nm', 'um', 'mm'] },
       quantity: { def: 'gdd', options: ['phase', 'gd', 'gdd', 'cdc', 'tod'] },
     },
-    booleans: { showTable: false },
+    booleans: { showMaterialBands: true, showTable: false },
   },
 
   ellipsometryEvaluation: {
@@ -420,7 +420,7 @@ export const ANALYSIS_DEFAULTS = {
       normalization: { def: 'ordinary', options: ['ordinary', 'modified'], labelsAt: 'tiltedAdmittances.normalizations' },
       component: { def: 're', options: ['re', 'im'], labelsAt: 'tiltedAdmittances.components' },
     },
-    booleans: { compare: false, showTable: false },
+    booleans: { compare: false, showMaterialBands: true, showTable: false },
   },
 
   eFieldMap: {

@@ -94,6 +94,7 @@ export function useGDGDDState(design: SavedDesign | null | undefined) {
         refLam, setRefLam: (value: number | null) => setField('refLam', value as number),
         showRef, setShowRef: (value: SetStateAction<boolean>) => setField('showRef', value),
         targets, showTargets, setShowTargets: (value: SetStateAction<boolean>) => setField('showTargets', value),
+        showMaterialBands: session.showMaterialBands, setShowMaterialBands: (value: boolean) => setField('showMaterialBands', value),
         // The first environment's spectrum, and under All every environment's.
         raw: spectra ? spectra[0]!.raw : null,
         sets: every ? spectra : null,

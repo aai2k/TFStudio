@@ -563,6 +563,7 @@ const locale: LocaleShape<typeof en> = {
         showChart:       'Панель графика открыта',
         showWhole:       'Таблица по детали открыта',
         showTargets:     'Показывать цели',
+        showMaterialBands: 'Выделять области «нет данных»',
         showRef:         'Показывать опорную линию',
         showBaseline:    'Показывать базовую кривую',
         showPsi:         'Показывать Ψ',

@@ -34,15 +34,22 @@ function tableInterpolatorsNm(material: Material | null | undefined) {
 /**
  * Wavelength extents in nm of those tables, one `[minNm, maxNm]` pair each.
  *
- * Outside its extent a table holds the value in its last row and
- * `materialOmegaResponse` reports the wavelength out of range, so these bound
- * what can be evaluated whatever range the material declares around them. BK7
- * states the 300 to 2500 nm validity of its Sellmeier n while the k table
- * derived from its internal transmittance starts at 310.
+ * For warnings, a separate k table can follow the n formula past an endpoint
+ * where k is held at zero. Sample at each formula limit with the design's
+ * own sampler so the held value includes any trial offset.
  */
-export function materialTableExtentsNm(material: Material | null | undefined) {
+export function materialTableExtentsNm(material: Material | null | undefined,
+    warning?: { nRange: [number, number]; getNK?: (nm: number) => number[] }) {
     const { tables, scale } = tableInterpolatorsNm(material);
-    return tables.map(at => [at.knots[0]! * scale, at.knots[at.knots.length - 1]! * scale]);
+    return tables.map((at): [number, number] => {
+        const low = at.knots[0]! * scale, high = at.knots[at.knots.length - 1]! * scale;
+        if (!warning?.getNK || material?.getNK?.nInterpolator) return [low, high];
+        const [from, to] = warning.nRange;
+        return [
+            from < low && warning.getNK(from)[1] === 0 ? from : low,
+            to > high && warning.getNK(to)[1] === 0 ? to : high,
+        ];
+    });
 }
 
 // The dispersion fit a material reads inside its range, or null.

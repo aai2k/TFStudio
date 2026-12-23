@@ -1,10 +1,14 @@
-import { useState } from 'react';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { useState, type ContextType } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
+import { AnalysisSettingsProvider } from '../../../../state/AnalysisSettingsContext.js';
+import { DesignContext, makeDefaultDesign } from '../../../../state/DesignContext.js';
+import { WindowCopyProvider } from '../../windowSession.js';
 import { drawChart } from '../../../ui/plotSurface.js';
 import { ChartPanel } from './ChartPanel.js';
+import { OpticalEvaluation } from './OpticalEvaluation.js';
 
 vi.mock('../../../ui/plotSurface.js', () => ({ drawChart: vi.fn(), useChartTeardown: vi.fn() }));
 vi.mock('./BandReadout.js', () => ({ BandReadout: () => null }));
@@ -13,13 +17,49 @@ function Plot({ editMode = false }) {
     const [measure, setMeasure] = useState(false);
     return <ChartPanel t={en} oe={en.opticalEval} c={getPalette()} measure={measure} setMeasure={setMeasure}
         data={{ lambda: [400, 800], series: [] }} lamRange={{ min: 400, max: 800 }} spectralUnit="nm"
-        design={{}} spectrumViews={[]} rangeMaterials={[]} showCurves={{}} showTargets={false} targets={[]}
+        design={{}} spectrumViews={[]} rangeMaterials={[]} showMaterialBands showCurves={{}} showTargets={false} targets={[]}
         editMode={editMode} onCreateTarget={vi.fn()} onEditTarget={vi.fn()} onDeleteTarget={vi.fn()}/>;
 }
 
 afterEach(() => {
     cleanup();
+    vi.clearAllMocks();
     vi.unstubAllGlobals();
+});
+
+it('hides only the material shading and label, and saves and restores that choice', async () => {
+    const film = { name: 'Film', formulaNum: -1, tabData: [[500, 1.6, 0], [900, 1.5, 0]] };
+    const design = { ...makeDefaultDesign(), materials: { 'lab:Film': film },
+        frontLayers: [{ id: 'film', material: 'lab:Film', thickness: 100 }] };
+    const value = { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>;
+    const analysisEvaluate = vi.fn().mockResolvedValue([{ lambda: [400, 800], series: [{ theta: 0, R: [.2, .3] }] }]);
+    const saveAnalysisSettings = vi.fn().mockResolvedValue({ success: true });
+    vi.stubGlobal('electronAPI', { analysisEvaluate, saveAnalysisSettings });
+    vi.stubGlobal('echarts', {});
+    render(<AnalysisSettingsProvider initial={{}}>
+        <DesignContext.Provider value={value}>
+            <WindowCopyProvider copyId="oe-material-bands">
+                <OpticalEvaluation c={getPalette()} t={en}/>
+            </WindowCopyProvider>
+        </DesignContext.Provider>
+    </AnalysisSettingsProvider>);
+    const series = () => vi.mocked(drawChart).mock.lastCall?.[2].series;
+    await waitFor(() => expect(series()).toHaveLength(2));
+    const curve = expect.objectContaining({ data: [[400, 20], [800, 30]] });
+    const band = expect.objectContaining({ markArea: expect.objectContaining({ data: [[
+        expect.objectContaining({ xAxis: 400, name: en.materialRange.bandLabel('Film') }), { xAxis: 500 },
+    ]] }) });
+    expect(series()).toEqual([curve, band]);
+    fireEvent.click(screen.getByRole('button', { name: en.analysisChrome.settings }));
+    analysisEvaluate.mockClear();
+    fireEvent.click(screen.getByRole('checkbox', { name: en.settings.analysis.savedFields.showMaterialBands }));
+    expect(series()).toEqual([curve]);
+    expect(screen.getByTitle(en.analysisChrome.notices)).toBeTruthy();
+    expect(analysisEvaluate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(en.analysisChrome.saveDefaults));
+    expect(saveAnalysisSettings.mock.lastCall?.[0]).toMatchObject({ opticalEvaluation: { booleans: { showMaterialBands: false } } });
+    fireEvent.click(screen.getByText(en.analysisChrome.restoreDefaults));
+    expect(series()).toEqual([curve, band]);
 });
 
 it('toggles Measure on right-click and leaves Shift and target editing to their own menus', () => {

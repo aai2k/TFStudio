@@ -21,10 +21,10 @@ type Shown = PulseAnalysisResult | null;
 
 import { useDesign } from '../../../../state/DesignContext.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
-import { rangeMaterials, uncoveredMaterialRegions } from '../../../../utils/materials/materialRange.js';
+import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
 import { useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
-import { materialCoverageBands } from '../../../ui/chartOptions.js';
+import { useMaterialBands } from '../chrome/materialBands.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../chrome/layout.js';
@@ -124,10 +124,7 @@ export function PulseAnalysis({ c, t }: { c: Colors; t: typeof en }) {
     const materials = useMemo(() => rangeMaterials(shownDesign, session.side), [shownDesign, session.side]);
     const rangeNotice = useMaterialsRangeNotice(
         materials, band?.[0] ?? session.centerWavelength, band?.[1] ?? session.centerWavelength, t);
-    const materialBands = useMemo(
-        () => (band ? materialCoverageBands(uncoveredMaterialRegions(materials, band as [number, number]), t.materialRange.bandLabel) : []),
-        [materials, band, t],
-    );
+    const materialBands = useMaterialBands(materials, band, t, session.showMaterialBands);
     const labels = useMemo(() => ({
         flp: text.legend.flp, input: text.legend.input, output: text.legend.output,
         inputSpectrum: text.legend.inputSpectrum, outputSpectrum: text.legend.outputSpectrum,

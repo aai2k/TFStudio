@@ -2,6 +2,7 @@ import {
     CheckField, ChoiceGroup, NumInput, RangeField, ResponseChoice, ToggleButton, pencilIcon,
 } from '../chrome/controls.js';
 import { ControlRow } from '../chrome/layout.js';
+import { MaterialBandSetting } from '../chrome/materialBands.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import { gdGddTargetColor } from './gdTargets.js';
 import { joinModelNotes } from '../../../../utils/physics/phaseDispersion/modelNotes.ts';
@@ -117,6 +118,7 @@ function GDSetup({ c, t, text, state, raw, autoRange }: SetupProps) {
         c, t, windowId: 'gdGddEvaluation', label: t.analysisChrome.settings, width: 300,
     },
         h(DelaySettingRows, { c, t, text, state, autoRange }),
+        h(MaterialBandSetting, { c, t, checked: state.showMaterialBands, onChange: state.setShowMaterialBands }),
         h(SettingDivider, { c }),
         h(SamplingNote, { c, t, raw, sets: state.sets }),
     );

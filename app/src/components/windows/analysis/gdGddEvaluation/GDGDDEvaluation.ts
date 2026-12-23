@@ -8,10 +8,9 @@
  */
 
 import { useDesign } from '../../../../state/DesignContext.js';
-import { uncoveredMaterialRegions } from '../../../../utils/materials/materialRange.js';
 import { useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
 import { csvFromRows } from '../../../ui/ResultsSection.js';
-import { materialCoverageBands } from '../../../ui/chartOptions.js';
+import { useMaterialBands } from '../chrome/materialBands.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { AnalysisWindow } from '../chrome/layout.js';
 import { GDControls } from './GDControls.js';
@@ -61,16 +60,7 @@ export function GDGDDEvaluation({ c, t }: { c: Palette; theme?: unknown; t: type
     const { materials } = state;
     const rangeNotice = useMaterialsRangeNotice(
         materials, state.lamStart, state.lamEnd, t, fixRange);
-    // The curve is drawn wherever a value exists, so an out-of-range wavelength
-    // is shaded rather than left as a gap: a gap on this plot means there is no
-    // value at all. Same helpers as Optical Evaluation, so the two windows
-    // cannot disagree about where the data stops.
-    const materialBands = useMemo(
-        () => materialCoverageBands(
-            uncoveredMaterialRegions(materials, [state.lamStart, state.lamEnd]),
-            t.materialRange.bandLabel),
-        [materials, state.lamStart, state.lamEnd, t],
-    );
+    const materialBands = useMaterialBands(materials, [state.lamStart, state.lamEnd], t, state.showMaterialBands);
 
     // The view holds the chart series and axis range. Rebuilding it on every
     // render hands the chart new objects each time and forces a full re-plot of a

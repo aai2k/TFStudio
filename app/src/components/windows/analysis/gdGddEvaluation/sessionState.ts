@@ -4,7 +4,7 @@ import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 
 type Session = { side: string; refLam: number; target: string; quantity: string; pol: string;
     lamStart: number; lamEnd: number; theta: number; showRef: boolean; showTargets: boolean;
-    showTable: boolean; yAuto: boolean; yMin: number | null; yMax: number | null };
+    showMaterialBands: boolean; showTable: boolean; yAuto: boolean; yMin: number | null; yMax: number | null };
 
 /** Side to show when a design is selected: whichever side carries the coating. */
 function preferredSide(design: SavedDesign | null | undefined) {

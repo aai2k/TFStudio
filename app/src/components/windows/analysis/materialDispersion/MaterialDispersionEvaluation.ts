@@ -7,8 +7,8 @@ declare const React: typeof import('react');
 type Unit = 'nm' | 'um' | 'mm';
 type Quantity = 'phase' | 'gd' | 'gdd' | 'cdc' | 'tod';
 type Meta = { key: 'phaseDeg' | 'gdFs' | 'gddFs2' | 'cdc' | 'todFs3'; knot?: string; tr: 'phaseAxis' | 'gdAxis' | 'gddAxis' | 'cdcAxis' | 'todAxis'; unit?: string; unitKey?: 'fs' | 'fs2' | 'fsPerNm' | 'fs3'; digits?: number; order: number };
-type Session = { materialId: string; thicknessMm: number; thicknessUnit: Unit; quantity: Quantity; start: number; end: number; showTable: boolean };
-type State = Session & { thicknessValue: number; setMaterialId: (value: string) => void; setThicknessMm: (value: number) => void; setThicknessUnit: (value: string) => void; setQuantity: (value: string) => void; setStart: (value: number | null) => void; setEnd: (value: number | null) => void };
+type Session = { materialId: string; thicknessMm: number; thicknessUnit: Unit; quantity: Quantity; start: number; end: number; showMaterialBands: boolean; showTable: boolean };
+type State = Session & { thicknessValue: number; setMaterialId: (value: string) => void; setThicknessMm: (value: number) => void; setThicknessUnit: (value: string) => void; setQuantity: (value: string) => void; setStart: (value: number | null) => void; setEnd: (value: number | null) => void; setShowMaterialBands: (value: boolean) => void };
 type Colors = ComponentProps<typeof AnalysisWindow>['c'] & ComponentProps<typeof SettingsMenu>['c'] & ComponentProps<typeof ChoiceGroup>['c'];
 type Notice = Exclude<NonNullable<ComponentProps<typeof NoticeBadge>['notices']>[number], null | undefined | false>;
 type ViewProps = { state: State; c: Colors; t: typeof en; notices: Notice[] };
@@ -17,10 +17,10 @@ type ViewProps = { state: State; c: Colors; t: typeof en; notices: Notice[] };
 
 import { MaterialPicker } from '../../../ui/MaterialPicker.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
-import { materialCoverageBands } from '../../../ui/chartOptions.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { ChoiceGroup, NumInput, RangeField } from '../chrome/controls.js';
 import { AnalysisWindow, CenteredMessage, ControlRow, PlotArea } from '../chrome/layout.js';
+import { MaterialBandSetting, useMaterialBands } from '../chrome/materialBands.js';
 import { NoticeBadge, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import { GDChart } from '../gdGddEvaluation/GDChart.js';
 import { knotSteps, stepAtKnots } from '../knots.js';
@@ -28,7 +28,6 @@ import { chromaticDispersionCoefficient } from '../../../../utils/physics/thinFi
 import {
     materialDispersionTable,
 } from '../../../../utils/materials/materialDispersionSpectrum.js';
-import { uncoveredMaterialRegions } from '../../../../utils/materials/materialRange.js';
 import { useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
 import { useDesign } from '../../../../state/DesignContext.js';
@@ -174,6 +173,7 @@ function Setup({ state, c, t }: Omit<ViewProps, 'notices'>) {
                 to: { value: state.end, onChange: state.setEnd, positive: true, step: 10 },
             }),
         ),
+        h(MaterialBandSetting, { c, t, checked: state.showMaterialBands, onChange: state.setShowMaterialBands }),
     );
 }
 
@@ -182,7 +182,7 @@ export function MaterialDispersionEvaluation({ c, t }: { c: Colors; t: typeof en
     const { design } = useDesign();
     const [session, setField, patchSession] = useWindowSession(materialDispersionSession, design);
     const {
-        materialId, thicknessMm, thicknessUnit, quantity, start, end, showTable,
+        materialId, thicknessMm, thicknessUnit, quantity, start, end, showMaterialBands, showTable,
     } = session as Session;
     const curve = useAnalysisColors('materialDispersion');
     const { material, missing } = useDispersionMaterial(design, materialId);
@@ -196,20 +196,14 @@ export function MaterialDispersionEvaluation({ c, t }: { c: Colors; t: typeof en
         () => `${(material?.name || materialId).replace(/[^\w.-]+/g, '_')}_dispersion.csv`,
     );
     const masked = invalidSummary(spectrum, thicknessUnit, footerText, t.units);
-    // This window plots one material rather than a design stack, and the edge of
-    // its data is the whole reason to look at it here: the curve is drawn out
-    // there and the band shaded, with the same helpers Optical Evaluation uses.
     const rangeMaterials = useMemo(() => [{ id: materialId, material }], [materialId, material]);
     const fixRange = useCallback(
         ([from, to]: [number, number]) => patchSession({ start: from, end: to }), [patchSession]);
     const rangeNotice = useMaterialsRangeNotice(rangeMaterials, start, end, t, fixRange);
-    const materialBands = useMemo(
-        () => materialCoverageBands(
-            uncoveredMaterialRegions(rangeMaterials, [start, end]), t.materialRange.bandLabel),
-        [rangeMaterials, start, end, t],
-    );
+    const materialBands = useMaterialBands(rangeMaterials, [start, end], t, showMaterialBands);
     const state: State = {
         showTable,
+        showMaterialBands, setShowMaterialBands: (value: boolean) => setField('showMaterialBands', value),
         materialId, setMaterialId: (value: string) => setField('materialId', value),
         thicknessMm, setThicknessMm: (value: number) => setField('thicknessMm', value),
         thicknessUnit, setThicknessUnit: (value: string) => setField('thicknessUnit', value),

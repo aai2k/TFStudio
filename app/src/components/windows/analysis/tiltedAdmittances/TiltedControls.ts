@@ -4,6 +4,7 @@ import type en from '../../../../constants/locales/en.js';
 import { MaterialPicker } from '../../../ui/MaterialPicker.js';
 import { CheckField, ChoiceGroup, NumInput, RangeField } from '../chrome/controls.js';
 import { ControlRow } from '../chrome/layout.js';
+import { MaterialBandSetting } from '../chrome/materialBands.js';
 import { NoticeBadge, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import type { ComponentProps } from 'react';
 import type { Session } from './sessionState.js';
@@ -48,6 +49,7 @@ export function TiltedControls({ c, t, state, set, notices }: Props) {
                         { id: 'modified', label: text.normalizations.modified, title: text.modifiedTip },
                     ],
                 })),
+                h(MaterialBandSetting, { c, t, checked: state.showMaterialBands, onChange: value => set('showMaterialBands', value) }),
             ),
         ],
     },

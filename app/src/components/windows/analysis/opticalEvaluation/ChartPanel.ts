@@ -3,8 +3,7 @@ import { calculatedBandCurves, measuredBandCurves } from './bandCurves.js';
 import type { BandMark, WavelengthBand } from './bandMeasurements.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { SpectrumChart } from './SpectrumChart.js';
-import { materialCoverageBands } from '../../../ui/chartOptions.js';
-import { uncoveredMaterialRegions } from '../../../../utils/materials/materialRange.js';
+import { useMaterialBands } from '../chrome/materialBands.js';
 import type { ComponentProps } from 'react';
 import type en from '../../../../constants/locales/en.js';
 
@@ -13,7 +12,7 @@ type ChartProps = ComponentProps<typeof SpectrumChart>;
 type Props = Omit<ChartProps, 'designId' | 'overlays' | 'materialBands' | 'spectralTitles' | 'curveLabels' | 'legendNames'> & {
     measure: boolean; setMeasure: (on: boolean) => void; spectrumViews: { number: number; design: SavedDesign }[];
     design: { id?: string | number | null; measuredCurves?: ChartProps['overlays'] };
-    rangeMaterials: Parameters<typeof uncoveredMaterialRegions>[0]; lamRange: { min: number; max: number };
+    rangeMaterials: Parameters<typeof useMaterialBands>[0]; showMaterialBands: boolean; lamRange: { min: number; max: number };
     error?: string | null; busy?: boolean; showEmpty?: boolean; oe: typeof en.opticalEval; t: typeof en };
 
 const { createElement: h, useMemo } = React;
@@ -25,14 +24,7 @@ export function ChartPanel(props: Props) {
         spectralUnit, onCreateTarget, onEditTarget, onDeleteTarget,
         error, busy, showEmpty, oe, t,
     } = props;
-    // Same coverage rule and materials as the notices badge, so the bands and
-    // the notice always agree on which wavelengths are extrapolated.
-    const materialBands = useMemo(
-        () => materialCoverageBands(
-            uncoveredMaterialRegions(rangeMaterials, [lamRange.min, lamRange.max]),
-            t.materialRange.bandLabel),
-        [rangeMaterials, lamRange, t],
-    );
+    const materialBands = useMaterialBands(rangeMaterials, [lamRange.min, lamRange.max], t, props.showMaterialBands);
     const [selection, selectBand] = React.useState<WavelengthBand | null>(null);
     const [marked, setMarked] = React.useState<BandMark | null>(null);
     const fullBand = useMemo<WavelengthBand>(() => [lamRange.min, lamRange.max], [lamRange.min, lamRange.max]);

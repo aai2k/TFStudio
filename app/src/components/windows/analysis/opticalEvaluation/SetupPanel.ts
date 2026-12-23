@@ -2,11 +2,13 @@ import {
     SPECTRAL_UNIT_IDS, spectralRangeControl, spectralStepControl, toNm,
 } from '../../../../utils/physics/spectralAxis.js';
 import { CheckField, CurveToggleGroup, NumInput, SelectField } from '../chrome/controls.js';
+import { MaterialBandSetting } from '../chrome/materialBands.js';
 import { SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import { AoiChips } from './AoiChips.js';
 import { Y_SCALE_IDS, yRangeControl, yScaleOf } from './yScale.js';
 import type { ComponentProps, Dispatch, SetStateAction } from 'react';
 import type { SpectralUnitId } from '../../../../utils/physics/spectralAxis.js';
+import type en from '../../../../constants/locales/en.js';
 
 declare const React: typeof import('react');
 export type Colors = ComponentProps<typeof SettingsMenu>['c'] & ComponentProps<typeof AoiChips>['c'] & ComponentProps<typeof CurveToggleGroup>['c'];
@@ -14,7 +16,8 @@ type Params = { lambdaStart: number; lambdaEnd: number; lambdaStep: number; wave
 type Words = ComponentProps<typeof AoiChips>['oe'] & { stepIn: (unit: string) => string; yAuto: string; aoi: string };
 type SpectralProps = { c: Colors; oe: Words; units: Record<SpectralUnitId, string>; params: Params; setParams: Dispatch<SetStateAction<Params>>; spectralUnit: string; setSpectralUnit: (value: string) => void };
 type VerticalProps = { c: Colors; oe: Words; yAuto: boolean; setYAuto: (value: boolean) => void; yMin: number; setYMin: (value: number) => void; yMax: number; setYMax: (value: number) => void; yScale: string; setYScale: (value: string) => void; quantity?: string };
-export type SetupProps = Omit<SpectralProps, 'units'> & VerticalProps & { setThetas: (values: number[]) => void; t: NonNullable<ComponentProps<typeof SettingsMenu>['t']> & { analysisChrome: { settings: string }; units: Record<SpectralUnitId, string> } };
+export type SetupProps = Omit<SpectralProps, 'units'> & VerticalProps & { setThetas: (values: number[]) => void; t: typeof en;
+    showMaterialBands: boolean; setShowMaterialBands: (value: boolean) => void };
 
 const { createElement: h } = React;
 
@@ -102,5 +105,6 @@ export function SetupPanel(props: SetupProps) {
         h(SettingDivider, { c }),
         h(SpectralRange, { ...props, units: t.units }),
         h(VerticalRange, props),
+        h(MaterialBandSetting, { c, t, checked: props.showMaterialBands, onChange: props.setShowMaterialBands }),
     );
 }

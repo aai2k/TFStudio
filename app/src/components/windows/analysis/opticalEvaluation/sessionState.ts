@@ -3,7 +3,7 @@ import {
 } from '../../../../constants/analysisDefaults.js';
 import { createWindowSession } from '../../windowSession.js';
 
-type OpticalSession = { yMin: number; yMax: number; yScale: string; yAuto: boolean; showTargets: boolean; showTable: boolean; showCurves: Record<string, boolean> };
+type OpticalSession = { yMin: number; yMax: number; yScale: string; yAuto: boolean; showTargets: boolean; showMaterialBands: boolean; showTable: boolean; showCurves: Record<string, boolean> };
 
 // The spectral range, step, angle list and display unit are this window's too,
 // but they live in state/evalParamsSession.js because Spectrum Exchange seeds
