@@ -4,6 +4,30 @@ import { useNativeContextMenu } from './nativeContextMenu.js';
 
 afterEach(cleanup);
 
+it('keeps Select All inside fields and lets the grid handle it before the document', () => {
+    const { container } = render(<iframe/>);
+    const child = container.querySelector('iframe')!.contentDocument!;
+    const chord = { key: 'a', ctrlKey: true };
+    for (const doc of [document, child]) {
+        const { unmount } = renderHook(() => useNativeContextMenu(doc));
+        const panel = doc.body.appendChild(doc.createElement('div'));
+        panel.innerHTML = '<button>Tab</button><input type="checkbox"><input type="number"><textarea></textarea><div tabindex="0">Grid</div>';
+        expect(fireEvent.keyDown(doc.body, chord)).toBe(false);
+        expect(fireEvent.keyDown(panel.firstElementChild!, { code: 'KeyA', key: 'ф', ctrlKey: true })).toBe(false);
+        expect(fireEvent.keyDown(panel.querySelector('[type=checkbox]')!, chord)).toBe(false);
+        for (const field of panel.querySelectorAll('[type=number], textarea')) expect(fireEvent.keyDown(field, chord)).toBe(true);
+        const grid = panel.lastElementChild!;
+        const select = vi.fn((event: Event) => event.preventDefault());
+        grid.addEventListener('keydown', select);
+        fireEvent.keyDown(grid, chord);
+        expect(select).toHaveBeenCalledOnce();
+        expect(fireEvent.keyDown(panel, { key: 'c', ctrlKey: true })).toBe(true);
+        unmount();
+        panel.remove();
+        expect(fireEvent.keyDown(doc.body, chord)).toBe(true);
+    }
+});
+
 it('suppresses browser commands on controls and empty space and leaves custom menus alone', () => {
     const custom = vi.fn();
     const { container } = render(<div onContextMenu={custom}><button><img/></button><input type="checkbox"/></div>);

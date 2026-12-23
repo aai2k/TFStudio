@@ -139,7 +139,7 @@ export function ResultsGrid<Row>({ columns, rows, c, height = 185, fill = false 
                     style: { ...thBase, textAlign: col.align, color: col.color || c.textDim },
                 }, col.label))),
             ),
-            h('tbody', null, body),
+            h('tbody', { className: 'tf-copyable' }, body),
         ),
     );
 }

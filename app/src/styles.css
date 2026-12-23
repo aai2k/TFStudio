@@ -9,6 +9,18 @@ body {
     font-family: 'Segoe UI', 'Roboto', sans-serif;
 }
 
+/* WebKitGTK ignores unprefixed user-select on the individual controls.
+   Both the workspace and detached tools load this sheet. */
+@supports not (user-select: none) {
+    body {
+        -webkit-user-select: none;
+    }
+    input, textarea, [contenteditable]:not([contenteditable="false"]),
+    pre, code, .tf-copyable {
+        -webkit-user-select: text;
+    }
+}
+
 /* Show focus ring only for keyboard navigation (Tab), not after a mouse click.
    :focus-visible matches when the UA decides a focus indicator is warranted —
    keyboard focus shows, click focus does not, so buttons/tabs/checkboxes don't
@@ -525,6 +537,7 @@ button:active {
 html.tf-layer-dragging,
 html.tf-layer-dragging * {
   cursor: grabbing !important;
+  -webkit-user-select: none !important;
   user-select: none !important;
 }
 
@@ -535,12 +548,14 @@ html.tf-layer-dragging * {
 html.tf-split-resizing-h,
 html.tf-split-resizing-h * {
   cursor: col-resize !important;
+  -webkit-user-select: none !important;
   user-select: none !important;
 }
 
 html.tf-split-resizing-v,
 html.tf-split-resizing-v * {
   cursor: row-resize !important;
+  -webkit-user-select: none !important;
   user-select: none !important;
 }
 

@@ -70,7 +70,7 @@ export function DataTable({ data, showCurves, yScale, spectralUnit, units, c, oe
                     )
                 )
             ),
-            h('tbody', null, body)
+            h('tbody', { className: 'tf-copyable' }, body)
         )
     );
 }
