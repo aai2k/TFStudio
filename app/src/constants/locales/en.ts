@@ -1141,7 +1141,7 @@ export default {
     maximize: 'Maximize',
     dock: 'Dock back into the layout',
     dragToDock: 'Drag onto the main window to dock',
-    dragToMove: 'Drag to move. The Dock button puts it back in the layout',
+    dragToMove: 'Drag to move. Drop on a target if shown, or click Dock to return to the layout.',
     dropHere: 'Drop to dock',
     empty: {
       hint: 'Create a design to begin, or pick an existing one from the Explorer on the left.',

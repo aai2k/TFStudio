@@ -8,15 +8,15 @@
 // The window buttons talk to the main process through the child window's own
 // bridge, not this document's, or they would act on the main window.
 //
-// The app positions the window when the display system allows it, so the layout
-// can show drop targets during the move. On Wayland, Tauri hands the title drag
-// to the compositor and the Dock button returns the tool to the layout.
+// Wayland owns the move. KWin can also report the two window positions
+// needed by the docking compass.
 
 import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import { observeResize } from '../ui/observeResize.js';
 import { HelpButton } from '../ui/HelpButton.js';
 import { desktopWindowBorder } from '../ui/ownerWindow.js';
 import { trackFloatDrag } from './floatDrag.js';
+import { followNativeDrag } from './waylandDrag.js';
 import { TabIcon, WindowTitle } from './TabGroup.js';
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
@@ -26,6 +26,7 @@ type Point = { x: number; y: number };
 type FloatWindow = Window & { electronAPI?: { windowControl?: (action: string) => void;
     onWindowMaximized?: (callback: () => void) => void; onWindowUnmaximized?: (callback: () => void) => void;
     startWindowDrag?: () => void;
+    dragGeometry?: Parameters<typeof followNativeDrag>[2];
     moveWindow?: (move: Point | { end: true }) => void } };
 type DockingWords = { dragToMove?: string; dragToDock?: string; dock?: string; minimize?: string; maximize?: string; close?: string };
 type Words = { docking?: DockingWords; windowChrome: { help: string } };
@@ -58,18 +59,24 @@ function hasNativeWindowDrag() {
     return typeof window !== 'undefined' && (window as Window & { electronAPI?: { nativeWindowDrag?: boolean } }).electronAPI?.nativeWindowDrag === true;
 }
 
-function stripDrag(win: FloatWindow | null, dk: DockingWords, onMouseDown: (event: ReactMouseEvent<HTMLDivElement>) => void) {
-    if (!hasNativeWindowDrag()) {
-        return { onMouseDown, title: dk.dragToDock || 'Drag onto the main window to dock' };
-    }
-    return {
-        title: dk.dragToMove || 'Drag to move. The Dock button puts it back in the layout',
-        onMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            win?.electronAPI?.startWindowDrag?.();
-        },
+function useTitleDrag(win: FloatWindow | null, dk: DockingWords, onDragOver?: (point: Point) => void,
+    onDrop?: (point: Point | null) => void) {
+    const stopDrag = React.useRef<(() => void) | undefined>(undefined);
+    useEffect(() => () => stopDrag.current?.(), [win]);
+    const native = hasNativeWindowDrag();
+    const handleStripMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
+        if (e.button !== 0 || !win) return;
+        e.preventDefault();
+        const api = win.electronAPI;
+        if (!native) return trackFloatDrag(e, api?.moveWindow, onDragOver, onDrop);
+        stopDrag.current?.();
+        api?.startWindowDrag?.();
+        if (api?.dragGeometry && onDragOver && onDrop) {
+            stopDrag.current = followNativeDrag(win, { x: e.clientX, y: e.clientY }, api.dragGeometry, onDragOver, onDrop);
+        }
     };
+
+    return { onMouseDown: handleStripMouseDown, title: native ? dk.dragToMove : dk.dragToDock };
 }
 
 // WebKit can report a zero viewport until GTK shows a new window. Mount
@@ -93,7 +100,7 @@ export function FloatFrame({
     helpAnchor, onDock, onClose, onDragOver, onDrop, children,
 }: { c: Palette; t: Words; toolId: string; title: string; progress?: { short: string; description: string }; locale: string; ribbonStyle?: string; win: FloatWindow | null;
     helpAnchor?: string | null; onDock: () => void; onClose: () => void; onDragOver?: (point: Point) => void;
-    onDrop?: (point: Point) => void; children?: ReactNode }) {
+    onDrop?: (point: Point | null) => void; children?: ReactNode }) {
     const dk = (t && t.docking) || {};
     const ready = useToolViewport(win);
     const [isMaximized, setIsMaximized] = useState(false);
@@ -110,11 +117,7 @@ export function FloatFrame({
         } catch (_) {}
     }, [win]);
 
-    const handleStripMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
-        if (e.button !== 0 || !win) return;
-        e.preventDefault();
-        trackFloatDrag(e, win.electronAPI?.moveWindow, onDragOver, onDrop);
-    };
+    const drag = useTitleDrag(win, dk, onDragOver, onDrop);
 
     return h('div', {
         style: {
@@ -126,7 +129,7 @@ export function FloatFrame({
         }
     },
         h('div', {
-            ...stripDrag(win, dk, handleStripMouseDown),
+            ...drag,
             style: {
                 display: 'flex', alignItems: 'stretch', flexShrink: 0,
                 height: 32, backgroundColor: c.bg,

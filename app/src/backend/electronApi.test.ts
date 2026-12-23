@@ -302,15 +302,19 @@ describe("the electronAPI bridge", () => {
     try {
       expect(electronApi.nativeWindowDrag).toBe(true);
       expect(electronApi.dragGhost).toBeUndefined();
-      const child: { electronAPI?: { startWindowDrag(): void } } = {};
+      const child: { electronAPI?: { startWindowDrag(): void; dragGeometry(start: boolean): Promise<unknown> } } = {};
       globalThis.window.open = vi.fn(() => child as unknown as Window);
       installElectronApi();
       invoke.mockResolvedValue("float-7");
       globalThis.window.open("", "tfstudio-float-7");
       child.electronAPI!.startWindowDrag();
+      await child.electronAPI!.dragGeometry(true);
+      await child.electronAPI!.dragGeometry(false);
       await vi.waitFor(() => expect(invoke.mock.calls).toEqual([
         ["host_float_claim"],
         ["host_float_control", { label: "float-7", action: "drag" }],
+        ["host_float_drag_geometry", { label: "float-7", start: true }],
+        ["host_float_drag_geometry", { label: "float-7", start: false }],
       ]));
     } finally {
       vi.unstubAllGlobals();

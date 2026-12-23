@@ -21,7 +21,7 @@ const { createElement: h } = React;
 type Props = { c: Palette; theme: string; t: FrameProps['t'] & Parameters<typeof FloatToolHost>[0]['t'] & { windowTitles?: Record<string, string> };
   locale: string; ribbonStyle: string; onCreateDesign?: (design: object) => void; missingMaterialIds: string[];
   floatWinsRef: MutableRefObject<Map<string, Window>>; onDock: (id: string, target: null) => void;
-  onClose: (id: string) => void; onDragOver: (point: Point) => void; onDrop: (id: string, point: Point) => void };
+  onClose: (id: string) => void; onDragOver: (point: Point) => void; onDrop: (id: string, point: Point | null) => void };
 
 export function FloatWindows({ floats, ...props }: Props & { floats: DockFloat[] }) {
   return floats.map(float => h(FloatingTool, { key: float.id, float, ...props }));
@@ -48,7 +48,7 @@ function FloatingTool({ float, c, theme, t, locale, ribbonStyle, onCreateDesign,
       onDock: () => onDock(id, null),
       onClose: () => onClose(id),
       onDragOver,
-      onDrop: (screenPoint: Point) => onDrop(id, screenPoint),
+      onDrop: (screenPoint: Point | null) => onDrop(id, screenPoint),
     },
       h(FloatToolHost, {
         toolId, copyId: id, c, theme, t, onCreateDesign, missingMaterialIds,

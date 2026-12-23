@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type WindowAction = "minimize" | "maximize" | "close";
+type Frame = { x: number; y: number; width: number; height: number };
+export type DragGeometry = { main: Frame; tool: Frame | null };
 let nextMeasure = 0;
 
 /** Native changes to one torn-off tool or Measure panel. */
@@ -41,12 +43,16 @@ const floatBridge = (label: Promise<string | null>) => {
       });
     });
   return {
-    windowReady: (): void =>
-      withLabel((named) => void invoke("host_float_control", { label: named, action: "show" })),
+    windowReady: (size?: { width: number; height: number }): void =>
+      withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size })),
     windowControl: (action: WindowAction | "hide"): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action })),
     startWindowDrag: (): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action: "drag" }).catch(console.error)),
+    dragGeometry: async (start: boolean): Promise<DragGeometry | null> => {
+      const named = await label;
+      return named ? invoke("host_float_drag_geometry", { label: named, start }) : null;
+    },
     /** Moves the window to `{x, y}` on the desktop; `{end: true}` closes a drag, which needs nothing here. */
     moveWindow: (move: { x?: number; y?: number; end?: boolean }): void => {
       if (move.end || !Number.isFinite(move.x) || !Number.isFinite(move.y)) return;

@@ -23,7 +23,7 @@ declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
 type ChildWindow = Window & { electronAPI?: {
     windowControl?: (action: 'close' | 'hide') => void;
-    windowReady?: () => void;
+    windowReady?: (size?: { width: number; height: number }) => void;
     onNativeClose?: (callback: () => void) => () => void;
 } };
 const { createElement: h, useState, useEffect, useRef } = React;
@@ -119,7 +119,7 @@ function mountPortal(win: ChildWindow, controlled: boolean, mount: (node: HTMLDi
     else void Promise.all(pending).then(() => mount(node));
 }
 
-function revealWindow(container: HTMLDivElement | null, visible?: boolean) {
+function revealWindow(container: HTMLDivElement | null, visible?: boolean, bounds?: Props['bounds']) {
     const win = container?.ownerDocument.defaultView as ChildWindow | null | undefined;
     if (win?.closed || !win?.electronAPI?.windowReady) return;
     // Controlled tools size themselves during layout, before this parent effect.
@@ -131,7 +131,9 @@ function revealWindow(container: HTMLDivElement | null, visible?: boolean) {
 
     // The opener's frame callbacks run even while the native popout is hidden.
     let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => win.electronAPI?.windowReady?.());
+        frame = requestAnimationFrame(() => win.electronAPI?.windowReady?.({
+            width: Math.round(bounds?.width || 720), height: Math.round(bounds?.height || 520),
+        }));
     });
     return () => cancelAnimationFrame(frame);
 }
@@ -233,7 +235,7 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         if (winRef.current) winRef.current.document.body.style.background = background || '#1e1e1e';
     }, [background]);
 
-    React.useLayoutEffect(() => revealWindow(container, visible), [container, visible]);
+    React.useLayoutEffect(() => revealWindow(container, visible, bounds), [container, visible]);
 
     if (!container || !view) return null;
     // `children` may be a function so the frame can reach the window it is

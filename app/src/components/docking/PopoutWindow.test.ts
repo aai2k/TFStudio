@@ -30,18 +30,19 @@ describe("a tool in a window of its own, when it comes home or is closed", () =>
     opened.frame.remove();
   });
 
-  const mount = () =>
-    render(React.createElement(PopoutWindow, { id: "t-1", title: "Optical Evaluation", bounds: {} }, "content") as never);
+  const mount = (bounds = {}) =>
+    render(React.createElement(PopoutWindow, { id: "t-1", title: "Optical Evaluation", bounds }, "content") as never);
 
   it("reveals the native window after the tool is mounted and a frame has passed", () => {
     const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
-    mount();
+    mount({ width: 577.2, height: 730.4 });
     expect(opened.win.document.body.textContent).toContain("content");
     expect(opened.windowReady).not.toHaveBeenCalled();
     requestFrame.mock.calls[0]![0](0);
     expect(opened.windowReady).not.toHaveBeenCalled();
     requestFrame.mock.calls[1]![0](16);
     expect(opened.windowReady).toHaveBeenCalledTimes(1);
+    expect(opened.windowReady).toHaveBeenCalledWith({ width: 577, height: 730 });
   });
 
   it("asks the host to close the OS window, since closing its page leaves the window behind", () => {

@@ -1462,7 +1462,7 @@ const locale: LocaleShape<typeof en> = {
     maximize: '最大化',
     dock: '停靠回布局',
     dragToDock: '拖到主窗口以停靠',
-    dragToMove: '拖动以移动窗口。使用“停靠”按钮放回布局',
+    dragToMove: '拖动可移动窗口。若出现停靠目标，可在目标上松开鼠标，也可点击“停靠回布局”。',
     dropHere: '松开以停靠',
     empty: {
       hint: '创建设计开始，或从左侧资源管理器选择现有设计。',

@@ -21,6 +21,8 @@ use tauri::{
     Wry,
 };
 
+#[cfg(target_os = "linux")]
+pub mod kwin;
 pub mod measure;
 
 /// The label of the main window.
@@ -65,6 +67,8 @@ pub fn configure_owner(window: &tauri::WebviewWindow) {
 /// Unclaimed tear-offs and the plot window that owns each Measure panel.
 #[derive(Default)]
 pub struct FloatWindows {
+    #[cfg(target_os = "linux")]
+    drag: Mutex<Option<kwin::Drag>>,
     next: AtomicU32,
     unclaimed: Mutex<VecDeque<String>>,
     measure_owners: Mutex<HashMap<String, String>>,
@@ -186,7 +190,12 @@ pub fn host_float_claim(floats: State<FloatWindows>) -> Option<String> {
 
 /// Shows, drags, minimizes, maximizes (or restores) or closes a torn-off window.
 #[tauri::command]
-pub fn host_float_control(app: AppHandle, label: String, action: String) -> Result<(), String> {
+pub fn host_float_control(
+    app: AppHandle,
+    label: String,
+    action: String,
+    size: Option<tauri::LogicalSize<u32>>,
+) -> Result<(), String> {
     if !is_float(&label) {
         return Err(format!("{label} is not a torn-off window."));
     }
@@ -194,7 +203,15 @@ pub fn host_float_control(app: AppHandle, label: String, action: String) -> Resu
         return Ok(());
     };
     match action.as_str() {
-        "show" => window.show().and_then(|()| window.set_focus()),
+        "show" => {
+            // WebKitGTK supplies no initial dimensions from window.open.
+            if native_window_drag()
+                && let Some(size) = size
+            {
+                let _ = window.set_size(size);
+            }
+            window.show().and_then(|()| window.set_focus())
+        }
         "hide" => window.hide(),
         "drag" => window.start_dragging(),
         "minimize" => window.minimize(),

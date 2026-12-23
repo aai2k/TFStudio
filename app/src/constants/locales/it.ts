@@ -1465,7 +1465,7 @@ const locale: LocaleShape<typeof en> = {
     maximize: 'Ingrandisci',
     dock: 'Riaggancia nel layout',
     dragToDock: 'Trascina sulla finestra principale per agganciare',
-    dragToMove: 'Trascina per spostare. Il pulsante Aggancia la rimette nel layout',
+    dragToMove: 'Trascina per spostare la finestra. Rilasciala su una zona di aggancio se appare, oppure fai clic su Riaggancia nel layout.',
     dropHere: 'Rilascia per agganciare',
     empty: {
       hint: 'Crea un design per iniziare, oppure scegline uno esistente dal pannello Progetti a sinistra.',
