@@ -160,12 +160,13 @@ select option:checked {
         overflow-y: auto;
         overscroll-behavior: contain;
     }
-    ::picker(select):popover-open {
+    /* WebKit exposes the open state on the select, but rejects :popover-open on its picker. */
+    select:open::picker(select) {
         opacity: 1;
         transform: translateY(0);
     }
     @starting-style {
-        ::picker(select):popover-open {
+        select:open::picker(select) {
             opacity: 0;
             transform: translateY(-4px);
         }

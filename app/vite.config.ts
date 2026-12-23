@@ -37,8 +37,7 @@ export default defineConfig({
 
   build: {
     rolldownOptions: { input: [local("index.html"), local("scripts/webview-console/appearance.html")] },
-    // lightningcss, the default minifier, rejects `::picker(select):popover-open`
-    // in styles/global.css. The stylesheet is small, so it ships unminified.
+    // Lightning CSS rejects `::picker(select)::-webkit-scrollbar` in src/styles.css.
     cssMinify: false,
   },
 
