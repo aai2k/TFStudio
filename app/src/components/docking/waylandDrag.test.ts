@@ -46,6 +46,30 @@ it('tracks the grab across differently scaled frames and uses the final frame on
     expect(vi.getTimerCount()).toBe(0);
 });
 
+it('keeps the original grab fraction when KWin restores a maximized tool during the drag', async () => {
+    const { start, read, win, over, drop } = gesture();
+    start();
+    Object.assign(win, { innerWidth: 200, innerHeight: 150 });
+    read.mockResolvedValue({ main, tool: { ...moved, width: 300, height: 225 } });
+    await vi.advanceTimersByTimeAsync(30);
+    expect(over).toHaveBeenLastCalledWith({ x: 230, y: 106 });
+    fireEvent.mouseUp(win);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(drop).toHaveBeenCalledExactlyOnceWith({ x: 230, y: 106 });
+});
+
+it('removes both previews if the active tool or main window stops being visible', async () => {
+    const { start, read, win, over, drop } = gesture();
+    start();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(over).toHaveBeenCalledOnce();
+    read.mockResolvedValue(null);
+    await vi.advanceTimersByTimeAsync(25);
+    expect(drop).toHaveBeenCalledExactlyOnceWith(null);
+    expect(win.document.querySelector('[data-dockzone]')).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+});
+
 it('does not dock on a click, or poll when the compositor cannot report frames', async () => {
     const { start, read, win, over, drop } = gesture();
     read.mockResolvedValue({ main, tool: null });

@@ -4,7 +4,7 @@ import { toScreenPoint } from './PopoutWindow.js';
 type Point = { x: number; y: number };
 type ReadGeometry = (start: boolean) => Promise<DragGeometry | null>;
 
-// Convert the tool's origin and CSS pixel size to the main viewport. The
+// Convert the tool's origin and size to the main viewport. The
 // compositor reports both client frames in the same logical desktop units.
 function placement({ main, tool }: DragGeometry, win: Window) {
     if (!tool || !win.innerWidth || !win.innerHeight) return null;
@@ -12,7 +12,7 @@ function placement({ main, tool }: DragGeometry, win: Window) {
     const sy = window.innerHeight / main.height;
     return {
         x: (tool.x - main.x) * sx, y: (tool.y - main.y) * sy,
-        scaleX: tool.width * sx / win.innerWidth, scaleY: tool.height * sy / win.innerHeight,
+        width: tool.width * sx, height: tool.height * sy,
     };
 }
 type Placement = NonNullable<ReturnType<typeof placement>>;
@@ -25,9 +25,9 @@ function mirrorTargets(win: Window) {
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform-origin:0 0;z-index:10000';
     const copies = new Map<HTMLElement, HTMLElement>();
-    function paint({ x, y, scaleX, scaleY }: Placement) {
+    function paint({ x, y, width, height }: Placement) {
         if (!layer.isConnected) win.document.body.appendChild(layer);
-        layer.style.transform = `scale(${1 / scaleX}, ${1 / scaleY}) translate(${-x}px, ${-y}px)`;
+        layer.style.transform = `scale(${win.innerWidth / width}, ${win.innerHeight / height}) translate(${-x}px, ${-y}px)`;
         for (const zone of document.querySelectorAll<HTMLElement>('[data-dockzone]')) {
             let copy = copies.get(zone);
             if (!copy) {
@@ -66,6 +66,9 @@ function listenForRelease(win: Window, release: () => void, cancel: () => void) 
 
 export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
     over: (point: Point) => void, drop: (point: Point | null) => void) {
+    // KWin keeps the relative grab point when a maximized or tiled tool restores.
+    const grabX = grab.x / win.innerWidth;
+    const grabY = grab.y / win.innerHeight;
     const mirror = mirrorTargets(win);
     let timer: number | undefined;
     let active = true;
@@ -88,7 +91,7 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
         if (!active || final !== released) return;
         if (!frames) return stop();
         const pos = placement(frames, win);
-        const point = pos && toScreenPoint(window, pos.x + grab.x * pos.scaleX, pos.y + grab.y * pos.scaleY);
+        const point = pos && toScreenPoint(window, pos.x + grabX * pos.width, pos.y + grabY * pos.height);
         if (final) return stop(point);
         if (point && pos) {
             preview = true;
