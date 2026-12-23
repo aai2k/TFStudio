@@ -25,6 +25,7 @@ input:focus, button:focus {
    clicks would otherwise highlight them. A field inside a label still selects
    its own value. */
 label, button {
+    -webkit-user-select: none;
     user-select: none;
 }
 

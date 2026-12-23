@@ -1,4 +1,5 @@
 import { useState, type ContextType } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
@@ -9,6 +10,8 @@ import { WindowCopyProvider } from '../../windowSession.js';
 import { drawChart } from '../../../ui/plotSurface.js';
 import { ChartPanel } from './ChartPanel.js';
 import { OpticalEvaluation } from './OpticalEvaluation.js';
+import { ControlRow } from '../chrome/layout.js';
+import { CurveToggleGroup } from '../chrome/controls.js';
 
 vi.mock('../../../ui/plotSurface.js', () => ({ drawChart: vi.fn(), useChartTeardown: vi.fn() }));
 vi.mock('./BandReadout.js', () => ({ BandReadout: () => null }));
@@ -25,6 +28,21 @@ afterEach(() => {
     cleanup();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+});
+
+it('keeps the curve labels unselectable in WebKit while the switches still work', () => {
+    const c = getPalette();
+    const toggle = vi.fn();
+    const controls = <ControlRow c={c}>
+        <CurveToggleGroup c={c} quantity="T" color="#0099ff" active={{}} onToggle={toggle}
+            members={[{ pol: 'avg', key: 'Tavg' }]} labels={{ avg: 'avg' }}/>
+    </ControlRow>;
+    // jsdom aliases both spellings, while WebKitGTK only reads the prefixed one.
+    expect(renderToStaticMarkup(controls)).toContain('-webkit-user-select:none');
+    render(controls);
+    expect(screen.getByRole('group', { name: 'T' }).parentElement!.style.userSelect).toBe('none');
+    fireEvent.click(screen.getByRole('button', { name: 'avg' }));
+    expect(toggle).toHaveBeenCalledWith('Tavg');
 });
 
 it('hides only the material shading and label, and saves and restores that choice', async () => {

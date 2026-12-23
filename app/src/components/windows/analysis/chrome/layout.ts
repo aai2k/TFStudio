@@ -70,7 +70,7 @@ export function ControlRow({ c, children, trailing, footer = false, ...rest }: C
         style: {
             display: 'flex', flexWrap: 'wrap', alignItems: 'center',
             gap: 8, rowGap: 5, padding: '5px 10px',
-            backgroundColor: c.panel, flexShrink: 0, userSelect: 'none',
+            backgroundColor: c.panel, flexShrink: 0, userSelect: 'none', WebkitUserSelect: 'none',
             [footer ? 'borderTop' : 'borderBottom']: `1px solid ${c.border}`,
         },
     },
