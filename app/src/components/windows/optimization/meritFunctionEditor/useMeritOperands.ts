@@ -17,7 +17,7 @@ import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { meritOperandSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
 import { useRetainedResult } from '../../analysis/useRetainedResult.js';
-import { useMeritValues } from '../useMeritValues.js';
+import { useMeritRows, useMeritValues } from '../useMeritValues.js';
 
 const { useCallback, useMemo } = React;
 const EMPTY_OPERANDS: Operand[] = [];
@@ -74,10 +74,9 @@ export function useMeritOperands({ design, updateDesign, checkpoint, setInputDia
     // Evaluated from the sampled design so the table follows an optimizer run
     // at the live-preview cadence rather than once per progress message.
     const { design: liveDesign, preview } = useLiveDesign();
-    const reading = useMeritValues(liveDesign, operands, preview);
+    const rows = useMeritRows(design, operands);
+    const reading = useMeritValues(rows.matches(liveDesign) ? liveDesign : null, rows.operands, preview);
     // Keep the table and both merit values together between preview frames.
-    // Editing the operands or switching designs invalidates the previous reading.
-    const rows = useMemo(() => ({ id: liveDesign.id, operands }), [liveDesign.id, operands]);
     const values = useRetainedResult(rows, reading, !!reading.awaitingFirst);
     const errors = useMemo(
         () => (values.failed ? [te.evaluationFailed] : values.errors), [values, te]);

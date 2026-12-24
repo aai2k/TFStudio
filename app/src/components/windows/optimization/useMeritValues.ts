@@ -7,7 +7,13 @@ import type { SavedMeritOperand as Operand } from '../../../utils/io/newDesign.j
 
 declare const React: typeof import('react');
 
-type Design = { id?: string | number | null };
+type Design = {
+    id?: string | number | null;
+    surfaceMode?: string | null;
+    mfEvalMode?: string | null;
+    cone?: unknown;
+    environments?: unknown;
+};
 type MeritValues = { computed: (number | null)[]; errors: (string | null)[]; bandLevels: (number | null)[]; mf: number | null; omf: number | null };
 type MeritDisplay = MeritValues & { chromas: (number | null)[]; shares: (number | null)[] };
 type MeritRequest = { design: Design | null | undefined; operands: Operand[] };
@@ -17,7 +23,8 @@ export type MeritReading<Values extends object, Response, Request extends object
     meritOnly: boolean;
 };
 type Shown<Values> = Values & { provisional: boolean[] | null; mfProvisional: boolean; busy: boolean; failed: boolean; awaitingFirst?: boolean };
-type Last<Values> = { shown: Shown<Values>; rows: string } | null;
+type MeritRows = ReturnType<typeof useMeritRows>;
+type Last<Values> = { shown: Shown<Values>; rows: MeritRows } | null;
 
 const { useMemo, useRef } = React;
 
@@ -67,11 +74,24 @@ function shown<Values extends object>(values: Values, marks: boolean[] | null = 
     return { ...values, provisional: marks, mfProvisional: mfMarked, busy: false, failed: false, ...extra };
 }
 
+// Preview frames may change the layers, but the readings must still match
+// the surface, beam, environments and operands shown in the editor.
+export function useMeritRows(design: Design | null | undefined, operands: Operand[]) {
+    const { id, surfaceMode, mfEvalMode, cone, environments } = design ?? {};
+    return useMemo(() => ({
+        operands,
+        matches(frame: Design) {
+            if (frame.id !== id || frame.surfaceMode !== surfaceMode || frame.mfEvalMode !== mfEvalMode) return false;
+            return frame.cone === cone && frame.environments === environments;
+        },
+    }), [id, surfaceMode, mfEvalMode, cone, environments, operands]);
+}
+
 // Under a cone: the backend's values. While a run is followed it reads the
 // default steps, and the rows that then can read otherwise than at their own
 // Steps are marked. While it works, the last values it gave stay as long as
 // they are for the same design and rows; after a failure, nothing does.
-function underCone<Values extends object>(s: { received: Values | null; failed: boolean; hold: boolean; marks: boolean[] | null; mfMarked: boolean; rows: string; none: Values }, last: { current: Last<Values> }) {
+function underCone<Values extends object>(s: { received: Values | null; failed: boolean; hold: boolean; marks: boolean[] | null; mfMarked: boolean; rows: MeritRows; none: Values }, last: { current: Last<Values> }) {
     if (s.received) {
         const coarse = s.hold && s.marks != null;
         last.current = { shown: shown(s.received, coarse ? s.marks : null, coarse && s.mfMarked), rows: s.rows };
@@ -122,8 +142,7 @@ export function useMeritValues<Values extends object, Response, Request extends 
     const cone = !empty && meritUnderCone(design);
     const marks = useMemo(() => provisionalRows(operands), [operands]);
     const mfMarked = useMemo(() => provisionalMerit(operands, marks), [operands, marks]);
-    const designId = design?.id;
-    const rows = useMemo(() => [designId, ...operands.map(op => op.id)].join('\n'), [designId, operands]);
+    const rows = useMeritRows(design, operands);
     const coarse = useMemo(() => atDefaultSteps(operands), [operands]);
 
     // The first reading: the rows at their default steps.
