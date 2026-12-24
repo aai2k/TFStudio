@@ -248,6 +248,7 @@ export function buildChartOption(options: ChartOptions) {
         dataZoom: drawing ? undefined : [{
             type: 'inside', xAxisIndex: 0, filterMode: 'none',
             zoomOnMouseWheel: true, moveOnMouseMove: false, moveOnMouseWheel: false,
+            cursorGrab: 'default', cursorGrabbing: 'default',
         }],
         series,
     });

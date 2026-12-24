@@ -80,6 +80,15 @@ it('hides only the material shading and label, and saves and restores that choic
     expect(series()).toEqual([curve, band]);
 });
 
+it('allows wheel zoom without showing a hand for drag panning', () => {
+    vi.stubGlobal('echarts', {});
+    render(<Plot/>);
+    expect(vi.mocked(drawChart).mock.lastCall?.[2].dataZoom).toMatchObject([{
+        type: 'inside', zoomOnMouseWheel: true, moveOnMouseMove: false,
+        cursorGrab: 'default', cursorGrabbing: 'default',
+    }]);
+});
+
 it('toggles Measure on right-click and leaves Shift and target editing to their own menus', () => {
     vi.stubGlobal('echarts', {});
     const { container, rerender } = render(<Plot/>);
