@@ -18,6 +18,8 @@ it('moves pinned commands between the bar and overflow in order as the available
     const ids = ['new-design', 'save', 'optical-eval', 'welcome'];
     const { container } = render(<QuickAccessBar ids={ids} t={getLocale('en')}
         onToolAction={onToolAction} onMenuAction={onMenuAction} />);
+    const row = container.querySelector<HTMLElement>('.tf-quick-access')!;
+    expect(row.style.maxWidth).toBe('107px'); // Four 26px buttons and three gaps.
     const visible = () => [...container.querySelectorAll('.tf-quick-access > button')].map(button => button.getAttribute('title'));
     const words = getLocale('en').toolbar.tooltips;
     expect(visible()).toEqual([words['new-design'], words.save]);

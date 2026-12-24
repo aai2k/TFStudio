@@ -67,7 +67,9 @@ export function QuickAccessBar({ ids, t, onToolAction, onMenuAction }: Props) {
         return () => observer?.disconnect();
     }, []);
     const count = pinned.length <= slots ? pinned.length : Math.max(0, slots - 1);
-    return <div ref={row} className="tf-quick-access" style={{ gridAutoColumns: slotWidth - 1 }}>
+    // Let the row shrink into overflow, but keep the update badge next to the last command.
+    const maxWidth = Math.max(0, pinned.length * slotWidth - 1);
+    return <div ref={row} className="tf-quick-access" style={{ gridAutoColumns: slotWidth - 1, maxWidth }}>
         {pinned.slice(0, count).map(item => <button key={item.id} title={item.title || item.label}
             disabled={item.disabled} onClick={() => runCommand(item)}>{toolIcon(item.id)}</button>)}
         {count < pinned.length && <Overflow items={pinned.slice(count)} run={runCommand} label={t.titleBar.moreCommands} />}
