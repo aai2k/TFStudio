@@ -33,14 +33,33 @@ function onKeyDown(event: KeyboardEvent) {
     }
 }
 
+// WebKit can start a selection when a drag crosses into a result or editor.
+// Check the original element even when selectstart targets the editor.
+function guardDragSelection(doc: Document, signal: AbortSignal) {
+    let origin: Element | null = null;
+    const capture = { capture: true, signal };
+    const clear = () => { origin = null; };
+    doc.addEventListener('pointerdown', event => { origin = event.target as Element; }, capture);
+    doc.addEventListener('pointerup', clear, capture);
+    doc.addEventListener('pointercancel', clear, capture);
+    doc.defaultView?.addEventListener('blur', clear, { signal });
+    doc.addEventListener('selectstart', event => {
+        if (origin?.nodeType !== Node.ELEMENT_NODE) return;
+        const style = doc.defaultView?.getComputedStyle(origin);
+        if (style?.userSelect === 'none' || style?.getPropertyValue('-webkit-user-select') === 'none') {
+            event.preventDefault();
+        }
+    }, { signal });
+}
+
 export function useNativeContextMenu(doc: Document | undefined) {
     useEffect(() => {
-        if (!doc) return;
-        doc.addEventListener('contextmenu', onContextMenu);
-        doc.addEventListener('keydown', onKeyDown);
-        return () => {
-            doc.removeEventListener('contextmenu', onContextMenu);
-            doc.removeEventListener('keydown', onKeyDown);
-        };
+        if (!doc?.defaultView) return;
+        const controller = new doc.defaultView.AbortController();
+        const { signal } = controller;
+        guardDragSelection(doc, signal);
+        doc.addEventListener('contextmenu', onContextMenu, { signal });
+        doc.addEventListener('keydown', onKeyDown, { signal });
+        return () => controller.abort();
     }, [doc]);
 }

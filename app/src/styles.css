@@ -7,18 +7,16 @@
 body {
     overflow: hidden;
     font-family: 'Segoe UI', 'Roboto', sans-serif;
+    /* Main and detached windows share this default. WebKitGTK needs the prefix. */
+    -webkit-user-select: none;
+    user-select: none;
 }
 
-/* WebKitGTK ignores unprefixed user-select on the individual controls.
-   Both the workspace and detached tools load this sheet. */
-@supports not (user-select: none) {
-    body {
-        -webkit-user-select: none;
-    }
-    input, textarea, [contenteditable]:not([contenteditable="false"]),
-    pre, code, .tf-copyable {
-        -webkit-user-select: text;
-    }
+/* Allow native selection in editors and copyable output. */
+input, textarea, [contenteditable]:not([contenteditable="false"]),
+pre, code, .tf-copyable {
+    -webkit-user-select: text;
+    user-select: text;
 }
 
 /* Show focus ring only for keyboard navigation (Tab), not after a mouse click.

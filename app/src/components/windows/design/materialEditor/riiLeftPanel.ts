@@ -29,7 +29,7 @@ export function renderStatusBar(s: State) {
                     : rii.dbOffline)
                 : rii.dbOnlineOnly,
             dbStatus?.previousMirror && h('div', {
-                className: 'tf-copyable', style: { overflowWrap: 'anywhere', userSelect: 'text' },
+                className: 'tf-copyable', style: { overflowWrap: 'anywhere' },
             }, rii.previousDatabase(dbStatus.previousMirror))),
         updateMsg && h('span', { style: { color: updating ? c.accent : '#ec7063' } }, updateMsg),
         h('div', { style: { marginLeft: 'auto' } },

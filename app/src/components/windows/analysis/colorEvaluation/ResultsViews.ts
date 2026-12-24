@@ -94,7 +94,7 @@ function PatchView({ reports, state, ce, c, colors }: Base & { reports: ReportEn
 function SpaceList({ rows, c }: { rows: SpaceRow[]; c: Palette }) {
     return h('div', { style: { height: BODY_HEIGHT, overflowY: 'auto', backgroundColor: c.bg } },
         h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 11 } },
-            h('tbody', null, rows.map((row, index) => h('tr', {
+            h('tbody', { className: 'tf-copyable' }, rows.map((row, index) => h('tr', {
                 key: row.id,
                 style: { height: RESULT_ROW_HEIGHT, backgroundColor: index % 2 === 0 ? 'transparent' : c.panel + '55' },
             },

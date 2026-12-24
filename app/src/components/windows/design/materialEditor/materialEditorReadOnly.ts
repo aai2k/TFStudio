@@ -142,7 +142,7 @@ function NkTable({ title, rows, c, units, wrapStyle, fill }: TableOptions & { ti
                 h('tr', { style: rowStyle }, [`λ (${units.nm})`, 'n', 'k'].map((hd, i) =>
                     h('th', { key: i, style: { textAlign: i === 0 ? 'left' : 'right', padding: '3px 8px', color: c.textDim, fontWeight: 600 } }, hd)))
             ),
-            h('tbody', { ref: paneRef, onScroll, style: { ...section, overflowY: 'auto', minHeight: 0 } },
+            h('tbody', { className: 'tf-copyable', ref: paneRef, onScroll, style: { ...section, overflowY: 'auto', minHeight: 0 } },
                 virtualBody(rows, { first, end }, NK_ROW_HEIGHT, 3, (row, i) =>
                     h('tr', { key: i, style: rowStyle },
                         h('td', { style: { ...cell, color: c.text } }, (+row[0]!).toFixed(1)),

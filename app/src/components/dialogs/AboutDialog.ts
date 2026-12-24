@@ -117,6 +117,7 @@ export function AboutDialog({ c, t, onClose, gamesUnlocked = false, onUnlockGame
 
       // Version
       h('div', {
+        className: 'tf-copyable',
         onClick: countVersionClick,
         // A double or triple click selects the text; the seven clicks should not.
         // Dragging across it still selects it, so the version can be copied.

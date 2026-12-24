@@ -31,7 +31,7 @@ function FormulaTable({ c, t, source, recipe }: { c: Palette; t: typeof en; sour
                 h('tr', null, ['#', z.colMaterial, 'QWOT', z.colThickness].map((label, i) => h('th', {
                     key: label, style: { padding: '4px 8px', textAlign: i >= 2 ? 'right' : 'left', fontWeight: 600 },
                 }, label)))),
-            h('tbody', null, recipe ? recipe.layers.map((layer, i) => {
+            h('tbody', { className: 'tf-copyable' }, recipe ? recipe.layers.map((layer, i) => {
                 const thickness = layer.thickness ?? 0;
                 const index = resolve(layer.material).getNK?.(recipe.refLambda)?.[0] ?? 0;
                 return h('tr', { key: layer.id },

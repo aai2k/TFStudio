@@ -4,6 +4,35 @@ import { useNativeContextMenu } from './nativeContextMenu.js';
 
 afterEach(cleanup);
 
+it('allows drags into results or editors to select text only if they started on selectable text', () => {
+    const { container } = render(<iframe/>);
+    const child = container.querySelector('iframe')!.contentDocument!;
+    for (const doc of [document, child]) {
+        const { unmount } = renderHook(() => useNativeContextMenu(doc));
+        const panel = doc.body.appendChild(doc.createElement('div'));
+        panel.innerHTML = '<div style="user-select:none">Explorer</div><span style="user-select:text">Result</span><input>';
+        const heading = panel.firstElementChild!;
+        const result = panel.querySelector('span')!;
+        const input = panel.querySelector('input')!;
+        const select = (target: Element) => fireEvent(target, new Event('selectstart', { bubbles: true, cancelable: true }));
+        fireEvent.pointerDown(heading);
+        expect(select(result)).toBe(false);
+        expect(select(input)).toBe(false);
+        fireEvent.pointerUp(result);
+        expect(select(input)).toBe(true);
+        fireEvent.pointerDown(result);
+        expect(select(result)).toBe(true);
+        fireEvent.pointerUp(heading);
+        fireEvent.pointerDown(heading);
+        fireEvent.pointerCancel(heading);
+        expect(select(input)).toBe(true);
+        unmount();
+        fireEvent.pointerDown(heading);
+        expect(select(result)).toBe(true);
+        panel.remove();
+    }
+});
+
 it('keeps Select All inside fields and lets the grid handle it before the document', () => {
     const { container } = render(<iframe/>);
     const child = container.querySelector('iframe')!.contentDocument!;

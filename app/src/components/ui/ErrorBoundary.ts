@@ -64,6 +64,7 @@ function errorText(error: unknown): string {
 
 function Details({ c, text }: { c: Colors; text: string }) {
   return h('div', {
+    className: 'tf-copyable',
     style: {
       maxWidth: 560, padding: '8px 10px', borderRadius: 4,
       border: `1px solid ${c.border}`, backgroundColor: c.panel,

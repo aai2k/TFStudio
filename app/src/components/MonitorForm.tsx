@@ -144,7 +144,7 @@ export function AddForm({ c, t, onAdd, onCancel, initial, mode }: FormProps) {
     const integral = form.type === 'integral';
     const needsPreset = integral && !form.presetKey;
     return <div style={{ ...cluster, display: 'flex', flexWrap: 'wrap', gap: 8, padding: '5px 10px',
-        borderTop: `1px solid ${c.border}`, backgroundColor: c.panel, userSelect: 'text' }}>
+        borderTop: `1px solid ${c.border}`, backgroundColor: c.panel }}>
         <MonitorType {...props} />
         {(derived || ['point', 'avg', 'min', 'max', 'integral'].includes(form.type)) &&
             <ChoiceGroup c={c} label={w.quantity} activeId={form.qty ?? 'R'} onSelect={qty => set({ qty })}

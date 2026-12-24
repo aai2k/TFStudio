@@ -101,7 +101,7 @@ function TrialLayerTable({ rows, hasIndexErrors, c, ea, units }: Common & { rows
                 hasIndexErrors && h('th', { style: th }, 'Δn'),
                 hasIndexErrors && h('th', { style: th }, 'Δk'),
             )),
-            h('tbody', null, rows.map((row, i) => {
+            h('tbody', { className: 'tf-copyable' }, rows.map((row, i) => {
                 const newD = Math.max(0, row.nominal + row.dThk);
                 const deltaColor = Math.abs(row.dThk) < 1e-9 ? c.textDim : (row.dThk > 0 ? '#4fc3f7' : '#ef9800');
                 return h('tr', { key: i, style: { background: i % 2 ? c.panel + '44' : 'transparent' } },

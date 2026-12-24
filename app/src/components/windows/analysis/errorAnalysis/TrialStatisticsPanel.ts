@@ -49,7 +49,7 @@ function WorstRequirements({ c, ea, sp, offenders, th, td }: Common & Table & { 
             h('th', { style: { ...th, textAlign: 'left' } }, ea.colReq || 'Requirement'),
             h('th', { style: th }, ea.colFailRate || 'Fail rate'),
         )),
-        h('tbody', null, offenders.map((qualifier, i) => h('tr', {
+        h('tbody', { className: 'tf-copyable' }, offenders.map((qualifier, i) => h('tr', {
             key: i, style: { background: i % 2 ? c.panel + '44' : 'transparent' }
         },
             h('td', { style: { ...td, textAlign: 'left', color: c.text } }, qualifier.label),
@@ -68,7 +68,7 @@ function WorstLayers({ c, ea, units, layers, haveFails, th, td }: Common & Table
             haveFails && h('th', { style: th, title: ea.colFailDTip || 'Mean |Δd| in failing trials' }, ea.colFailD || 'Δ̄ fail'),
             haveFails && h('th', { style: th, title: ea.colPassDTip || 'Mean |Δd| in passing trials' }, ea.colPassD || 'Δ̄ pass'),
         )),
-        h('tbody', null, layers.map((layer, i) => h('tr', {
+        h('tbody', { className: 'tf-copyable' }, layers.map((layer, i) => h('tr', {
             key: i, style: { background: i % 2 ? c.panel + '44' : 'transparent' }
         },
             h('td', { style: { ...td, textAlign: 'left', color: c.text } }, layer.label),

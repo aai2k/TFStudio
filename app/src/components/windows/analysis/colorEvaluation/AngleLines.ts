@@ -50,7 +50,7 @@ export function AngleLines({ reports, exposure, ce, units, c, colors }: { report
         },
     },
         h('table', { style: { borderCollapse: 'collapse', fontSize: 11, fontVariantNumeric: 'tabular-nums' } },
-            h('tbody', null, reports.map(({ theta, report, env }, index) => h('tr', { key: index },
+            h('tbody', { className: 'tf-copyable' }, reports.map(({ theta, report, env }, index) => h('tr', { key: index },
                 // Under All, the environment of the line, in its colour on the diagram.
                 env && h('td', {
                     style: { ...cell, paddingRight: 12, fontWeight: 600, color: environmentColor(colors, env.number) },

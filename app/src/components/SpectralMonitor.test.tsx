@@ -104,7 +104,7 @@ it('keeps readings selectable and accepts a grip release past the last monitor',
     const reading = await screen.findByText('45.000%');
     evaluate.mockImplementationOnce(() => new Promise(() => {}));
     expect(reading.closest('[draggable=true]')).toBeNull();
-    expect(reading.parentElement?.style.userSelect).toBe('text');
+    expect(reading.parentElement?.classList.contains('tf-copyable')).toBe(true);
     fireEvent.click(reading);
     expect(screen.queryByRole('combobox')).toBeNull();
     const { first, start, pointer } = monitorDrag();

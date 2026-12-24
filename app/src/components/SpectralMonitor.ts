@@ -194,7 +194,7 @@ function MonitorChip({ c, strings, monitor, display, scope, editing, edit, remov
             title: strings.scopeSideTip(scope === 'front' ? strings.evalFront : strings.evalBack),
             style: { fontSize: 10, fontWeight: 600, color: c.text, marginRight: 5 },
         }, scope === 'front' ? strings.scopeFront : strings.scopeBack),
-        h('span', { className: 'tf-copyable', style: { color: c.textDim, cursor: 'text', userSelect: 'text', marginRight: 4 } },
+        h('span', { className: 'tf-copyable', style: { color: c.textDim, cursor: 'text', marginRight: 4 } },
             monitorLabel(monitor, strings) + ' = ',
             h('strong', { style: { color: c.text, fontWeight: 600 } }, display)),
         action(strings.editTip, 'pencil', edit),
@@ -238,7 +238,7 @@ export function SpectralMonitor({ c, t }: Props) {
     const drag = useMonitorDrag(reorderMonitors);
     return h('div', {
         style: {
-            userSelect: 'text', color: c.text,
+            color: c.text,
             borderTop: `1px solid ${c.border}`,
             backgroundColor: c.panel,
             flexShrink: 0,
