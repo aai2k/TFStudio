@@ -21,18 +21,18 @@ const NO_OPERANDS: SavedMeritOperand[] = [];
 /**
  * The MF of the design and of its cleaned preview, as the Merit Function
  * Editor shows each (useMeritValues), with `beforeProvisional` and
- * `afterProvisional` marking a value read at the default steps, and `busy`
- * while a cone evaluation works. `hold` is on while an optimizer run moves the
- * design.
+ * `afterProvisional` marking a value read at the default steps. Only show
+ * current readings, since the two requests can finish in either order.
  */
 export function useCleanerMerit(design: Design, cleaned: Design | null, hold: boolean) {
     const operands = design?.meritOperands || NO_OPERANDS;
     const before = useMeritValues(design, operands, hold, MERIT_ONLY);
     const after = useMeritValues(cleaned, operands, hold, MERIT_ONLY);
     return {
-        mfBefore: meritOrInfinity(before, 'mf'), mfAfter: meritOrInfinity(after, 'mf'),
+        hasMerit: operands.length > 0,
+        mfBefore: before.busy || before.awaitingFirst ? null : meritOrInfinity(before, 'mf'),
+        mfAfter: after.busy || after.awaitingFirst ? null : meritOrInfinity(after, 'mf'),
         beforeProvisional: before.mfProvisional, afterProvisional: after.mfProvisional,
-        mfBusy: before.busy || after.busy,
     };
 }
 

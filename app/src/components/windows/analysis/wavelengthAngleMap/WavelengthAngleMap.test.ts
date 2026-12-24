@@ -59,8 +59,11 @@ it('finishes the active map while hidden and requests only the latest design on 
 
     showDesign(100);
     const view = render(mapInTab(true));
+    const toolbar = screen.getByRole('group', { name: en.wavelengthAngleMap.channel }).parentElement!;
+    const labels = toolbar.textContent;
     await settleMap();
     expect(runs()).toHaveLength(1);
+    expect(toolbar.textContent).toBe(labels);
 
     showDesign(120);
     view.rerender(mapInTab(false));

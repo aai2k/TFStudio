@@ -1,6 +1,5 @@
-import {
-    ActionButton, ChoiceGroup, NumInput, ResponseChoice, SelectField,
-} from '../chrome/controls.js';
+import { AutoStopButton } from '../chrome/AutoStopButton.js';
+import { ActionButton, ChoiceGroup, NumInput, ResponseChoice, SelectField } from '../chrome/controls.js';
 import { ControlRow } from '../chrome/layout.js';
 import { MaterialBandSetting } from '../chrome/materialBands.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
@@ -33,7 +32,7 @@ export function PulseControls({ c, t, text, analysis, notices, busy }: Common & 
     return h(ControlRow, {
         c,
         trailing: [
-            busy && h(ActionButton, { key: 'stop', c, label: text.stop, onClick: analysis.stop }),
+            h(AutoStopButton, { key: 'stop', running: busy, c, label: text.stop, onClick: analysis.stop }),
             h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),
             h(PulseSetup, { key: 'setup', c, t, text, analysis }),
         ],

@@ -24,7 +24,7 @@ function chevron(open: boolean, c: Palette) {
 function meritValue(label: string, value: number, mark: ReturnType<typeof provisionalMark>, c: Palette) {
     return h('span', { title: mark.title, style: { whiteSpace: 'nowrap', opacity: mark.opacity } },
         label + ' ',
-        h('span', { style: { color: c.text, fontWeight: 600 } }, mark.prefix + value.toFixed(6)));
+        h('span', { style: { color: c.text, fontWeight: 600, fontVariantNumeric: 'tabular-nums' } }, mark.prefix + value.toFixed(6)));
 }
 
 /**
@@ -32,7 +32,7 @@ function meritValue(label: string, value: number, mark: ReturnType<typeof provis
  * stays, carrying the evaluation badges and the merit values, and a one-line
  * summary of the form while it is folded.
  */
-export function WizardHeader({ open, onToggle, summary, design, mf, omf, mfProvisional, busy, c, t, te }: BadgeProps & { open: boolean; onToggle: () => void; summary: string; mf: number | null; omf: number | null; mfProvisional: boolean; busy: boolean; te: (typeof en)['meritFunctionEditor'] }) {
+export function WizardHeader({ open, onToggle, summary, design, mf, omf, mfProvisional, c, t, te }: BadgeProps & { open: boolean; onToggle: () => void; summary: string; mf: number | null; omf: number | null; mfProvisional: boolean; te: (typeof en)['meritFunctionEditor'] }) {
     const tw = te.wizard;
     return h('div', {
         style: {
@@ -62,7 +62,6 @@ export function WizardHeader({ open, onToggle, summary, design, mf, omf, mfProvi
         h('span', { style: { flex: 1 } }),
         h(Optimize, { design, c, t }),
         h(EvalMode, { design, c, t }),
-        busy && h('span', { style: { fontStyle: 'italic' } }, te.evaluating),
         mf != null && meritValue(te.mfLabel, mf, provisionalMark(mfProvisional, te.provisionalTip), c),
         mf != null && omf != null && meritValue(te.omfLabel, omf, provisionalMark(mfProvisional, te.provisionalTip, te.omfTip), c),
     );

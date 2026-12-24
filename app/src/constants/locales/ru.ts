@@ -2578,7 +2578,6 @@ const locale: LocaleShape<typeof en> = {
     clearTable:    'Очистить',
     clearTableTip: 'Удалить все операнды из таблицы',
     clearConfirm:  'Удалить все операнды из таблицы функции качества?',
-    evaluating:    'Расчёт отклика в световом конусе…',
     evaluationFailed: 'Не удалось рассчитать отклик в световом конусе.',
     provisionalTip: 'Пока прочитано с шагами по умолчанию; значение с собственными шагами строк появится, когда оно будет рассчитано или когда оптимизация остановится.',
     // Сохранение пресетов .tfsm
@@ -3751,8 +3750,6 @@ const locale: LocaleShape<typeof en> = {
     angleStep:     'Шаг угла',
     colorscale:    'Цвета',
     gridSize:      (nx, ny, total) => `Сетка: ${nx} × ${ny} = ${total} точек`,
-    computing:     'Расчёт…',
-    computingProgress: (done, total) => `Расчёт ${done} из ${total}`,
     computingFirst:'Расчёт карты…',
     colLambda:     'λ (нм)',
     colAngle:      'Угол (°)',

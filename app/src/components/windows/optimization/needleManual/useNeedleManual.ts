@@ -252,7 +252,7 @@ function useNeedleWorkflow({ design, resolveMat, effSide, operands, selectedCats
 // report a large, transient constraint penalty rather than the optical benefit.
 
 const NO_PREDICTION = Object.freeze({
-    predictedOMF: null, omfNow: null, predictedOMFBusy: false,
+    predictedOMF: null, omfNow: null,
     predictedProvisional: false, omfNowProvisional: false,
 });
 
@@ -260,7 +260,7 @@ const NO_PREDICTION = Object.freeze({
  * The OMF of the design and of the design with the picked needle inserted.
  * Under a cone the analysis worker scores each on the rows `operands`
  * (runOperands), sampled further where that design's own fringes need more,
- * with `predictedOMFBusy` on while it works. Otherwise both are scored on the
+ * returning both values together. Otherwise both are scored on the
  * enabled rows sampled on the design's grid, read as the merit tables read
  * theirs (useMeritValues): at the default steps first, marked by
  * `omfNowProvisional` and `predictedProvisional`, then on the worker at the
@@ -288,18 +288,17 @@ export function usePredictedOMF({ selected, scan, design, operands, dNew, reques
 
     if (!picked) return NO_PREDICTION;
     if (coneActive) {
-        const current = workerResult.payload === meritPayload;
+        if (workerResult.payload !== meritPayload || !workerResult.data) return NO_PREDICTION;
         return {
             ...NO_PREDICTION,
-            omfNow: current ? workerResult.data?.before.omf ?? null : null,
-            predictedOMF: current ? workerResult.data?.after.omf ?? null : null,
-            predictedOMFBusy: !current || workerResult.busy,
+            omfNow: workerResult.data.before.omf,
+            predictedOMF: workerResult.data.after.omf,
         };
     }
     return {
-        omfNow: meritOrInfinity(now, 'omf'), predictedOMF: meritOrInfinity(after, 'omf'),
+        omfNow: now.awaitingFirst ? null : meritOrInfinity(now, 'omf'),
+        predictedOMF: after.awaitingFirst ? null : meritOrInfinity(after, 'omf'),
         omfNowProvisional: now.mfProvisional, predictedProvisional: after.mfProvisional,
-        predictedOMFBusy: false,
     };
 }
 

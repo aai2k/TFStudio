@@ -274,6 +274,11 @@ describe('Coating Appearance window', () => {
         });
     });
 
+    it('leaves initial optical progress to the window title', () => {
+        mount();
+        expect(screen.queryByText(en.analysisEvaluation.computing)).toBeNull();
+    });
+
     it('keeps the rendered sample visible while the optical response updates', async () => {
         const table = { reflection: new Float32Array(273), transmission: new Float32Array(273) };
         const face = { outsideIor: 1, substrateIor: 1.5, outside: table, inside: table };

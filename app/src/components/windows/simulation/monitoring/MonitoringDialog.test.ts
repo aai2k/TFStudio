@@ -199,6 +199,7 @@ it.each<Simulator>(['broadband', 'monochromatic'])('changes the %s result axis w
     fireEvent.click(button(words.start));
     await screen.findByRole('button', { name: words.restart });
     fireEvent.click(button(words.next));
+    expect(screen.getByText(words.computing).classList.contains('tf-delayed-show')).toBe(true);
 
     const scale = () => within(screen.getByRole('group', { name: words.yAxisScale }));
     const yAxis = () => vi.mocked(drawChart).mock.lastCall?.[2].yAxis;

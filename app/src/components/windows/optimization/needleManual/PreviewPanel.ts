@@ -13,7 +13,7 @@ import type en from '../../../../constants/locales/en.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 declare const React: typeof import('react');
 type Translation = typeof en;
-type MeritProps = { predictedOMF: number | null; omf0: number | null; predictedProvisional: boolean; omf0Provisional: boolean; evaluationBusy: boolean; c: Palette; t: Translation };
+type MeritProps = { predictedOMF: number | null; omf0: number | null; predictedProvisional: boolean; omf0Provisional: boolean; c: Palette; t: Translation };
 type Actions = { onApply: () => void; onStop: () => void; busy: boolean; stoppable: boolean; c: Palette; tn: Translation['needleManual'] };
 type Props = MeritProps & { selected: (Candidate & { z: number }) | null; hostInfo: { hostNumber?: number; hostMat?: string; d1?: number; d2?: number; gapLabel?: string }; dNew: number; dRange: [number, number]; picking: boolean; onDNew: (value: number) => void; onApply: () => void; onStop: () => void; busy: boolean; stoppable: boolean; design: Partial<SavedDesign> | null };
 
@@ -22,7 +22,7 @@ const { createElement: h } = React;
 // Materials are named and coloured as `design` resolves them. `picking` is on
 // while the starting thickness is searched for, `stoppable` while Stop shows.
 export function PreviewPanel({
-    selected, hostInfo, dNew, dRange, predictedOMF, omf0, predictedProvisional, omf0Provisional, evaluationBusy,
+    selected, hostInfo, dNew, dRange, predictedOMF, omf0, predictedProvisional, omf0Provisional,
     picking, onDNew, onApply, onStop, busy, stoppable, design, c, t,
 }: Props) {
     const tn = t.needleManual;
@@ -60,7 +60,7 @@ export function PreviewPanel({
         ),
         picking
             ? h('div', { style: { fontSize: 11, color: c.textDim } }, tn.picking)
-            : h(MeritLine, { predictedOMF, omf0, predictedProvisional, omf0Provisional, evaluationBusy, c, t }),
+            : h(MeritLine, { predictedOMF, omf0, predictedProvisional, omf0Provisional, c, t }),
         h(ApplyRow, { onApply, onStop, busy, stoppable, c, tn })
     );
 }
@@ -72,23 +72,22 @@ export function PreviewPanel({
 // Constraints are re-imposed by the refine after Apply. A value read with a
 // row at its default step in place of its own Step is marked until the value
 // at the rows' own Steps comes (provisionalMark.js).
-function MeritLine({ predictedOMF, omf0, predictedProvisional, omf0Provisional, evaluationBusy, c, t }: MeritProps) {
+function MeritLine({ predictedOMF, omf0, predictedProvisional, omf0Provisional, c, t }: MeritProps) {
     const tn = t.needleManual;
-    if (evaluationBusy) {
-        return h('div', { className: 'tf-delayed-show', style: { fontSize: 11, color: c.textDim } }, t.analysisEvaluation.computing);
-    }
-    const dMF   = (predictedOMF != null && omf0 != null) ? (predictedOMF - omf0) : null;
+    const dMF = predictedOMF != null && omf0 != null && omf0Provisional === predictedProvisional
+        ? predictedOMF - omf0 : null;
     const dMFColor = dMF == null ? c.text : (dMF < 0 ? c.success : c.error);
     const tip = t.meritFunctionEditor.provisionalTip;
-    const item = (label: string, text: string, provisional: boolean, color: string) => {
-        const mark = provisionalMark(provisional && text !== '—', tip);
-        return h('span', { title: mark.title, style: { opacity: mark.opacity } },
-            label, ' ', h('b', { style: { color } }, mark.prefix + text));
+    const item = (label: string, text: string | null, provisional: boolean, color: string) => {
+        const mark = provisionalMark(provisional && text != null, tip);
+        return h('span', { title: mark.title, style: { opacity: mark.opacity, whiteSpace: 'nowrap' } },
+            label, ' ', h('b', { style: { color, display: 'inline-block', minWidth: '12ch', fontVariantNumeric: 'tabular-nums' } },
+                text == null ? '–' : mark.prefix + text));
     };
-    return h('div', { style: { display: 'flex', gap: 16, fontSize: 11, color: c.textDim } },
-        item(tn.omf0, omf0 == null ? '—' : omf0.toFixed(6), omf0Provisional, c.text),
-        item(tn.omfPred, predictedOMF == null ? '—' : predictedOMF.toFixed(6), predictedProvisional, c.text),
-        item(tn.dOMF, dMF == null ? '—' : (dMF < 0 ? '' : '+') + dMF.toFixed(6),
+    return h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: '3px 16px', fontSize: 11, color: c.textDim } },
+        item(tn.omf0, omf0?.toFixed(6) ?? null, omf0Provisional, c.text),
+        item(tn.omfPred, predictedOMF?.toFixed(6) ?? null, predictedProvisional, c.text),
+        item(tn.dOMF, dMF == null ? null : (dMF < 0 ? '' : '+') + dMF.toFixed(6),
             omf0Provisional || predictedProvisional, dMFColor),
     );
 }

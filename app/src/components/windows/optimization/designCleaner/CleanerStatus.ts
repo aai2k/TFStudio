@@ -5,32 +5,33 @@ import type { ReactNode } from 'react';
 declare const React: typeof import('react');
 type Words = (typeof en)['designCleaner'];
 type Progress = { step: number; iters: number; mf: number | null };
-type Merit = { c: Palette; dc: Words; mfBefore: number | null; mfAfter: number | null; beforeProvisional: boolean; afterProvisional: boolean; mfBusy: boolean; tip: string; computingLabel: string };
+type Merit = { c: Palette; dc: Words; mfBefore: number | null; mfAfter: number | null; beforeProvisional: boolean; afterProvisional: boolean; hasMerit: boolean; tip: string };
 type Summary = Merit & { preview: { layersBefore: { front: number; back: number }; layersAfter: { front: number; back: number } } | null; ops: unknown[]; removedOps: unknown[]; mergedOps: unknown[]; resultMsg: string | null; progress: Progress | null };
 
 const { createElement: h } = React;
 
 // One MF of the summary, marked while it is read at the default steps
 // (provisionalMark.js).
-function meritItem(key: string, label: string, value: number, provisional: boolean, { c, tip, color }: { c: Palette; tip: string; color?: string }) {
-    const mark = provisionalMark(provisional, tip);
-    return h('div', { key, title: mark.title, style: { opacity: mark.opacity } },
+function meritItem(key: string, label: string, value: number | null, provisional: boolean, { c, tip, color }: { c: Palette; tip: string; color?: string }) {
+    const mark = provisionalMark(value != null && provisional, tip);
+    return h('div', { key, title: mark.title, style: { opacity: mark.opacity, whiteSpace: 'nowrap' } },
         h('span', { style: { color: c.textDim, marginRight: 4 } }, label + ':'),
-        h('span', { style: color ? { color } : null }, mark.prefix + value.toFixed(6)));
+        h('span', { style: { color, display: 'inline-block', minWidth: '11ch', fontVariantNumeric: 'tabular-nums' } },
+            value == null ? '–' : mark.prefix + value.toFixed(6)));
 }
 
-function afterColor(mfAfter: number, mfBefore: number | null, c: Palette) {
-    if (mfAfter > (mfBefore as number) + 1e-9) return c.error;
-    return mfAfter < (mfBefore as number) - 1e-9 ? c.success : c.text;
+function afterColor({ mfAfter, mfBefore, beforeProvisional, afterProvisional, c }: Merit) {
+    if (mfBefore == null || mfAfter == null || beforeProvisional !== afterProvisional) return c.text;
+    if (mfAfter > mfBefore + 1e-9) return c.error;
+    return mfAfter < mfBefore - 1e-9 ? c.success : c.text;
 }
 
-// The MF before and after the cleanup, or the cone evaluation at work.
-function meritItems({ c, dc, mfBefore, mfAfter, beforeProvisional, afterProvisional, mfBusy, tip, computingLabel }: Merit) {
-    if (mfBusy) return [h('div', { key: 'busy', className: 'tf-delayed-show', style: { color: c.textDim } }, computingLabel)];
+function meritItems(merit: Merit) {
+    const { c, dc, mfBefore, mfAfter, beforeProvisional, afterProvisional, hasMerit, tip } = merit;
+    if (!hasMerit) return [];
     return [
-        mfBefore != null && meritItem('before', dc.mfBefore, mfBefore, beforeProvisional, { c, tip }),
-        mfAfter != null && meritItem('after', dc.mfAfter, mfAfter, afterProvisional,
-            { c, tip, color: afterColor(mfAfter, mfBefore, c) }),
+        meritItem('before', dc.mfBefore, mfBefore, beforeProvisional, { c, tip }),
+        meritItem('after', dc.mfAfter, mfAfter, afterProvisional, { c, tip, color: afterColor(merit) }),
     ];
 }
 
@@ -50,11 +51,8 @@ function statusMessage(dc: Words, progress: Progress | null, resultMsg: string |
     return progress ? dc.refining(progress.step, progress.iters, progress.mf as number) : resultMsg;
 }
 
-export function CleanerSummary({
-    c, dc, preview, ops, removedOps, mergedOps, resultMsg, progress,
-    mfBefore, mfAfter, beforeProvisional, afterProvisional, mfBusy, tip, computingLabel,
-}: Summary) {
-    const merit = { mfBefore, mfAfter, beforeProvisional, afterProvisional, mfBusy, tip, computingLabel };
+export function CleanerSummary(props: Summary) {
+    const { c, dc, preview, ops, removedOps, mergedOps, resultMsg, progress } = props;
     const message = statusMessage(dc, progress, resultMsg);
     return h('div', {
         style: {
@@ -82,7 +80,7 @@ export function CleanerSummary({
             h('span', { style: { color: c.textDim, marginRight: 4 } }, dc.toMerge + ':'),
             h('span', { style: { color: mergedOps.length ? c.warning : c.text } }, mergedOps.length)
         ),
-        ...meritItems({ c, dc, ...merit }),
+        ...meritItems(props),
         message && h('div', { style: { color: c.accent, marginLeft: 'auto' } }, message),
     );
 }

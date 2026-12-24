@@ -267,10 +267,6 @@ export function SpectralMonitor({ c, t }: Props) {
                 title: missingMaterialIds.join(', '),
                 style: { color: c.error, fontSize: 11, fontWeight: 600 },
             }, `⚠ ${t.materialResolution.monitorsBlocked}`),
-            computing && h('span', {
-                className: 'tf-delayed-show',
-                style: { color: c.textDim, fontSize: 10, fontStyle: 'italic', flexShrink: 0 },
-            }, t.analysisEvaluation.computing),
             failed && h('span', {
                 style: { color: c.error, fontSize: 10, flexShrink: 0 },
             }, t.analysisEvaluation.failed),
@@ -296,7 +292,11 @@ export function SpectralMonitor({ c, t }: Props) {
                 title: adding ? monitorStrings.cancel : monitorStrings.addMonitor,
                 style: { ...rowButtonStyle(c, { active: adding }), width: 18, height: 18, borderRadius: 3,
                     padding: 0, justifyContent: 'center', flexShrink: 0 },
-            }, tablerIcon(adding ? 'x' : 'plus', 12))
+            }, tablerIcon(adding ? 'x' : 'plus', 12)),
+            computing && h('span', {
+                className: 'tf-delayed-show', role: 'status',
+                style: { color: c.textDim, fontSize: 10, fontStyle: 'italic', flexShrink: 0 },
+            }, t.analysisEvaluation.computing),
         ),
 
         // Inline form — Add OR Edit (mutually exclusive)

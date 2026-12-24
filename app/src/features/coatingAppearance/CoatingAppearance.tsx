@@ -99,7 +99,7 @@ function useScene(design: SavedDesign, state: Session, settings: AppearanceSetti
             background: state.picture?.pixels, environment, environmentPending: room.pending };
     }, [result.optics, faceOptics, issue, selected, settings, cad, state.picture, environment, room.pending]);
     const displayed = useRetainedResult(cad ?? settings.shape, scene, result.busy && !issue && !selected.missing);
-    return { scene: displayed, issue, busy: result.busy && !displayed, error: result.error, roomUnavailable: room.error && !room.image,
+    return { scene: displayed, issue, error: result.error, roomUnavailable: room.error && !room.image,
         lowerResolution: room.error && !!room.image, missing: selected.missing };
 }
 
@@ -142,7 +142,7 @@ function viewportStatus(t: typeof en, view: ReturnType<typeof useScene>, state: 
     if (!error && state.settings.surround === 'panorama' && !state.panorama) {
         return { scene: null, error: false, message: w.panoramaPrompt };
     }
-    const notice = view.lowerResolution ? w.environmentReduced : view.busy ? t.analysisEvaluation.computing : null;
+    const notice = view.lowerResolution ? w.environmentReduced : null;
     return { scene: view.scene, error: !!error, message: error || notice };
 }
 

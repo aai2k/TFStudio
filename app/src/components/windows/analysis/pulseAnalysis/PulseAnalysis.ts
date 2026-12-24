@@ -86,7 +86,7 @@ function SpectrumEditor({ analysis, c, t }: { analysis: Analysis; c: Colors; t: 
     });
 }
 
-function Readout({ c, text, shown, busy }: { c: Colors; text: Text; shown: Shown; busy: boolean }) {
+function Readout({ c, text, shown }: { c: Colors; text: Text; shown: Shown }) {
     const parts = shown?.valid ? readoutParts(shown.metrics as unknown as Parameters<typeof readoutParts>[0], text) : [];
     return h('div', {
         style: {
@@ -96,7 +96,6 @@ function Readout({ c, text, shown, busy }: { c: Colors; text: Text; shown: Shown
         },
     },
         parts.map(part => h('span', { key: part }, part)),
-        busy && h('span', { style: { color: c.textDim, marginLeft: 'auto' } }, text.computing),
     );
 }
 
@@ -158,7 +157,7 @@ export function PulseAnalysis({ c, t }: { c: Colors; t: typeof en }) {
                     }),
             ),
             h(BadgeRow, { c, t, design, environment: analysis.environment, evalBadge: false }),
-            h(Readout, { c, text, shown: blank ? null : shown, busy }),
+            h(Readout, { c, text, shown: blank ? null : shown }),
             h(ResultsSection, {
                 c, label: dt.results, count: table.rows.length, countLabel: dt.rowCount,
                 open: session.showTable, setOpen: value => analysis.setField(

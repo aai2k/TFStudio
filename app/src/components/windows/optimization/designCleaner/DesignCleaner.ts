@@ -55,7 +55,7 @@ export function DesignCleaner({ c, t }: { c: Palette; theme?: unknown; t: typeof
         progress && h(ProgressHairline, { c, progress: { i: progress.step, total: progress.iters } }),
         h(CleanerSummary, {
             ...state, c, dc,
-            tip: t.meritFunctionEditor.provisionalTip, computingLabel: t.analysisEvaluation.computing,
+            tip: t.meritFunctionEditor.provisionalTip,
         }),
         h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'row' } },
             h(CleanerOpsTable, { c, dc, units: t.units, design, ops, dMin }),

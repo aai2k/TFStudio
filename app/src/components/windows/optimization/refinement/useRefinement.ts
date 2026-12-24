@@ -337,8 +337,7 @@ function useRunRecord({ runOwner, run, env }: { runOwner: Id | null; run: Omit<L
 // The merit table's values, from the sampled design, so the table follows an
 // optimizer run at the live-preview cadence (useMeritValues.js). Between runs
 // they are the whole display; during a run, the per-operand values
-// (showMeritValues). Returns whether the cone evaluation is under way while no
-// run is followed; during one it restarts with every frame.
+// (showMeritValues). The window title reports slow evaluations.
 function useOperandDisplaySync({ operands, running, env, t }: { operands: SavedMeritOperand[]; running: boolean; env: Env; t: typeof en }) {
     const { design: liveDesign, preview } = useLiveDesign();
     const values = useMeritValues(liveDesign, operands, preview);
@@ -346,7 +345,6 @@ function useOperandDisplaySync({ operands, running, env, t }: { operands: SavedM
     useEffect(() => {
         showMeritValues(env.setters, values as MeritValues, { running, following: preview }, t.meritFunctionEditor.evaluationFailed);
     }, [values, running, preview]); // eslint-disable-line react-hooks/exhaustive-deps
-    return values.busy && !preview;
 }
 
 function useWorkerLifecycle({ env, running, beginOptimization, endOptimization }: { env: Env; running: boolean; beginOptimization: () => void; endOptimization: () => void }) {
@@ -504,7 +502,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     const run = useMemo(() => ({ iter, stopReason, mfHistory, mfBest, mfInitial, omfBest, omfInitial }),
         [iter, stopReason, mfHistory, mfBest, mfInitial, omfBest, omfInitial]);
     useRunRecord({ runOwner, run, env });
-    const evaluating = useOperandDisplaySync({ operands, running, env, t });
+    useOperandDisplaySync({ operands, running, env, t });
 
     const { stopOpt } = useWorkerLifecycle({ env, running, beginOptimization, endOptimization });
 
@@ -532,7 +530,6 @@ export function useRefinement({ t }: { t: typeof en }) {
 
     return {
         design, operands, selectedId, setSelectedId, computed, evaluationErrors, environmentValues, provisional, mfProvisional,
-        evaluating: evaluating && !running,
         running, otherWriter, iter, mf, mfBest, mfInitial, omf, omfBest, canReset: canReset && !otherWriter,
         method, nRestarts, perturbPct, restartIdx, cycles, stopReason, seed,
         mfHistory, plotHistory, histEntries, selectedHistoryId,

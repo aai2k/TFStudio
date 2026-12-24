@@ -35,7 +35,7 @@ export function MeritFunctionEditor({ c, t, setInputDialog }: { c: ReturnType<ty
     },
         h(DMFWizard, {
             design, onGenerate: merit.handleGenerate, operandCount: merit.operands.length,
-            mf: merit.mf, omf: merit.omf, mfProvisional: merit.mfProvisional, busy: merit.evaluationBusy, c, t,
+            mf: merit.mf, omf: merit.omf, mfProvisional: merit.mfProvisional, c, t,
         }),
         h('div', { style: { flex: 1, overflow: 'hidden' } },
             h(MFTable, {

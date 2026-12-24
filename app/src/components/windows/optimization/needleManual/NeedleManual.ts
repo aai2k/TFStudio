@@ -118,7 +118,7 @@ export function NeedleManual({ c, theme, t }: { c: Palette; theme?: unknown; t: 
                         selected: s.selected, hostInfo: s.hostInfo || {}, dNew: s.dNew, dRange: s.dRange,
                         predictedOMF: s.predictedOMF, omf0: s.omfNow,
                         predictedProvisional: s.predictedProvisional, omf0Provisional: s.omfNowProvisional,
-                        evaluationBusy: s.predictedOMFBusy, picking: s.picking,
+                        picking: s.picking,
                         onDNew: s.setDNew, onApply: s.handleApply, onStop: s.stop,
                         busy: s.busy, stoppable: s.refining || s.picking, design: s.design, c, t,
                     })

@@ -2619,7 +2619,6 @@ export default {
     clearTable:    'Clear',
     clearTableTip: 'Remove all operands from the table',
     clearConfirm:  'Clear all operands from the merit function table?',
-    evaluating:    'Computing cone response…',
     evaluationFailed: 'Cone-response calculation failed.',
     provisionalTip: 'Read at the default steps for now; the value at the rows\' own Steps follows when it is worked out, or when the optimizer run stops.',
     // .tfsm preset persistence
@@ -3810,8 +3809,6 @@ export default {
     angleStep:     'Angle step',
     colorscale:    'Colors',
     gridSize:      (nx: unknown, ny: unknown, total: unknown) => `Grid: ${nx} × ${ny} = ${total} points`,
-    computing:     'Computing…',
-    computingProgress: (done: unknown, total: unknown) => `Computing ${done}/${total}`,
     computingFirst:'Computing the map…',
     colLambda:     'λ (nm)',
     colAngle:      'AOI (°)',

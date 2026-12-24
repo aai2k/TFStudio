@@ -29,6 +29,21 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it('keeps the delayed cone status after the readings and the add button', async () => {
+    localStorage.setItem(storage, JSON.stringify([point]));
+    const design = { ...makeDefaultDesign(), cone: { enabled: true, halfAngleDeg: 5 } };
+    const state = { designs: { [design.id]: design }, activeDesignId: design.id };
+    vi.stubGlobal('electronAPI', { analysisEvaluate: async () => [45] });
+    render(<DesignProvider {...state} getDesignState={() => state} onDesignChange={vi.fn()}>
+        <SpectralMonitor c={getPalette('Light')} t={en} />
+    </DesignProvider>);
+    const status = screen.getByText(en.analysisEvaluation.computing);
+    expect(status.classList.contains('tf-delayed-show')).toBe(true);
+    expect(status.previousElementSibling).toBe(screen.getByTitle(w.addMonitor));
+    await screen.findByText('45.000%');
+    expect(status.isConnected).toBe(false);
+});
+
 it('clears the previous reading immediately when the second design is still computing', async () => {
     localStorage.setItem(storage, JSON.stringify([point]));
     const first = makeDefaultDesign('Mirror');

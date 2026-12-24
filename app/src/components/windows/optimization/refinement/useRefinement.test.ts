@@ -24,6 +24,22 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
+it('keeps the run outcome in place while the cone merit recalculates', () => {
+    analysisEvaluate.mockReturnValue(new Promise(() => {}));
+    const design = { id: 'refinement-cone', frontLayers: [], backLayers: [],
+        cone: { enabled: true, halfAngleDeg: 5, gridPoints: 3 },
+        meritOperands: [{ id: 'target', type: 'MNT', enabled: true, target: 5, weight: 1 }] };
+    function Toolbar() {
+        return createElement(ControlBar, { ...useRefinement({ t: en }), stopReason: 'target',
+            c: getPalette(), t: en, surfaceMode: 'front_only', mfEvalMode: 'side', evalDetail: null });
+    }
+    render(createElement(DesignContext.Provider, {
+        value: { design } as unknown as ContextType<typeof DesignContext>,
+    }, createElement(Toolbar)));
+    expect(analysisEvaluate).toHaveBeenCalledWith('meritDisplay', expect.anything());
+    expect(screen.getByRole('status').textContent).toBe(en.refinement.targetReached);
+});
+
 it('only handles F5 while the mounted Refinement tab is visible', () => {
     const designContext = { design: { id: 'refinement-shortcut', meritOperands: [] } } as unknown as ContextType<typeof DesignContext>;
     let visible = false;

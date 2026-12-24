@@ -503,7 +503,7 @@ function useColorEditor() {
     return { editing, open: () => setEditing(true), close: () => setEditing(false) };
 }
 
-export function DMFWizard({ design, onGenerate, operandCount, mf, omf, mfProvisional, busy, c, t }: { design: SavedDesign; onGenerate: (block: SavedMeritOperand[], startRow: number, curves: object[]) => void; operandCount: number; mf: number | null; omf: number | null; mfProvisional: boolean; busy: boolean; c: Colors; t: Locale }) {
+export function DMFWizard({ design, onGenerate, operandCount, mf, omf, mfProvisional, c, t }: { design: SavedDesign; onGenerate: (block: SavedMeritOperand[], startRow: number, curves: object[]) => void; operandCount: number; mf: number | null; omf: number | null; mfProvisional: boolean; c: Colors; t: Locale }) {
     const te = t.meritFunctionEditor;
     const tw = te.wizard;
     const [session, setField, patch] = useWizardSession();
@@ -531,7 +531,7 @@ export function DMFWizard({ design, onGenerate, operandCount, mf, omf, mfProvisi
     return h(React.Fragment, null,
         h(WizardHeader, {
             open: session.open, onToggle: () => setField('open', !session.open),
-            summary, design, mf, omf, mfProvisional, busy, c, t, te,
+            summary, design, mf, omf, mfProvisional, c, t, te,
         }),
         session.open && h('div', {
             style: {

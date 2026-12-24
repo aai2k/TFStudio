@@ -19,6 +19,7 @@ import { useOpticalEvaluation } from './opticalEvaluation/useOpticalEvaluation.j
 import { useRoughnessScattering } from './roughnessScattering/useRoughnessScattering.js';
 import { useSystematicDeviations } from './systematicDeviations/useSystematicDeviations.js';
 import { useLayerSensitivity } from './layerSensitivity/useLayerSensitivity.js';
+import { PulseAnalysis } from './pulseAnalysis/PulseAnalysis.js';
 
 vi.mock('./opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 
@@ -45,6 +46,22 @@ function deferredBackend(actions = {}) {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+});
+
+it('keeps a pending pulse calculation out of the metrics and leaves Stop available', async () => {
+    const answers = deferredBackend();
+    const design = designWithEnvironments();
+    render(h(DesignContext.Provider, {
+        value: { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(PulseAnalysis, { c: getPalette(), t: en })));
+    expect(screen.getByText(en.pulseAnalysis.computing).classList.contains('tf-delayed-show')).toBe(true);
+    const stop = screen.getByRole('button', { name: en.pulseAnalysis.stop });
+    expect(stop.closest('.tf-delayed-show')).toBeTruthy();
+    fireEvent.click(stop);
+    expect(screen.getByText(en.pulseAnalysis.stopped)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: en.pulseAnalysis.stop })).toBeNull();
+    expect(stop.isConnected).toBe(true);
+    await act(async () => { for (const answer of answers) answer.resolve(true); });
 });
 
 it('shows the backend reason when Optical Evaluation cannot read a design', async () => {

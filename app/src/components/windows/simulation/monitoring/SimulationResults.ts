@@ -116,7 +116,7 @@ function SpectrumPlot({ c, t, words: w, completed, elapsed, index, yScale }: {
         return { designs, evalModes: designs.map(() => mode), params: { lambdaStart, lambdaEnd, lambdaStep, thetas: [theta] } };
     }, [source, layers, elapsed, settings, mode, index]);
     const { data, error } = useAnalysisEvaluation<Series[]>(true, 'opticalSpectra', request);
-    if (!data) return h('p', { role: 'status' }, error || w.computing);
+    if (!data) return h('p', { role: 'status', className: error ? undefined : 'tf-delayed-show' }, error || w.computing);
     const channel = settings.mon.char + (settings.mon.polarization === 'avg' ? '' : settings.mon.polarization);
     const names = index === undefined ? [w.seriesTheory, w.seriesManufactured] : ['80 %', '90 %', w.seriesTheory, w.seriesManufactured];
     const colors = index === undefined ? ['#2da44e', '#e5484d'] : ['#d9a400', '#1f6feb', '#2da44e', '#e5484d'];

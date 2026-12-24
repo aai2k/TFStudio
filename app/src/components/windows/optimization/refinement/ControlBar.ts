@@ -47,7 +47,6 @@ type Props = {
     mfBest: number | null;
     mfInitial: number | null;
     mfProvisional: boolean;
-    evaluating: boolean;
     restartIdx: number;
     stopReason: string | null;
 };
@@ -218,9 +217,9 @@ function runControls(props: Props) {
 // end-of-run reason pill. Rendered inside one unit with the Live update switch.
 // An MF read with some rows at their default steps is marked until the value
 // at the rows' own Steps comes (provisionalMark.js).
-function runStatus({ running, evaluating, restartIdx, method, nRestarts, stopReason, t, c }: Props) {
+function runStatus({ running, restartIdx, method, nRestarts, stopReason, t, c }: Props) {
     const tr = t.refinement;
-    const reason = stopReasonView(running || evaluating ? null : stopReason, tr);
+    const reason = stopReasonView(running ? null : stopReason, tr);
     const warning = isWarnReason(stopReason);
     const reasonStyle: CSSProperties = warning
         ? warnBadgeStyle(c)
@@ -230,7 +229,7 @@ function runStatus({ running, evaluating, restartIdx, method, nRestarts, stopRea
     const progress = method === 'all'
         ? `${tr.tryingMethod} ${restartIdx}/${ALL_ORDER.length}`
         : `${tr.restartLabel(restartIdx)} / ${nRestarts}`;
-    const label = reason.label ?? (restartIdx > 0 ? progress : evaluating ? t.meritFunctionEditor.evaluating : null);
+    const label = reason.label ?? (restartIdx > 0 ? progress : null);
     return h('div', { className: 'refinement-status', role: 'status' }, label && h('span', {
         className: reason.label && !warning ? 'refinement-outcome' : undefined,
         title: reason.label && stopReason === 'stalled' ? tr.stalledTip : label,

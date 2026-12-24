@@ -30,8 +30,8 @@ type Props = {
 
 const { createElement: h, useMemo, useEffect, useRef, useState } = React;
 
-function surfacePrompt(message: string, c: Palette) {
-    return h('div', { style: {
+function surfacePrompt(message: string, c: Palette, delayed: boolean) {
+    return h('div', { className: delayed ? 'tf-delayed-show' : undefined, style: {
         width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
         color: c.textDim, fontSize: 13, fontStyle: 'italic', textAlign: 'center', padding: 20,
     } }, message);
@@ -138,7 +138,7 @@ function surfaceOverlay(result: SurfaceResult | null, prompt: string | undefined
     if (!result) {
         return surfacePrompt(
             prompt || labels.surfacePrompt
-                || 'Configure the axes and quantity, then press Compute.', c);
+                || 'Configure the axes and quantity, then press Compute.', c, !!prompt);
     }
     if (!result.ok) return surfaceError(surfaceErrorText(result, labels)!, c);
     return null;

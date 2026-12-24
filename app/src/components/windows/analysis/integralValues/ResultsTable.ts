@@ -216,7 +216,7 @@ export function ResultsTable(props: Props) {
                         integrals, results, sets, selectedKey,
                         setSelected: setSelectedKey, onEdit, onRemove, styles, c, colors, iv, units: t.units,
                     })
-                    : h('tr', null,
+                    : h('tr', { className: 'tf-delayed-show' },
                         h('td', {
                             colSpan: 7,
                             style: { ...styles.td, color: c.textDim, padding: 16, textAlign: 'center' },

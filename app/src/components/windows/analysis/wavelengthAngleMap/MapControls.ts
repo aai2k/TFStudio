@@ -11,7 +11,7 @@ type Colors = ComponentProps<typeof ChoiceGroup>['c'] & ComponentProps<typeof No
 type Translation = typeof en;
 type Words = Translation['wavelengthAngleMap'];
 type SetField = <K extends keyof MapSession>(key: K, value: MapSession[K] | ((previous: MapSession[K]) => MapSession[K])) => void;
-type State = MapSession & { computing: boolean; progress?: { done: number; total: number } | null; set: SetField };
+type State = MapSession & { set: SetField };
 type Props = { c: Colors; t: Translation; wam: Words; state: State; notices: ComponentProps<typeof NoticeBadge>['notices'] };
 
 const { createElement: h } = React;
@@ -73,17 +73,6 @@ export function MapColorRow({ c, wam, state }: MapOptions) {
     );
 }
 
-/** "Computing 4/9" while a sweep is in flight, nothing when it is not. */
-function SweepStatus({ c, wam, computing, progress }: { c: Colors; wam: Words; computing: boolean; progress?: State['progress'] }) {
-    if (!computing) return null;
-    const label = progress?.total
-        ? wam.computingProgress(progress.done, progress.total)
-        : wam.computing;
-    return h('span', {
-        style: { fontSize: 11, color: c.textDim, whiteSpace: 'nowrap' },
-    }, label);
-}
-
 /**
  * What the map shows, on one row: the quantity, the polarization it is read in,
  * and whether it is drawn flat or as a surface. The two ranges are settings.
@@ -92,10 +81,6 @@ export function MapControls({ c, t, wam, state, notices }: Props) {
     return h(ControlRow, {
         c,
         trailing: [
-            h(SweepStatus, {
-                key: 'status', c, wam,
-                computing: state.computing, progress: state.progress,
-            }),
             h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),
             h(MapSetup, { key: 'setup', c, t, wam, state }),
         ],

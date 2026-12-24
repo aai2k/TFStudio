@@ -127,6 +127,7 @@ function historyRowLabel(row: Row, isCurrent: boolean, isFuture: boolean, hw: ty
 function meritCell(row: Row, { c, mr, computingLabel, tip }: { c: Palette; mr: typeof en.materialResolution; computingLabel: string; tip: string }) {
     const mark = provisionalMark(row.provisional && row.mf != null, tip, row.materialMissing ? mr.blockedBody : undefined);
     return h('div', {
+        className: row.meritBusy ? 'tf-delayed-show' : undefined,
         title: mark.title,
         style: {
             padding: '0 8px',

@@ -1,6 +1,7 @@
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
+import { AutoStopButton } from '../chrome/AutoStopButton.js';
 import { ActionButton, ChoiceGroup } from '../chrome/controls.js';
 import { AnalysisWindow, ControlRow, PlotArea, ProgressHairline } from '../chrome/layout.js';
 import { NoticeBadge, PopoverButton, SettingsMenu } from '../chrome/popover.js';
@@ -66,12 +67,10 @@ function SurfaceSettings({ surfacePlot, design, c, t }: Pick<Base, 'surfacePlot'
 
 /** Stop while a computation runs; otherwise Compute, where there is one to start. */
 function RunButton({ running, canRun, onRun, onStop, stopTip, c, pe }: { running: boolean; canRun: boolean; onRun: () => void; onStop: () => void; stopTip: string; c: Palette; pe: Words }) {
-    if (running) {
-        return h(ActionButton, { c, label: pe.stop, title: stopTip, onClick: onStop },
-            tablerIcon('player-stop', 13));
-    }
-    if (!canRun) return null;
-    return h(ActionButton, { c, label: pe.compute, onClick: onRun }, tablerIcon('player-play', 13));
+    if (canRun && !running) return h(ActionButton, { c, label: pe.compute, onClick: onRun }, tablerIcon('player-play', 13));
+    const stop = { c, label: pe.stop, title: stopTip, onClick: onStop };
+    const icon = tablerIcon('player-stop', 13);
+    return canRun ? h(ActionButton, stop, icon) : h(AutoStopButton, { ...stop, running }, icon);
 }
 
 /**

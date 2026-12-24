@@ -84,19 +84,16 @@ function markedValue(text: string, provisional: boolean, tip: string, style?: CS
 
 export function MeritDelta({ merit, c, strings, computingLabel, tip }: { merit: ReturnType<typeof useMeritPreview>; c: Palette; strings: Strings; computingLabel: string; tip: string }) {
     const { before, after, busy } = merit;
-    if (busy) {
-        return h('div', { className: 'tf-delayed-show', style: { marginTop: 12, color: c.textDim } }, computingLabel);
-    }
-    if (before == null || after == null) {
-        return h('div', { style: { marginTop: 12, color: c.textDim } },
-            strings.meritUnavailable);
+    // Keep the dialog and its buttons in place while either reading updates.
+    const box = { marginTop: 12, padding: 9, border: `1px solid ${c.border}`, borderRadius: 5 };
+    if (busy || before == null || after == null) {
+        return h('div', { style: { ...box, color: c.textDim } },
+            busy ? h('span', { className: 'tf-delayed-show', role: 'status' }, computingLabel) : strings.meritUnavailable);
     }
     const delta = after - before;
     return h('div', {
         style: {
-            display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8,
-            marginTop: 12, padding: 9, border: `1px solid ${c.border}`,
-            borderRadius: 5, fontVariantNumeric: 'tabular-nums',
+            ...box, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, fontVariantNumeric: 'tabular-nums',
         },
     },
         markedValue(`${strings.mfBefore}  ${before.toFixed(6)}`, merit.beforeProvisional, tip),
@@ -122,7 +119,7 @@ export function useMeritPreview(design: Design, preview: Design, hold: boolean) 
     return {
         before: finiteOrNull(before.mf), after: finiteOrNull(after.mf),
         beforeProvisional: before.mfProvisional, afterProvisional: after.mfProvisional,
-        busy: before.busy || after.busy,
+        busy: before.busy || after.busy || !!before.awaitingFirst || !!after.awaitingFirst,
     };
 }
 
