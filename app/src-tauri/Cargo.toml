@@ -79,6 +79,8 @@ windows = { version = "0.62", features = ["Win32_Graphics_Dwm", "Win32_Security_
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
 libc = "0.2"
+libloading = "0.7"
+wayland-client = "0.31"
 webkit2gtk = { version = "2", features = ["v2_16"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
