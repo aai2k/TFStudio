@@ -41,6 +41,23 @@ function setupEditor(enabled: boolean, isOptimizing: boolean) {
     return { copyId, header, container, respond, change };
 }
 
+it.each([false, true])('reserves the score fields when an operand is added (cone enabled: %s)', async enabled => {
+    const { header, respond, change } = setupEditor(enabled, false);
+    await respond(0.125);
+    const scores = Array.from(header.querySelectorAll('span')).filter(el => el.textContent === '0.125000');
+    expect(scores).toHaveLength(2);
+    const target = { id: 'target', type: 'MNT', enabled: true, weight: 1, target: 5 };
+    change({ meritOperands: [target, { ...target, id: 'added' }] });
+    for (const score of scores) {
+        expect(header.contains(score)).toBe(true);
+        expect(score.textContent).toBe('–');
+        expect(score.style.minWidth).toBeTruthy();
+        expect(score.style.textAlign).toBe('left');
+    }
+    await respond(12.25);
+    expect(scores.map(score => score.textContent)).toEqual(['12.250000', '12.250000']);
+});
+
 it.each([false, true])('clears the previous surface readings when the evaluation mode changes (cone enabled: %s)', async enabled => {
     const { header, container, respond, change } = setupEditor(enabled, false);
     await respond(0.125);
