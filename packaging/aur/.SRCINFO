@@ -1,0 +1,29 @@
+pkgbase = tfstudio-bin
+	pkgdesc = Optical thin-film coating design and analysis
+	pkgver = 2.4.0
+	pkgrel = 1
+	url = https://github.com/aai2k/TFStudio
+	arch = x86_64
+	license = MIT
+	depends = cairo
+	depends = dbus
+	depends = gdk-pixbuf2
+	depends = glib2
+	depends = glibc
+	depends = gtk3
+	depends = hicolor-icon-theme
+	depends = libgcc
+	depends = libsoup3
+	depends = webkit2gtk-4.1
+	depends = xdg-utils
+	optdepends = python: run Python scripts in the Script Console
+	provides = tfstudio=2.4.0
+	conflicts = tfstudio
+	options = !strip
+	options = !debug
+	source = https://github.com/aai2k/TFStudio/releases/download/2.4.0/TFStudio_2.4.0_amd64.deb
+	source = tfstudio-bin-2.4.0-LICENSE::https://raw.githubusercontent.com/aai2k/TFStudio/2.4.0/LICENSE
+	sha256sums = 244dd6660dc44c6a72f7e8f6163d678aaf8a830b66a6904bd1c0fe575f7c532c
+	sha256sums = cd7d3e95f242777f489f4df0f2d6595ee95323eb30d8866f7583d9bf60b9b651
+
+pkgname = tfstudio-bin

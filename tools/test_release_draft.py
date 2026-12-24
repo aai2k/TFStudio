@@ -37,6 +37,13 @@ class ReleaseDraftTests(unittest.TestCase):
             self.collect()
         self.assertFalse(self.output.exists())
 
+    def test_appimage_update_file_is_required(self):
+        control = next(self.root.glob(f"TFStudio-*/TFStudio_{VERSION}_amd64.AppImage.zsync"))
+        control.unlink()
+        with self.assertRaisesRegex(ValueError, "missing files"):
+            self.collect()
+        self.assertFalse(self.output.exists())
+
     def test_both_mac_images_are_required(self):
         for arch in ("arm64", "x86_64"):
             with self.subTest(arch=arch):
@@ -48,11 +55,11 @@ class ReleaseDraftTests(unittest.TestCase):
                 self.assertFalse(self.output.exists())
                 image.write_bytes(original)
 
-    def test_seven_verified_files_and_one_combined_manifest(self):
+    def test_eight_verified_files_and_one_combined_manifest(self):
         self.collect()
-        self.assertEqual(len(list(self.output.iterdir())), 8)
+        self.assertEqual(len(list(self.output.iterdir())), 9)
         manifest = (self.output / MANIFEST).read_text().splitlines()
-        self.assertEqual(len(manifest), 7)
+        self.assertEqual(len(manifest), 8)
         for arch in ("arm64", "x86_64"):
             name = f"TFStudio-{VERSION}-macOS-{arch}.dmg"
             self.assertIn(f"{digest(self.output / name)}  {name}", manifest)
@@ -76,7 +83,7 @@ class ReleaseDraftTests(unittest.TestCase):
         with patch.dict("os.environ", GITHUB_REPOSITORY="test/example", PREVIOUS_SHA=""), patch("release_draft.release_for", return_value=state), \
                 patch("release_draft.gh", side_effect=fake_gh), patch("subprocess.check_output", return_value=""):
             upload(VERSION, COMMIT, self.output)
-            self.assertEqual(calls, ["delete-asset"] + ["upload"] * 8)
+            self.assertEqual(calls, ["delete-asset"] + ["upload"] * 9)
             self.assertEqual(state["assets"][-1]["name"], MANIFEST)
             calls.clear()
             upload(VERSION, COMMIT, self.output)
@@ -109,7 +116,7 @@ class ReleaseDraftTests(unittest.TestCase):
                 patch("release_draft.sleep") as wait:
             upload(VERSION, COMMIT, self.output)
         wait.assert_called_once_with(1)
-        self.assertEqual(len(state["assets"]), 8)
+        self.assertEqual(len(state["assets"]), 9)
 
     def test_replace_only_the_previously_reviewed_draft(self):
         self.collect()

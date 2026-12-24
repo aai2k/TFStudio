@@ -125,3 +125,10 @@ Each script shows its progress and writes SHA256SUMS.txt beside the packages. If
 The first build checks out the pinned refractiveindex.info data and packages it with the Schott glass, coating and substrate catalogs, the offline manual and the Python client. Later builds reuse the material seed. Set `TFSTUDIO_SEED_DIR` to use an existing seed. The WSL build copies the working tree to the Linux filesystem and keeps its build cache there.
 
 The **Release packages** workflow builds and checks separate macOS disk images for Apple silicon and Intel. A release draft includes both images alongside the Windows and Linux packages with a single `SHA256SUMS.txt`.
+
+The Linux build writes a `.zsync` file alongside the AppImage. Publish both with their original filenames. See [Flatpak updates](packaging/flatpak/README.md) for signing and upgrade checks.
+
+For local package tests, verify both Debian downloads against their release checksums first.
+
+- **Arch Linux**. Build with `makepkg -s` in `packaging/aur` as a regular user. To test an upgrade, run `bash packaging/aur/check-upgrade.sh OLD.deb NEW.deb OUTDIR` as root in a disposable Arch container with a `builder` account, base-devel, Python, Xvfb, xauth, xdotool and desktop-file-utils. Keep the original Debian filenames.
+- **Snap**. Use a disposable Ubuntu 24.04 x64 VM with Snapcraft, snapd, Xvfb, xauth and xdotool. Run `sudo bash tools/build-snap.sh INPUT.deb OUTPUT.snap` for each version. Snapcraft installs build dependencies on the VM. As a regular user with passwordless sudo, run `xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/check-snap.py OLD.snap NEW.snap`.

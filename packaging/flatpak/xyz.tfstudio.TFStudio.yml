@@ -19,6 +19,7 @@ modules:
         dest: deb
     build-commands:
       - install -Dm755 deb/usr/bin/tfstudio /app/bin/tfstudio
+      - install -Dm644 deb/xyz.tfstudio.TFStudio.metainfo.xml /app/share/metainfo/xyz.tfstudio.TFStudio.metainfo.xml
       - |
         install -d /app/share/mime/packages
         sed 's/name="application-x-tfstudio-design"/name="xyz.tfstudio.TFStudio.application-x-tfstudio-design"/' \

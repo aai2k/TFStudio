@@ -151,21 +151,19 @@ sudo apt install ./TFStudio_*_amd64.deb
 <details>
 <summary>Avviare l’AppImage</summary>
 
-Scarica il file `.AppImage` da GitHub Releases o segui il link per il download su [AppImageHub](https://appimage.github.io/TFStudio/). Per avviarlo direttamente, apri un terminale nella cartella in cui hai salvato il file.
+Scarica il file `.AppImage` da [GitHub Releases](https://github.com/aai2k/TFStudio/releases/latest) e avvialo dalla cartella dei download.
 
 ```bash
 chmod +x TFStudio_*_amd64.AppImage
 ./TFStudio_*_amd64.AppImage
 ```
 
-Su **CachyOS** puoi gestire gli aggiornamenti con [Shelly](https://github.com/Seafoam-Labs/Shelly-ALPM). Trascina il file scaricato nella pagina **AppImage**. Seleziona TFStudio, imposta **Strategia di aggiornamento** su **GitHub**, inserisci `aai2k/TFStudio` nel campo del repository e fai clic su **Salva**.
-
 </details>
 
 <details>
 <summary>Installare il pacchetto Flatpak</summary>
 
-Per installare o aggiornare TFStudio, scarica il pacchetto `.flatpak` più recente da [GitHub Releases](https://github.com/aai2k/TFStudio/releases/latest). Se la cartella contiene più versioni, sostituisci l’asterisco nel comando con il numero della versione scaricata.
+Apri il [file di installazione Flatpak](https://aai2k.github.io/tfstudio-flatpak/tfstudio.flatpakref) per ricevere gli aggiornamenti tramite il gestore software oppure installa il file `.flatpak` da GitHub Releases.
 
 ```bash
 flatpak install --user ./TFStudio-*-x86_64.flatpak
