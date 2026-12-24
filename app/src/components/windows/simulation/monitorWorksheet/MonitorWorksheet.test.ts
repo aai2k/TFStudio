@@ -1,5 +1,5 @@
 import { createElement as h, type ComponentProps, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import en from '../../../../constants/locales/en.js';
@@ -55,14 +55,45 @@ function reply({ design, options }: Request) {
     return { rows, chips: [], xEnd: 100 };
 }
 
-function stubAnalysis() {
+function stubAnalysis(clipboard?: Pick<Clipboard, 'writeText'>) {
     const evaluate = vi.fn<(_operation: string, request: Request) => Promise<unknown>>(
         async (_operation, request) => reply(request));
-    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate });
+    vi.stubGlobal('electronAPI', { analysisEvaluate: evaluate, clipboard });
     return evaluate;
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
+
+it('acknowledges copying a detached worksheet only after the desktop write completes', async () => {
+    let finish!: () => void;
+    const writeText = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    stubAnalysis({ writeText });
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    try {
+        const doc = frame.contentDocument!;
+        const child = within(doc.body);
+        render(worksheet(design), { container: doc.body.appendChild(doc.createElement('div')) });
+        await child.findByText('MgF2');
+        fireEvent.click(child.getByRole('button', { name: en.dataTable.export }));
+        fireEvent.click(child.getByRole('button', { name: en.monitorWorksheet.copyTable }));
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining('MgF2'));
+        expect(child.queryByText(en.dataTable.csvCopied)).toBeNull();
+        await act(async () => finish());
+        expect(child.getByText(en.dataTable.csvCopied)).toBeTruthy();
+    } finally {
+        frame.remove();
+    }
+});
+
+it.each(['unavailable', 'denied'])('reports %s clipboard access when copying the worksheet', async reason => {
+    stubAnalysis(reason === 'denied' ? { writeText: vi.fn().mockRejectedValue(new Error('Denied')) } : undefined);
+    render(worksheet(design));
+    await screen.findByText('MgF2');
+    fireEvent.click(button(en.dataTable.export));
+    fireEvent.click(button(en.monitorWorksheet.copyTable));
+    expect(await screen.findByText(en.dataTable.saveFailed)).toBeTruthy();
+    expect(screen.queryByText(en.dataTable.csvCopied)).toBeNull();
+});
 
 it('keeps the worksheet visible and locks its results until the new coating is ready', async () => {
     const evaluate = stubAnalysis();

@@ -2,6 +2,7 @@ import { dispersionFingerprint } from '../../../../utils/materials/catalogStamps
 import { isBuiltinId, savedMaterialIds, savedMaterialRecord } from '../../../../utils/materials/designMaterials.js';
 import { baseMaterialId } from '../../../../utils/environments/temperatureModel.js';
 import { newLayerId } from '../../../../utils/io/newDesign.js';
+import { desktopClipboard, textClipboard } from '../../../../utils/misc/textClipboard.js';
 import type { SavedLayer, SavedMaterial } from '../../../../utils/io/newDesign.js';
 
 const HEADER = 'TFStudio Layers v1';
@@ -133,33 +134,39 @@ export function materialDefinitionsForPaste(sources: ClipboardLayer[], held?: Ma
 }
 
 /**
- * The clipboard's text, '' when it holds none, or null when it cannot be read:
- * a browser can refuse a page the read, and the in-app copy stands in then.
+ * Only a blocked browser read (null) can use the table's last copy.
+ * Empty or unavailable desktop text must never paste a stale selection.
  */
-export async function readClipboardText() {
+export async function readClipboardText(view?: Window) {
     try {
-        const text = await navigator.clipboard?.readText?.();
-        return typeof text === 'string' ? text : null;
-    } catch (_) {
-        return null;
+        const text = await textClipboard(view)?.readText();
+        if (typeof text === 'string') return text;
+    } catch { /* The clipboard can be unavailable or busy. */ }
+    return desktopClipboard() ? '' : null;
+}
+
+export async function writeClipboardText(text: string, view?: Window) {
+    try {
+        const clipboard = textClipboard(view);
+        if (!clipboard) return false;
+        await clipboard.writeText(text);
+        return true;
+    } catch {
+        return false;
     }
 }
 
-export function writeClipboardText(text: string) {
-    try { navigator.clipboard?.writeText?.(text)?.catch?.(() => {}); } catch (_) {}
+export async function readLayerClipboard(fallback: ClipboardLayer[] = [], view?: Window) {
+    const text = await readClipboardText(view);
+    return text === null ? fallback : parseLayers(text);
 }
 
-export async function readLayerClipboard(fallback: ClipboardLayer[] = []) {
-    const parsed = parseLayers(await readClipboardText());
-    return parsed.length ? parsed : fallback;
-}
-
-export function writeLayerClipboard(layers: Layer[] | null | undefined, materials?: Record<string, unknown> | null) {
+export function writeLayerClipboard(layers: Layer[] | null | undefined, materials?: Record<string, unknown> | null, view?: Window) {
     const seen = new Set<string>();
     const copied = (layers || []).map(layer => ({
         material: layer.material, thickness: layer.thickness, locked: layer.locked, ...layerDetails(layer, seen, materials),
     }));
-    writeClipboardText(serializeLayers(copied));
+    void writeClipboardText(serializeLayers(copied), view);
     return copied;
 }
 
@@ -172,13 +179,6 @@ export function serializeStackTable(layers: Layer[] | null | undefined, material
     return [`${columns.material}\t${columns.thickness}`, ...rows].join('\n');
 }
 
-export async function writeStackTableClipboard(layers: Layer[] | null | undefined, materialName: (id: string) => string, columns: { material: string; thickness: string }) {
-    const text = serializeStackTable(layers, materialName, columns);
-    try {
-        if (typeof navigator.clipboard?.writeText !== 'function') return false;
-        await navigator.clipboard.writeText(text);
-        return true;
-    } catch {
-        return false;
-    }
+export function writeStackTableClipboard(layers: Layer[] | null | undefined, materialName: (id: string) => string, columns: { material: string; thickness: string }, view?: Window) {
+    return writeClipboardText(serializeStackTable(layers, materialName, columns), view);
 }

@@ -9,6 +9,7 @@
  * goes into a folder the user picks.
  */
 
+import { textClipboard } from '../../../../utils/misc/textClipboard.js';
 import { saveChartPicture } from '../../../ui/chartPicture.js';
 import { matName } from '../wizardShared.ts';
 import { curveFiles, outputFrom, tableFiles } from './exportModel.ts';
@@ -91,15 +92,18 @@ export function useWorksheetExport({ state, columns, tableRows, chartRef, t }: {
         timer.current = setTimeout(() => setAck(null), ACK_MS);
     };
     const fail = (reason: string) => { setAck(null); setFailed(reason); };
-    const save = async (files: File[]) => {
+    const run = async (operation: () => Promise<boolean>, kind: 'saved' | 'copied') => {
         try {
-            const result = await writeFiles(files);
-            if (result.saved) acknowledge('saved');
-            else if (result.error) fail(result.error);
+            if (await operation()) acknowledge(kind);
         } catch (error) {
-            fail((error as { message?: string }).message || String(error));
+            fail(error instanceof Error ? error.message : String(error));
         }
     };
+    const save = (files: File[]) => run(async () => {
+        const result = await writeFiles(files);
+        if (result.error) fail(result.error);
+        return !!result.saved;
+    }, 'saved');
 
     const meta = () => runMeta(state);
     const table = (options: Output) => tableFiles({ columns, rows: tableRows, meta: meta(), output: options });
@@ -110,10 +114,12 @@ export function useWorksheetExport({ state, columns, tableRows, chartRef, t }: {
     const items = [
         {
             key: 'copy-table', label: mw.copyTable,
-            onClick: () => {
-                navigator.clipboard?.writeText(table({ ...output, files: 'table' })[0]!.content);
-                acknowledge('copied');
-            },
+            onClick: () => run(async () => {
+                const clipboard = textClipboard();
+                if (!clipboard) throw new Error(t.designEditor.layerTools.clipboardBlocked);
+                await clipboard.writeText(table({ ...output, files: 'table' })[0]!.content);
+                return true;
+            }, 'copied'),
         },
         { key: 'save-table', label: mw.saveTable, onClick: () => save(table(output)) },
         {
@@ -122,13 +128,7 @@ export function useWorksheetExport({ state, columns, tableRows, chartRef, t }: {
         },
         {
             key: 'save-chart', label: mw.saveChart,
-            onClick: async () => {
-                try {
-                    if (await saveChartPicture(chartRef.current)) acknowledge('saved');
-                } catch (error) {
-                    fail(error instanceof Error ? error.message : String(error));
-                }
-            },
+            onClick: () => run(() => saveChartPicture(chartRef.current), 'saved'),
         },
     ];
     return {

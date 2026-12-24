@@ -9,11 +9,12 @@
  * is component state and goes when the editor closes.
  */
 import { useSpreadsheetFill } from '../../../ui/grid/useSpreadsheetFill.js';
+import { useSpreadsheetClipboard } from '../../../ui/grid/useSpreadsheetClipboard.js';
 import { useGridSelection } from '../../../ui/grid/useGridSelection.js';
 import { columnKeys, gridFor, insertRows } from './curveTable.js';
 import {
-    clearSelected, commitCellEdit, copyCells, cutCells, deleteSelectedRows, fillDragLabel, fillDragged,
-    insertRowsAbove, pasteCells, startCellEdit,
+    clearSelected, commitCellEdit, deleteSelectedRows, fillDragLabel, fillDragged,
+    insertRowsAbove, pasteText, selectionText, startCellEdit,
 } from './editorActions.js';
 import { spreadsheetKeys, spreadsheetNavigation } from '../../../ui/grid/spreadsheetKeys.js';
 import type { EditCell } from '../../../ui/grid/Spreadsheet.js';
@@ -32,7 +33,7 @@ type Tools = { fill: { mode: string; value: number | null; first: number | null;
 type ToolEditor = Editor & { tools: Tools };
 type KeyEvent = Parameters<ReturnType<typeof spreadsheetKeys>>[0];
 
-const { useState, useRef, useCallback } = React;
+const { useState, useRef, useCallback, useEffect } = React;
 
 // What the tool panels start with: blank numbers to fill and change by, a step
 // of one unit of the wavelength column, and the 5-point quadratic smoothing of
@@ -46,21 +47,20 @@ const INITIAL_TOOLS: Tools = {
 };
 
 function tableActions(ed: ToolEditor, setHistory: Dispatch<SetStateAction<History<Table>>>, setEditCell: Dispatch<SetStateAction<EditCell | null>>) {
+    // Buttons may disappear or become disabled. Keep the next shortcut in this table.
+    const focus = () => ed.sel.tableRef.current?.focus({ preventScroll: true });
     function moveHistory(step: (current: History<Table>) => History<Table>) {
         setHistory(step);
         setEditCell(null);
-        // A toolbar button may become disabled. Keep the next shortcut in this table.
-        ed.sel.tableRef.current?.focus({ preventScroll: true });
+        focus();
     }
     return {
         undo: () => moveHistory(undoTable),
         redo: () => moveHistory(redoTable),
         clear: () => clearSelected(ed),
-        copy: () => copyCells(ed),
-        cut: () => cutCells(ed),
-        paste: () => pasteCells(ed),
-        insertRows: () => insertRowsAbove(ed),
-        deleteRows: () => deleteSelectedRows(ed),
+        insertRows: () => { insertRowsAbove(ed); focus(); },
+        deleteRows: () => { deleteSelectedRows(ed); focus(); },
+        editColumns: (change: (table: Table) => Table) => { ed.edit(change); focus(); },
         ...spreadsheetNavigation(ed.sel, columnKeys(ed.table), ed.table.rows.length,
             () => ed.edit(table => insertRows(table, table.rows.length, 1))),
         startEdit: (rowIdx: number, colKey: string, initChar: string | null) => startCellEdit(ed, rowIdx, colKey, initChar),
@@ -71,8 +71,8 @@ function tableActions(ed: ToolEditor, setHistory: Dispatch<SetStateAction<Histor
         change: () => changeSelected(ed),
         resample: () => resampleAll(ed),
         smooth: () => smoothSelected(ed),
-        importFile: () => importFile(ed),
-        dragPoint: (meta: { opId: string }, result: { y0: number }) => dragPoint(ed, meta, result),
+        importFile: async () => { await importFile(ed); focus(); },
+        dragPoint: (meta: { opId: string }, result: { y0: number }) => { dragPoint(ed, meta, result); focus(); },
     };
 }
 
@@ -136,22 +136,26 @@ export function useCurveEditor({ initialTable, onApply, ce }: { initialTable: Ta
         hasRow: rowIdx => rowIdx >= 0 && rowIdx < live.current!.rows.length,
         onPick: () => sel.tableRef.current?.focus(),
     });
+    // Let the first Paste go straight into the new curve.
+    useEffect(() => { sel.tableRef.current?.focus({ preventScroll: true }); }, [sel.tableRef]);
     const edit = useCallback((fn: (table: Table) => Table) => {
         setHistory(current => commitTable(current, fn(current.present)));
         setStatus(null);
     }, []);
     const notify = useCallback((tone: string, text: string) => setStatus({ tone, text }), []);
-    const ed = {
-        table, edit, sel, setEditCell, notify, ce, tools, clipboard: globalThis.navigator?.clipboard,
-    };
+    const ed = { table, edit, sel, setEditCell, notify, ce, tools };
     const actions = tableActions(ed, setHistory, setEditCell);
+    const { shortcuts, clipboard } = useSpreadsheetClipboard({
+        snapshot: table, sel, text: () => selectionText(ed), clear: actions.clear, paste: text => pasteText(ed, text),
+    });
     const fill = useFillHandle(ed);
     const closePanel = panel && !editCell ? () => setPanel(null) : null;
     return {
         table, sel, fill, editCell, status, tools, setTools, panel, setPanel,
         dragOn, setDragOn, sizes, setSizes, rebuild, setRebuild, ...yAxis,
         canUndo: history.past.length > 0, canRedo: history.future.length > 0,
-        actions, edit, onKeyDown: withPanelEscape(spreadsheetKeys(sel, columnKeys(table), table.rows.length, editCell, actions), closePanel),
+        actions, edit, clipboard,
+        onKeyDown: withPanelEscape(spreadsheetKeys(sel, columnKeys(table), table.rows.length, editCell, { ...actions, ...shortcuts }), closePanel),
         apply: () => applyTable(ed, onApply, { rebuild }),
     };
 }

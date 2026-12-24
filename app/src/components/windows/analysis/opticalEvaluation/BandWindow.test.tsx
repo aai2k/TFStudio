@@ -37,7 +37,7 @@ function nativeWindow(platform = 'linux', nativeWindowDrag = false) {
         },
     });
     const openMeasureWindow = vi.fn(() => child);
-    vi.stubGlobal('electronAPI', { openMeasureWindow, platform, nativeWindowDrag });
+    vi.stubGlobal('electronAPI', { openMeasureWindow, platform, nativeWindowDrag, nativeWindows: true });
     return { child, api, openMeasureWindow, fit: () => fit(), disconnect, stopClose, stopHeight };
 }
 
@@ -128,8 +128,23 @@ it('keeps Save available in the child document and leaves text undo to the field
     const input = child.document.querySelector('input')!;
     fireEvent.keyDown(input, { key: 's', ctrlKey: true });
     fireEvent.keyDown(input, { key: 's', metaKey: true });
-    fireEvent.keyDown(input, { key: 'z', ctrlKey: true });
+    expect(fireEvent.keyDown(input, { key: 'z', ctrlKey: true })).toBe(true);
     expect(shortcut.mock.results.map(call => call.value)).toEqual(['save', 'save', null]);
+});
+
+it('blocks browser Find in a detached Measure field without undoing a design edit', () => {
+    const { child } = nativeWindow();
+    const shortcut = vi.fn(appShortcutFor);
+    render(<AppShortcut.Provider value={shortcut}>{panel()}</AppShortcut.Provider>);
+    const input = child.document.querySelector('input')!;
+    for (const chord of [
+        { key: 'F3' }, { key: 'F3', ctrlKey: true }, { key: 'F3', shiftKey: true },
+        { key: 'f', ctrlKey: true }, { key: 'а', code: 'KeyF', ctrlKey: true }, { key: 'f', metaKey: true },
+    ]) {
+        expect(fireEvent.keyDown(input, chord)).toBe(false);
+        expect(shortcut).toHaveLastReturnedWith(null);
+    }
+    expect(fireEvent.keyDown(input, { key: 'f', ctrlKey: true, altKey: true })).toBe(true);
 });
 
 it('keeps the window hidden until the stylesheet for the first layout has loaded', async () => {

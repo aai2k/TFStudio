@@ -9,7 +9,6 @@
  *   setEditCell  open or close a cell's text editor
  *   notify(tone, text)  the line under the table
  *   ce           the editor's strings
- *   clipboard    the system clipboard
  */
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.ts';
 import { continuedCells, filledRows } from '../../../ui/grid/gridFill.js';
@@ -20,12 +19,12 @@ import {
 } from './curveTable.js';
 import { pasteIntoTable, readPastedText } from './tableText.js';
 import type { Table } from './curveTable.js';
-import type { Range, Selection } from '../../../ui/grid/gridModel.js';
+import type { Range } from '../../../ui/grid/gridModel.js';
 import type { Reach } from '../../../ui/grid/gridFill.js';
 import type { useGridSelection } from '../../../ui/grid/useGridSelection.js';
 import type en from '../../../../constants/locales/en.js';
 
-export type Editor = { table: Table; edit: (fn: (table: Table) => Table) => void; sel: ReturnType<typeof useGridSelection>; setEditCell: (cell: EditCell | null) => void; notify: (tone: string, text: string) => void; ce: typeof en.curveEditor; clipboard?: Clipboard };
+export type Editor = { table: Table; edit: (fn: (table: Table) => Table) => void; sel: ReturnType<typeof useGridSelection>; setEditCell: (cell: EditCell | null) => void; notify: (tone: string, text: string) => void; ce: typeof en.curveEditor };
 
 /** The selected cells in table order, or the focused one alone. */
 export function selectedOf(ed: Editor) {
@@ -73,34 +72,21 @@ export function selectionText(ed: Editor) {
     return row ? textOfCell(row, focusCell!.colKey) : '';
 }
 
-export function copyCells(ed: Editor) {
-    ed.clipboard?.writeText(selectionText(ed)).catch(() => {});
-}
-
 export function clearSelected(ed: Editor) {
     const cells = selectedOf(ed);
     if (cells.length) ed.edit(table => clearCells(table, cells));
 }
 
-export function cutCells(ed: Editor) {
-    copyCells(ed);
-    clearSelected(ed);
-}
-
 /** A pasted text laid on the table at the selection; see pasteIntoTable. */
-export function pasteText(ed: Editor, text: string, selection: Selection & { focus: NonNullable<Selection['focus']> }) {
+export function pasteText(ed: Editor, text: string) {
     const pasted = readPastedText(text || '');
     if (!pasted.grid.length) {
         ed.notify('warning', ed.ce.pasteEmpty);
         return;
     }
-    ed.edit(table => pasteIntoTable(table, pasted, selection));
-}
-
-export function pasteCells(ed: Editor) {
     const { range, extraCells, focusCell } = ed.sel;
     const selection = { range, extraCells, focus: focusCell || { rowIdx: 0, colKey: X_KEY } };
-    ed.clipboard?.readText().then(text => pasteText(ed, text, selection)).catch(() => {});
+    ed.edit(table => pasteIntoTable(table, pasted, selection));
 }
 
 // The rows the selection touches, in order.

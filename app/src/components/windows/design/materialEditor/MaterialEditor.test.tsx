@@ -1,7 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
+import { AppShortcut } from '../../../../hooks/useAppCommands.js';
+import { PopoutWindow } from '../../../docking/PopoutWindow.js';
 import { getCatalog, initCatalogs } from '../../../../utils/materials/catalogManager.js';
 import * as lookup from '../../../../utils/materials/catalogManager/materialLookup.js';
 import { materialEditorSession, probeSession } from './sessionState.js';
@@ -21,14 +23,20 @@ const source = { name: 'Test glass', id: 'test', formulaNum: -1, lambdaMin: 0.4,
 
 afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     materialEditorSession.reset();
     probeSession.reset();
     initCatalogs();
 });
 
-function editor(tabData = source.tabData) {
+function loadTestMaterial(tabData = source.tabData) {
     const test = structuredClone({ ...source, tabData });
     initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: { test } } });
+}
+
+function editor(tabData = source.tabData) {
+    loadTestMaterial(tabData);
     render(<MaterialEditor c={getPalette()} t={en} />);
     fireEvent.click(screen.getByText(source.name));
 }
@@ -338,23 +346,111 @@ it('offers Copy to and Extrapolate on a built-in without exposing write actions'
     expect(Object.values(getCatalog('lab')!.materials).some(m => m.name === 'BK7 (Schott)')).toBe(true);
 });
 
-function sheet() {
-    const header = screen.getByRole('button', { name: 'k' });
+function sheet(doc = document) {
+    const root = within(doc.body);
+    const header = root.getByRole('button', { name: 'k' });
     const table = header.closest('table')!;
     const shell = table.parentElement!.parentElement!;
     const rows = () => materialEditorSession.peek(null).editDraft!.rows;
     const click = (name: string) => {
-        const button = screen.getByRole('button', { name });
+        const button = root.getByRole('button', { name });
         button.focus();
         fireEvent.click(button);
     };
     const paste = (text: string) => fireEvent.paste(shell, { clipboardData: { getData: () => text } });
     const select = (row: number, column: number, ctrlKey = false) => {
         fireEvent.mouseDown(table.tBodies[0]!.rows[row]!.cells[column + 1]!, { button: 0, ctrlKey });
-        fireEvent.mouseUp(document);
+        fireEvent.mouseUp(doc);
     };
     return { header, table, shell, rows, click, paste, select };
 }
+
+function detachedSheet() {
+    loadTestMaterial();
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const view = frame.contentWindow!;
+    vi.spyOn(view, 'close').mockImplementation(() => frame.remove());
+    const doc = view.document;
+    const designAction = vi.fn();
+    const clipboard = { writeText: vi.fn(async (_text: string) => {}), readText: vi.fn(async () => '1.6\t0.04') };
+    vi.stubGlobal('electronAPI', { clipboard, nativeWindows: true });
+    render(<AppShortcut.Provider value={designAction}>
+        <PopoutWindow id="material" title="Material" openWindow={() => view}>
+            <MaterialEditor c={getPalette()} t={en}/>
+        </PopoutWindow>
+    </AppShortcut.Provider>);
+    fireEvent.click(within(doc.body).getByText(source.name));
+    const press = (key: string, ctrlKey = true) => fireEvent.keyDown(doc.activeElement!, { key, ctrlKey });
+    return { doc, press, clipboard, designAction, ...sheet(doc) };
+}
+
+it('keeps n/k clipboard shortcuts, F3 and toolbar history in the detached material', async () => {
+    const { select, press, click, clipboard, rows, designAction } = detachedSheet();
+    const original = rows();
+    select(0, 1);
+    await act(async () => { expect(press('c')).toBe(false); });
+    expect(clipboard.writeText).toHaveBeenCalledWith('1.53');
+    await act(async () => { expect(press('x')).toBe(false); });
+    expect(rows()[0]!.n).toBe('');
+    expect(press('F3', false)).toBe(false);
+    expect(rows()).toBe(original);
+    expect(press('F3')).toBe(false);
+    expect(rows()[0]!.n).toBe('');
+    click(en.curveEditor.undo);
+    expect(press('y')).toBe(false);
+    expect(rows()[0]!.n).toBe('');
+    select(0, 1);
+    await act(async () => { expect(press('v')).toBe(false); });
+    expect(rows()[0]).toMatchObject({ n: '1.6', k: '0.04' });
+    expect(press('z')).toBe(false);
+    expect(rows()[0]).toMatchObject({ n: '', k: '0' });
+    expect(designAction).not.toHaveBeenCalled();
+});
+
+it('preserves the detached material when Cut fails or Paste completes after another edit', async () => {
+    const { select, press, clipboard, rows, paste } = detachedSheet();
+    select(0, 1);
+    const original = rows();
+    clipboard.writeText.mockRejectedValueOnce(new Error('busy'));
+    await act(async () => { press('x'); });
+    expect(rows()).toBe(original);
+    let finish!: (value: string) => void;
+    clipboard.readText.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    press('v');
+    paste('1.7');
+    await act(async () => { finish('1.8'); });
+    expect(rows()[0]!.n).toBe('1.7');
+    press('z');
+    expect(rows()).toBe(original);
+});
+
+it('pastes into the detached formula k table and keeps cell typing independent of its shortcuts', async () => {
+    const { doc, click, press, clipboard } = detachedSheet();
+    click(me.typeFormula);
+    click(me.addRow);
+    const { select, table } = sheet(doc);
+    select(0, 0);
+    clipboard.readText.mockResolvedValueOnce('410\t0.02\n520\t0.13');
+    await act(async () => { press('v'); });
+    const row = table.tBodies[0]!.rows[0]!;
+    expect(row.cells[1]!.textContent).toBe('410');
+    expect(row.cells[2]!.textContent).toBe('0.02');
+    select(0, 1);
+    press('F2', false);
+    expect(doc.activeElement?.tagName).toBe('INPUT');
+    expect(press('F3', false)).toBe(false);
+    expect(press('F3')).toBe(false);
+    expect(doc.activeElement?.tagName).toBe('INPUT');
+    expect(press('x')).toBe(true);
+    expect(press('v')).toBe(true);
+    expect(clipboard.writeText).not.toHaveBeenCalled();
+    expect(clipboard.readText).toHaveBeenCalledTimes(1);
+    press('Escape', false);
+    expect(press('F3', false)).toBe(false);
+    expect(row.cells[2]!.textContent).toBe('0');
+    expect(press('F3')).toBe(false);
+    expect(row.cells[2]!.textContent).toBe('0.02');
+});
 
 it('rejects a malformed clipboard block without changing any sample or undo history', () => {
     editor();

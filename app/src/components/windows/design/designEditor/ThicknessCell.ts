@@ -115,8 +115,8 @@ function thicknessCellDisplay({ text, titleText, locked, primary, active, inRang
 // selecting the whole value so typing replaces it.
 function focusNewInput(input: HTMLInputElement | null, seeded: boolean) {
     if (!input) return;
+    input.focus();
     if (seeded) {
-        input.focus();
         input.setSelectionRange(input.value.length, input.value.length);
     } else {
         input.select();

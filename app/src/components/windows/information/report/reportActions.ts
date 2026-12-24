@@ -3,6 +3,7 @@
  * the templates, and the export of the finished document.
  */
 
+import { textClipboard } from '../../../../utils/misc/textClipboard.js';
 import { newBlock, withDefaults, blocksFromTemplate } from '../../../../utils/report/blocks.js';
 import { pdfHeaderTemplate, pdfFooterTemplate, reportFileBase } from '../../../../utils/report/template.js';
 import { settingsFromWindow } from './blockSources.js';
@@ -80,6 +81,20 @@ export function useTemplateActions({ W, blocks, state, patch, setStatus }: { W: 
     return { savedTemplates, applyTemplate, saveAsTemplate, removeTemplate };
 }
 
+function useCopyTables(W: Words, html: string, setStatus: (status: Status) => void) {
+    const clipboard = textClipboard();
+    const copy = useCallback(async () => {
+        if (!html || !clipboard) return;
+        try {
+            await clipboard.writeText(tablesAsText(html));
+            setStatus({ kind: 'ok', msg: W.copied });
+        } catch (error) {
+            setStatus({ kind: 'err', msg: W.exportFailed(error instanceof Error ? error.message : String(error)) });
+        }
+    }, [W, html, clipboard, setStatus]);
+    return typeof clipboard?.writeText === 'function' ? copy : undefined;
+}
+
 export function useExportActions({ W, html, doc, items, paper, tr, branding, meta, setStatus }: { W: Words; html: string; doc: object; items: object[]; paper: string; tr: object; branding: object; meta: object; setStatus: (status: Status) => void }) {
     const finish = useCallback((r: ExportResult) => {
         if (r?.success) setStatus({ kind: 'ok', msg: `${W.saved}: ${r.path}` });
@@ -104,19 +119,10 @@ export function useExportActions({ W, html, doc, items, paper, tr, branding, met
     const exportHtml = useCallback(() => run(() =>
         (window as Host).electronAPI?.saveReportHtml?.(html, reportFileBase(doc, items) + '.html')), [run, html, doc, items]);
 
-    const copyTables = useCallback(async () => {
-        if (!html) return;
-        try {
-            await navigator.clipboard.writeText(tablesAsText(html));
-            setStatus({ kind: 'ok', msg: W.copied });
-        } catch (error) {
-            setStatus({ kind: 'err', msg: W.exportFailed((error as Error).message) });
-        }
-    }, [W, html, setStatus]);
-
+    const copyTables = useCopyTables(W, html, setStatus);
     return {
         exportPdf: (window as Host).electronAPI?.exportReportPdf ? exportPdf : undefined,
         exportHtml,
-        copyTables: typeof navigator.clipboard?.writeText === 'function' ? copyTables : undefined,
+        copyTables,
     };
 }

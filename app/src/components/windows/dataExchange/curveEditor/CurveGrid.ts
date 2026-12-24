@@ -25,7 +25,7 @@ export function CurveGrid({ editor, labels, c, ce }: Props) {
     const { table } = editor;
     const layout = columnLayout(table, labels, ce);
     return h(Spreadsheet<number[]>, {
-        editor, c, rows: table.rows, grid: gridFor(table), layout, fillTip: ce.fillHandleTip,
+        editor, c, rows: table.rows, grid: gridFor(table), layout, fillTip: ce.fillHandleTip, ...editor.clipboard,
         renderHead: headRef => h(TableHead, { editor, labels, c, ce, headRef }),
         cellText: (row, key) => cellText(row[columnIndex(key)]!),
         problem: (row, key) => {

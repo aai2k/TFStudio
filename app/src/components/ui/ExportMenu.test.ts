@@ -41,16 +41,18 @@ function clipboard(writeText?: (text: string) => Promise<void>) {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: writeText ? { writeText } : undefined } }));
 }
 
-it('writes to the clipboard of the window containing the results', async () => {
-    const main = vi.fn(), child = vi.fn().mockResolvedValue(undefined);
+it.each(['desktop', 'web'])('copies detached CSV results using the %s clipboard', async platform => {
+    const main = vi.fn(), child = vi.fn(), native = vi.fn();
     const frame = document.body.appendChild(document.createElement('iframe'));
     try {
         clipboard(main);
         Object.defineProperty(frame.contentWindow!.navigator, 'clipboard', { value: { writeText: child } });
+        if (platform === 'desktop') vi.stubGlobal('electronAPI', { clipboard: { writeText: native } });
         const source = { current: frame.contentDocument!.body };
         const { result } = renderHook(() => useCsvExport(() => 'Peaks', () => '', source));
         await act(() => result.current.copyCSV());
-        expect(child).toHaveBeenCalledWith('Peaks');
+        expect(platform === 'desktop' ? native : child).toHaveBeenCalledWith('Peaks');
+        expect(platform === 'desktop' ? child : native).not.toHaveBeenCalled();
         expect(main).not.toHaveBeenCalled();
     } finally {
         frame.remove();
@@ -69,6 +71,16 @@ it('confirms a CSV copy only after the clipboard write resolves', async () => {
     await act(async () => { finish(); await copied; });
     expect(result.current.copied).toBe(true);
     act(() => vi.advanceTimersByTime(1500));
+    expect(result.current.copied).toBe(false);
+});
+
+it('never requests browser permission if the desktop clipboard is missing', async () => {
+    const browser = vi.fn();
+    clipboard(browser);
+    vi.stubGlobal('electronAPI', { nativeWindows: true });
+    const { result } = renderHook(() => useCsvExport(() => 'x,y\n1,2', () => 'file.csv'));
+    await act(() => result.current.copyCSV());
+    expect(browser).not.toHaveBeenCalled();
     expect(result.current.copied).toBe(false);
 });
 

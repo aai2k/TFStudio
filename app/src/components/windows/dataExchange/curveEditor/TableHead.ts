@@ -143,7 +143,7 @@ function xHead(view: View) {
 function removeButton(editor: Editor, c: Colors, ce: Words, index: number) {
     return h('button', {
         type: 'button', title: ce.removeColumn, onMouseDown: keepPress,
-        onClick: () => editor.edit(current => removeColumn(current, index)),
+        onClick: () => editor.actions.editColumns(current => removeColumn(current, index)),
         style: {
             width: REMOVE_WIDTH, height: 22, padding: 0, flexShrink: 0, cursor: 'pointer',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -186,7 +186,7 @@ function valueHead(view: View, column: Column, index: number) {
 function addHead(view: View) {
     const { editor, c, ce } = view;
     return h('th', { key: 'add', style: { ...headStyle(c, true), cursor: 'default' } },
-        h(ActionButton, { c, label: ce.addColumn, title: ce.addColumnTip, onClick: () => editor.edit(addColumn) },
+        h(ActionButton, { c, label: ce.addColumn, title: ce.addColumnTip, onClick: () => editor.actions.editColumns(addColumn) },
             tablerIcon('plus', ADD_ICON)));
 }
 

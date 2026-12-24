@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type ClipboardEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.js';
 import { continuedCells, filledRows, type Reach } from '../../../ui/grid/gridFill.js';
 import { commitTable, redoTable, startHistory, undoTable } from '../../../ui/grid/history.js';
 import { spreadsheetKeys, spreadsheetNavigation } from '../../../ui/grid/spreadsheetKeys.js';
 import { useGridSelection } from '../../../ui/grid/useGridSelection.js';
+import { useSpreadsheetClipboard } from '../../../ui/grid/useSpreadsheetClipboard.js';
 import { useSpreadsheetFill } from '../../../ui/grid/useSpreadsheetFill.js';
 import type { Range } from '../../../ui/grid/gridModel.js';
 import type { EditCell } from '../../../ui/grid/Spreadsheet.js';
@@ -36,7 +37,7 @@ export function useNkHistory(draft: MaterialDraft, onChange: (draft: MaterialDra
         if (result !== previous) install(commitTable(history.current, { rows: result, fit: null }));
     };
     return {
-        grid: tabular ? nkGrid : kGrid, rows, edit,
+        grid: tabular ? nkGrid : kGrid, draft, rows, edit,
         canUndo: !!history.current.past.length, canRedo: !!history.current.future.length,
         undo: () => install(undoTable(history.current)), redo: () => install(redoTable(history.current)),
     };
@@ -66,22 +67,16 @@ function useDragFill({ rows, edit }: Sheet, grid: Grid, sel: Selection, nextKey:
 function useClipboard(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => number, clear: () => void) {
     const [pasteProblem, setPasteProblem] = useState<PasteProblem | null>(null);
     useEffect(() => setPasteProblem(null), [sheet.rows, sel.focusCell]);
-    function copy(event: ClipboardEvent) {
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        event.clipboardData.setData('text/plain', grid.selectionText(sheet.rows, selected(sel), cellText));
-        if (event.type === 'cut') clear();
-    }
-    function paste(event: ClipboardEvent) {
-        if (event.target !== event.currentTarget) return;
-        event.preventDefault();
-        const text = event.clipboardData.getData('text/plain');
+    function paste(text: string) {
         const edits = pasteEdits(grid, sheet.rows, selected(sel), text);
         if (!Array.isArray(edits)) return setPasteProblem(edits);
         setPasteProblem(null);
         sheet.edit(rows => changeCells(rows, edits, nextKey));
     }
-    return { pasteProblem, clipboard: { onCopy: copy, onCut: copy, onPaste: paste } };
+    const { shortcuts, clipboard } = useSpreadsheetClipboard({
+        snapshot: sheet.draft, sel, text: () => grid.selectionText(sheet.rows, selected(sel), cellText), clear, paste,
+    });
+    return { pasteProblem, clipboard, shortcuts };
 }
 
 function rowActions(sheet: Sheet, grid: Grid, sel: Selection, nextKey: () => number) {
@@ -153,7 +148,7 @@ export function useNkSheet({ history: sheet, nextKey }: SheetProps) {
             else moves.navigate(i, key, direction);
         },
     };
-    const onKeyDown = spreadsheetKeys(sel, grid.columns, rows.length, editCell, actions);
-    const clipboard = useClipboard(sheet, grid, sel, nextKey, clear);
-    return { ...sheet, sel, editCell, fill, actions, onKeyDown, multiple, ...clipboard };
+    const { shortcuts, clipboard, pasteProblem } = useClipboard(sheet, grid, sel, nextKey, clear);
+    const onKeyDown = spreadsheetKeys(sel, grid.columns, rows.length, editCell, { ...actions, ...shortcuts });
+    return { ...sheet, sel, editCell, fill, actions, onKeyDown, multiple, clipboard, pasteProblem };
 }

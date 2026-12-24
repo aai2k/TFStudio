@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
+import { AppShortcut } from '../../../../hooks/useAppCommands.js';
 import { appShortcutFor } from '../../../../utils/misc/appShortcuts.js';
+import { PopoutWindow } from '../../../docking/PopoutWindow.js';
 import { CurveGrid } from './CurveGrid.js';
 import { EditorToolbar } from './EditorToolbar.js';
 import { resampleTable } from './curveOps.js';
@@ -10,7 +12,11 @@ import { clearCells, emptyTable, setColumn, setXUnit } from './curveTable.js';
 import { useCurveEditor } from './useCurveEditor.js';
 import { editorLabels } from './editorLabels.js';
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
 
 it('keeps the existing curve snapshot when clearing blank cells or keeping the same heading', () => {
     const table = emptyTable('weight');
@@ -30,13 +36,149 @@ it('preserves the history snapshot only when resampling leaves every cell unchan
     expect(resampleTable(shifted, 100).table.rows[1]![0]).toBe(500);
 });
 
-function CurveSheet() {
+function CurveSheet({ kind = 'weight' }: { kind?: string }) {
     const ce = en.curveEditor;
-    const initialTable = { ...emptyTable('weight'), rows: [[400, 1], [550, 2], [700, 3]] };
+    const initialTable = { ...emptyTable(kind), rows: [[400, 1], [550, 2], [700, 3]] };
     const editor = useCurveEditor({ initialTable, ce, onApply: () => {} });
     const props = { editor, labels: editorLabels(en, editor.table), c: getPalette(), ce };
     return <><EditorToolbar {...props}/><CurveGrid {...props}/></>;
 }
+
+function detachedCurve(desktop = true) {
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    const view = frame.contentWindow!;
+    vi.spyOn(view, 'close').mockImplementation(() => frame.remove());
+    const doc = view.document;
+    const designAction = vi.fn();
+    const clipboard = { writeText: vi.fn(async (_text: string) => {}), readText: vi.fn(async () => '8\n9') };
+    const browser = { writeText: vi.fn(async () => {}), readText: vi.fn(async () => '') };
+    const spectrumPickFile = async () => ({ success: true, text: '400\t0.2\n550\t0.3' });
+    vi.stubGlobal('electronAPI', desktop ? { clipboard, spectrumPickFile, nativeWindows: true } : undefined);
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: browser } }));
+    render(<AppShortcut.Provider value={designAction}>
+        <PopoutWindow id="curve" title="Curve" openWindow={() => view}><CurveSheet kind="spectrum"/></PopoutWindow>
+    </AppShortcut.Provider>);
+    const table = within(doc.body).getByRole<HTMLTableElement>('table');
+    const rows = table.tBodies[0]!.rows;
+    const cell = (i: number) => rows[i]!.cells[2]!;
+    const select = (i: number, shiftKey = false) => {
+        fireEvent.mouseDown(cell(i), { button: 0, shiftKey });
+        fireEvent.mouseUp(doc);
+    };
+    const press = (key: string, ctrlKey = true) => fireEvent.keyDown(doc.activeElement!, { key, ctrlKey });
+    const click = (name: string) => {
+        const button = within(doc.body).getByRole('button', { name });
+        button.focus();
+        fireEvent.click(button);
+    };
+    return { doc, designAction, clipboard, browser, rows, cell, select, press, click };
+}
+
+it('copies, cuts, pastes and walks curve history entirely in the detached table', async () => {
+    const { select, press, clipboard, browser, cell, designAction } = detachedCurve();
+    select(0);
+    select(1, true);
+    const values = () => [cell(0).textContent, cell(1).textContent];
+    await act(async () => { expect(press('c')).toBe(false); });
+    expect(clipboard.writeText).toHaveBeenCalledWith('1\n2');
+    await act(async () => { expect(press('x')).toBe(false); });
+    expect(values()).toEqual(['', '']);
+    expect(press('F3', false)).toBe(false);
+    expect(values()).toEqual(['1', '2']);
+    expect(press('F3')).toBe(false);
+    expect(values()).toEqual(['', '']);
+    await act(async () => { expect(press('v')).toBe(false); });
+    expect(values()).toEqual(['8', '9']);
+    expect(press('z')).toBe(false);
+    expect(values()).toEqual(['', '']);
+    expect(press('y')).toBe(false);
+    expect(values()).toEqual(['8', '9']);
+    expect(browser.readText).not.toHaveBeenCalled();
+    expect(browser.writeText).not.toHaveBeenCalled();
+    expect(designAction).not.toHaveBeenCalled();
+});
+
+it('drops a pending paste when typing starts in the same detached cell', async () => {
+    const { select, press, clipboard, cell } = detachedCurve();
+    select(0);
+    let finish!: (value: string) => void;
+    clipboard.readText.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    press('v');
+    press('F2', false);
+    await act(async () => finish('7'));
+    press('Escape', false);
+    expect(cell(0).textContent).toBe('1');
+});
+
+it('preserves new curve edits if Cut fails or a clipboard operation finishes late', async () => {
+    const { select, press, clipboard, cell } = detachedCurve();
+    select(0);
+    clipboard.writeText.mockRejectedValueOnce(new Error('busy'));
+    await act(async () => { press('x'); });
+    expect(cell(0).textContent).toBe('1');
+    let finish!: () => void;
+    clipboard.writeText.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    press('x');
+    expect(cell(0).textContent).toBe('1');
+    press('7', false);
+    press('Enter', false);
+    await act(async () => { finish(); });
+    expect(cell(0).textContent).toBe('7');
+    press('z');
+    expect(cell(0).textContent).toBe('1');
+});
+
+it('uses clipboard events in the web demo and leaves the active cell input to the browser', () => {
+    const { select, press, cell, doc, browser } = detachedCurve(false);
+    select(0);
+    const clipboardData = { setData: vi.fn(), getData: () => '7' };
+    expect(press('x')).toBe(true);
+    expect(fireEvent.cut(doc.activeElement!, { clipboardData })).toBe(false);
+    expect(clipboardData.setData).toHaveBeenCalledWith('text/plain', '1');
+    expect(cell(0).textContent).toBe('');
+    expect(press('v')).toBe(true);
+    expect(fireEvent.paste(doc.activeElement!, { clipboardData })).toBe(false);
+    expect(cell(0).textContent).toBe('7');
+    press('F2', false);
+    expect(doc.activeElement?.tagName).toBe('INPUT');
+    expect(fireEvent.paste(doc.activeElement!, { clipboardData })).toBe(true);
+    expect(fireEvent.cut(doc.activeElement!, { clipboardData })).toBe(true);
+    expect(browser.readText).not.toHaveBeenCalled();
+    expect(browser.writeText).not.toHaveBeenCalled();
+});
+
+it('keeps Undo and Redo local after row and column actions in a detached curve', () => {
+    const { click, select, press, rows, designAction } = detachedCurve();
+    select(0);
+    click(en.curveEditor.insertRows);
+    expect(rows).toHaveLength(4);
+    expect(press('F3', false)).toBe(false);
+    expect(rows).toHaveLength(3);
+    click(en.curveEditor.deleteRows);
+    expect(rows).toHaveLength(2);
+    expect(press('z')).toBe(false);
+    expect(rows).toHaveLength(3);
+    const columns = rows[0]!.cells.length;
+    click(en.curveEditor.addColumn);
+    expect(rows[0]!.cells).toHaveLength(columns + 1);
+    expect(press('z')).toBe(false);
+    expect(rows[0]!.cells).toHaveLength(columns);
+    click(en.curveEditor.redo);
+    expect(rows[0]!.cells).toHaveLength(columns + 1);
+    expect(designAction).not.toHaveBeenCalled();
+});
+
+it('accepts Paste immediately after opening a curve and Undo after importing into it', async () => {
+    const { click, press, cell, clipboard, designAction } = detachedCurve();
+    clipboard.readText.mockResolvedValueOnce('450\t0.8\n500\t0.7');
+    await act(async () => { expect(press('v')).toBe(false); });
+    expect(cell(0).textContent).toBe('0.8');
+    await act(async () => { click(en.curveEditor.importFile); });
+    expect(cell(0).textContent).toBe('0.2');
+    expect(press('z')).toBe(false);
+    expect(cell(0).textContent).toBe('0.8');
+    expect(designAction).not.toHaveBeenCalled();
+});
 
 it('enables only meaningful curve history steps and keeps Redo after retyping the same number', () => {
     render(<CurveSheet/>);

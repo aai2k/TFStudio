@@ -1,5 +1,6 @@
 import type { CSSProperties, RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { textClipboard } from '../../utils/misc/textClipboard.js';
 import { useDismiss } from './PickerDropdown.js';
 import { ownerWindow } from './ownerWindow.js';
 import type { electronApi } from '../../backend/electronApi';
@@ -133,7 +134,7 @@ export function useCsvExport(buildCsv: () => string | null | undefined, fileName
     const [saved, setSaved] = useState(false);
     const copyCSV = async () => {
         const csv = buildCsv();
-        const clipboard = ownerWindow(source?.current).navigator.clipboard;
+        const clipboard = textClipboard(ownerWindow(source?.current));
         if (!csv || !clipboard) return;
         try {
             await clipboard.writeText(csv);

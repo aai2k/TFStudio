@@ -1,11 +1,12 @@
 use tauri::WebviewWindow;
 #[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_F3, VK_F5, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
+    GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_F, VK_F3, VK_F5, VK_G, VK_LWIN, VK_MENU, VK_RWIN,
+    VK_SHIFT,
 };
 
-/// Keep WebView2's Find and Reload from taking the history and Refinement keys
-/// before the renderer can handle them.
+/// Keep Find, Find Next/Previous and Reload from taking keys before the
+/// focused tool can handle them, including inside fields and report frames.
 #[cfg(windows)]
 pub(crate) fn reserve_app_keys(window: &WebviewWindow) {
     use webview2_com::AcceleratorKeyPressedEventHandler;
@@ -22,21 +23,19 @@ pub(crate) fn reserve_app_keys(window: &WebviewWindow) {
                 .controller()
                 .add_AcceleratorKeyPressed(&handler, &mut token)
         } {
-            eprintln!("could not reserve F3 and F5 in WebView2: {error}");
+            eprintln!("could not reserve application shortcuts in WebView2: {error}");
         }
     }) {
-        eprintln!("could not access WebView2 to reserve F3 and F5: {error}");
+        eprintln!("could not access WebView2 to reserve application shortcuts: {error}");
     }
 }
 
 #[cfg(windows)]
 fn is_app_key(key: u32, pressed: impl Fn(VIRTUAL_KEY) -> bool) -> bool {
-    let history = key == u32::from(VK_F3.0);
-    let refinement = key == u32::from(VK_F5.0) && !pressed(VK_CONTROL);
-    (history || refinement)
-        && ![VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN]
-            .into_iter()
-            .any(pressed)
+    let find = key == u32::from(VK_F3.0)
+        || ([VK_F, VK_G].map(|vk| u32::from(vk.0)).contains(&key) && pressed(VK_CONTROL));
+    let refinement = key == u32::from(VK_F5.0) && !pressed(VK_CONTROL) && !pressed(VK_SHIFT);
+    (find || refinement) && ![VK_MENU, VK_LWIN, VK_RWIN].into_iter().any(pressed)
 }
 
 #[cfg(windows)]
@@ -66,15 +65,21 @@ pub(crate) fn reserve_app_keys(_: &WebviewWindow) {}
 
 #[cfg(all(test, windows))]
 #[test]
-fn reserves_history_and_refinement_without_taking_other_browser_keys() {
+fn reserves_find_and_refinement_without_taking_text_editing_keys() {
     let reserved = |key: VIRTUAL_KEY, modifiers: &[VIRTUAL_KEY]| {
         is_app_key(u32::from(key.0), |key| modifiers.contains(&key))
     };
     assert!(reserved(VK_F3, &[]));
     assert!(reserved(VK_F3, &[VK_CONTROL]));
+    assert!(reserved(VK_F3, &[VK_SHIFT]));
+    assert!(reserved(VK_F, &[VK_CONTROL]));
+    assert!(reserved(VK_G, &[VK_CONTROL, VK_SHIFT]));
+    assert!(!reserved(VK_F, &[]));
+    assert!(!reserved(VK_G, &[VK_SHIFT]));
+    assert!(!reserved(VK_F, &[VK_CONTROL, VK_MENU]));
     assert!(reserved(VK_F5, &[]));
     assert!(!reserved(VK_F5, &[VK_CONTROL]));
-    assert!(!reserved(VK_F3, &[VK_SHIFT]));
+    assert!(!reserved(VK_F5, &[VK_SHIFT]));
     assert!(!reserved(VK_F3, &[VK_CONTROL, VK_MENU]));
     assert!(!reserved(VK_CONTROL, &[]));
 }

@@ -4,13 +4,14 @@ import type { MouseEvent } from 'react';
 declare const React: typeof import('react');
 type Layer = Parameters<typeof useLayerSelection>[0]['layers'][number];
 type Design = Parameters<typeof useLayerSelection>[0]['design'] & Parameters<typeof expandHerpinLayer>[0] & { substrate: { material: string }; incidentMedium: string; exitMedium: string };
-type Clip = NonNullable<Parameters<typeof readLayerClipboard>[0]>;
-type Menu = { x: number; y: number; targetId: string | null; targetIds: string[]; pasteLayers: Clip; requestId: number };
+type Clip = ClipboardLayer[];
+type Menu = { x: number; y: number; targetId: string | null; targetIds: string[]; pasteLayers: Clip };
 type Props = { layers: Layer[]; side: string; design: Design; media?: Design; updateDesign: Parameters<typeof useCellClipboard>[0]['updateDesign']; missingMaterialIds: Set<string>; c: Palette; removeLayer: (side: string, id: string) => void; updateLayer: (side: string, id: string, patch: Partial<Layer>) => void; addLayerAtDisplayIndex: Parameters<typeof useLayerRowEdits>[0]['addLayerAtDisplayIndex']; removeLayerAt: Parameters<typeof useLayerKeyboard>[0]['removeLayerAt']; duplicateLayerAt: Parameters<typeof useLayerKeyboard>[0]['duplicateLayerAt']; pasteLayersAtDisplayIndex: (side: string, index: number, sources: Clip, reversed: boolean) => string[]; removeLayers: Parameters<typeof useLayerRowEdits>[0]['removeLayers']; reorderLayers: Parameters<typeof useLayerDrag>[0]['reorderLayers']; moveLayersByStep: Parameters<typeof useLayerStep>[0]['moveLayersByStep']; invertActiveSide?: () => void; setAllLocked?: (side: string, locked: boolean) => void; copyToOther?: () => void; onOpenReplaceMaterials?: () => void; refLambda: number; isOptimizing: boolean; t: typeof en };
 import { LockIcon } from '../../../ui/LockIcon.js';
 import { SaveCoatingDialog } from '../coatingLibrary/SaveCoatingDialog.js';
 import { SelectionDialog } from './SelectionDialog.js';
 import { ContextMenu } from '../../../ui/ContextMenu.js';
+import { ownerWindow } from '../../../ui/ownerWindow.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { Btn } from './ui.js';
 import { MenuButton } from '../../analysis/chrome/controls.js';
@@ -24,7 +25,7 @@ import {
     materialLayerTrack, nextThicknessCell,
 } from './layerTableLayout.js';
 import {
-    readLayerClipboard, writeLayerClipboard, writeStackTableClipboard,
+    readLayerClipboard, writeLayerClipboard, writeStackTableClipboard, type ClipboardLayer,
 } from './layerClipboard.js';
 import { useLayerDrag } from './useLayerDrag.js';
 import { useLayerStep } from './useLayerStep.js';
@@ -135,7 +136,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
 
     const copyLayers = useCallback((copied: Layer[]) => {
         if (!copied.length) return;
-        clipboardRef.current = writeLayerClipboard(copied, design.materials);
+        clipboardRef.current = writeLayerClipboard(copied, design.materials, ownerWindow(containerRef.current));
         cellTextRef.current = '';
     }, [design.materials]);
 
@@ -147,7 +148,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         const copied = await writeStackTableClipboard(displayedLayers, materialName, {
             material: layerToolText.tableMaterial,
             thickness: layerToolText.tableThickness,
-        });
+        }, ownerWindow(containerRef.current));
         setToolNotice(copied
             ? layerToolText.copiedTable(displayedLayers.length)
             : layerToolText.clipboardBlocked);
@@ -180,17 +181,9 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         requestAnimationFrame(() => scrollLayerIntoView(containerRef.current, ids[ids.length - 1]));
     }, [pasteLayersAtDisplayIndex, reversed, selectRows, side]);
 
-    const pasteAfterSelection = useCallback(async () => {
-        const sources = await readLayerClipboard(clipboardRef.current);
-        const index = selectedId
-            ? displayedLayers.findIndex(layer => layer.id === selectedId) + 1
-            : displayedLayers.length;
-        pasteAt(Math.max(0, index), sources);
-    }, [displayedLayers, pasteAt, selectedId]);
-
     const cellClipboard = useCellClipboard({
         layers, displayedLayers, design, updateDesign, side, refLambda, materialName, selection, clipboardRef, cellTextRef,
-        copyLayers: copySelectedLayers, pasteLayers: pasteAfterSelection, pasteAt,
+        containerRef, copyLayers: copySelectedLayers, pasteAt,
     });
 
     const { dropIndicator, onPointerDownDrag } = useLayerDrag({
@@ -206,7 +199,11 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         layers, side, design, updateDesign, selectedIds: actionIds, refLambda,
     });
 
-    const closeContextMenu = useCallback(() => setContextMenu(null), []);
+    useEffect(() => setContextMenu(null), [design, side]);
+    const closeContextMenu = useCallback(() => {
+        setContextMenu(null);
+        containerRef.current?.focus();
+    }, []);
     const openContextMenu = useCallback((event: MouseEvent<HTMLElement>, targetId: string | null = null) => {
         event.preventDefault();
         event.stopPropagation();
@@ -216,11 +213,10 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
             ? displayedLayers.filter(layer => selectedIds.has(layer.id)).map(layer => layer.id)
             : (targetId ? [targetId] : []);
         if (targetId && !selectedIds.has(targetId)) selectOnly(targetId);
-        const requestId = Date.now() + Math.random();
-        setContextMenu({ x, y, targetId, targetIds: targets, pasteLayers: clipboardRef.current, requestId });
-        readLayerClipboard(clipboardRef.current).then(pasteLayers => {
-            setContextMenu(current => current?.requestId === requestId
-                ? { ...current, pasteLayers } : current);
+        const menu: Menu = { x, y, targetId, targetIds: targets, pasteLayers: [] };
+        setContextMenu(menu);
+        readLayerClipboard(clipboardRef.current, ownerWindow(containerRef.current)).then(pasteLayers => {
+            setContextMenu(current => current === menu ? { ...menu, pasteLayers } : current);
         });
     }, [displayedLayers, selectOnly, selectedIds]);
 

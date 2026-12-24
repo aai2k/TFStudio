@@ -6,6 +6,7 @@
  */
 
 import { appShortcutFor } from '../utils/misc/appShortcuts.ts';
+import { ctrlChordChar } from '../utils/misc/keyChords.ts';
 
 import type { useDesignStore } from './useDesignStore.js';
 import type { useProjectTree } from './useProjectTree.js';
@@ -13,18 +14,27 @@ import type { useAppDialogs } from './useAppDialogs.js';
 import type { useWelcomeAndTutorials } from './useWelcomeAndTutorials.js';
 declare const React: typeof import('react');
 type Workspace = { applyPreset: (name: string) => void; saveLayout: () => void; restoreLayout: () => void; openTool: (id: string) => void };
-type Host = Window & { electronAPI?: { openHelp?: (request: { anchor: string; locale: string }) => void } };
+type Host = Window & { electronAPI?: { nativeWindows?: boolean; openHelp?: (request: { anchor: string; locale: string }) => void } };
 const { useCallback, useEffect, useRef } = React;
 
 type ShortcutHandler = (event: KeyboardEvent) => void;
 export const AppShortcut = React.createContext<ShortcutHandler | null>(null);
+
+// Text fields keep native editing, but passing F3 through to the webview
+// would open Find. Leave browser shortcuts alone in the web demo.
+function opensBrowserFind(event: KeyboardEvent) {
+    const chord = ctrlChordChar(event);
+    return event.key === 'F3' || chord === 'f' || chord === 'g';
+}
 
 // Each window has its own document. Let the focused control handle keys first.
 export function useAppShortcuts(doc: Document | undefined, onShortcut: ShortcutHandler | null) {
     useEffect(() => {
         if (!doc || !onShortcut) return;
         const onKey = (event: KeyboardEvent) => {
-            if (!event.defaultPrevented) onShortcut(event);
+            if (event.defaultPrevented) return;
+            onShortcut(event);
+            if ((window as Host).electronAPI?.nativeWindows && opensBrowserFind(event)) event.preventDefault();
         };
         doc.addEventListener('keydown', onKey);
         return () => doc.removeEventListener('keydown', onKey);
