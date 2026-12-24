@@ -7,8 +7,9 @@
  * one environment, whose table has no Env column.
  */
 import { parseCellGrid } from '../../../../ui/grid/gridModel.js';
+import { textClipboard } from '../../../../../utils/misc/textClipboard.js';
 import { cellEdit, cellInitialText } from './editModel.js';
-import { looksLikeOperandRows, operandsFromClipboard } from './operandClipboard.js';
+import { looksLikeOperandRows, operandsFromClipboard, type RowPaste } from './operandClipboard.js';
 import { rowCarries } from './operandViewModel.js';
 import { pasteTargets, tableGrid } from './selectionModel.js';
 import type { Cell, Range, Selection } from '../../../../ui/grid/gridModel.js';
@@ -19,7 +20,7 @@ type Row = Parameters<typeof cellInitialText>[0];
 type Table = NonNullable<Parameters<typeof cellInitialText>[3]>;
 type Environments = TableEnvironments | null;
 type Edit = { id: string; key: string; value: unknown };
-type Context = { operands: Row[]; integralPresets: Table['integralPresets']; environments?: Environments; range?: Range | null; extraCells?: Selection['extraCells']; rowIdx: number; colKey: string; commitEdit: (rowIdx: number, colKey: string, text: string) => void; onAdd: (items: ReturnType<typeof operandsFromClipboard>, index: number) => void; onEdit: (id: string, key: string, value: unknown) => void; onEditMany?: (edits: Edit[]) => void };
+type Context = RowPaste & { operands: Row[]; integralPresets: Table['integralPresets']; range?: Range | null; extraCells?: Selection['extraCells']; rowIdx: number; colKey: string; commitEdit: (rowIdx: number, colKey: string, text: string) => void; onEdit: (id: string, key: string, value: unknown) => void; onEditMany?: (edits: Edit[]) => void };
 
 /**
  * What Ctrl+C and Ctrl+V act on: 'cell', 'rows' or 'none'. A focused value
@@ -65,8 +66,8 @@ export function selectionText(operands: Row[], selection: Selection, isMathPct: 
         .selectionText(operands, selection, textOfCell(operands, isMathPct, integralPresets, environments));
 }
 
-export function copyCellText(text: string, clipboard = navigator.clipboard) {
-    clipboard?.writeText(text).catch(() => {});
+export function copyCellText(text: string) {
+    textClipboard()?.writeText(text).catch(() => {});
 }
 
 /**
@@ -99,8 +100,9 @@ function applyEdits(ctx: Context, edits: Edit[]) {
  * the focused row unless a range is selected. Any other grid of values is laid
  * over the range, or from the focused cell down and to the right.
  */
-export function pasteIntoCell(ctx: Context, clipboard = navigator.clipboard) {
-    clipboard?.readText().then(raw => {
+export function pasteIntoCell(ctx: Context) {
+    textClipboard()?.readText().then(raw => {
+        if (!ctx.rowsAreCurrent()) return;
         const grid = parseCellGrid(raw);
         const single = grid.length === 1 && grid[0]!.length === 1;
         if (single && grid[0]![0] === '') return;

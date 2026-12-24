@@ -7,6 +7,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { appInfo } from "./index";
 import { bridgeFloatWindows, openMeasureWindow, type WindowAction } from "./floatWindows.js";
 import { liveLinkApi } from "./liveLink.js";
@@ -47,6 +48,7 @@ const hostPlatform = (): string => {
 };
 
 export const electronApi = {
+  clipboard: { readText, writeText },
   setLiveBridge: liveLinkApi.listen,
   ...scriptConsoleApi,
   getAppVersion: async (): Promise<string> => (await appInfo()).version,

@@ -50,7 +50,7 @@ pub(super) fn open(
     match builder.parent(&parent).and_then(|child| child.build()) {
         Ok(window) => {
             track_panel(&window, owner);
-            crate::window_shortcuts::reserve_refinement_f5(&window);
+            crate::window_shortcuts::reserve_app_keys(&window);
             #[cfg(any(windows, target_os = "macos"))]
             configure_panel(&window);
             NewWindowResponse::Create { window }

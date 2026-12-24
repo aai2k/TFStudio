@@ -61,6 +61,7 @@ pub fn run() {
     // listener, the seeding of the materials, the runs) are started after this line.
     unsafe { std::env::set_var(host::portable::WEBVIEW_VARIABLE, &places.webview_dir) };
     tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .manage(std::sync::Arc::new(refinement_run::RunRegistry::default()))

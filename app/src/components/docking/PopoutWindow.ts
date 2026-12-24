@@ -15,6 +15,7 @@
 // this window too (HeldCover).
 
 import { holdKeys, useAppHeld } from '../live/appHold.js';
+import { AppShortcut, useAppShortcuts } from '../../hooks/useAppCommands.js';
 import { useRefinementF5, WindowShortcutHost } from './windowShortcuts.js';
 import { useNativeContextMenu } from '../ui/nativeContextMenu.js';
 
@@ -167,6 +168,7 @@ function linkWindowLifetime(win: ChildWindow, onClose?: () => void) {
 function usePopoutInput(container: HTMLDivElement | null) {
     const shortcuts = React.useContext(WindowShortcutHost);
     const view = container?.ownerDocument.defaultView ?? null;
+    useAppShortcuts(view?.document, React.useContext(AppShortcut));
     useRefinementF5(view, shortcuts?.dispatch);
     useNativeContextMenu(view?.document);
     return { view, shortcuts };

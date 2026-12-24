@@ -50,7 +50,7 @@ pub fn native_window_drag() -> bool {
 /// Configure the main window and torn-off tools, which both accept only
 /// the blank tool pages checked by their new-window handlers.
 pub fn configure_owner(window: &tauri::WebviewWindow) {
-    crate::window_shortcuts::reserve_refinement_f5(window);
+    crate::window_shortcuts::reserve_app_keys(window);
     #[cfg(target_os = "linux")]
     {
         use webkit2gtk::{SettingsExt, WebViewExt};

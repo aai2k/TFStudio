@@ -155,6 +155,9 @@ export function useMFTableSelection(props: Props) {
     live.current = { operands, integralPresets, environments, anchor, onSelect, onEdit, operandsById, cells };
     const { focusCell, setFocusCell, extraCells, range, tableRef } = cells;
 
+    // A clipboard operation can finish after an edit, a design switch or a close.
+    const rowsAreCurrent = useCallback(() => !!tableRef.current && live.current.operands === operands, [tableRef, operands]);
+
     // Delete and Cut take the focused cell's row with them. The focus then goes
     // to the cell in the same column of the row that takes the first removed
     // row's place, the last row when there is none below, so the keys keep
@@ -199,7 +202,7 @@ export function useMFTableSelection(props: Props) {
     const onKeyDown = useCallback((event: KeyboardEvent) => doKeyDown({
         editCell, setEditCell, focusCell, selectedIds: selIds, operands, integralPresets, environments, setSelIds,
         range, extraCells, extendTo: cells.extendTo, collapseRange: cells.collapseRange,
-        clearCells: cells.clearCells, focusAfterRemoval,
+        clearCells: cells.clearCells, focusAfterRemoval, rowsAreCurrent,
         onDelete, onInsertAt, onDuplicate, onAdd, onEdit, onEditMany, focusAt: cells.focusAt,
         navigate: handleNavigate, startEdit: handleStartEdit,
         commitEdit: handleCommitEdit, isMathPct,
@@ -207,12 +210,12 @@ export function useMFTableSelection(props: Props) {
         editCell, focusCell, selIds, operands, integralPresets, environments, range, extraCells, onDelete, onAdd,
         onInsertAt, onDuplicate, onEdit, onEditMany, handleStartEdit, handleNavigate,
         handleCommitEdit, cells.extendTo, cells.collapseRange, cells.clearCells, cells.focusAt, isMathPct,
-        focusAfterRemoval,
+        focusAfterRemoval, rowsAreCurrent,
     ]);
 
     return {
         selIds, setSelIds, focusCell, setFocusCell, editCell, setEditCell, tableRef,
-        range, extraCells, clearCells: cells.clearCells, focusAfterRemoval,
+        range, extraCells, clearCells: cells.clearCells, focusAfterRemoval, rowsAreCurrent,
         isMathPct, selectRow: handleSelectRow, focusAt: cells.focusAt,
         extendTo: cells.extendTo, toggleCell: cells.toggleCell, pressCell: cells.pressCell,
         beginDrag: cells.beginDrag, dragOver: cells.dragOver,

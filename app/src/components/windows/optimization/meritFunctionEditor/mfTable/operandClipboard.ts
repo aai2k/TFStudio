@@ -26,8 +26,10 @@ import {
     flagStepNm, isBandGridRow, isColor, isFractionalUnit, isValidMeritWeight, makeOperand, takesStepFlag,
 } from '../../../../../utils/physics/optimizer.js';
 import { COLOR_QUANTITIES } from '../../../../../utils/physics/colorimetry.js';
+import { parseCellGrid } from '../../../../ui/grid/gridModel.js';
 import { ILLUMINANT_OBSERVER_PAIRS, illuminantObserverLabel } from './colorRows.js';
 import { parseNumberStrict } from '../../../../../utils/misc/numberParsing.ts';
+import { textClipboard } from '../../../../../utils/misc/textClipboard.js';
 import { rowInEnvironment } from '../../../../../utils/environments/environments.js';
 import type { TableEnvironments } from './tableEnvironments.js';
 import type { TableOperand } from './selectionModel.js';
@@ -179,18 +181,34 @@ export function operandsFromClipboard(text: string, environments: Environments =
     return parseOperandsTsv(text);
 }
 
-export function copySelectedOperands(operands: Row[], selectedIds: Set<string>, clipboard = navigator.clipboard, environments: Environments = null) {
+export async function copySelectedOperands(operands: Row[], selectedIds: Set<string>, environments: Environments = null) {
+    const clipboard = textClipboard();
+    if (!clipboard) return false;
     const text = serializeOperandsTsv(operands, selectedIds);
-    lastCopy = {
+    const copy = {
         text, rows: structuredClone(operands.filter(op => selectedIds.has(op.id))),
         designId: environments?.designId ?? null,
     };
-    clipboard?.writeText(text).catch(() => {});
+    try {
+        await clipboard.writeText(text);
+        lastCopy = copy;
+        return true;
+    } catch {
+        return false;
+    }
 }
 
-export function pasteOperands(onAdd: (items: ReturnType<typeof operandsFromClipboard>, atIndex: number) => void, atIndex: number, clipboard = navigator.clipboard, environments: Environments = null) {
-    clipboard?.readText().then(text => {
-        const items = operandsFromClipboard(text, environments);
-        if (items.length) onAdd(items, atIndex);
+export type RowPaste = {
+    onAdd: (items: ReturnType<typeof operandsFromClipboard>, atIndex: number) => void;
+    environments?: Environments;
+    rowsAreCurrent: () => boolean;
+};
+
+export function pasteOperands(ctx: RowPaste, atIndex: number, { requireRows = false } = {}) {
+    textClipboard()?.readText().then(text => {
+        if (!ctx.rowsAreCurrent()) return;
+        if (requireRows && !looksLikeOperandRows(parseCellGrid(text))) return;
+        const items = operandsFromClipboard(text, ctx.environments);
+        if (items.length) ctx.onAdd(items, atIndex);
     }).catch(() => {});
 }

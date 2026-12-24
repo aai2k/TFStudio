@@ -244,7 +244,7 @@ export function MFTable(props: Props) {
     const columns = tableColumns(!!environments);
     const {
         selIds, setSelIds, focusCell, setFocusCell, editCell, setEditCell, tableRef,
-        range, extraCells, clearCells, focusAfterRemoval,
+        range, extraCells, clearCells, focusAfterRemoval, rowsAreCurrent,
         isMathPct, selectRow: handleSelectRow, focusAt: handleFocusAt,
         pressCell, beginDrag, dragOver,
         startEdit: handleStartEdit, commitEdit: handleCommitEdit,
@@ -301,7 +301,7 @@ export function MFTable(props: Props) {
     }, [focusRow]);
 
     const contextMenu = useTableContextMenu({
-        operands, integralPresets, environments,
+        operands, integralPresets, environments, rowsAreCurrent,
         selIds, setSelIds, focusCell, range, extraCells, clearCells, focusAfterRemoval,
         focusAt: handleFocusAt, selectRow: handleSelectRow, setFocusCell,
         onAdd, onInsertAt, onDuplicate, onDelete, onEdit: handleEdit, onEditMany,

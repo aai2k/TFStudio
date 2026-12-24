@@ -16,8 +16,20 @@ type Workspace = { applyPreset: (name: string) => void; saveLayout: () => void; 
 type Host = Window & { electronAPI?: { openHelp?: (request: { anchor: string; locale: string }) => void } };
 const { useCallback, useEffect, useRef } = React;
 
-// Owned panels share the React tree, but their keystrokes never reach the main document.
-export const AppShortcut = React.createContext<((event: KeyboardEvent) => void) | null>(null);
+type ShortcutHandler = (event: KeyboardEvent) => void;
+export const AppShortcut = React.createContext<ShortcutHandler | null>(null);
+
+// Each window has its own document. Let the focused control handle keys first.
+export function useAppShortcuts(doc: Document | undefined, onShortcut: ShortcutHandler | null) {
+    useEffect(() => {
+        if (!doc || !onShortcut) return;
+        const onKey = (event: KeyboardEvent) => {
+            if (!event.defaultPrevented) onShortcut(event);
+        };
+        doc.addEventListener('keydown', onKey);
+        return () => doc.removeEventListener('keydown', onKey);
+    }, [doc, onShortcut]);
+}
 
 function openDocs(locale: string) {
     (window as Host).electronAPI?.openHelp?.({ anchor: 'index', locale });
@@ -101,10 +113,7 @@ export function useAppCommands({ store, project, workspace, dialogs, welcome, lo
         event.preventDefault();
         shortcutsRef.current[action]?.();
     }, []);
-    useEffect(() => {
-        document.addEventListener('keydown', onShortcut);
-        return () => document.removeEventListener('keydown', onShortcut);
-    }, [onShortcut]);
+    useAppShortcuts(document, onShortcut);
 
     return { handleMenuAction, handleToolAction, onShortcut };
 }

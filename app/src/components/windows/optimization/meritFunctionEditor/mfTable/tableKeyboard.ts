@@ -49,11 +49,12 @@ export function deleteSelectedRows(table: Table) {
     return true;
 }
 
-/** Cut copies the rows Delete would remove as operands, then removes them. */
-export function cutSelectedRows(table: Table) {
+/** Keep the rows and their selection until the clipboard accepts the copy. */
+export async function cutSelectedRows(table: Table & Pick<PasteContext, 'rowsAreCurrent'>) {
     const ids = rowsOfSelection(table.operands, table);
-    if (ids.length > 0) copySelectedOperands(table.operands as Parameters<typeof copySelectedOperands>[0], new Set(ids), navigator.clipboard, table.environments);
-    deleteSelectedRows(table);
+    if (!ids.length) return;
+    const copied = await copySelectedOperands(table.operands as Parameters<typeof copySelectedOperands>[0], new Set(ids), table.environments);
+    if (copied && table.rowsAreCurrent()) deleteSelectedRows(table);
 }
 
 /** Duplicate puts a copy after each row. */
@@ -141,7 +142,7 @@ function copyRows(ctx: Context) {
         const op = operands[ctx.rowIdx];
         copyCellText(cellText(op!, ctx.colKey, isMathPct(op!), { operands, integralPresets, environments }));
     } else if (scope === 'rows') {
-        copySelectedOperands(operands as Parameters<typeof copySelectedOperands>[0], rowsToCopy(ctx), navigator.clipboard, environments);
+        copySelectedOperands(operands as Parameters<typeof copySelectedOperands>[0], rowsToCopy(ctx), environments);
     }
 }
 
@@ -152,7 +153,7 @@ function pasteRows(ctx: Context) {
         pasteIntoCell(ctx);
         return;
     }
-    if (scope === 'rows') pasteOperands(ctx.onAdd, ctx.rowIdx + 1, navigator.clipboard, ctx.environments);
+    if (scope === 'rows') pasteOperands(ctx, ctx.rowIdx + 1);
 }
 
 function cutRows(ctx: Context) {
@@ -197,15 +198,22 @@ function typeIntoComment(ctx: Omit<Context, 'event' | 'rowIdx' | 'colKey'>, even
     ctx.setEditCell({ rowIdx, colKey: 'comment' });
 }
 
-export function doKeyDown(ctx: Omit<Context, 'event' | 'rowIdx' | 'colKey'>, event: Event) {
+export function doKeyDown(ctx: Omit<Context, 'event' | 'rowIdx' | 'colKey'>, event: Event & Pick<KeyboardEvent, 'currentTarget'>) {
     const { editCell, focusCell, selectedIds, operands, startEdit } = ctx;
     // A box that takes typing, a cell's editor or a comment, takes every key.
-    if (isTextControl(event.target)) return;
-    if (editCell || (!focusCell && selectedIds.size === 0)) return;
+    if (editCell || isTextControl(event.target)) return;
     const rowIdx = focusCell?.rowIdx ?? operands.findIndex(op => selectedIds.has(op.id));
-    if (rowIdx < 0) return;
+    const combo = keyComboOf(event);
+    if (!operands[rowIdx]) {
+        // Cut can leave the table empty. Only whole rows have a destination then.
+        if (event.target === event.currentTarget && combo === 'Ctrl+v') {
+            event.preventDefault();
+            pasteOperands(ctx, operands.length, { requireRows: true });
+        }
+        return;
+    }
     const colKey = focusCell?.colKey ?? 'type';
-    const handled = runKeyAction(keyComboOf(event), { ...ctx, event, rowIdx, colKey });
+    const handled = runKeyAction(combo, { ...ctx, event, rowIdx, colKey });
     if (handled || !isPrintableEditKey(event)) return;
     if (isBlank(operands[rowIdx]?.type) && focusCell?.colKey !== 'type') typeIntoComment(ctx, event, rowIdx);
     else startEdit(rowIdx, colKey, event.key);

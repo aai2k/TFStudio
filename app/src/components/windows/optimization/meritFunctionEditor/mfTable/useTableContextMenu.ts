@@ -32,7 +32,7 @@ function inCellSelection({ range, extraCells, focusCell, grid }: { range: Range 
  */
 export function useTableContextMenu(table: Table) {
     const {
-        operands, integralPresets, environments = null,
+        operands, integralPresets, environments = null, rowsAreCurrent,
         selIds, setSelIds, focusCell, range, extraCells, clearCells, focusAfterRemoval,
         focusAt, selectRow, setFocusCell,
         onAdd, onInsertAt, onDuplicate, onDelete, onEdit, onEditMany, commitEdit, isMathPct, te,
@@ -75,12 +75,12 @@ export function useTableContextMenu(table: Table) {
     const cells = grid.selectedCells({ range, extraCells, focus: { rowIdx, colKey } });
     const cellCount = scope === 'cell' ? cells.length : 0;
     const rowTable = {
-        operands, selectedIds: selIds, focusCell, range, extraCells, environments,
+        operands, selectedIds: selIds, focusCell, range, extraCells, environments, rowsAreCurrent,
         onDelete, onDuplicate, setSelIds, clearCells, focusAfterRemoval,
     };
     const ids = rowsOfSelection(operands, rowTable);
     const pasteCtx = {
-        rowIdx, colKey, operands, integralPresets, environments, range, extraCells, commitEdit, onAdd, onEdit, onEditMany,
+        rowIdx, colKey, operands, integralPresets, environments, rowsAreCurrent, range, extraCells, commitEdit, onAdd, onEdit, onEditMany,
     };
     const copyCells = () => {
         const focus = { rowIdx, colKey };
@@ -91,9 +91,9 @@ export function useTableContextMenu(table: Table) {
     const actions = {
         copyCell: copyCells,
         pasteCell: () => pasteIntoCell(pasteCtx),
-        copyRows: () => copySelectedOperands(operands as Parameters<typeof copySelectedOperands>[0], new Set(ids), navigator.clipboard, environments),
+        copyRows: () => copySelectedOperands(operands as Parameters<typeof copySelectedOperands>[0], new Set(ids), environments),
         cutRows: () => cutSelectedRows(rowTable),
-        pasteRows: () => pasteOperands(onAdd, rowIdx + 1, navigator.clipboard, environments),
+        pasteRows: () => pasteOperands(pasteCtx, rowIdx + 1),
         insertAt: (index: number) => onInsertAt!(index),
         duplicate: () => duplicateSelectedRows(rowTable),
         deleteRows: () => deleteSelectedRows(rowTable),

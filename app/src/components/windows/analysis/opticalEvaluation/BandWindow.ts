@@ -1,6 +1,5 @@
 import { GEAR } from '../chrome/popover.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
-import { AppShortcut } from '../../../../hooks/useAppCommands.js';
 import { PopoutWindow } from '../../../docking/PopoutWindow.js';
 import { useWindowVisible } from '../../windowVisibility.js';
 import type { electronApi } from '../../../../backend/electronApi.js';
@@ -125,7 +124,6 @@ type PanelProps = Props & { desktop?: boolean; plot?: HTMLElement };
 
 function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, toggleSettings, close, children, open, desktop, plot }: PanelProps) {
     const { panel, position, grab } = useBandWindowPosition(!desktop && open);
-    const onShortcut = React.useContext(AppShortcut);
     useDesktopSize(panel, desktop && open, plot);
     if (!open) return null;
     function drag(event: ReactMouseEvent<HTMLElement>) {
@@ -137,10 +135,7 @@ function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, tog
         }
     }
     function keyDown(event: KeyboardEvent<HTMLElement>) {
-        if (event.key !== 'Escape') {
-            if (desktop && !event.defaultPrevented) onShortcut?.(event.nativeEvent);
-            return;
-        }
+        if (event.key !== 'Escape') return;
         event.stopPropagation();
         if (settings) toggleSettings();
         else close();
