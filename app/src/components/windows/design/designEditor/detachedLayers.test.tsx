@@ -133,6 +133,17 @@ it.each(['cell', 'row'])('never pastes a stale %s on a failed or empty desktop r
     expect(browser.readText).not.toHaveBeenCalled();
 });
 
+it('does not use a previous layer copy when the native clipboard is unavailable', async () => {
+    const { row, press, changed, browser } = openEditor();
+    fireEvent.click(row('b'));
+    await act(async () => { press('c'); });
+    vi.stubGlobal('electronAPI', { nativeWindows: true });
+    fireEvent.click(row('a'));
+    await act(async () => { press('v'); });
+    expect(changed).not.toHaveBeenCalled();
+    expect(browser.readText).not.toHaveBeenCalled();
+});
+
 it('keeps menu paste disabled until a fresh read and discards it when the design changes', async () => {
     const { row, press, clipboard, ui, replaceDesign, deferRead } = openEditor();
     const menu = en.designEditor.layerContextMenu;

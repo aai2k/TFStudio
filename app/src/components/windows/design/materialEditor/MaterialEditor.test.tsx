@@ -407,6 +407,28 @@ it('keeps n/k clipboard shortcuts, F3 and toolbar history in the detached materi
     expect(designAction).not.toHaveBeenCalled();
 });
 
+it('keeps undo local when a material table button has focus', () => {
+    const { click, rows, press, designAction, header } = detachedSheet();
+    const original = rows();
+    click(me.addRow);
+    expect(rows()).toHaveLength(4);
+    header.focus();
+    expect(press('F3', false)).toBe(false);
+    expect(rows()).toBe(original);
+    expect(designAction).not.toHaveBeenCalled();
+});
+
+it('keeps history in the material table after canceling row reduction', () => {
+    const { click, rows, press, designAction } = detachedSheet();
+    const original = rows();
+    click(me.addRow);
+    click(me.reduceRows);
+    click(en.curveEditor.cancel);
+    expect(press('z')).toBe(false);
+    expect(rows()).toBe(original);
+    expect(designAction).not.toHaveBeenCalled();
+});
+
 it('preserves the detached material when Cut fails or Paste completes after another edit', async () => {
     const { select, press, clipboard, rows, paste } = detachedSheet();
     select(0, 1);

@@ -1,6 +1,7 @@
 import { useState, type CSSProperties, type RefObject } from 'react';
 import { parseNumberStrict } from '../../../../utils/misc/numberParsing.js';
 import { Spreadsheet, ROW_HEIGHT } from '../../../ui/grid/Spreadsheet.js';
+import { spreadsheetHistory } from '../../../ui/grid/spreadsheetKeys.js';
 import { ResizeBar } from '../../../ui/resizeBar.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { ActionButton } from '../../analysis/chrome/controls.js';
@@ -60,6 +61,10 @@ function SheetTools({ sheet, props }: { sheet: Sheet; props: Props }) {
     const { c, ce, me } = props;
     const { actions, rows, multiple, sel, pasteProblem } = sheet;
     const [reducing, setReducing] = useState(false);
+    const closeReduction = () => {
+        setReducing(false);
+        sel.tableRef.current?.focus({ preventScroll: true });
+    };
     return <>
         <div style={strip}>
             <ActionButton c={c} onClick={actions.add} label={me.addRow}>{tablerIcon('plus', 13)}</ActionButton>
@@ -72,7 +77,7 @@ function SheetTools({ sheet, props }: { sheet: Sheet; props: Props }) {
                 <ActionButton c={c} onClick={actions.redo} disabled={!sheet.canRedo} label={ce.redo}/>
             </div>
         </div>
-        {reducing && rows.length > 2 && <ReduceRows sheet={sheet} props={props} close={() => setReducing(false)}/>}
+        {reducing && rows.length > 2 && <ReduceRows sheet={sheet} props={props} close={closeReduction}/>}
         {pasteProblem
             ? <small role="alert" style={{ color: '#ef5350' }}>{pasteProblem === 'mismatch'
                 ? me.pasteMismatch : me.pasteInvalidNumber(pasteProblem.row, pasteProblem.column)}</small>
@@ -85,7 +90,7 @@ export function NKDataGrid(props: Props) {
     const sheet = useNkSheet(props);
     const { grid, rows, actions } = sheet;
     const widths = [42, ...grid.columns.map(() => null), 24];
-    return <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+    return <div onKeyDown={spreadsheetHistory(actions)} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         <SheetTools sheet={sheet} props={props}/>
         <Spreadsheet editor={sheet} c={c} rows={rows} grid={grid} layout={{ widths, minWidth: 0 }}
             fillTip={ce.fillHandleTip} renderHead={ref => headings(sheet, props, ref)}

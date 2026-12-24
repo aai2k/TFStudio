@@ -6,11 +6,14 @@ import { AppShortcut } from '../../../../hooks/useAppCommands.js';
 import { appShortcutFor } from '../../../../utils/misc/appShortcuts.js';
 import { PopoutWindow } from '../../../docking/PopoutWindow.js';
 import { CurveGrid } from './CurveGrid.js';
+import { CurveEditor } from './CurveEditor.js';
 import { EditorToolbar } from './EditorToolbar.js';
 import { resampleTable } from './curveOps.js';
 import { clearCells, emptyTable, setColumn, setXUnit } from './curveTable.js';
 import { useCurveEditor } from './useCurveEditor.js';
 import { editorLabels } from './editorLabels.js';
+
+vi.mock('./CurveChart.js', () => ({ CurveChart: () => null }));
 
 afterEach(() => {
     cleanup();
@@ -44,7 +47,7 @@ function CurveSheet({ kind = 'weight' }: { kind?: string }) {
     return <><EditorToolbar {...props}/><CurveGrid {...props}/></>;
 }
 
-function detachedCurve(desktop = true) {
+function detachedCurve(desktop = true, dialog = false) {
     const frame = document.body.appendChild(document.createElement('iframe'));
     const view = frame.contentWindow!;
     vi.spyOn(view, 'close').mockImplementation(() => frame.remove());
@@ -56,7 +59,12 @@ function detachedCurve(desktop = true) {
     vi.stubGlobal('electronAPI', desktop ? { clipboard, spectrumPickFile, nativeWindows: true } : undefined);
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: browser } }));
     render(<AppShortcut.Provider value={designAction}>
-        <PopoutWindow id="curve" title="Curve" openWindow={() => view}><CurveSheet kind="spectrum"/></PopoutWindow>
+        <PopoutWindow id="curve" title="Curve" openWindow={() => view}>
+            {dialog
+                ? <CurveEditor title="Curve" table={emptyTable('weight')} design={null} c={getPalette()} t={en}
+                    onApply={vi.fn()} onCancel={vi.fn()} />
+                : <CurveSheet kind="spectrum"/>}
+        </PopoutWindow>
     </AppShortcut.Provider>);
     const table = within(doc.body).getByRole<HTMLTableElement>('table');
     const rows = table.tBodies[0]!.rows;
@@ -73,6 +81,20 @@ function detachedCurve(desktop = true) {
     };
     return { doc, designAction, clipboard, browser, rows, cell, select, press, click };
 }
+
+it('keeps history in the detached curve when toolbar and footer buttons have focus', () => {
+    const { click, press, rows, designAction, doc } = detachedCurve(true, true);
+    const initial = rows.length;
+    click(en.curveEditor.insertRows);
+    expect(rows).toHaveLength(initial + 1);
+    click(en.curveEditor.dragPoints);
+    expect(press('z')).toBe(false);
+    expect(rows).toHaveLength(initial);
+    within(doc.body).getByRole('button', { name: en.curveEditor.apply }).focus();
+    expect(press('F3')).toBe(false);
+    expect(rows).toHaveLength(initial + 1);
+    expect(designAction).not.toHaveBeenCalled();
+});
 
 it('copies, cuts, pastes and walks curve history entirely in the detached table', async () => {
     const { select, press, clipboard, browser, cell, designAction } = detachedCurve();

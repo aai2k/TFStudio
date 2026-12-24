@@ -150,6 +150,29 @@ it.each(['num', 'lambdaStart'])('discards a delayed paste into %s after the tabl
     expect(onEdit).not.toHaveBeenCalled();
 });
 
+it('keeps an operand when its cell editor opens before Cut finishes', async () => {
+    const { select, press, clipboard, onDelete, doc } = openTable();
+    let finish!: () => void;
+    clipboard.writeText.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    select('lambdaStart');
+    press('x');
+    press('F2', false);
+    expect(doc.querySelector('tr[data-row="0"] input')).toBeTruthy();
+    await act(async () => finish());
+    expect(onDelete).not.toHaveBeenCalled();
+});
+
+it('drops a delayed paste when the user selects a different cell', async () => {
+    const { select, press, clipboard, onEdit } = openTable();
+    let finish!: (value: string) => void;
+    clipboard.readText.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    select('lambdaStart');
+    press('v');
+    select('lambdaEnd');
+    await act(async () => finish('485'));
+    expect(onEdit).not.toHaveBeenCalled();
+});
+
 it('routes history once from the detached document and respects text fields and handled keys', () => {
     const { select, press, onShortcut, doc } = openTable();
     select('num');

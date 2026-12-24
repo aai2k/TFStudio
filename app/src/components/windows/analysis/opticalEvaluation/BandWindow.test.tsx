@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { AppShortcut } from '../../../../hooks/useAppCommands.js';
+import { AppShortcut, useAppCommands } from '../../../../hooks/useAppCommands.js';
 import { appShortcutFor } from '../../../../utils/misc/appShortcuts.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { BandWindow } from './BandWindow.js';
@@ -130,6 +130,20 @@ it('keeps Save available in the child document and leaves text undo to the field
     fireEvent.keyDown(input, { key: 's', metaKey: true });
     expect(fireEvent.keyDown(input, { key: 'z', ctrlKey: true })).toBe(true);
     expect(shortcut.mock.results.map(call => call.value)).toEqual(['save', 'save', null]);
+});
+
+it('toggles fullscreen in the document that received F11', () => {
+    const { child } = nativeWindow();
+    const { result } = renderHook(() => useAppCommands({} as Parameters<typeof useAppCommands>[0]));
+    render(<AppShortcut.Provider value={result.current.onShortcut}>{panel()}</AppShortcut.Provider>);
+    const root = child.document.documentElement;
+    root.requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    child.document.exitFullscreen = vi.fn().mockResolvedValue(undefined);
+    fireEvent.keyDown(child.document.body, { key: 'F11' });
+    expect(root.requestFullscreen).toHaveBeenCalledOnce();
+    Object.defineProperty(child.document, 'fullscreenElement', { value: root });
+    fireEvent.keyDown(child.document.body, { key: 'F11' });
+    expect(child.document.exitFullscreen).toHaveBeenCalledOnce();
 });
 
 it('blocks browser Find in a detached Measure field without undoing a design edit', () => {

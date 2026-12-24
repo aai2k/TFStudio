@@ -45,10 +45,11 @@ function openDocs(locale: string) {
     (window as Host).electronAPI?.openHelp?.({ anchor: 'index', locale });
 }
 
-function toggleFullscreen() {
-    document.fullscreenElement
-        ? document.exitFullscreen()
-        : document.documentElement.requestFullscreen();
+function toggleFullscreen(event: KeyboardEvent) {
+    const doc = event.currentTarget as Document;
+    return doc.fullscreenElement
+        ? doc.exitFullscreen()
+        : doc.documentElement.requestFullscreen();
 }
 
 /** `onInteractive` is the Interactive button (components/live/LiveDialogs.js). */
@@ -121,7 +122,7 @@ export function useAppCommands({ store, project, workspace, dialogs, welcome, lo
         const action = appShortcutFor(event);
         if (!action) return;
         event.preventDefault();
-        shortcutsRef.current[action]?.();
+        shortcutsRef.current[action]?.(event);
     }, []);
     useAppShortcuts(document, onShortcut);
 

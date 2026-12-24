@@ -56,16 +56,17 @@ type DialogProps = {
     c: Colors; title: string; onClose: () => void; closeTitle?: string;
     width?: ReactTypes.CSSProperties['width']; height?: ReactTypes.CSSProperties['height'];
     footer?: ReactTypes.ReactNode; children?: ReactTypes.ReactNode;
+    onKeyDown?: ReactTypes.KeyboardEventHandler<HTMLDivElement>;
     headerDetail?: ReactTypes.ReactNode; headerActions?: ReactTypes.ReactNode;
     layout?: 'tool' | 'wizard';
 };
 
-export function DialogFrame({ c, title, onClose, closeTitle, width, height, footer, children,
+export function DialogFrame({ c, title, onClose, closeTitle, width, height, footer, children, onKeyDown,
     headerDetail, headerActions, layout }: DialogProps) {
-    if (layout) return toolFrame({ c, title, onClose, closeTitle, width, height, footer, children,
+    if (layout) return toolFrame({ c, title, onClose, closeTitle, width, height, footer, children, onKeyDown,
         headerDetail, headerActions, quietTitle: layout === 'wizard' });
     return h('div', {
-        role: 'dialog', 'aria-modal': true, 'aria-label': title, style: backdropStyle(),
+        role: 'dialog', 'aria-modal': true, 'aria-label': title, onKeyDown, style: backdropStyle(),
     }, h('div', { style: panelStyle(c, width, height) },
         h('div', { style: barStyle(c, 'borderBottom') },
             h('h2', { style: { margin: 0, fontSize: 15, flex: 1, minWidth: 0 } }, title),
@@ -79,13 +80,13 @@ export function DialogFrame({ c, title, onClose, closeTitle, width, height, foot
 type ToolFrame = Omit<DialogProps, 'layout'> & { quietTitle: boolean };
 
 // Standalone tools and guided wizards share the full-size modal treatment.
-function toolFrame({ c, title, onClose, closeTitle, width, height, footer, children,
+function toolFrame({ c, title, onClose, closeTitle, width, height, footer, children, onKeyDown,
     headerDetail, headerActions, quietTitle }: ToolFrame) {
     const appearance: ReactTypes.CSSProperties = {
         ...panelStyle(c, width, height), padding: 20, maxWidth: '96vw', maxHeight: '94vh',
         boxShadow: '0 10px 40px rgba(0,0,0,0.4)',
     };
-    return h('div', { role: 'dialog', 'aria-label': title, 'aria-modal': true,
+    return h('div', { role: 'dialog', 'aria-label': title, 'aria-modal': true, onKeyDown,
         style: { ...backdropStyle(), background: 'rgba(0,0,0,0.7)', padding: 0, zIndex: 1000 } },
         h('section', { style: appearance },
             h('header', { style: { ...barStyle(c, 'borderBottom'), padding: '0 0 12px', marginBottom: 12 } },

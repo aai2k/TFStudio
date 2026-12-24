@@ -2,7 +2,7 @@ import { dispersionFingerprint } from '../../../../utils/materials/catalogStamps
 import { isBuiltinId, savedMaterialIds, savedMaterialRecord } from '../../../../utils/materials/designMaterials.js';
 import { baseMaterialId } from '../../../../utils/environments/temperatureModel.js';
 import { newLayerId } from '../../../../utils/io/newDesign.js';
-import { desktopClipboard, textClipboard } from '../../../../utils/misc/textClipboard.js';
+import { textClipboard, usesBrowserClipboard } from '../../../../utils/misc/textClipboard.js';
 import type { SavedLayer, SavedMaterial } from '../../../../utils/io/newDesign.js';
 
 const HEADER = 'TFStudio Layers v1';
@@ -142,7 +142,7 @@ export async function readClipboardText(view?: Window) {
         const text = await textClipboard(view)?.readText();
         if (typeof text === 'string') return text;
     } catch { /* The clipboard can be unavailable or busy. */ }
-    return desktopClipboard() ? '' : null;
+    return usesBrowserClipboard() ? null : '';
 }
 
 export async function writeClipboardText(text: string, view?: Window) {

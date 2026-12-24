@@ -155,8 +155,13 @@ export function useMFTableSelection(props: Props) {
     live.current = { operands, integralPresets, environments, anchor, onSelect, onEdit, operandsById, cells };
     const { focusCell, setFocusCell, extraCells, range, tableRef } = cells;
 
-    // A clipboard operation can finish after an edit, a design switch or a close.
-    const rowsAreCurrent = useCallback(() => !!tableRef.current && live.current.operands === operands, [tableRef, operands]);
+    // Entering an editor or moving the selection changes the clipboard target
+    // even before an edit creates a new operand list.
+    const target = useMemo(() => ({ operands, selIds, editCell, focusCell, anchor: cells.anchorCell, extraCells }),
+        [operands, selIds, editCell, focusCell, cells.anchorCell, extraCells]);
+    const currentTarget = useRef(target);
+    React.useLayoutEffect(() => { currentTarget.current = target; }, [target]);
+    const rowsAreCurrent = useCallback(() => !!tableRef.current && currentTarget.current === target, [tableRef, target]);
 
     // Delete and Cut take the focused cell's row with them. The focus then goes
     // to the cell in the same column of the row that takes the first removed

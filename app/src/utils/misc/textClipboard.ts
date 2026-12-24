@@ -7,8 +7,11 @@ export function desktopClipboard(): TextClipboard | undefined {
     return (window as Host).electronAPI?.clipboard;
 }
 
-export function textClipboard(view: Window = window): TextClipboard | undefined {
+export function usesBrowserClipboard() {
     const host = (window as Host).electronAPI;
-    if (host?.nativeWindows || host?.clipboard) return host.clipboard;
-    return view.navigator.clipboard;
+    return !host?.nativeWindows && !host?.clipboard;
+}
+
+export function textClipboard(view: Window = window): TextClipboard | undefined {
+    return usesBrowserClipboard() ? view.navigator.clipboard : desktopClipboard();
 }

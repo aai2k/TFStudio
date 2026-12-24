@@ -15,6 +15,7 @@
  * Cyrillic keyboard and with Caps Lock on (utils/misc/keyChords.ts).
  */
 import { ctrlChordChar } from '../../../utils/misc/keyChords.ts';
+import { appShortcutFor } from '../../../utils/misc/appShortcuts.js';
 import {
     beginEdit, collapseRange, isPrintableEditKey, isTextControl, moveHorizontal, moveTab, moveVertical,
 } from './gridKeys.js';
@@ -31,6 +32,18 @@ type Context = Omit<GridContext, 'event' | 'rowIdx' | 'colKey' | 'stepTarget' | 
     actions: Partial<Record<ActionName, () => void>>;
 };
 type KeyContext = Context & GridContext & { event: Event };
+
+// A button can keep focus after opening a tool or exporting data. Undo
+// still belongs to this editor. Fields and the grid handle their keys first.
+export function spreadsheetHistory(actions: { undo: () => void; redo: () => void }) {
+    return (event: Event & { defaultPrevented: boolean }) => {
+        if (event.defaultPrevented) return;
+        const action = appShortcutFor(event);
+        if (action !== 'undo' && action !== 'redo') return;
+        event.preventDefault();
+        actions[action]();
+    };
+}
 
 export function editorCombo(event: Event) {
     const chord = ctrlChordChar(event);

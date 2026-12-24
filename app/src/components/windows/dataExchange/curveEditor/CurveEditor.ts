@@ -25,6 +25,7 @@
  */
 import { SplitPane } from '../../../docking/SplitPane.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { spreadsheetHistory } from '../../../ui/grid/spreadsheetKeys.js';
 import { useUnresolvedMaterials } from '../../../../utils/materials/useUnresolvedMaterials.js';
 import { resolveEvalMode } from '../../../../utils/physics/optimizer.js';
 import { ActionButton, CheckField } from '../../analysis/chrome/controls.js';
@@ -112,6 +113,7 @@ export function CurveEditor(props: Props) {
 
     return h(DialogFrame, {
         c, title, onClose: onCancel, closeTitle: ce.cancel,
+        onKeyDown: spreadsheetHistory(editor.actions),
         width: 'min(1320px, 96vw)', height: 'min(860px, 90vh)',
         footer: h(Footer, { editor, props, notices, c, ce, dt: t.dataTable }),
     },
