@@ -21,7 +21,7 @@ builder=(runuser -u builder --)
 profile="$work/profile"
 
 build() {
-    local deb=$1 dir=$2 version digest
+    local deb=$1 dir=$2 version digest license
     if [[ ! ${deb##*/} =~ ^TFStudio_([0-9]+\.[0-9]+\.[0-9]+)_amd64\.deb$ ]]; then
         echo "Unexpected release filename: $deb" >&2
         exit 1
@@ -32,6 +32,14 @@ build() {
     cp "$deb" "$dir/"
     sed -E "s/^pkgver=.*/pkgver=$version/; /^sha256sums=/s/[0-9a-f]{64}/${digest%% *}/" \
         "$root/packaging/aur/PKGBUILD" > "$dir/PKGBUILD"
+    # Release jobs supply the license from the verified tag. Standalone
+    # checks keep the pinned license hash when only the .deb is available.
+    license="$(dirname "$deb")/tfstudio-bin-$version-LICENSE"
+    if [[ -f $license ]]; then
+        cp "$license" "$dir/"
+        digest=$(sha256sum < "$license")
+        sed -i -E "/^sha256sums=/{n; s/[0-9a-f]{64}/${digest%% *}/;}" "$dir/PKGBUILD"
+    fi
     "${builder[@]}" makepkg -D "$dir" --printsrcinfo > "$dir/.SRCINFO"
     "${builder[@]}" makepkg -D "$dir" --clean --noconfirm
 }

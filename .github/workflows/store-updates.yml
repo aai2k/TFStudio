@@ -1,0 +1,137 @@
+name: Publish Linux store updates
+run-name: ${{ inputs.store || 'Linux stores' }} for ${{ inputs.version || github.event.release.tag_name }}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Latest stable version (x.y.z)
+        required: true
+        type: string
+      store:
+        description: Package to build and test
+        required: true
+        type: choice
+        options: [aur, snap]
+      publish:
+        description: Publish after tests (also requires the store switch)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || github.event.release.tag_name }}
+
+jobs:
+  dispatch:
+    # Release events run on tags. Only main can use the publishing environments.
+    if: >-
+      github.repository == 'aai2k/TFStudio' && github.event_name == 'release' &&
+      !github.event.release.prerelease && !github.event.release.draft &&
+      (vars.PUBLISH_AUR == 'true' || vars.PUBLISH_SNAP == 'true')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        store: [aur, snap]
+    steps:
+      - name: Start enabled store on main
+        if: (matrix.store == 'aur' && vars.PUBLISH_AUR == 'true') || (matrix.store == 'snap' && vars.PUBLISH_SNAP == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STORE: ${{ matrix.store }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh workflow run store-updates.yml -R "$GITHUB_REPOSITORY" --ref main \
+            -f version="$VERSION" -f store="$STORE" -f publish=true
+
+  build:
+    if: >-
+      github.repository == 'aai2k/TFStudio' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' && (inputs.store == 'aur' || inputs.store == 'snap')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test release and upload checks without store credentials
+        run: python3 -m unittest discover -s tools -p test_store_updates.py
+      - name: Verify the current and previous stable releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/fetch-release.sh "$VERSION" stores
+      - name: Build and test the Arch upgrade
+        if: inputs.store == 'aur'
+        run: bash packaging/aur/build-release.sh
+      - name: Build and test the confined Snap upgrade
+        if: inputs.store == 'snap'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool dbus-x11 snapd
+          sudo systemctl start snapd.socket
+          sudo snap wait system seed.loaded
+          sudo snap install snapcraft --classic
+          bash packaging/snap/build-release.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tested-${{ inputs.store }}
+          path: publish/
+          include-hidden-files: true # .SRCINFO
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: >-
+      inputs.publish && github.ref == 'refs/heads/main' &&
+      ((inputs.store == 'aur' && vars.PUBLISH_AUR == 'true') ||
+       (inputs.store == 'snap' && vars.PUBLISH_SNAP == 'true'))
+    runs-on: ubuntu-24.04
+    environment: ${{ inputs.store }}-publish
+    concurrency: tfstudio-${{ inputs.store }}-publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tested-${{ inputs.store }}
+          path: publish
+      - name: Install Snapcraft
+        if: inputs.store == 'snap'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y snapd squashfs-tools
+          sudo systemctl start snapd.socket
+          sudo snap wait system seed.loaded
+          sudo snap install snapcraft --classic
+      - name: Check that the release is still current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) == "$VERSION" ]]
+      - name: Push the tested recipe to the AUR
+        if: inputs.store == 'aur'
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+        run: |
+          key=$AUR_SSH_KEY
+          unset AUR_SSH_KEY
+          bash packaging/aur/publish.sh "$VERSION" <<< "$key"
+      - name: Release the tested snap to stable
+        if: inputs.store == 'snap'
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: bash packaging/snap/publish.sh "$VERSION"

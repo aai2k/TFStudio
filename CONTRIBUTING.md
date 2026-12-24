@@ -132,3 +132,16 @@ For local package tests, verify both Debian downloads against their release chec
 
 - **Arch Linux**. Build with `makepkg -s` in `packaging/aur` as a regular user. To test an upgrade, run `bash packaging/aur/check-upgrade.sh OLD.deb NEW.deb OUTDIR` as root in a disposable Arch container with a `builder` account, base-devel, Python, Xvfb, xauth, xdotool and desktop-file-utils. Keep the original Debian filenames.
 - **Snap**. Use a disposable Ubuntu 24.04 x64 VM with Snapcraft, snapd, Xvfb, xauth and xdotool. Run `sudo bash tools/build-snap.sh INPUT.deb OUTPUT.snap` for each version. Snapcraft installs build dependencies on the VM. As a regular user with passwordless sudo, run `xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/check-snap.py OLD.snap NEW.snap`.
+
+### AUR and Snap Store updates
+
+Run **Publish Linux store updates** on `main` with the latest stable version and either `aur` or `snap`. Leave **Publish** unchecked to test without credentials. The workflow verifies the current and previous Debian releases, tests an upgrade and saves the tested files.
+
+To publish automatically after a stable GitHub release, restrict the store's GitHub environment to the `main` branch. Add its secret and then set the corresponding repository variable to `true`.
+
+| Store | Environment | Environment secret | Repository variable |
+|---|---|---|---|
+| [AUR](https://wiki.archlinux.org/title/AUR_submission_guidelines) | `aur-publish` | `AUR_SSH_KEY`, a dedicated private SSH key whose public key belongs to the maintainer of `tfstudio-bin` | `PUBLISH_AUR` |
+| [Snap Store](https://ubuntu.com/docs/snapcraft/latest/how-to/publishing/publish-a-snap/) | `snap-publish` | `SNAPCRAFT_STORE_CREDENTIALS`, exported for the registered `tfstudio` snap and `latest/stable` channel | `PUBLISH_SNAP` |
+
+Use `snapcraft export-login --snaps=tfstudio --channels=latest/stable --acls=package_access,package_push,package_update,package_release` with a private output file outside the checkout. For a retry, check **Publish** for the selected store. Its variable must still be enabled.
