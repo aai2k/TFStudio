@@ -13,11 +13,9 @@ import {
     editOperand, replaceOperandTail, addOperands, insertOperand,
     duplicateOperands, deleteOperands, moveOperand,
 } from './meritOperandModel.js';
-import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { meritOperandSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
-import { useRetainedResult } from '../../analysis/useRetainedResult.js';
-import { useMeritRows, useMeritValues } from '../useMeritValues.js';
+import { useMeritTable } from '../useMeritTable.js';
 
 const { useCallback, useMemo } = React;
 const EMPTY_OPERANDS: Operand[] = [];
@@ -71,13 +69,7 @@ export function useMeritOperands({ design, updateDesign, checkpoint, setInputDia
         updateDesign({ meritOperands: newOperands });
     }, [operands, updateDesign]);
 
-    // Evaluated from the sampled design so the table follows an optimizer run
-    // at the live-preview cadence rather than once per progress message.
-    const { design: liveDesign, preview } = useLiveDesign();
-    const rows = useMeritRows(design, operands);
-    const reading = useMeritValues(rows.matches(liveDesign) ? liveDesign : null, rows.operands, preview);
-    // Keep the table and both merit values together between preview frames.
-    const values = useRetainedResult(rows, reading, !!reading.awaitingFirst);
+    const { values, scores } = useMeritTable(design, operands);
     const errors = useMemo(
         () => (values.failed ? [te.evaluationFailed] : values.errors), [values, te]);
 
@@ -147,7 +139,7 @@ export function useMeritOperands({ design, updateDesign, checkpoint, setInputDia
     return {
         operands, selectedId, setSelectedId, computed: values.computed, errors, bandLevels: values.bandLevels,
         environmentValues: (values as typeof values & { environments?: object }).environments ?? null,
-        mf: values.mf, omf: values.omf, provisional: values.provisional, mfProvisional: values.mfProvisional,
+        mf: scores.mf, omf: scores.omf, provisional: values.provisional, mfProvisional: scores.mfProvisional,
         setOperands,
         handleEdit, handleEditMany, handleGenerate, handleAdd, handleInsertAt, handleDuplicate,
         handleDelete, handleClear, handleMoveUp, handleMoveDown,

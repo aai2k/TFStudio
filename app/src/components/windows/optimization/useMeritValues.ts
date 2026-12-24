@@ -78,13 +78,11 @@ function shown<Values extends object>(values: Values, marks: boolean[] | null = 
 // the surface, beam, environments and operands shown in the editor.
 export function useMeritRows(design: Design | null | undefined, operands: Operand[]) {
     const { id, surfaceMode, mfEvalMode, cone, environments } = design ?? {};
-    return useMemo(() => ({
-        operands,
-        matches(frame: Design) {
-            if (frame.id !== id || frame.surfaceMode !== surfaceMode || frame.mfEvalMode !== mfEvalMode) return false;
-            return frame.cone === cone && frame.environments === environments;
-        },
-    }), [id, surfaceMode, mfEvalMode, cone, environments, operands]);
+    const matches = React.useCallback((frame: Design) => {
+        if (frame.id !== id || frame.surfaceMode !== surfaceMode || frame.mfEvalMode !== mfEvalMode) return false;
+        return frame.cone === cone && frame.environments === environments;
+    }, [id, surfaceMode, mfEvalMode, cone, environments]);
+    return useMemo(() => ({ operands, matches }), [operands, matches]);
 }
 
 // Under a cone: the backend's values. While a run is followed it reads the

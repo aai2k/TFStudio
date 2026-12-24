@@ -70,6 +70,11 @@
 .refinement-settings select:disabled,
 .refinement-settings .tfs-number:disabled { opacity: 0.5; }
 
+/* A quick F5 run should not flash the fields, including SelectField's inline opacity. */
+.refinement-header[data-starting="true"] .refinement-settings :is(select, .tfs-number):disabled {
+    opacity: 1 !important;
+}
+
 @supports not (appearance: base-select) {
     .refinement-settings select { padding-right: 28px !important; }
 }

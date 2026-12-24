@@ -12,6 +12,8 @@ import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { SelectField, SolidButton, WashButton } from '../../analysis/chrome/controls.js';
 import { RESET_COLOR, BEST_COLOR } from '../resetBestColors.js';
 import { IterationHelp } from './IterationHelp.js';
+import { useRetainedResult } from '../../analysis/useRetainedResult.js';
+import { useProgressDelay } from '../../windowProgress.js';
 import type { ChangeEvent, ComponentType, CSSProperties } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -22,6 +24,7 @@ type Props = {
     c: Palette;
     t: typeof en;
     running: boolean;
+    readoutKey: object;
     otherWriter: boolean;
     canReset: boolean;
     onRun: () => void;
@@ -263,9 +266,15 @@ function runReadout(props: Props) {
 
 export function ControlBar(props: Props) {
     const { c } = props;
+    // Lock settings and expose Stop immediately. For short runs, replace the
+    // previous readout directly with the result, skipping the empty start frame.
+    const starting = useProgressDelay(props.running);
+    const previous = useRetainedResult(props.readoutKey, props, starting);
+    const shown = previous.mf == null ? props : previous;
     const style = {
         '--refinement-border': c.border, '--refinement-panel': c.panel, '--refinement-field': c.field,
         '--refinement-bg': c.bg, '--refinement-text': c.text, '--refinement-dim': c.textDim, '--refinement-accent': c.accent,
     } as CSSProperties;
-    return h('div', { className: 'refinement-header', style }, runActions(props), runControls(props), runReadout(props));
+    return h('div', { className: 'refinement-header', style, 'data-starting': starting },
+        runActions(props), runControls(props), runReadout(shown));
 }

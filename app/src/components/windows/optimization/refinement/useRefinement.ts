@@ -10,7 +10,6 @@ type Refs = { runningRef: Ref<boolean>; designRef: Ref<SavedDesign>; operandsRef
 type Setters = { setMf: Set<number | null>; setMfBest: Set<number | null>; setMfInitial: Set<number | null>; setOmf: Set<number | null>; setOmfBest: Set<number | null>; setOmfInitial: Set<number | null>; setIter: Set<number>; setMfHistory: Set<LastRun['mfHistory']>; setRunning: Set<boolean>; setCanReset: Set<boolean>; setRestartIdx: Set<number>; setStopReason: Set<string | null>; setSelectedId: Set<Id | null>; setSavedDesign: Set<Stacks | null>; setHistEntries: Set<HistoryEntry[]>; setComputed: Set<(number | null)[]>; setEvaluationErrors: Set<(string | null)[]>; setEnvironmentValues: Set<unknown>; setSeed: Set<number | null>; setRunOwner: Set<Id | null>; setProvisional: Set<boolean[] | null>; setMfProvisional: Set<boolean> };
 type Env = { refs: Refs; setters: Setters; methodRef: Ref<string | string[]> };
 type Update = ReturnType<typeof useDesign>['updateDesign'];
-type MeritValues = ReturnType<typeof useMeritValues> & { computed: (number | null)[]; errors: (string | null)[]; mf: number | null; omf: number | null };
 type Edit = { id: Id; key: string; value: unknown };
 // Hook powering the Refinement window: run/stop/reset lifecycle, the
 // per-design Reset/history state (sessionState.js), and merit-operand table
@@ -20,7 +19,6 @@ type Edit = { id: Id; key: string; value: unknown };
 // reaches the window is in windowRun.js.
 
 import { useDesign } from '../../../../state/DesignContext.js';
-import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import {
     editOperand, addOperands, insertOperandAt, duplicateOperands, deleteOperands, moveOperand,
 } from './operandEdits.js';
@@ -29,7 +27,7 @@ import { DEFAULT_SETTINGS, type CycleChoice } from '../../../../utils/refinement
 import { clearRefinement, readRefinement, writeRefinement } from './sessionState.js';
 import { busyInAnotherWindow, useOtherRefinementWriter } from './designWriter.js';
 import { startWindowRun } from './windowRun.js';
-import { useMeritValues } from '../useMeritValues.js';
+import { useMeritTable } from '../useMeritTable.js';
 import { useRefinementWindowShortcut } from '../../../docking/windowShortcuts.js';
 
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
@@ -126,30 +124,6 @@ function hydrateFromCache(env: Env, designId: Id | null | undefined) {
         refs.baselineRef.current = false;
     }
     showRun(env, designId ?? null, stored?.lastRun);
-}
-
-const NO_VALUES = Object.freeze({ computed: [], errors: [], provisional: null, mf: null, omf: null, mfProvisional: false });
-
-/**
- * Puts the merit table's values (useMeritValues.js) on screen. During the
- * window's own run (`running`) the loop owns MF and OMF, which it reports as
- * the optimizer's own values, so only the per-operand values are shown. While
- * a run is followed (`following`) the values lag it under a cone, as they come.
- * Otherwise, while the cone evaluation is under way, nothing is shown: the last
- * values were for another design, and the readout would set their MF beside
- * the run's best. `failedText` replaces the errors when that evaluation fails.
- * On a design with environments each environment's values go with them, for
- * the table's value and share columns.
- */
-export function showMeritValues(setters: Setters, values: MeritValues, { running, following }: { running: boolean; following: boolean }, failedText: string) {
-    const v = values.busy && !running && !following ? NO_VALUES : values;
-    setters.setComputed(v.computed);
-    setters.setEvaluationErrors(values.failed ? [failedText] : v.errors);
-    setters.setEnvironmentValues((v as typeof values & { environments?: unknown }).environments ?? null);
-    setters.setProvisional(v.provisional);
-    if (running) return;
-    setters.setMf(v.mf); setters.setOmf(v.omf);
-    setters.setMfProvisional(v.mfProvisional);
 }
 
 // The `ctx` bag windowRun.js starts a run with. It bundles the refs, state
@@ -334,17 +308,21 @@ function useRunRecord({ runOwner, run, env }: { runOwner: Id | null; run: Omit<L
     }, [runOwner, run]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-// The merit table's values, from the sampled design, so the table follows an
-// optimizer run at the live-preview cadence (useMeritValues.js). Between runs
-// they are the whole display; during a run, the per-operand values
-// (showMeritValues). The window title reports slow evaluations.
-function useOperandDisplaySync({ operands, running, env, t }: { operands: SavedMeritOperand[]; running: boolean; env: Env; t: typeof en }) {
-    const { design: liveDesign, preview } = useLiveDesign();
-    const values = useMeritValues(liveDesign, operands, preview);
-
+// The solver owns the scores during a run. Keep its last pair until the
+// evaluation of the final layers arrives, even if a preview is still pending.
+function useOperandDisplaySync(design: SavedDesign, operands: SavedMeritOperand[], running: boolean, setters: Setters, failedText: string) {
+    const { rows, values, retainingScores } = useMeritTable(design, operands);
     useEffect(() => {
-        showMeritValues(env.setters, values as MeritValues, { running, following: preview }, t.meritFunctionEditor.evaluationFailed);
-    }, [values, running, preview]); // eslint-disable-line react-hooks/exhaustive-deps
+        setters.setComputed(values.computed);
+        setters.setEvaluationErrors(values.failed ? [failedText] : values.errors);
+        setters.setEnvironmentValues((values as typeof values & { environments?: unknown }).environments ?? null);
+        setters.setProvisional(values.provisional);
+        if (running || retainingScores) return;
+        setters.setMf(values.mf);
+        setters.setOmf(values.omf);
+        setters.setMfProvisional(values.mfProvisional);
+    }, [values, running, retainingScores, failedText]); // eslint-disable-line react-hooks/exhaustive-deps
+    return rows;
 }
 
 function useWorkerLifecycle({ env, running, beginOptimization, endOptimization }: { env: Env; running: boolean; beginOptimization: () => void; endOptimization: () => void }) {
@@ -502,7 +480,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     const run = useMemo(() => ({ iter, stopReason, mfHistory, mfBest, mfInitial, omfBest, omfInitial }),
         [iter, stopReason, mfHistory, mfBest, mfInitial, omfBest, omfInitial]);
     useRunRecord({ runOwner, run, env });
-    useOperandDisplaySync({ operands, running, env, t });
+    const readoutKey = useOperandDisplaySync(design, operands, running, setters, t.meritFunctionEditor.evaluationFailed);
 
     const { stopOpt } = useWorkerLifecycle({ env, running, beginOptimization, endOptimization });
 
@@ -530,7 +508,7 @@ export function useRefinement({ t }: { t: typeof en }) {
 
     return {
         design, operands, selectedId, setSelectedId, computed, evaluationErrors, environmentValues, provisional, mfProvisional,
-        running, otherWriter, iter, mf, mfBest, mfInitial, omf, omfBest, canReset: canReset && !otherWriter,
+        running, otherWriter, readoutKey, iter, mf, mfBest, mfInitial, omf, omfBest, canReset: canReset && !otherWriter,
         method, nRestarts, perturbPct, restartIdx, cycles, stopReason, seed,
         mfHistory, plotHistory, histEntries, selectedHistoryId,
         onRun: runOpt, onStop: stopOpt, onReset: resetOpt, onBest: bestOpt,

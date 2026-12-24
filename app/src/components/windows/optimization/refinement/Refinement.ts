@@ -36,6 +36,7 @@ export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: ty
         }
     },
         h(ControlBar, {
+            readoutKey: r.readoutKey,
             running: r.running, otherWriter: r.otherWriter, iter: r.iter, mf: r.mf, mfBest: r.mfBest, mfInitial: r.mfInitial,
             mfProvisional: r.mfProvisional,
             omf: r.omf, canReset: r.canReset,

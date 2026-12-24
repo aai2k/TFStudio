@@ -131,6 +131,15 @@ function endWindowRun(ctx: Context, result: Result | { completed: false; stopRea
     if (!run.onDesign()) return;
     if (result.completed && run.fullTrend?.length) ctx.setMfHistory(run.fullTrend);
     if (result.completed && 'frontLayers' in result && result.frontLayers) {
+        // Progress is sampled. The last sample can differ from the layers
+        // returned by the solver, so publish their scores in the same update.
+        ctx.setMf(result.mf);
+        ctx.setOmf(result.omf);
+        ctx.setMfBest(result.mf);
+        ctx.setOmfBest(result.omf);
+        ctx.setMfInitial(result.mfInitial);
+        ctx.setOmfInitial(result.omfInitial);
+        ctx.setIter(result.iter);
         ctx.updateDesignRef.current({ frontLayers: result.frontLayers, backLayers: result.backLayers as SavedLayer[] }, { transient: true });
         ctx.lastBestRef.current = bestRecord(result, run.sides);
     }

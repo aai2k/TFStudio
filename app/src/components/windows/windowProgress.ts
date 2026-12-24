@@ -11,8 +11,22 @@ const directSource = Symbol('window job');
 const jobs = new Map<NonNullable<CopyId>, Map<symbol, NonNullable<WindowProgress>>>();
 const listeners = new Map<NonNullable<CopyId>, Set<Listener>>();
 // Match the delay for the in-window computing message in styles.css.
-const TITLE_DELAY_MS = 150;
+const PROGRESS_DELAY_MS = 150;
 const titleTimers = new Map<NonNullable<CopyId>, ReturnType<typeof setTimeout>>();
+
+/** Keep short jobs from flashing a busy state before the title shows progress. */
+export function useProgressDelay(active: boolean) {
+    const [elapsed, setElapsed] = React.useState(false);
+    React.useEffect(() => {
+        if (!active) {
+            setElapsed(false);
+            return;
+        }
+        const timer = setTimeout(() => setElapsed(true), PROGRESS_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [active]);
+    return active && !elapsed;
+}
 
 function progressFor(copyId: CopyId): WindowProgress {
     if (copyId == null) return null;
@@ -42,7 +56,7 @@ export function setWindowProgress(copyId: CopyId, progress: WindowProgress, sour
         titleTimers.set(copyId, setTimeout(() => {
             titleTimers.delete(copyId);
             notify();
-        }, TITLE_DELAY_MS));
+        }, PROGRESS_DELAY_MS));
     } else if (next === null) {
         clearTimeout(titleTimers.get(copyId));
         titleTimers.delete(copyId);
