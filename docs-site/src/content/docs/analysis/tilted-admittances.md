@@ -20,6 +20,8 @@ Select the film in the material picker. **Compare materials** adds a second pick
 
 In **Settings**, choose the **Incident medium** and enter the **AOI** in that medium, measured from the surface normal. The window opens at 45° and accepts angles from 0° up to grazing incidence, excluding 90°. Set **λ** and **Δλ** for the wavelength range and step in nm.
 
+Clear **Show “no data” overlays** to hide the shaded bands and their labels. The ⚠ badge still lists the affected materials. **Save as default** remembers the choice for this window.
+
 **Ordinary** gives the admittances used at the interface. **Modified** rescales them so that the incident medium keeps its normal-incidence value for both polarizations. **Notices** identifies wavelengths that fall outside the incident or film material data. A gap in both polarizations means an index could not be evaluated. A gap in p alone can mark the critical angle.
 
 ## Reading the curves

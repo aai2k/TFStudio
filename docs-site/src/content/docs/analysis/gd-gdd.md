@@ -30,6 +30,8 @@ The GD/GDD window computes the spectral phase of a coating in reflection or tran
 
 **Settings**: **AOI (°)**, the **λ** range, the vertical range (**Auto** or fixed), and **Ref λ (nm)**, the wavelength the phase is set to zero at; the tick shows or hides its line. The reference moves the phase curve only, not its derivatives. Below them the window says how the curve was sampled and which dispersion model each material used.
 
+Clear **Show “no data” overlays** to hide the shaded bands and their labels. The ⚠ badge still lists the affected materials. **Save as default** remembers the choice for this window.
+
 **Range warning**: where a wavelength lies outside a material's data range the curve is drawn over a shaded band naming the material, and the table marks those rows. A table holds its end value there, so that material adds no dispersion in the band; a formula is extrapolated. The badge offers to narrow the range to what every material covers.
 
 **Environment**: on a design with more than one [environment](/design/environments/), **Current** follows the environment the Design Editor shows, a numbered one holds the window on it even while it is switched off, and **All** draws every environment that is on in its own color, the targets of every environment with it. The choice is not saved with the design.

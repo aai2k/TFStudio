@@ -19,6 +19,8 @@ The same five as the GD / GDD window, for the slab alone: **Phase** in degrees, 
 
 **Settings**: **Thickness**, the single-pass path in nm, µm or mm, and the **λ** range. The sampling is chosen automatically.
 
+Clear **Show “no data” overlays** to hide the shaded bands and their labels. The ⚠ badge still lists the affected materials. **Save as default** remembers the choice for this window.
+
 **Notices**: where the $\lambda$ range leaves the material's data, the curve is drawn over a shaded band naming the range it does cover, and the badge offers to narrow the plot to it. A table holds its end value out there, so the slab is drawn as dispersionless; a formula is extrapolated. Wavelengths with no value at all are gaps, and the badge gives the reason: an absorbing slab too thick for the pulse to survive, with the largest thickness that keeps the range evaluable, or a model that cannot give third derivatives.
 
 ## Table knots

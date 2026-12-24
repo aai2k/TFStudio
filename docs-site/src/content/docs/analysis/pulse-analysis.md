@@ -31,6 +31,8 @@ The peak against the transform limit compares the output with the shortest pulse
 
 **Settings**, the geometry: **Side** is the **Front** or **Back** coating alone, or in transmission the **Whole part**, adding one pass through the substrate and the back coating, whose dispersion is usually far larger than a coating's. **AOI** in the incident medium. **Bounces**: how many times the pulse meets the coating or passes through the part.
 
+Clear **Show “no data” overlays** to hide the shaded bands and their labels. The ⚠ badge still lists the affected materials. **Save as default** remembers the choice for this window.
+
 **Environment**: on a design with more than one [environment](/design/environments/), **Current** follows the environment the Design Editor shows and a numbered one holds the window on it even while it is switched off. The pulse meets that environment's coating; the pulse itself is the same in every environment. The choice is not saved with the design.
 
 **Notices**: when the output does not fit in the longest time span the calculation can hold, a notice says the numbers are not reliable. With **Whole part** only the first pulse out of the part is drawn, and the notice gives the round-trip time of the light reflected inside the substrate.
