@@ -30,7 +30,7 @@ export function KeyValue({ label, value, c, title }: { label: ReactNode; value: 
         style: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '2px 0' },
     },
         h('span', { style: { color: c.textDim } }, label),
-        h('span', { style: { fontVariantNumeric: 'tabular-nums', textAlign: 'right' } }, value));
+        h('span', { className: 'tf-copyable', style: { fontVariantNumeric: 'tabular-nums', textAlign: 'right' } }, value));
 }
 
 export const percent = (value: number) => Number.isFinite(value) ? `${(value * 100).toFixed(2)} %` : '?';

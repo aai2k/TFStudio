@@ -37,7 +37,7 @@ const rangeText = (z: Locale, wavelengthsNm: number[]) => {
 function SummaryRow({ c, label, value }: { c: Colors; label: string; value: string }) {
     return h('tr', null,
         h('td', { style: { ...td(c), color: c.textDim, whiteSpace: 'nowrap', width: 1 } }, label),
-        h('td', { style: td(c) }, value),
+        h('td', { className: 'tf-copyable', style: td(c) }, value),
     );
 }
 
@@ -73,7 +73,7 @@ function LayersTable({ c, z, layers }: { c: Colors; z: Locale; layers: CodevStac
             h('th', { style: { ...th(c), textAlign: 'right' } }, z.colThickness),
             h('th', { style: { ...th(c), width: 60 } }, z.colLocked),
         )),
-        h('tbody', null, layers.map((layer, index) => layerRow(layer, index, c))),
+        h('tbody', { className: 'tf-copyable' }, layers.map((layer, index) => layerRow(layer, index, c))),
     );
 }
 

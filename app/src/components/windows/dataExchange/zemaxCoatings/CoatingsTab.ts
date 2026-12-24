@@ -96,7 +96,8 @@ function CoatingDetail({ c, t, z, doc, selected, refNm, design, hasActiveDesign,
                 h('th', { style: { ...th(c), textAlign: 'right' } }, z.colThickness),
                 h('th', { style: th(c) }, z.colMode),
             )),
-            h('tbody', null, selected.layers.map((layer, index) => coatingLayerRow(layer, index, { c, z, materialsByName, refNm, units: t.units }))),
+            h('tbody', { className: 'tf-copyable' }, selected.layers.map((layer, index) =>
+                coatingLayerRow(layer, index, { c, z, materialsByName, refNm, units: t.units }))),
         ),
         h('div', { style: { fontSize: 10.5, color: c.textDim } }, z.importNotStack),
     );
