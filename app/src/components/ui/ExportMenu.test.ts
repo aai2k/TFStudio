@@ -1,13 +1,47 @@
-import { createElement as h } from 'react';
+import { createElement as h, type ContextType } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ExportMenu, useCsvExport } from './ExportMenu.js';
+import { getPalette } from '../../constants/colorPalettes.js';
+import { DesignContext } from '../../state/DesignContext.js';
+import { ExportBar } from '../windows/information/report/ExportBar.js';
 
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+});
+
+it.each(['analysis', 'report'])('keeps %s export disabled between live optimizer results', kind => {
+    const c = getPalette();
+    const run = vi.fn();
+    const menu = (isOptimizing: boolean, enabled: boolean) => h(DesignContext.Provider, {
+        value: { isOptimizing } as ContextType<typeof DesignContext>,
+    }, kind === 'report'
+        ? h(ExportBar, { c, enabled, summary: '', onHtml: run,
+            W: { export: 'Export', exportHtml: 'Save HTML', exportPdf: 'Save PDF', copyTables: 'Copy tables' } })
+        : h(ExportMenu, { c, enabled, copied: false, saved: false, copyCSV: run,
+            labels: { export: 'Export', copied: 'Copied', saved: 'Saved', copyCsv: 'Copy CSV', saveCsv: 'Save CSV' } }));
+    const { rerender } = render(menu(false, true));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' });
+    fireEvent.click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    for (const ready of [true, false, true]) {
+        rerender(menu(true, ready));
+        expect(button.disabled).toBe(true);
+        expect(button.style.opacity).toBe('0.5');
+        fireEvent.click(button);
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+    }
+    rerender(menu(false, false));
+    expect(button.disabled).toBe(true);
+    rerender(menu(false, true));
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: kind === 'report' ? 'Save HTML' : 'Copy CSV' }));
+    expect(run).toHaveBeenCalledTimes(1);
 });
 
 it.each([

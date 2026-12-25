@@ -6,12 +6,13 @@
  */
 
 import type { ReactNode } from 'react';
+import { useExportMenuState } from '../../../ui/useExportMenuState.js';
 import type { Palette } from '../../../../constants/colorPalettes.ts';
 declare const React: typeof import('react');
 type Colors = Pick<Palette, 'text' | 'textDim' | 'error' | 'success' | 'field' | 'border' | 'accent' | 'light' | 'panel'>;
 type Words = { export: string; exportPdf: string; exportHtml: string; copyTables: string };
 type Actions = { c: Colors; W: Words; enabled: boolean; onPdf?: (() => void) | undefined; onHtml: () => void; onCopy?: (() => void) | undefined };
-const { createElement: h, useState } = React;
+const { createElement: h } = React;
 
 const FONT = 'system-ui, -apple-system, sans-serif';
 
@@ -31,8 +32,8 @@ function MenuItem({ c, label, onClick }: { c: Colors; label: ReactNode; onClick:
     }, label);
 }
 
-function ExportMenu({ c, W, enabled, onPdf, onHtml, onCopy }: Actions) {
-    const [open, setOpen] = useState(false);
+function ExportMenu({ c, W, enabled: ready, onPdf, onHtml, onCopy }: Actions) {
+    const { enabled, open, setOpen } = useExportMenuState(ready);
     const run = (action: () => void) => { setOpen(false); action(); };
     return h('div', { style: { position: 'relative', flexShrink: 0 } },
         h('button', {
@@ -46,8 +47,8 @@ function ExportMenu({ c, W, enabled, onPdf, onHtml, onCopy }: Actions) {
                 fontSize: 11, fontWeight: 500, fontFamily: FONT, whiteSpace: 'nowrap', outline: 'none',
             },
         }, DOWNLOAD, W.export, CHEVRON),
-        enabled && open && h('div', { onClick: () => setOpen(false), style: { position: 'fixed', inset: 0, zIndex: 49 } }),
-        enabled && open && h('div', {
+        open && h('div', { onClick: () => setOpen(false), style: { position: 'fixed', inset: 0, zIndex: 49 } }),
+        open && h('div', {
             style: {
                 position: 'absolute', right: 0, bottom: 27, zIndex: 50, minWidth: 200, padding: 4,
                 backgroundColor: c.panel, border: `1px solid ${c.border}`, borderRadius: 6,

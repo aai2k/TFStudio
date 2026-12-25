@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { textClipboard } from '../../utils/misc/textClipboard.js';
 import { useDismiss } from './PickerDropdown.js';
 import { ownerWindow } from './ownerWindow.js';
+import { useExportMenuState } from './useExportMenuState.js';
 import type { electronApi } from '../../backend/electronApi';
 
 declare const React: typeof import('react');
@@ -45,16 +46,15 @@ function placeMenu(menu: HTMLElement, trigger: HTMLElement, preferDown: boolean)
  *           tooltip gives the reason
  */
 export function ExportMenu({
-    c, labels, enabled, copied, copyCSV, saved, saveCSV, drop = 'up', items = null, failed = null,
+    c, labels, enabled: ready, copied, copyCSV, saved, saveCSV, drop = 'up', items = null, failed = null,
 }: ExportMenuProps) {
-    const [open, setOpen] = useState(false);
+    const { enabled, open, setOpen } = useExportMenuState(ready);
     const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
     useDismiss(open, (_, reason) => {
         setOpen(false);
         if (reason === 'escape') trigger.current?.focus();
     }, menu, trigger);
     useLayoutEffect(() => {
-        if (open && !enabled) { setOpen(false); return; }
         if (!open || !trigger.current || !menu.current) return;
         const anchor = trigger.current, list = menu.current, view = ownerWindow(anchor);
         const place = () => placeMenu(list, anchor, drop === 'down');
@@ -63,7 +63,7 @@ export function ExportMenu({
         view.addEventListener('resize', place);
         view.addEventListener('scroll', place, true);
         return () => { view.removeEventListener('resize', place); view.removeEventListener('scroll', place, true); };
-    }, [open, drop, enabled]);
+    }, [open, drop]);
     const run = (action?: () => void) => {
         setOpen(false);
         trigger.current?.focus({ preventScroll: true });
