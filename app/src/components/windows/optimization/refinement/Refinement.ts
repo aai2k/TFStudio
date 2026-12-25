@@ -40,7 +40,7 @@ export function Refinement({ c, theme, t }: { c: Palette; theme?: unknown; t: ty
             running: r.running, otherWriter: r.otherWriter, iter: r.iter, mf: r.mf, mfBest: r.mfBest, mfInitial: r.mfInitial,
             mfProvisional: r.mfProvisional,
             omf: r.omf, canReset: r.canReset,
-            method: r.method, nRestarts: r.nRestarts, perturbPct: r.perturbPct, restartIdx: r.restartIdx,
+            method: r.method, nRestarts: r.nRestarts, perturbPct: r.perturbPct, position: r.position,
             cycles: r.cycles, stopReason: r.stopReason, seed: r.seed,
             surfaceMode: r.design?.surfaceMode || 'front_only',
             ...refinementEvalBadge(r.design, t),

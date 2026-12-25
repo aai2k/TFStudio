@@ -8,7 +8,7 @@ import { getThreadCount } from '../../../../utils/synthesis/synthesisConfig/thre
 // A plain function of the `ctx` bag useRefinement.js builds (buildRunCtx): its
 // refs, state setters, cache helpers and the locale table `t`.
 
-import { runRefinement } from '../../../../utils/refinement/runRefinement.js';
+import { runRefinement, type RunPosition } from '../../../../utils/refinement/runRefinement.js';
 import type { RefObject } from 'react';
 import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
@@ -19,14 +19,14 @@ type RecordRow = Parameters<NonNullable<Hooks['onRecord']>>[0];
 type Result = Awaited<ReturnType<typeof runRefinement>>;
 type Side = 'frontLayers' | 'backLayers';
 type Ref<T> = RefObject<T>;
-type Context = { methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setRestartIdx: (value: number) => void; t: typeof en };
+type Context = { methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setPosition: (value: RunPosition | null) => void; t: typeof en };
 type Run = { sides: Side[]; method: string | string[]; num: number | null; fullTrend: HistoryEntry['mfHistory'] | null; isCurrent: () => boolean; onDesign: () => boolean };
 
 // Readout values a run reports, and the setter that shows each.
 const PATCH_SETTERS = [
     ['mfInitial', 'setMfInitial'], ['omfInitial', 'setOmfInitial'],
     ['mf', 'setMf'], ['mfBest', 'setMfBest'], ['omf', 'setOmf'], ['omfBest', 'setOmfBest'],
-    ['iter', 'setIter'], ['mfHistory', 'setMfHistory'], ['restartIdx', 'setRestartIdx'],
+    ['iter', 'setIter'], ['mfHistory', 'setMfHistory'], ['position', 'setPosition'],
 ] as const;
 
 // Ends that leave no badge: a stop by the user, a worker failing part-way
@@ -127,7 +127,7 @@ function badgeOf(result: Result | { completed: false; stopReason: string; messag
 function endWindowRun(ctx: Context, result: Result | { completed: false; stopReason: string; message?: string }, run: Run) {
     ctx.runningRef.current = false;
     ctx.setRunning(false);
-    ctx.setRestartIdx(0);
+    ctx.setPosition(null);
     if (!run.onDesign()) return;
     if (result.completed && run.fullTrend?.length) ctx.setMfHistory(run.fullTrend);
     if (result.completed && 'frontLayers' in result && result.frontLayers) {

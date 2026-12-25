@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@te
 import { createElement, useState, type ContextType, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
+import * as backend from '../../../../backend/index.js';
+import type { RefinementEvent } from '../../../../backend/types/RefinementEvent.js';
 import * as solver from '../../../../utils/refinement/runRefinement.js';
 import { automaticMaxIter, defaultMaxIter } from '../../../../utils/refinement/methods.js';
 import { ControlBar } from './ControlBar.js';
@@ -152,6 +154,64 @@ it('sends default, automatic and explicit iteration limits from the toolbar and 
     } finally {
         run.mockRestore();
         view.unmount();
+    }
+});
+
+it.each(['all', 'dls-multi'])('counts methods separately from DLS restarts in %s', async method => {
+    vi.useFakeTimers();
+    const design = { id: 'progress-' + method, frontLayers: [], backLayers: [],
+        meritOperands: [{ id: 'target', type: 'MNT', enabled: true, target: 5, weight: 1 }] };
+    const context = { design, updateDesign: vi.fn(), beginOptimization: vi.fn(), endOptimization: vi.fn() };
+    let send!: (event: RefinementEvent) => void;
+    const listen = vi.spyOn(backend, 'onRefinement').mockImplementation(async handler => {
+        send = handler;
+        return () => {};
+    });
+    const start = vi.spyOn(backend, 'startRefinement').mockResolvedValue(1);
+    const stop = vi.spyOn(backend, 'stopRefinement').mockResolvedValue(true);
+    function Toolbar() {
+        return createElement(ControlBar, { ...useRefinement({ t: en }), c: getPalette(), t: en,
+            surfaceMode: 'front_only', mfEvalMode: 'side', evalDetail: null });
+    }
+    const view = render(createElement(DesignContext.Provider, {
+        value: context as unknown as ContextType<typeof DesignContext>,
+    }, createElement(Toolbar)));
+    const select = screen.getByRole<HTMLSelectElement>('combobox', { name: /^Method/ });
+    const previous = select.value;
+    try {
+        fireEvent.change(select, { target: { value: method } });
+        const restarts = screen.getByLabelText(en.refinement.nRestarts);
+        fireEvent.change(restarts, { target: { value: '1000' } });
+        fireEvent.blur(restarts);
+        await act(async () => { fireEvent.keyDown(window, { key: 'F5' }); });
+        act(() => send({ kind: 'started', run: 1, seed: 1 }));
+        act(() => vi.advanceTimersByTime(150));
+        const status = screen.getByRole('status');
+        const progress = (name: string, methodIndex: number, restartsDone: number) => act(() => send({
+            kind: 'progress', run: 1, method: name, methodIndex, restartsDone, iteration: 37163,
+            merit: 0.02, opticalMerit: 0.02, bestMerit: 0.02, layers: { front: [], back: [] },
+        }));
+        if (method === 'all') {
+            progress('cg', 0, 0);
+            expect(status.textContent).toBe('method 1/9');
+            progress('sa', 7, 0);
+            expect(status.textContent).toBe('method 8/9');
+        }
+        for (const count of [1, 782, 1000]) {
+            progress('dls-multi', method === 'all' ? 8 : 0, count);
+            const prefix = method === 'all' ? 'method 9/9 ' : '';
+            expect(status.textContent).toBe(`${prefix}Restart ${count} / 1000`);
+        }
+        await act(async () => send({ kind: 'finished', run: 1, completed: false, end: 'stopped',
+            iterations: 37163, merit: null, opticalMerit: null, initialMerit: null, initialOpticalMerit: null,
+            layers: null, seed: 1, message: null, error: null }));
+        expect(status.textContent).toBe('');
+    } finally {
+        fireEvent.change(select, { target: { value: previous } });
+        view.unmount();
+        listen.mockRestore();
+        start.mockRestore();
+        stop.mockRestore();
     }
 });
 

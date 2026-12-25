@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { SavedDesign, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
+import type { RunPosition } from '../../../../utils/refinement/runRefinement.js';
 import type { Best, HistoryEntry, LastRun, Stacks } from './sessionState.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
@@ -7,7 +8,7 @@ type Ref<T> = { current: T };
 type Set<T> = Dispatch<SetStateAction<T>>;
 type Id = string | number;
 type Refs = { runningRef: Ref<boolean>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<ReturnType<typeof useDesign>['updateDesign']>; baselineRef: Ref<boolean>; lastBestRef: Ref<Best | null>; abortRef: Ref<AbortController | null>; activeRunRef: Ref<object | null>; histRunCount: Ref<number>; seedRef: Ref<number | null> };
-type Setters = { setMf: Set<number | null>; setMfBest: Set<number | null>; setMfInitial: Set<number | null>; setOmf: Set<number | null>; setOmfBest: Set<number | null>; setOmfInitial: Set<number | null>; setIter: Set<number>; setMfHistory: Set<LastRun['mfHistory']>; setRunning: Set<boolean>; setCanReset: Set<boolean>; setRestartIdx: Set<number>; setStopReason: Set<string | null>; setSelectedId: Set<Id | null>; setSavedDesign: Set<Stacks | null>; setHistEntries: Set<HistoryEntry[]>; setComputed: Set<(number | null)[]>; setEvaluationErrors: Set<(string | null)[]>; setEnvironmentValues: Set<unknown>; setSeed: Set<number | null>; setRunOwner: Set<Id | null>; setProvisional: Set<boolean[] | null>; setMfProvisional: Set<boolean> };
+type Setters = { setMf: Set<number | null>; setMfBest: Set<number | null>; setMfInitial: Set<number | null>; setOmf: Set<number | null>; setOmfBest: Set<number | null>; setOmfInitial: Set<number | null>; setIter: Set<number>; setMfHistory: Set<LastRun['mfHistory']>; setRunning: Set<boolean>; setCanReset: Set<boolean>; setPosition: Set<RunPosition | null>; setStopReason: Set<string | null>; setSelectedId: Set<Id | null>; setSavedDesign: Set<Stacks | null>; setHistEntries: Set<HistoryEntry[]>; setComputed: Set<(number | null)[]>; setEvaluationErrors: Set<(string | null)[]>; setEnvironmentValues: Set<unknown>; setSeed: Set<number | null>; setRunOwner: Set<Id | null>; setProvisional: Set<boolean[] | null>; setMfProvisional: Set<boolean> };
 type Env = { refs: Refs; setters: Setters; methodRef: Ref<string | string[]> };
 type Update = ReturnType<typeof useDesign>['updateDesign'];
 type Edit = { id: Id; key: string; value: unknown };
@@ -43,7 +44,7 @@ function stopRun(env: Env) {
     const { refs, setters } = env;
     refs.runningRef.current = false;
     setters.setRunning(false);
-    setters.setRestartIdx(0);
+    setters.setPosition(null);
     abortRun(env);
 }
 
@@ -143,7 +144,7 @@ function buildRunCtx(env: Env, t: typeof en) {
         setMfBest: setters.setMfBest, setMfInitial: setters.setMfInitial,
         setOmf: setters.setOmf, setOmfBest: setters.setOmfBest, setOmfInitial: setters.setOmfInitial,
         setIter: setters.setIter, setMfHistory: setters.setMfHistory, setRunning: setters.setRunning,
-        setCanReset: setters.setCanReset, setRestartIdx: setters.setRestartIdx, setStopReason: setters.setStopReason,
+        setCanReset: setters.setCanReset, setPosition: setters.setPosition, setStopReason: setters.setStopReason,
         setSeed: setters.setSeed,
         t,
     };
@@ -424,7 +425,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     const [method,      setMethod]      = useState(loadMethod);
     const [nRestarts,   setNRestarts]   = useState<number>(DEFAULT_SETTINGS.nRestarts);
     const [perturbPct,  setPerturbPct]  = useState<number>(DEFAULT_SETTINGS.perturbPct);
-    const [restartIdx,  setRestartIdx]  = useState(0);
+    const [position, setPosition] = useState<RunPosition | null>(null);
     const [cycles, setCycles] = useState<CycleChoice>({ mode: 'default', custom: 100 });
     // Seed of the stochastic methods, null to draw a fresh one; a run shows the
     // seed it drew here.
@@ -470,7 +471,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     };
     const setters = {
         setMf, setMfBest, setMfInitial, setOmf, setOmfBest, setOmfInitial,
-        setIter, setMfHistory, setRunning, setCanReset, setRestartIdx, setStopReason,
+        setIter, setMfHistory, setRunning, setCanReset, setPosition, setStopReason,
         setSelectedId, setSavedDesign, setHistEntries, setComputed, setEvaluationErrors, setEnvironmentValues, setSeed,
         setRunOwner, setProvisional, setMfProvisional,
     };
@@ -509,7 +510,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     return {
         design, operands, selectedId, setSelectedId, computed, evaluationErrors, environmentValues, provisional, mfProvisional,
         running, otherWriter, readoutKey, iter, mf, mfBest, mfInitial, omf, omfBest, canReset: canReset && !otherWriter,
-        method, nRestarts, perturbPct, restartIdx, cycles, stopReason, seed,
+        method, nRestarts, perturbPct, position, cycles, stopReason, seed,
         mfHistory, plotHistory, histEntries, selectedHistoryId,
         onRun: runOpt, onStop: stopOpt, onReset: resetOpt, onBest: bestOpt,
         onMethod: setMethod, onNRestarts: writeThrough(nRestartsRef, setNRestarts),

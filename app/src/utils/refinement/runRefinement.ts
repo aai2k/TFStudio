@@ -34,9 +34,10 @@ type Result<L extends SavedLayer> = Merit & {
     mfInitial: number | null; omfInitial: number | null; iter: number; seed: number | null;
     frontLayers: L[] | null; backLayers: L[] | null;
 };
+export type RunPosition = { methodIndex: number; restartsDone: number };
 type Progress<L extends SavedLayer> = Partial<Merit> & {
     iter?: number; mfBest?: number | null; omfBest?: number | null;
-    mfInitial?: number | null; omfInitial?: number | null; mfHistory?: History; restartIdx?: number;
+    mfInitial?: number | null; omfInitial?: number | null; mfHistory?: History; position?: RunPosition;
     design?: LayerLists<L>; best?: Merit & LayerLists<L>;
 };
 type RecordRow<L extends SavedLayer> = Merit & LayerLists<L> & {
@@ -109,7 +110,7 @@ function requestFor(design: Design<SavedLayer>, operands: SavedMeritOperand[], s
  *   signal             AbortSignal that stops the run
  *   onStart({ seed })  the run has started; seed is null for a run that draws none
  *   onProgress(patch)  readout values that changed: iter, mf, mfBest, omf, omfBest,
- *                      mfInitial, omfInitial, mfHistory, restartIdx; `design`, the
+ *                      mfInitial, omfInitial, mfHistory, position; `design`, the
  *                      layers to show live; `best`, the best design so far
  *   onRecord(row)      a method that ran to its own end: { method, restarts?, iter,
  *                      mf, omf, frontLayers, backLayers, layerSide, mfHistory, seed? }
@@ -145,7 +146,8 @@ export async function runRefinement<L extends SavedLayer>(design: Design<L>, ope
             hooks.onProgress?.({
                 iter: event.iteration, mf: merit(event.merit), omf: merit(event.opticalMerit),
                 mfBest: merit(event.bestMerit), mfHistory: mine.history,
-                restartIdx: event.restartsDone, design: shown, ...(best ? { best } : {}),
+                position: { methodIndex: event.methodIndex, restartsDone: event.restartsDone },
+                design: shown, ...(best ? { best } : {}),
             });
         } else if (event.kind === 'record') {
             mine.history = [];

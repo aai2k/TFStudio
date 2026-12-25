@@ -17,6 +17,7 @@ import { useProgressDelay } from '../../windowProgress.js';
 import type { ChangeEvent, ComponentType, CSSProperties } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import type { RunPosition } from '../../../../utils/refinement/runRefinement.js';
 import type en from '../../../../constants/locales/en.js';
 import './refinementHeader.css';
 declare const React: typeof import('react');
@@ -50,7 +51,7 @@ type Props = {
     mfBest: number | null;
     mfInitial: number | null;
     mfProvisional: boolean;
-    restartIdx: number;
+    position: RunPosition | null;
     stopReason: string | null;
 };
 type BadgeProps = { design: { surfaceMode: string; mfEvalMode: string }; c: Palette; t: typeof en; style?: CSSProperties; detail?: string[] | null };
@@ -220,7 +221,7 @@ function runControls(props: Props) {
 // end-of-run reason pill. Rendered inside one unit with the Live update switch.
 // An MF read with some rows at their default steps is marked until the value
 // at the rows' own Steps comes (provisionalMark.js).
-function runStatus({ running, restartIdx, method, nRestarts, stopReason, t, c }: Props) {
+function runStatus({ running, position, method, nRestarts, stopReason, t, c }: Props) {
     const tr = t.refinement;
     const reason = stopReasonView(running ? null : stopReason, tr);
     const warning = isWarnReason(stopReason);
@@ -229,15 +230,20 @@ function runStatus({ running, restartIdx, method, nRestarts, stopReason, t, c }:
         : { padding: '1px 7px', borderRadius: 9,
             background: reason.good ? (c.success + '33') : (c.textDim + '26'), color: reason.good ? c.success : c.text,
             border: `1px solid ${reason.good ? (c.success + '66') : (c.textDim + '66')}` };
-    const progress = method === 'all'
-        ? `${tr.tryingMethod} ${restartIdx}/${ALL_ORDER.length}`
-        : `${tr.restartLabel(restartIdx)} / ${nRestarts}`;
-    const label = reason.label ?? (restartIdx > 0 ? progress : null);
-    return h('div', { className: 'refinement-status', role: 'status' }, label && h('span', {
-        className: reason.label && !warning ? 'refinement-outcome' : undefined,
-        title: reason.label && stopReason === 'stalled' ? tr.stalledTip : label,
-        style: reason.label ? reasonStyle : undefined,
-    }, label));
+    const methodLabel = position && method === 'all'
+        ? `${tr.tryingMethod} ${position.methodIndex + 1}/${ALL_ORDER.length}` : null;
+    const restartLabel = position?.restartsDone
+        ? `${tr.restartLabel(position.restartsDone)} / ${nRestarts}` : null;
+    return h('div', { className: 'refinement-status', role: 'status' },
+        reason.label ? h('span', {
+            className: warning ? undefined : 'refinement-outcome',
+            title: stopReason === 'stalled' ? tr.stalledTip : reason.label,
+            style: reasonStyle,
+        }, reason.label) : h(React.Fragment, null,
+            methodLabel && h('span', { title: methodLabel }, methodLabel),
+            methodLabel && restartLabel && ' ',
+            restartLabel && h('span', { title: restartLabel }, restartLabel),
+        ));
 }
 
 function meritMetric(key: string, label: string, value: number | null, mark?: ReturnType<typeof provisionalMark>) {
