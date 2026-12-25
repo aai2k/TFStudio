@@ -11,7 +11,7 @@
 import { readRibbonLayout, ribbonDefaults, ribbonLayoutOptions, ribbonStyleOptions, type RibbonLayout } from '../ribbonLayout.js';
 import { getPaletteNames } from '../../constants/colorPalettes.ts';
 import { availableLocales } from '../../constants/locales/index.js';
-import APP_ICON from '../../constants/icon.js';
+import APP_ICON from '../../../src-tauri/icons/128x128.png';
 import type en from '../../constants/locales/en.js';
 
 declare const React: typeof import('react');

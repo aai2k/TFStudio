@@ -1,4 +1,5 @@
-import APP_ICON from '../../constants/icon.js';
+import APP_ICON from '../../../src-tauri/icons/128x128.png';
+import APP_ICON_2X from '../../../src-tauri/icons/128x128@2x.png';
 import stepNotice from '../../features/coatingAppearance/cadNotices.txt?raw';
 import type en from '../../constants/locales/en.js';
 declare const React: typeof import('react');
@@ -95,6 +96,7 @@ export function AboutDialog({ c, t, onClose, gamesUnlocked = false, onUnlockGame
       // App icon
       h('img', {
         src: APP_ICON,
+        srcSet: `${APP_ICON_2X} 2x`,
         alt: 'TFStudio',
         style: {
           width: '144px',
