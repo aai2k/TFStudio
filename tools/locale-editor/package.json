@@ -1,6 +1,6 @@
 {
   "name": "tfstudio-locale-editor",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "private": true,
   "type": "module",
   "description": "Browser table editor for the TypeScript locales in app/src/constants/locales/",
