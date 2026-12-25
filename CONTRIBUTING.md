@@ -126,6 +126,8 @@ The first build checks out the pinned refractiveindex.info data and packages it 
 
 The **Release packages** workflow builds and checks separate macOS disk images for Apple silicon and Intel. A release draft includes both images alongside the Windows and Linux packages with a single `SHA256SUMS.txt`.
 
+To rehearse a release, run **Release packages** manually with the version field empty. Pushing a version tag runs **Check release tag**, which compares the tag with the project versions. Publishing a stable release starts the Flatpak and enabled store updates.
+
 The Linux build writes a `.zsync` file alongside the AppImage. Publish both with their original filenames. See [Flatpak updates](packaging/flatpak/README.md) for signing and upgrade checks.
 
 For local package tests, verify both Debian downloads against their release checksums first.

@@ -13,8 +13,6 @@ on:
       previous_sha:
         description: 'Current draft commit when replacing a previous build'
         type: string
-  push:
-    tags: ['v[0-9]*', '[0-9]*']
 
 permissions:
   contents: read
