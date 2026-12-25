@@ -24,6 +24,8 @@ use tauri::{
 #[cfg(target_os = "linux")]
 pub mod kwin;
 pub mod measure;
+#[cfg(target_os = "linux")]
+pub mod refresh;
 
 /// The label of the main window.
 pub const MAIN_LABEL: &str = "main";
@@ -59,6 +61,7 @@ pub fn configure_owner(window: &tauri::WebviewWindow) {
         let _ = window.with_webview(|view| {
             if let Some(settings) = view.inner().settings() {
                 settings.set_javascript_can_open_windows_automatically(true);
+                refresh::follow_display(&settings);
             }
         });
     }

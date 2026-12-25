@@ -8,11 +8,28 @@ import { DockingLayout } from './docking/DockingLayout.js';
 import { TitleBar } from './TitleBar.js';
 import { Toolbar } from './Toolbar.js';
 import { PickerDropdown } from './ui/PickerDropdown.js';
+import menuIcon from '../../src-tauri/icons/32x32.png';
 
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
     localStorage.clear();
+});
+
+it('keeps the unsaved marker independent of font and title length', () => {
+    const props = { c: getPalette(), t: en, onToolAction: vi.fn(), onMenuAction: vi.fn(),
+        activeDesign: { name: 'Long design '.repeat(60).trim() }, quickAccess: [] };
+    const { rerender } = render(<TitleBar {...props} isDirty />);
+    const marker = screen.getByRole('img', { name: en.explorer.unsavedChanges });
+    expect(marker.textContent).toBe('');
+    expect(marker.style.width).toBe('6px');
+    expect(marker.style.width).toBe(marker.style.height);
+    expect(marker.style.flexShrink).toBe('0');
+    const name = screen.getByTitle(props.activeDesign.name);
+    expect(name.style.textOverflow).toBe('ellipsis');
+    expect(name.parentElement?.style.lineHeight).toBe('17px');
+    rerender(<TitleBar {...props} isDirty={false} />);
+    expect(screen.queryByLabelText(en.explorer.unsavedChanges)).toBeNull();
 });
 
 it('gives the native host the title and empty ribbon space, keeping the overflow and search interactive', () => {
@@ -28,6 +45,7 @@ it('gives the native host the title and empty ribbon space, keeping the overflow
     expect(title.contains(container.querySelector('.tf-quick-access'))).toBe(true);
     expect(title.querySelector('details')?.getAttribute(region)).toBe('false');
     const strip = container.querySelector<HTMLElement>('.tf-ribbon-tabs')!;
+    expect(screen.getByTitle('TFStudio').querySelector('img')?.getAttribute('src')).toBe(menuIcon);
     expect(strip.getAttribute(region)).toBe('true');
     const spacer = [...strip.children].find(node => (node as HTMLElement).style.flexGrow === '1')!;
     expect(spacer.getAttribute(region)).toBe('true');

@@ -41,6 +41,38 @@ function setupEditor(enabled: boolean, isOptimizing: boolean) {
     return { copyId, header, container, respond, change };
 }
 
+it.each([false, true])('reserves the score fields when an operand is added (cone enabled: %s)', async enabled => {
+    const { header, respond, change } = setupEditor(enabled, false);
+    await respond(0.125);
+    const scores = Array.from(header.querySelectorAll('span')).filter(el => el.textContent === '0.125000');
+    expect(scores).toHaveLength(2);
+    const target = { id: 'target', type: 'MNT', enabled: true, weight: 1, target: 5 };
+    change({ meritOperands: [target, { ...target, id: 'added' }] });
+    for (const score of scores) {
+        expect(header.contains(score)).toBe(true);
+        expect(score.textContent).toBe('0.125000');
+        expect(score.style.minWidth).toBeTruthy();
+        expect(score.style.textAlign).toBe('left');
+    }
+    await respond(12.25);
+    expect(scores.map(score => score.textContent)).toEqual(['12.250000', '12.250000']);
+    change({ meritOperands: [] });
+    expect(scores.map(score => score.textContent)).toEqual(['–', '–']);
+});
+
+it('clears the old total for a slow operand edit without copying values to new rows', async () => {
+    vi.useFakeTimers();
+    const { header, container, respond, change } = setupEditor(false, false);
+    await respond(0.125);
+    change({ meritOperands: [{ id: 'new', type: 'MNT', enabled: true, weight: 1, target: 7 }] });
+    expect(container.querySelector('tbody')!.textContent).not.toContain('0.13');
+    expect(header.textContent).toContain('0.125000');
+    act(() => vi.advanceTimersByTime(150));
+    expect(header.textContent).not.toContain('0.125000');
+    await respond(0.5);
+    expect(header.textContent).toContain('0.500000');
+});
+
 it.each([false, true])('clears the previous surface readings when the evaluation mode changes (cone enabled: %s)', async enabled => {
     const { header, container, respond, change } = setupEditor(enabled, false);
     await respond(0.125);

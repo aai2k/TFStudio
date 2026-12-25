@@ -1,6 +1,6 @@
 {
   "windows": ["TFStudio_{version}_x64-setup.exe", "TFStudio-{version}-Portable.exe"],
-  "linux": ["TFStudio_{version}_amd64.deb", "TFStudio_{version}_amd64.AppImage"],
+  "linux": ["TFStudio_{version}_amd64.deb", "TFStudio_{version}_amd64.AppImage", "TFStudio_{version}_amd64.AppImage.zsync"],
   "flatpak": ["TFStudio-{version}-x86_64.flatpak"],
   "macos_arm64": ["TFStudio-{version}-macOS-arm64.dmg"],
   "macos_intel": ["TFStudio-{version}-macOS-x86_64.dmg"]

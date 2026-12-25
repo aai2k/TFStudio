@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
-import { createElement, type ContextType, type ReactNode } from 'react';
+import { createElement, useState, type ContextType, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import * as solver from '../../../../utils/refinement/runRefinement.js';
@@ -21,7 +21,37 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
+});
+
+it.each([false, true])('updates both scores directly across layer and operand edits (cone enabled: %s)', async enabled => {
+    const answers: Array<(value: unknown) => void> = [];
+    analysisEvaluate.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+    const answer = (mf: number) => act(async () => answers.shift()!({
+        computed: [mf], errors: [null], bandLevels: [null], chromas: [null], shares: [1], mf, omf: mf / 2,
+    }));
+    const row = { id: 'target', type: 'MNT', enabled: true, target: 5, weight: 1 };
+    let design = { id: 'edits', frontLayers: [{ thickness: 100 }], backLayers: [], mfEvalMode: 'side',
+        cone: { enabled, halfAngleDeg: 5, gridPoints: 3 }, meritOperands: [row] };
+    const { result, rerender } = renderHook(() => useRefinement({ t: en }), {
+        wrapper: ({ children }) => createElement(DesignContext.Provider, {
+            value: { design } as unknown as ContextType<typeof DesignContext>,
+        }, children),
+    });
+    await answer(0.5);
+    design = { ...design, frontLayers: [{ thickness: 120 }] };
+    rerender();
+    expect(result.current).toMatchObject({ mf: 0.5, omf: 0.25 });
+    await answer(0.25);
+    design = { ...design, meritOperands: [row, { ...row, id: 'second' }] };
+    rerender();
+    expect(result.current).toMatchObject({ mf: 0.25, omf: 0.125, computed: [] });
+    await answer(0.75);
+    expect(result.current).toMatchObject({ mf: 0.75, omf: 0.375 });
+    design = { ...design, mfEvalMode: 'total' };
+    rerender();
+    expect(result.current).toMatchObject({ mf: null, omf: null });
 });
 
 it('keeps the run outcome in place while the cone merit recalculates', () => {
@@ -119,6 +149,63 @@ it('sends default, automatic and explicit iteration limits from the toolbar and 
         expect(await start()).toMatchObject({ method: 'all', maxIter: null, automaticLimits: true });
         fireEvent.change(method, { target: { value: originalMethod } });
         expect(select.selectedOptions[0]!.textContent).toBe(en.refinement.automaticCycles);
+    } finally {
+        run.mockRestore();
+        view.unmount();
+    }
+});
+
+it('keeps the readout steady when F5 starts and locks settings without delaying Stop', async () => {
+    vi.useFakeTimers();
+    const design = { id: 'refinement-start', frontLayers: [], backLayers: [],
+        meritOperands: [{ id: 'target', type: 'MNT', enabled: true, target: 5, weight: 1 }] };
+    function Provider() {
+        const [current, setCurrent] = useState(design);
+        const updateDesign = (patch: Partial<typeof design>) => setCurrent(prev => ({ ...prev, ...patch }));
+        const context = { design: current, updateDesign, beginOptimization: vi.fn(), endOptimization: vi.fn() };
+        return createElement(DesignContext.Provider, {
+            value: context as unknown as ContextType<typeof DesignContext>,
+        }, createElement(Toolbar));
+    }
+    analysisEvaluate.mockResolvedValueOnce({
+        computed: [0.5], errors: [null], bandLevels: [null], chromas: [null], shares: [1], mf: 0.5, omf: 0.125,
+    }).mockReturnValue(new Promise(() => {}));
+    let finish!: (value: Awaited<ReturnType<typeof solver.runRefinement>>) => void;
+    const pending = new Promise<Awaited<ReturnType<typeof solver.runRefinement>>>(resolve => { finish = resolve; });
+    const run = vi.spyOn(solver, 'runRefinement').mockImplementation((_design, _rows, _settings, hooks) => {
+        hooks?.onStart?.({ seed: null });
+        return pending;
+    });
+    function Toolbar() {
+        return createElement(ControlBar, { ...useRefinement({ t: en }), c: getPalette(), t: en,
+            surfaceMode: 'front_only', mfEvalMode: 'side', evalDetail: null });
+    }
+    const view = render(createElement(Provider));
+    try {
+        await act(async () => {});
+        const method = screen.getAllByRole('combobox')[0] as HTMLSelectElement;
+        const readout = view.container.querySelector('[data-refinement-readout]')!;
+        const initial = readout.textContent;
+        expect(initial).toContain('0.125000');
+        fireEvent.keyDown(window, { key: 'F5' });
+        expect(method.disabled).toBe(true);
+        expect(screen.getByRole('button', { name: en.refinement.stop })).toBeTruthy();
+        expect(readout.textContent).toBe(initial);
+        act(() => vi.advanceTimersByTime(150));
+        expect(readout.textContent).not.toContain('0.125000');
+        act(() => run.mock.lastCall?.[3]?.onProgress?.({ iter: 5, mf: 0.24, omf: 0.1 }));
+        expect(readout.textContent).toContain('0.240000');
+        await act(async () => finish({
+            completed: true, stopReason: 'stalled', iter: 6, mf: 0.2, omf: 0.08, mfInitial: 0.5, omfInitial: 0.125,
+            frontLayers: [], backLayers: [], seed: null,
+        }));
+        expect(method.disabled).toBe(false);
+        expect(analysisEvaluate).toHaveBeenCalledTimes(2);
+        expect(readout.textContent).toContain('0.200000');
+        expect(readout.textContent).toContain('0.080000');
+        expect(readout.querySelector('.refinement-metric-best dd')!.textContent).toBe('0.200000');
+        expect(readout.querySelector('.refinement-metric-initial dd')!.textContent).toBe('0.500000');
+        expect(readout.querySelector('.refinement-metric-iter dd')!.textContent).toBe('6');
     } finally {
         run.mockRestore();
         view.unmount();

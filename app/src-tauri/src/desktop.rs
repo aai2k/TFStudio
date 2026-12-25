@@ -60,6 +60,13 @@ pub fn run() {
     // SAFETY: nothing but this thread exists yet; the other threads of the app (the instance
     // listener, the seeding of the materials, the runs) are started after this line.
     unsafe { std::env::set_var(host::portable::WEBVIEW_VARIABLE, &places.webview_dir) };
+    // GTK 3's GL frame clock runs at 60 Hz on Wayland. Choose the backing
+    // store before WebKit starts, while the process is still single-threaded.
+    #[cfg(target_os = "linux")]
+    if float_windows::refresh::use_shared_buffers() {
+        // SAFETY: same startup point as the WebView2 setting above.
+        unsafe { std::env::set_var(float_windows::refresh::SHARED_BUFFERS, "1") };
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())

@@ -199,6 +199,19 @@ function bindZoomHandlers(chart: EChartsType) {
     });
 }
 
+// WebKitGTK delivers pointer moves at the frame boundary. Waiting for the
+// next animation frame puts the lines a full frame behind the mouse.
+function bindCrosshair(chart: EChartsType) {
+    const host = window as Window & { electronAPI?: { platform?: string } };
+    if (host.electronAPI?.platform !== 'linux') return;
+    chart.on('updateAxisPointer', () => {
+        // Only flush the separate pointer layer. Curves with point highlights
+        // still need ECharts to batch the highlight and the pointer together.
+        const pointer = appliedOptions.get(chart)?.axisPointer;
+        if (pointer && !Array.isArray(pointer) && pointer.triggerEmphasis === false) chart.getZr().flush();
+    });
+}
+
 /**
  * Disarm the rectangle-zoom tool before an option replaces the one in place.
  *
@@ -270,6 +283,7 @@ export function drawChart(element: HTMLElement | null | undefined, chartRef: Cha
         });
         chartRef.current = chart;
         bindZoomHandlers(chart);
+        bindCrosshair(chart);
         trackReleaseInOwnDocument(chart, element);
     }
     const previous = appliedOptions.get(chart);

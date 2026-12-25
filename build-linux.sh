@@ -39,7 +39,7 @@ apt_install() {
 }
 build_tools() {
     local tool
-    for tool in git curl cc c++ make pkg-config dpkg-deb file flatpak flatpak-builder xz rsync flock; do
+    for tool in git curl cc c++ make pkg-config dpkg-deb file zsyncmake flatpak flatpak-builder xz rsync flock; do
         command -v "$tool" >/dev/null || return 1
     done
     [[ -f /usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstapp.so &&
@@ -49,7 +49,7 @@ build_tools() {
         printf '#include <xdo.h>\n' | cc -E - >/dev/null 2>&1
 }
 install_build_tools() {
-    apt_install git curl build-essential pkg-config dpkg-dev file xz-utils rsync util-linux libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base libcanberra-gtk3-module flatpak flatpak-builder
+    apt_install git curl zsync build-essential pkg-config dpkg-dev file xz-utils rsync util-linux libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base libcanberra-gtk3-module flatpak flatpak-builder
 }
 node_ready() { command -v node >/dev/null && command -v npm >/dev/null && node "$root/tools/check-build-node.cjs"; }
 install_node() {

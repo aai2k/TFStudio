@@ -153,6 +153,8 @@ sudo apt install ./TFStudio_*_amd64.deb
 <details>
 <summary>运行 AppImage</summary>
 
+从 [GitHub Releases](https://github.com/aai2k/TFStudio/releases/latest) 下载 `.AppImage` 文件，在下载目录中运行以下命令。
+
 ```bash
 chmod +x TFStudio_*_amd64.AppImage
 ./TFStudio_*_amd64.AppImage
@@ -162,6 +164,8 @@ chmod +x TFStudio_*_amd64.AppImage
 
 <details>
 <summary>安装 Flatpak 软件包</summary>
+
+打开 [Flatpak 安装文件](https://aai2k.github.io/tfstudio-flatpak/tfstudio.flatpakref)，即可通过软件管理器接收更新。也可以从 GitHub Releases 下载 `.flatpak` 文件并安装。
 
 ```bash
 flatpak install --user ./TFStudio-*-x86_64.flatpak

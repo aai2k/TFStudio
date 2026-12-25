@@ -58,6 +58,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24.18.0'
+          package-manager-cache: false
       - name: Generate seed from the pinned database
         run: |
           node tools/prepare-material-seed.mjs "$RUNNER_TEMP/tfstudio-seed"
@@ -97,11 +98,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24.18.0'
+          package-manager-cache: false
       - name: Install Linux build and display packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base libcanberra-gtk3-module xvfb xauth xdotool
+          sudo apt-get install -y zsync libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev gstreamer1.0-plugins-base libcanberra-gtk3-module xvfb xauth xdotool
       - name: Install Rust
         shell: bash
         run: |
@@ -114,6 +116,10 @@ jobs:
         run: |
           version=$(node tools/check-release-version.mjs)
           echo "TFSTUDIO_VERSION=$version" >> "$GITHUB_ENV"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            echo "LINUXDEPLOY_OUTPUT_VERSION=$version" >> "$GITHUB_ENV"
+            echo "LDAI_UPDATE_INFORMATION=$(bash tools/stage-appimage.sh --update-info)" >> "$GITHUB_ENV"
+          fi
       - name: Build unsigned package
         working-directory: app
         env:
@@ -147,7 +153,7 @@ jobs:
             test "${#debs[@]}" -eq 1 && test -f "${debs[0]}"
             test "${#images[@]}" -eq 1 && test -f "${images[0]}"
             cp "${debs[0]}" "rehearsal/TFStudio_${TFSTUDIO_VERSION}_amd64.deb"
-            cp "${images[0]}" "rehearsal/TFStudio_${TFSTUDIO_VERSION}_amd64.AppImage"
+            bash tools/stage-appimage.sh "${images[0]}" "rehearsal/TFStudio_${TFSTUDIO_VERSION}_amd64.AppImage"
           fi
           cd rehearsal
           sha256sum ./* > SHA256SUMS.txt
@@ -223,6 +229,7 @@ jobs:
 
   flatpak:
     name: Flatpak x64
+    environment: ${{ inputs.version != '' && github.ref == 'refs/heads/main' && 'flatpak-signing' || 'flatpak-rehearsal' }}
     needs: [seed, package]
     if: ${{ !cancelled() && needs.seed.result == 'success' && needs.package.result != 'skipped' }}
     runs-on: ubuntu-24.04
@@ -241,21 +248,39 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24.18.0'
+          package-manager-cache: false
       - name: Install Flatpak and display packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder xvfb xauth xdotool
-      - name: Build, install, and test the Flatpak
+          sudo apt-get install -y flatpak flatpak-builder ostree gnupg xvfb xauth xdotool
+      - name: Build the release bundle
         env:
-          RUST_BACKTRACE: '1'
-          TMPDIR: ${{ runner.temp }}
+          DRAFT_VERSION: ${{ inputs.version }}
+          FLATPAK_SIGNING_SUBKEY: ${{ secrets.FLATPAK_SIGNING_SUBKEY }}
+          SIGNING_KEY: ${{ vars.TFSTUDIO_FLATPAK_SIGNING_KEY }}
+          REPO_URL: ${{ vars.TFSTUDIO_FLATPAK_REPO_URL }}
         run: |
           version=$(node tools/check-release-version.mjs)
           packages=(linux-bundles/*.deb)
           test "${#packages[@]}" -eq 1 && test -f "${packages[0]}"
           mkdir rehearsal
           bundle="rehearsal/TFStudio-$version-x86_64.flatpak"
-          bash tools/build-flatpak.sh "${packages[0]}" "$bundle"
+          if [[ -n "$DRAFT_VERSION" && "$GITHUB_REPOSITORY" == aai2k/TFStudio ]]; then
+            export TFSTUDIO_FLATPAK_REPO="$RUNNER_TEMP/flatpak-repo"
+            export TFSTUDIO_FLATPAK_REPO_URL="$REPO_URL" TFSTUDIO_FLATPAK_SIGNING_KEY="$SIGNING_KEY"
+            key=$FLATPAK_SIGNING_SUBKEY
+            unset FLATPAK_SIGNING_SUBKEY
+            bash tools/with-flatpak-key.sh bash tools/build-flatpak.sh "${packages[0]}" "$bundle" <<< "$key"
+          else
+            bash tools/build-flatpak.sh "${packages[0]}" "$bundle"
+          fi
+      - name: Install and test the Flatpak
+        env:
+          RUST_BACKTRACE: '1'
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          version=$(node tools/check-release-version.mjs)
+          bundle="rehearsal/TFStudio-$version-x86_64.flatpak"
           flatpak install --user --noninteractive -y "$bundle"
           cat > "$RUNNER_TEMP/tfstudio-flatpak" <<'EOF'
           #!/bin/sh

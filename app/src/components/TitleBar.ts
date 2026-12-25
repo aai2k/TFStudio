@@ -71,7 +71,7 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, onMenuActi
     'data-tauri-drag-region': 'deep',
     style: {
       position: 'relative',
-      display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(138px, 1fr)', alignItems: 'center',
+      display: 'grid', gridTemplateColumns: 'minmax(138px, 1fr) auto minmax(138px, 1fr)', alignItems: 'center',
       height: '32px',
       backgroundColor: c.bg,
       borderBottom: `1px solid ${c.border}`,
@@ -108,21 +108,24 @@ export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, onMenuActi
 
     React.createElement('div', {
       style: {
-        maxWidth: 'min(50vw, max(0px, calc(100vw - 276px)))', minWidth: 0, overflow: 'hidden',
+        maxWidth: 'min(50vw, max(0px, calc(100vw - 276px)))', minWidth: 0, overflowX: 'clip',
         pointerEvents: 'none',
         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0,
         fontFamily: 'system-ui, -apple-system, sans-serif',
-        lineHeight: 1.2
+        lineHeight: '13px'
       }
     },
       React.createElement('div', {
         style: { fontSize: '11px', fontWeight: '400', color: c.textDim, letterSpacing: '0.08em', textTransform: 'uppercase' }
       }, 'TFStudio'),
       activeDesign && React.createElement('div', {
-        style: { fontSize: '12px', fontWeight: '600', color: c.text, display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 3 }
+        style: { fontSize: '12px', lineHeight: '17px', fontWeight: '600', color: c.text, display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 4 }
       },
-        React.createElement('span', { title: activeDesign.name, style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, activeDesign.name),
-        isDirty && React.createElement('span', { style: { color: c.accent, fontSize: 14, lineHeight: 1 } }, '●')
+        React.createElement('span', { title: activeDesign.name, style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 } }, activeDesign.name),
+        isDirty && React.createElement('span', {
+          role: 'img', 'aria-label': t.explorer.unsavedChanges,
+          style: { width: 6, height: 6, flexShrink: 0, borderRadius: '50%', backgroundColor: c.accent }
+        })
       )
     ),
 

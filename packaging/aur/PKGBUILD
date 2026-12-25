@@ -1,0 +1,24 @@
+# Maintainer: TFStudio (https://github.com/aai2k/TFStudio)
+pkgname=tfstudio-bin
+pkgver=2.4.0
+pkgrel=1
+pkgdesc='Optical thin-film coating design and analysis'
+arch=('x86_64')
+url='https://github.com/aai2k/TFStudio'
+license=('MIT')
+depends=('cairo' 'dbus' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme'
+         'libgcc' 'libsoup3' 'webkit2gtk-4.1' 'xdg-utils')
+optdepends=('python: run Python scripts in the Script Console')
+provides=("tfstudio=$pkgver")
+conflicts=('tfstudio')
+options=('!strip' '!debug')
+source=("$url/releases/download/$pkgver/TFStudio_${pkgver}_amd64.deb"
+        "$pkgname-$pkgver-LICENSE::https://raw.githubusercontent.com/aai2k/TFStudio/$pkgver/LICENSE")
+sha256sums=('244dd6660dc44c6a72f7e8f6163d678aaf8a830b66a6904bd1c0fe575f7c532c'
+            'cd7d3e95f242777f489f4df0f2d6595ee95323eb30d8866f7583d9bf60b9b651')
+
+package() {
+    bsdtar -xf data.tar.* -C "$pkgdir" usr/bin/tfstudio usr/share/applications/tfstudio.desktop \
+        usr/share/icons/hicolor usr/share/mime/packages/tfstudio.xml
+    install -Dm644 "$pkgname-$pkgver-LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

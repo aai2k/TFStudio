@@ -54,12 +54,16 @@ sudo apt install ./TFStudio_*_amd64.deb
 
 **AppImage**
 
+Download the `.AppImage` from [GitHub Releases](https://github.com/aai2k/TFStudio/releases/latest) and run it from the download folder.
+
 ```bash
 chmod +x TFStudio_*_amd64.AppImage
 ./TFStudio_*_amd64.AppImage
 ```
 
 **Flatpak**
+
+Open the [Flatpak installer](https://aai2k.github.io/tfstudio-flatpak/tfstudio.flatpakref) for updates through your software manager, or install the `.flatpak` from GitHub Releases.
 
 ```bash
 flatpak install --user ./TFStudio-*-x86_64.flatpak

@@ -21,10 +21,14 @@ function chevron(open: boolean, c: Palette) {
 
 // A value read with some rows at their default steps is marked until the value
 // at the rows' own Steps comes (provisionalMark.js).
-function meritValue(label: string, value: number, mark: ReturnType<typeof provisionalMark>, c: Palette) {
+function meritValue(label: string, value: number | null, mark: ReturnType<typeof provisionalMark>, c: Palette) {
     return h('span', { title: mark.title, style: { whiteSpace: 'nowrap', opacity: mark.opacity } },
         label + ' ',
-        h('span', { style: { color: c.text, fontWeight: 600, fontVariantNumeric: 'tabular-nums' } }, mark.prefix + value.toFixed(6)));
+        // Reserve room for six decimals and the provisional mark after the label.
+        h('span', { style: {
+            color: c.text, fontWeight: 600, fontVariantNumeric: 'tabular-nums',
+            display: 'inline-block', minWidth: '10ch', textAlign: 'left',
+        } }, value == null ? '–' : mark.prefix + value.toFixed(6)));
 }
 
 /**
@@ -34,9 +38,10 @@ function meritValue(label: string, value: number, mark: ReturnType<typeof provis
  */
 export function WizardHeader({ open, onToggle, summary, design, mf, omf, mfProvisional, c, t, te }: BadgeProps & { open: boolean; onToggle: () => void; summary: string; mf: number | null; omf: number | null; mfProvisional: boolean; te: (typeof en)['meritFunctionEditor'] }) {
     const tw = te.wizard;
+    const optical = mf == null ? null : omf;
     return h('div', {
         style: {
-            display: 'flex', alignItems: 'center', gap: 10, height: 26, padding: '0 10px',
+            display: 'flex', alignItems: 'center', gap: 6, height: 26, padding: '0 8px',
             background: c.panel, borderBottom: `1px solid ${c.border}`, flexShrink: 0,
             boxSizing: 'border-box', fontSize: 11, color: c.textDim, overflow: 'hidden',
         },
@@ -49,20 +54,15 @@ export function WizardHeader({ open, onToggle, summary, design, mf, omf, mfProvi
                 display: 'flex', alignItems: 'center', gap: 8, padding: 0,
                 border: 'none', background: 'transparent', cursor: 'pointer',
                 color: c.text, fontFamily: 'inherit', fontSize: 11, fontWeight: 600,
-                whiteSpace: 'nowrap',
+                whiteSpace: 'nowrap', minWidth: 14,
             },
-        }, chevron(open, c), tw.title),
-        // The summary is the one thing on the bar that can be cut short. It
-        // gives up its room as the pane narrows, so the badges and the merit
-        // values keep theirs instead of breaking onto a second line the bar is
-        // too short to show.
-        !open && summary && h('span', {
-            style: { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-        }, summary),
-        h('span', { style: { flex: 1 } }),
+        }, chevron(open, c), h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis' } }, tw.title)),
+        h('span', {
+            style: { flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+        }, !open && summary),
         h(Optimize, { design, c, t }),
         h(EvalMode, { design, c, t }),
-        mf != null && meritValue(te.mfLabel, mf, provisionalMark(mfProvisional, te.provisionalTip), c),
-        mf != null && omf != null && meritValue(te.omfLabel, omf, provisionalMark(mfProvisional, te.provisionalTip, te.omfTip), c),
+        meritValue(te.mfLabel, mf, provisionalMark(mf != null && mfProvisional, te.provisionalTip), c),
+        meritValue(te.omfLabel, optical, provisionalMark(optical != null && mfProvisional, te.provisionalTip, te.omfTip), c),
     );
 }

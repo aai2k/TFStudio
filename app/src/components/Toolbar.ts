@@ -1,6 +1,6 @@
 import { useRibbonFit, ribbonDefaults, type RibbonLayout } from './ribbonLayout.js';
 import './ribbonLayout.css';
-import APP_ICON from '../constants/icon.js';
+import APP_ICON from '../../src-tauri/icons/32x32.png';
 import { toolIcon } from './ribbonIcons.js';
 import { useUpdate } from './ui/UpdateContext.js';
 import { listenForDismiss } from './ui/ownerWindow.js';

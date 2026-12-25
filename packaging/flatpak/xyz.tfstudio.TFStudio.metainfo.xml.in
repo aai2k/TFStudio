@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>xyz.tfstudio.TFStudio</id>
+  <name>TFStudio</name>
+  <summary>Design and analyze optical thin-film coatings</summary>
+  <summary xml:lang="it">Progetta e analizza rivestimenti ottici a film sottile</summary>
+  <summary xml:lang="ru">Проектирование и анализ тонкоплёночных оптических покрытий</summary>
+  <summary xml:lang="zh-CN">设计和分析光学薄膜</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="xyz.tfstudio">
+    <name>Andrey Achapovsky</name>
+  </developer>
+  <description>
+    <p>Design mirrors, antireflection coatings and optical filters. Compare spectra at different angles, refine layer thicknesses and estimate manufacturing yield.</p>
+    <p xml:lang="it">Progetta specchi, rivestimenti antiriflesso e filtri ottici. Confronta gli spettri a diverse angolazioni, ottimizza gli spessori degli strati e stima la resa di produzione.</p>
+    <p xml:lang="ru">Проектируйте зеркала, просветляющие покрытия и оптические фильтры. Сравнивайте спектры под разными углами, уточняйте толщины слоёв и оценивайте выход годных изделий.</p>
+    <p xml:lang="zh-CN">设计反射镜、增透膜和光学滤光片。比较不同入射角下的光谱，优化各层厚度并估算生产良率。</p>
+  </description>
+  <launchable type="desktop-id">xyz.tfstudio.TFStudio.desktop</launchable>
+  <url type="homepage">https://tfstudio.xyz/</url>
+  <url type="bugtracker">https://github.com/aai2k/TFStudio/issues</url>
+  <url type="help">https://docs.tfstudio.xyz/</url>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

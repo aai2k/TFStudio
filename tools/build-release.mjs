@@ -37,6 +37,10 @@ stage('Installing app and offline manual dependencies');
 for (const dir of ['app', 'docs-site']) npmRun(['ci', '--no-audit', '--no-fund'], join(root, dir));
 
 stage('Building the offline manual, desktop app and packages');
+if (!windows) {
+    env.LINUXDEPLOY_OUTPUT_VERSION = version;
+    env.LDAI_UPDATE_INFORMATION = run('bash', ['tools/stage-appimage.sh', '--update-info'], root, true).trim();
+}
 const targetArgs = windows && !env.CARGO_BUILD_TARGET ? [] : ['--target', triple];
 const release = join(targetDir, ...(targetArgs.length ? [triple] : []), 'release');
 npmRun(['run', 'tauri', 'build', '--', '--ci', '--no-sign', ...(env.TFSTUDIO_BUILD_VERBOSE ? ['--verbose'] : []), ...targetArgs, '--bundles', windows ? 'nsis' : 'deb,appimage',
@@ -47,6 +51,10 @@ const packages = windows ? [
 ] : [[join(release, 'bundle/deb', names.linux[0].replace('TFStudio', 'tfstudio')), names.linux[0]],
     [join(release, 'bundle/appimage', names.linux[1].replace('TFStudio', 'tfstudio')), names.linux[1]]];
 if (!windows) {
+    const image = join(release, 'bundle', names.linux[1]);
+    run('bash', ['tools/stage-appimage.sh', packages[1][0], image]);
+    packages[1][0] = image;
+    packages.push([image + '.zsync', names.linux[2]]);
     stage('Building the Flatpak from the Debian package');
     const bundle = join(release, 'bundle', names.flatpak[0]);
     run('bash', ['tools/build-flatpak.sh', packages[0][0], bundle]);

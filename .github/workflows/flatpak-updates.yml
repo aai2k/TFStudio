@@ -1,0 +1,76 @@
+name: Publish Flatpak updates
+run-name: Flatpak updates for ${{ inputs.version || github.event.release.tag_name }}
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Retry publication of the latest stable release (x.y.z)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    # Only the main branch can access the deployment environment.
+    if: github.repository == 'aai2k/TFStudio' && github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Start publication from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh workflow run flatpak-updates.yml -R "$GITHUB_REPOSITORY" --ref main -f version="$VERSION"
+
+  publish:
+    if: github.repository == 'aai2k/TFStudio' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: flatpak-publish
+    concurrency: tfstudio-flatpak-pages
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      VERSION: ${{ inputs.version }}
+      TFSTUDIO_FLATPAK_REPO: ${{ github.workspace }}/staged-repo
+      TFSTUDIO_FLATPAK_REPO_URL: ${{ vars.TFSTUDIO_FLATPAK_REPO_URL }}
+      TFSTUDIO_FLATPAK_SIGNING_KEY: ${{ vars.TFSTUDIO_FLATPAK_SIGNING_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/fetch-release.sh "$VERSION" flatpak
+      - name: Install Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak ostree gnupg
+      - name: Verify the signed app commit and sign the repository summary
+        env:
+          FLATPAK_SIGNING_SUBKEY: ${{ secrets.FLATPAK_SIGNING_SUBKEY }}
+        run: |
+          key=$FLATPAK_SIGNING_SUBKEY
+          unset FLATPAK_SIGNING_SUBKEY
+          bash tools/with-flatpak-key.sh bash tools/import-flatpak.sh "TFStudio-$VERSION-x86_64.flatpak" <<< "$key"
+      - name: Update the package repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FLATPAK_DEPLOY_KEY: ${{ secrets.FLATPAK_DEPLOY_KEY }}
+        run: |
+          key=$FLATPAK_DEPLOY_KEY
+          unset FLATPAK_DEPLOY_KEY
+          [[ $(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name) == "$VERSION" ]]
+          unset GH_TOKEN
+          bash packaging/flatpak/publish.sh "$TFSTUDIO_FLATPAK_REPO" "$VERSION" <<< "$key"

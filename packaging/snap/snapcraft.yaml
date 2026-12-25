@@ -1,0 +1,35 @@
+name: tfstudio
+title: TFStudio
+base: core24
+platforms:
+  amd64:
+grade: stable
+confinement: strict
+license: MIT
+website: https://tfstudio.xyz
+source-code: https://github.com/aai2k/TFStudio
+issues: https://github.com/aai2k/TFStudio/issues
+contact: https://github.com/aai2k/TFStudio/issues
+summary: Design and analyze optical thin-film coatings
+description: |
+  Build multilayer coatings, plot their spectra, and refine designs against
+  optical targets. Explore the offline material database, automate calculations
+  through the standard input API, or run the built-in MCP server.
+adopt-info: tfstudio
+
+apps:
+  tfstudio:
+    command: usr/bin/tfstudio
+    extensions: [gnome]
+    desktop: usr/share/applications/tfstudio.desktop
+    plugs: [home, network]
+
+parts:
+  tfstudio:
+    plugin: nil
+    source: package
+    override-build: |
+      craftctl set version="$(dpkg-deb --field tfstudio.deb Version)"
+      dpkg-deb --extract tfstudio.deb "$CRAFT_PART_INSTALL"
+      sed -i 's|^Icon=.*|Icon=${SNAP}/meta/gui/icon.png|' \
+        "$CRAFT_PART_INSTALL/usr/share/applications/tfstudio.desktop"

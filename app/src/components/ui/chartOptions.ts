@@ -874,8 +874,13 @@ export function cartesianOption({
     const grids = Array.isArray(grid)
         ? grid.map(item => drawableGrid(item, palette.background))
         : drawableGrid(grid, palette.background);
+    // Keep the crosshair on its own canvas. Highlighting even an invisible
+    // symbol makes ECharts repaint all the curves on every pointer move.
+    const plainLines = tooltip.trigger === 'axis' && series.length > 0
+        && series.every(curve => curve.type === 'line' && curve.symbol === 'none');
     return {
         backgroundColor: palette.paper,
+        ...(plainLines && { axisPointer: { zlevel: 1, triggerEmphasis: false } }),
         textStyle: { color: palette.text, fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: 11 },
         grid: grids,
         // Scientific X axes represent the computed domain. ECharts otherwise
