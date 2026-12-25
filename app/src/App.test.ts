@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { WINDOW_REGISTRY } from "./components/docking/windowRegistry.js";
+import { setCurrentLocale } from "./constants/locales/index.js";
 
 const design = {
   id: "d-1",
@@ -60,6 +61,7 @@ describe("the copied shell with a mocked backend", () => {
   });
   afterEach(() => {
     cleanup();
+    setCurrentLocale("en");
     vi.unstubAllGlobals();
     localStorage.clear();
   });
@@ -132,6 +134,15 @@ describe("the copied shell with a mocked backend", () => {
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Ribbon Style" }).value).toBe(style);
     expect(document.querySelector(".tf-ribbon")?.getAttribute("data-layout")).toBe(layout);
     expect(document.querySelector(".tf-ribbon-command")?.getAttribute("data-icon-style")).toBe(style);
+  });
+
+  it("shows the ribbon layout and both choices in Chinese on Welcome", async () => {
+    localStorage.removeItem("tfstudio-welcome-seen");
+    const bridge = installBridge();
+    bridge.loadSettings.mockResolvedValue({ success: true, settings: { locale: "zh" } });
+    await act(async () => { render((await import("react")).createElement(App)); });
+    const layout = await screen.findByRole<HTMLSelectElement>("combobox", { name: "功能区布局" });
+    expect(Array.from(layout.options, option => option.label)).toEqual(["经典", "分组"]);
   });
 
   it.each(["adaptive", "stacked"])("opens a saved %s layout with the related commands grouped", async previous => {
