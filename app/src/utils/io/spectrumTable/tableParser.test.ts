@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseSpectrumTable } from './tableParser.ts';
-import { readSpectrumText } from '../../../components/windows/dataExchange/spectrumExchange/importedCurves.js';
+import { readSpectrumText, tableCurves } from '../../../components/windows/dataExchange/spectrumExchange/importedCurves.js';
 import { ellipsometryColumnCurves } from '../../../components/windows/dataExchange/measuredEllipsometry/importedCurves.js';
 import { looksLikeCosDelta } from '../../../components/windows/dataExchange/measuredEllipsometry/model.js';
 
@@ -25,6 +25,13 @@ describe('instrument table import', () => {
         expect(curves[0]?.y).toEqual([45, 45]);
         expect(looksLikeCosDelta(curves[1])).toBe(true);
         expect(looksLikeCosDelta(ellipsometryColumnCurves(degree, conditions)[1])).toBe(false);
+    });
+
+    it('reads small percentages from the data cells only in their own column', () => {
+        const table = parseSpectrumTable('Wavelength (nm),T,R\n500,0.01%,0.8\n510,0.02 %,0.7');
+        const curves = tableCurves(table, { fileName: 'low.csv', xUnit: 'nm', aoi: 0, pol: 'avg' });
+        expect(curves[0]).toMatchObject({ yWasPercent: true, y: [0.0001, 0.0002] });
+        expect(curves[1]).toMatchObject({ yWasPercent: false, y: [0.8, 0.7] });
     });
 
     it('leaves declared counts raw and imports the calibrated reflectance only', () => {

@@ -64,11 +64,16 @@ pub(super) fn parse(text: &str) -> Option<Table> {
     }
     let (rows, skipped) = collect_rows(&lines[start..], layout, allow_tag);
     let count = modal_count(&rows)?;
-    let header = headers::detect(&header_lines, layout, count, allow_tag);
+    let mut header = headers::detect(&header_lines, layout, count, allow_tag);
+    header.units.resize(count, String::new());
     let mut values = vec![Vec::new(); count];
     for row in rows.iter().filter(|row| row.len() >= count) {
-        for (column, field) in values.iter_mut().zip(row) {
-            column.push(*field);
+        for (index, &(value, percent)) in row.iter().take(count).enumerate() {
+            values[index].push(value);
+            // Keep the raw number for scale overrides. Only fill a missing column unit.
+            if percent && value.is_finite() && header.units[index].is_empty() {
+                header.units[index].push('%');
+            }
         }
     }
     let header_text = header_lines.join("\n");
@@ -91,15 +96,18 @@ pub(super) fn parse(text: &str) -> Option<Table> {
     })
 }
 
-fn data_row(line: &str, layout: Layout, allow_tag: bool) -> Option<Vec<f64>> {
+// Preserve the suffix until we know which rows and columns are kept.
+type Row = Vec<(f64, bool)>;
+
+fn data_row(line: &str, layout: Layout, allow_tag: bool) -> Option<Row> {
     let mut values: Vec<_> = fields(line, layout.delimiter)
         .into_iter()
-        .map(|f| number(f, layout.decimal))
+        .map(|f| (number(f, layout.decimal), f.ends_with('%')))
         .collect();
     match values.as_slice() {
-        [a, b, ..] if a.is_finite() && b.is_finite() => Some(values),
-        [a, _, _, ..]
-            if allow_tag && !a.is_finite() && values[1..].iter().all(|v| v.is_finite()) =>
+        [(a, _), (b, _), ..] if a.is_finite() && b.is_finite() => Some(values),
+        [(a, _), _, _, ..]
+            if allow_tag && !a.is_finite() && values[1..].iter().all(|(v, _)| v.is_finite()) =>
         {
             values.remove(0);
             Some(values)
@@ -126,7 +134,7 @@ fn locate_data(lines: &[&str], layout: Layout) -> Option<(usize, bool)> {
     None
 }
 
-fn collect_rows(lines: &[&str], layout: Layout, allow_tag: bool) -> (Vec<Vec<f64>>, usize) {
+fn collect_rows(lines: &[&str], layout: Layout, allow_tag: bool) -> (Vec<Row>, usize) {
     let mut rows = Vec::new();
     let (mut skipped, mut pending) = (0, 0);
     for line in lines {
@@ -141,7 +149,7 @@ fn collect_rows(lines: &[&str], layout: Layout, allow_tag: bool) -> (Vec<Vec<f64
     (rows, skipped)
 }
 
-fn modal_count(rows: &[Vec<f64>]) -> Option<usize> {
+fn modal_count(rows: &[Row]) -> Option<usize> {
     let mut counts = BTreeMap::new();
     for row in rows {
         *counts.entry(row.len()).or_insert(0) += 1;
