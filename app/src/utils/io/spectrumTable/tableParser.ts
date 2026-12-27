@@ -216,7 +216,13 @@ export function parseSpectrumTable(text: string, opts: { delimiter?: string; dec
     const allValues: number[][] = Array.from({ length: nCols }, () => []);
     for (const r of dataRows) {
         if (r.length < nCols) continue;        // skip ragged short rows
-        for (let c = 0; c < nCols; c++) allValues[c]!.push(parseNumber(r[c]!, decimal));
+        for (let c = 0; c < nCols; c++) {
+            const field = r[c]!;
+            const value = parseNumber(field, decimal);
+            allValues[c]!.push(value);
+            // Keep the raw number for scale overrides. Only fill a missing column unit.
+            if (field.endsWith('%') && Number.isFinite(value)) columnUnits[c] ||= '%';
+        }
     }
     const primaryX = primaryXIndex(columnNames, allValues);
     const x = allValues[primaryX]!;

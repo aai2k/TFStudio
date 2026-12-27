@@ -555,6 +555,17 @@ mod tests {
     }
 
     #[test]
+    fn percent_suffix_applies_only_to_its_column_even_for_small_values() {
+        let text = "Wavelength (nm),T,R\n500,0.01%,0.8\n510,0.02 %,0.7";
+        let parsed = parse_table(text).expect("spectrum table");
+        let empty = Map::new();
+        let opts = SpectrumOptions::read(SPECTRUM, &empty).expect("empty options");
+        let curves = spectrum_columns(&parsed, "low.csv", &opts, parsed.unit);
+        assert_eq!(curves[0]["values"], json!([0.0001, 0.0002]));
+        assert_eq!(curves[1]["values"], json!([0.8, 0.7]));
+    }
+
+    #[test]
     fn roi_and_aoi_columns_group_ellipsometry_rows() {
         let text = "# Measurement side = back\nROIidx\tWavelength (nm)\tAOI\tPsi\tDelta\n1\t500\t60\t10\t360\n2\t500\t70\t20\t340\n1\t600\t60\t11\t350\n2\t600\t70\t21\t330\n";
         let parsed = parse_table(text).expect("ROI table");

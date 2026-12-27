@@ -46,6 +46,8 @@ layouts are read as intended:
   run one way, a column named Wavelength or Lambda is the axis wherever it sits.
 - **Quoted names.** `"Wavelength nm.","R%"` imports as reflectance.
 - **Either spelling of a percentage.** `%T` and `T%` both mean transmittance.
+  A `%` after a numeric reading also sets the scale for that column only.
+  For example, TFStudio reads `0.01%` as a fraction of `0.0001`.
 
 ### Rows
 
