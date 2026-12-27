@@ -182,14 +182,17 @@ La [demo online](https://tfstudio.xyz/demo/) offre design di esempio modificabil
 
 ## Compilazione dai sorgenti
 
-Servono Git, Rust 1.100.0 tramite rustup e Node.js 24.18.0 con npm.
+Installa Git, Rust tramite [rustup](https://rustup.rs/) e [Node.js](https://nodejs.org/en/download) con npm. Per i test usiamo Rust 1.100.0 e Node.js 24.18.0. L’applicazione installata e la sua console JavaScript funzionano senza Node.js.
 
-- **Windows x64:** installa Visual Studio C++ Build Tools, un SDK di Windows e WebView2.
-- **Linux x64:** installa le librerie Ubuntu elencate nella [guida per contribuire](./CONTRIBUTING.md#setup).
+- **Windows x64.** Installa Visual Studio C++ Build Tools, un SDK di Windows e WebView2.
+- **Linux x64.** Installa WebKitGTK 4.1 e gli strumenti di compilazione per [Ubuntu, Arch Linux o CachyOS](./CONTRIBUTING.md#linux-x64). Per le altre distribuzioni, consulta i [prerequisiti di Tauri per Linux](https://v2.tauri.app/start/prerequisites/#linux).
+- **macOS.** Installa gli [strumenti da riga di comando di Xcode](https://v2.tauri.app/start/prerequisites/#macos).
 
-Dalla cartella dei sorgenti Rust:
+Clona il repository e avvia TFStudio in modalità di sviluppo.
 
 ```bash
+git clone https://github.com/aai2k/TFStudio.git
+cd TFStudio
 npm --prefix app ci
 npm --prefix app run tauri dev
 ```
@@ -198,13 +201,14 @@ npm --prefix app run tauri dev
 <summary>Creare un eseguibile release</summary>
 
 ```bash
+npm --prefix app ci
 npm --prefix docs-site ci
 npm --prefix app run tauri build -- --no-bundle -- --locked
 ```
 
-</details>
+In `target/release/` trovi `TFStudio.exe` su Windows, `tfstudio` su Linux o `TFStudio` su macOS. Per creare i programmi di installazione e i pacchetti, consulta la [guida per contribuire](./CONTRIBUTING.md#building-packages).
 
-L'eseguibile si trova in `target/release/TFStudio.exe` su Windows e in `target/release/tfstudio` su Linux. La [guida per contribuire](./CONTRIBUTING.md#building-packages) descrive i pacchetti e i cataloghi offline.
+</details>
 
 La documentazione è su [docs.tfstudio.xyz](https://docs.tfstudio.xyz). I sorgenti sono in [`docs-site/`](./docs-site).
 

@@ -184,14 +184,17 @@ macOS 支持仍处于实验阶段。使用 WebView 执行脚本和渲染外观�
 
 ## 从源码构建
 
-需要 Git、通过 rustup 安装的 Rust 1.100.0，以及带 npm 的 Node.js 24.18.0。
+请安装 Git、[Node.js](https://nodejs.org/en/download) 和 npm，并通过 [rustup](https://rustup.rs/) 安装 Rust。我们使用 Rust 1.100.0 和 Node.js 24.18.0 进行测试。安装完成后，运行 TFStudio 和使用 JavaScript 脚本控制台均无需 Node.js。
 
-- **Windows x64：** 安装 Visual Studio C++ Build Tools、Windows SDK 和 WebView2。
-- **Linux x64：** 安装[贡献指南](./CONTRIBUTING.md#setup)中列出的 Ubuntu 开发库。
+- **Windows x64** 安装 Visual Studio C++ Build Tools、Windows SDK 和 WebView2。
+- **Linux x64** 按照 [Ubuntu、Arch Linux 或 CachyOS 的说明](./CONTRIBUTING.md#linux-x64)安装 WebKitGTK 4.1 和编译工具。其他发行版请参阅 [Tauri 的 Linux 环境要求](https://v2.tauri.app/start/prerequisites/#linux)。
+- **macOS** 安装 [Xcode 命令行工具](https://v2.tauri.app/start/prerequisites/#macos)。
 
-在 Rust 源码目录中运行：
+克隆仓库并以开发模式启动 TFStudio。
 
 ```bash
+git clone https://github.com/aai2k/TFStudio.git
+cd TFStudio
 npm --prefix app ci
 npm --prefix app run tauri dev
 ```
@@ -200,13 +203,14 @@ npm --prefix app run tauri dev
 <summary>构建发布版可执行文件</summary>
 
 ```bash
+npm --prefix app ci
 npm --prefix docs-site ci
 npm --prefix app run tauri build -- --no-bundle -- --locked
 ```
 
-</details>
+可执行文件位于 `target/release/` 目录下。Windows 版为 `TFStudio.exe`，Linux 版为 `tfstudio`，macOS 版为 `TFStudio`。制作安装程序和发行包的步骤见[贡献指南](./CONTRIBUTING.md#building-packages)。
 
-Windows 可执行文件位于 `target/release/TFStudio.exe`，Linux 可执行文件位于 `target/release/tfstudio`。安装包与离线材料库的构建步骤见[贡献指南](./CONTRIBUTING.md#building-packages)。
+</details>
 
 用户文档位于 [docs.tfstudio.xyz](https://docs.tfstudio.xyz)，源码位于 [`docs-site/`](./docs-site)。
 

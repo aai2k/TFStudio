@@ -31,17 +31,41 @@ By contributing, you agree to license your contributions under the project's [MI
 
 ## Setup
 
-Use Git, Rust 1.100.0 via rustup with Clippy, and Node.js 24.18.0 with npm.
+Building TFStudio requires Git, Rust via [rustup](https://rustup.rs/) and [Node.js](https://nodejs.org/en/download) with npm. [CI](./.github/workflows/ci.yml) tests with Rust 1.100.0 and Node.js 24.18.0.
 
-- **Windows x64:** Install Visual Studio C++ Build Tools, a Windows SDK, and Microsoft Edge WebView2.
-- **Ubuntu 24.04 x64:** Install the native development packages.
+Node.js runs the Vite development server and prepares the material catalogs on the first build. Release builds also use it to compile the frontend and offline manual. The installed app runs JavaScript in the system WebView without Node.js.
+
+- **Windows x64.** Install Visual Studio C++ Build Tools, a Windows SDK and Microsoft Edge WebView2.
+- **macOS.** Install the [Xcode Command Line Tools](https://v2.tauri.app/start/prerequisites/#macos).
+
+### Linux x64
+
+On **Ubuntu 24.04**, install rustup and Node.js with npm separately. Use apt for Git, the compiler and the WebKitGTK 4.1 and D-Bus headers.
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+sudo apt-get install git build-essential pkg-config libdbus-1-dev libwebkit2gtk-4.1-dev
 ```
 
-From a checkout of the Rust source:
+**Arch Linux and CachyOS** include the headers in the library packages. This command also installs rustup, Node.js 24 LTS and npm. Omit the last three packages if you already manage Rust and Node.js separately.
+
+```bash
+sudo pacman -S --needed base-devel git dbus webkit2gtk-4.1 rustup nodejs-lts-krypton npm
+```
+
+For other distributions, follow [Tauri's Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux).
+
+### Run from source
+
+Run these commands from the repository root to use the CI Rust version in this checkout and check that your Node.js version can build the app and manual.
+
+```bash
+rustup toolchain install 1.100.0 --profile minimal --component clippy
+rustup override set 1.100.0
+node tools/check-build-node.cjs
+```
+
+Start TFStudio in development mode. The first build uses Git to download the pinned refractiveindex.info database.
 
 ```bash
 npm --prefix app ci
@@ -52,7 +76,7 @@ The transfer-matrix kernel lives in [tmmcore](https://github.com/aai2k/tmmcore).
 
 ### Script Console and Appearance
 
-The desktop uses the system WebView. Node.js is a build and test dependency. JavaScript runs in a Web Worker with a private TFStudio API process. Python scripts use the selected Python interpreter. See the [Script Console manual](docs-site/src/content/docs/automation/script-console.md) for supported modules and file access.
+JavaScript runs in a Web Worker with a private TFStudio API process. Python scripts use the selected Python interpreter. See the [Script Console manual](docs-site/src/content/docs/automation/script-console.md) for supported modules and file access.
 
 Only the worker waits for synchronous replies. It uses shared memory when the WebView supports it. WebKit can also read replies through the app's local `tauri:` protocol. That fallback needs embedded assets. If the Vite development server cannot run scripts on your WebView, build a debug executable from the repository root.
 
@@ -112,7 +136,7 @@ To start a language the app does not have yet, pick it in the editor's draft lan
 
 ## Building packages
 
-From the repository root, run the script for your platform.
+For a standalone executable, follow [Build from source](./README.md#build-from-source). To create installers or bundles, run the script for your platform from the repository root. The Linux packaging script targets Ubuntu 24.04 and checks for extra tools such as `dpkg-deb`, `zsyncmake` and `flatpak-builder`.
 
 | Build | Command | Output |
 |---|---|---|

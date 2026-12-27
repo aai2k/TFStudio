@@ -90,16 +90,18 @@ Save open designs and back up your material catalogs before switching from 2.1.0
 
 ## Build from source
 
-Use Git, Rust 1.100.0 via rustup and Node.js 24.18.0 with npm.
+Install Git, Rust via [rustup](https://rustup.rs/) and [Node.js](https://nodejs.org/en/download) with npm. We test with Rust 1.100.0 and Node.js 24.18.0. The installed app and its JavaScript console run without Node.js.
 
 <details>
 <summary>Platform prerequisites</summary>
 
 - **Windows x64.** Visual Studio C++ Build Tools, a Windows SDK and Microsoft Edge WebView2.
-- **Linux x64.** Install the [Ubuntu development packages](./CONTRIBUTING.md#setup).
+- **Linux x64.** Install WebKitGTK 4.1 and the build tools for [Ubuntu, Arch Linux or CachyOS](./CONTRIBUTING.md#linux-x64). For other distributions, see [Tauri's Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux).
 - **macOS.** Install the [Xcode Command Line Tools](https://v2.tauri.app/start/prerequisites/#macos).
 
 </details>
+
+Clone the repository and start TFStudio in development mode.
 
 ```bash
 git clone https://github.com/aai2k/TFStudio.git
@@ -117,7 +119,7 @@ npm --prefix docs-site ci
 npm --prefix app run tauri build -- --no-bundle -- --locked
 ```
 
-See [Building packages](./CONTRIBUTING.md#building-packages) for installers, bundles and offline material catalogs.
+Look in `target/release/` for `TFStudio.exe` on Windows, `tfstudio` on Linux or `TFStudio` on macOS. See [Building packages](./CONTRIBUTING.md#building-packages) to create installers and bundles.
 
 </details>
 
