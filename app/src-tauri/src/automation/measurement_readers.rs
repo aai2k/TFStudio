@@ -538,6 +538,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn wavelength_unit_prefers_the_axis_over_the_rest_of_the_header() {
+        for (header, unit) in [
+            ("# Filter 1550 nm\nWavelength (µm),Sample %T", "um"),
+            ("Wavelength (µm),Sample 1550 nm %T", "um"),
+            ("# Filter 1550 nm\nWave,Sample\n[µm],[%]", "um"),
+            ("# Wavelength unit: nm\nWave,Sample", "nm"),
+        ] {
+            let csv = format!("{header}\n1.549,18\n1.55,86\n1.551,21");
+            let table = parse_table(&csv).expect("spectrum table");
+            assert_eq!(table.unit.name(), unit, "{header}");
+        }
+    }
+
+    #[test]
     fn table_keeps_column_conditions_and_skips_an_invalid_internal_row() {
         let text = "# Polarization: p\r\nWavelength (nm);Rs;T%\r\n500,5;10,5;80,5\r\n515,5;8..2;82,5\r\n550,5;12,5;85,5\r\nStatistics";
         let parsed = parse_table(text).expect("semicolon table");

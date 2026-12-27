@@ -221,7 +221,7 @@ export function parseSpectrumTable(text: string, opts: { delimiter?: string; dec
     const primaryX = primaryXIndex(columnNames, allValues);
     const x = allValues[primaryX]!;
 
-    const xUnit = columnXUnit(headerText, columnNames[primaryX], x);
+    const xUnit = columnXUnit(columnUnits[primaryX], columnNames[primaryX], headerText, x);
 
     const namedColumns = uniqueColumnNames(columnDescriptors({
         nCols, allValues, headerText, columnNames, columnUnits, sampleNames, primaryX,

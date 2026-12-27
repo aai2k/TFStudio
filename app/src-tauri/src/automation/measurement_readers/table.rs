@@ -73,8 +73,7 @@ pub(super) fn parse(text: &str) -> Option<Table> {
     }
     let header_text = header_lines.join("\n");
     let primary = columns::primary_axis(&header.names, &values);
-    let axis_name = header.names.get(primary).map(String::as_str).unwrap_or("");
-    let unit = columns::wavelength_unit(&format!("{header_text}\n{axis_name}"), &values[primary]);
+    let unit = columns::wavelength_unit(&header, primary, &header_text, &values[primary]);
     let columns = columns::build(&values, primary, &header, &header_text);
     let (columns, aoi) = conditions::apply(columns, &header_lines, &header.angles, layout.decimal);
     let aoi = aoi.or_else(|| columns.iter().find_map(|column| column.aoi));

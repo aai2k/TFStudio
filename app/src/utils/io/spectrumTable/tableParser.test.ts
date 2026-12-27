@@ -5,6 +5,16 @@ import { ellipsometryColumnCurves } from '../../../components/windows/dataExchan
 import { looksLikeCosDelta } from '../../../components/windows/dataExchange/measuredEllipsometry/model.js';
 
 describe('instrument table import', () => {
+    it.each([
+        ['# Filter 1550 nm\nWavelength (µm),Sample %T', 'um'],
+        ['Wavelength (µm),Sample 1550 nm %T', 'um'],
+        ['# Filter 1550 nm\nWave,Sample\n[µm],[%]', 'um'],
+        ['# Wavelength unit: nm\nWave,Sample', 'nm'],
+    ])('reads the wavelength unit from the axis before the rest of the header: %s', (header, unit) => {
+        const table = parseSpectrumTable(`${header}\n1.549,18\n1.55,86\n1.551,21`);
+        expect(table).toMatchObject({ xUnit: unit, columns: [{ xUnit: unit }] });
+    });
+
     it('groups WVASE wavelength rows by angle and refuses an angle-only table', () => {
         const table = parseSpectrumTable('nm\t\tPsi\tDelta\n500\t60\t20\t160\n500\t70\t30\t170\n600\t60\t21\t161\n600\t70\t31\t171');
         expect(table.aois).toEqual([60, 70]);
