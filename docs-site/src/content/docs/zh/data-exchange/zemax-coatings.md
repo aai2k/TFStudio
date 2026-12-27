@@ -1,6 +1,6 @@
 ---
 title: Zemax 镀膜
-description: 读写 Zemax OpticStudio COATING.DAT：导入材料与膜层堆栈，把镀膜保存到镀膜库，或导出当前设计。
+description: 在 TFStudio 中读取 Zemax OpticStudio 的 COATING.DAT 文件，将材料和膜层导入设计或镀膜库。把当前膜系导出为 COAT 记录，供镜头设计使用。
 ribbonIcon: zemax-coatings
 ---
 

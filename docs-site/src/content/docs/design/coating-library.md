@@ -1,6 +1,6 @@
 ---
 title: Coating Library
-description: Keep coatings as reusable stacks, browse the built-in starting designs, and put one onto either side of a design.
+description: Save a multilayer coating with its substrate, wavelength band and angle of incidence. Apply a library stack to the front or back of a design in TFStudio.
 ribbonIcon: coating-library
 ---
 

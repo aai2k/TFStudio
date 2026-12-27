@@ -1,6 +1,6 @@
 ---
 title: Report
-description: Assemble a document from blocks over one or several designs, then save it as a PDF or a single HTML file.
+description: Create a coating report in TFStudio with layer tables, spectra and specification checks. Compare several designs and export the report as a PDF or HTML file.
 ribbonIcon: report-gen
 ---
 

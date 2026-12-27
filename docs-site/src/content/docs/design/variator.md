@@ -1,6 +1,6 @@
 ---
 title: Variator
-description: Sliders for each layer thickness, the substrate thickness and each material's n and k, with the spectrum redrawn as you drag.
+description: Move sliders for layer thickness, substrate thickness or optical constants in TFStudio. Compare the changing spectrum with the original coating as you work.
 ribbonIcon: variator
 ---
 

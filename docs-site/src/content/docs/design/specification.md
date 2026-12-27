@@ -1,6 +1,6 @@
 ---
 title: Specification
-description: The design's requirements as pass/fail checks, judged live on the design and turned into a merit function in one click.
+description: Check a coating against spectral targets and layer count limits in TFStudio. See which requirements pass and generate a merit function for optimization.
 ribbonIcon: specification
 ---
 

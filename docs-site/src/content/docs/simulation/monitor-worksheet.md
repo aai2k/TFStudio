@@ -1,6 +1,6 @@
 ---
 title: Monitor Worksheet
-description: Check, layer by layer, whether the design can be terminated on an optical monitor and on which witness chip.
+description: Check whether an optical monitor can reliably stop each layer before coating a part. Compare signal levels, thickness errors and witness chips in TFStudio.
 ribbonIcon: monitor-worksheet
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Inhomogeneities & Interlayers
-description: Model graded transition layers between materials and see how a non-step interface changes your spectrum.
+description: Model a graded transition between two coating materials in TFStudio. Compare its spectrum with the design to see the effect of a gradual change in index.
 ribbonIcon: inhomogeneities
 ---
 

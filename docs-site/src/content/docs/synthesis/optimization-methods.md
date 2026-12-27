@@ -1,6 +1,6 @@
 ---
 title: Optimization Methods
-description: "How each refinement method moves the layer thicknesses, shown on one merit map, and the update rule each one uses."
+description: Compare how coating optimization methods change two layer thicknesses in TFStudio. Trace each one on the same merit map for an antireflection coating on BK7.
 ribbonIcon: refinement
 ---
 

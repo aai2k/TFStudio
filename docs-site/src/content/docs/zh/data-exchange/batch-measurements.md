@@ -1,6 +1,6 @@
 ---
 title: 批量测量
-description: 由实测 T/R 或 Ψ/Δ 光谱绘制基底上的膜厚分布图，查看各测点拟合的 n 和 k，或绘制指定波长处的 n 和 k 分布。
+description: 在 TFStudio 中批量拟合各测点的透射率和反射率光谱或椭偏数据，绘制基底上的膜厚分布图。对比不同位置的折射率和消光系数，检查镀膜的均匀性。
 ribbonIcon: batch-measurements
 ---
 

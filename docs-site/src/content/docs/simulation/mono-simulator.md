@@ -1,6 +1,6 @@
 ---
 title: Monochromatic Monitoring Simulator
-description: Simulate making your coating under a single-wavelength monitor, with turning-point, level, or timed cut strategies per layer.
+description: Simulate single-wavelength optical monitoring in TFStudio. Choose a turning point, a signal level or a timed stop for each layer and check the final spectrum.
 ribbonIcon: mono-simulator
 ---
 

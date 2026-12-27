@@ -1,6 +1,6 @@
 ---
 title: Antireflection Limit
-description: Estimate the mean reflectance attainable with two coating materials as the available optical thickness increases.
+description: Estimate how the mean reflectance of a broadband antireflection coating varies with optical thickness. Compare the Amotchkina and Willey models in TFStudio.
 ribbonIcon: antireflection-limit
 ---
 

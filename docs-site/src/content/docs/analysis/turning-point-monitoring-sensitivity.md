@@ -1,6 +1,6 @@
 ---
 title: Turning-Point Monitoring Sensitivity
-description: Identify the quarter-wave layers most sensitive to an error in the optical monitor signal at cutoff.
+description: Find layers most sensitive to a signal error when deposition stops at a reflectance maximum or minimum. Compare turning points for direct optical monitoring.
 ribbonIcon: turning-point-monitoring-sensitivity
 ---
 

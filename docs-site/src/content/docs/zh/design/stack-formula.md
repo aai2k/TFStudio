@@ -1,6 +1,6 @@
 ---
 title: 膜系公式
-description: 用 (H L)^8 H 这样的四分之一波简写建立膜层堆栈，输入时即显示其膜层与光谱。
+description: 用 (H L)^8 H 在 TFStudio 中建立 17 层四分之一波反射镜。学习如何设置高低折射率材料的符号、重复膜对和非整数倍的四分之一波光学厚度，核对膜层顺序与反射光谱后写入设计。
 ribbonIcon: stack-formula
 ---
 

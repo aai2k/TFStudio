@@ -1,6 +1,6 @@
 ---
 title: Integral Values & Characteristics
-description: Weighted spectral averages such as Tvis, Tsol, TUV and TNIR, with standard or custom light sources and detectors.
+description: Calculate visible and solar transmittance or reflectance in TFStudio. Choose a wavelength band and weight the spectrum by a light source and detector response.
 ribbonIcon: integral-values
 ---
 

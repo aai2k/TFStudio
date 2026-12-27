@@ -1,6 +1,6 @@
 ---
 title: 历史
-description: 活动设计的每一个已记录状态及其层数与评价函数，可向前或向后跳转。它就是 Ctrl+Z 与 Ctrl+Y 逐步经过的时间线。
+description: 在 TFStudio 历史窗口中对照各次修改后的膜层数和评价函数值，找到要恢复的设计状态。单击对应行即可跳转，再从该状态继续撤销、重做或修改膜系。
 ribbonIcon: history
 ---
 

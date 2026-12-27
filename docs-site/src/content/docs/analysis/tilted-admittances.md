@@ -1,6 +1,6 @@
 ---
 title: Tilted Admittances
-description: Plot complex s and p optical admittances of individual materials against wavelength at a fixed incidence angle.
+description: Plot the optical admittance of each thin-film material against wavelength in TFStudio. Set the angle of incidence to compare s and p polarization.
 ribbonIcon: tilted-admittances
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: Broadband Monitoring Simulator
-description: Simulate making your coating under a broadband optical monitor, then see the as-built spectrum and where the errors come from.
+description: Simulate thin-film deposition with broadband optical monitoring in TFStudio. See how rate fluctuations, index drift and signal noise affect the final spectrum.
 ribbonIcon: bbm-simulator
 ---
 

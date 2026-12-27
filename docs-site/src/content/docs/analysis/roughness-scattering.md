@@ -1,6 +1,6 @@
 ---
 title: Roughness / Scattering
-description: See how interface roughness changes the specular R and T of a design, and how much light it scatters out of the beams.
+description: Compare specular reflectance and transmittance for smooth and rough coating interfaces in TFStudio. Check how much light scatters out of the two beams.
 ribbonIcon: roughness
 ---
 

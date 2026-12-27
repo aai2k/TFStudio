@@ -1,6 +1,6 @@
 ---
 title: Stack Formula
-description: Build a layer stack from quarter-wave shorthand such as (H L)^8 H, with its layers and spectrum shown as you type.
+description: Enter a quarter-wave stack formula such as (H L)^8 H in TFStudio. Review the layer sequence and spectrum before applying the coating to your design.
 ribbonIcon: stack-formula
 ---
 

@@ -1,6 +1,6 @@
 ---
 title: 极值监控灵敏度
-description: 判断在光学监控信号的极值处停镀时，哪些四分之一波长膜层对信号误差最敏感。
+description: 在反射率极大或极小处停镀时，监控信号的误差会怎样影响膜厚？用 TFStudio 比较各层的极值灵敏度，找出在工件上直接监控时需要精确控制停镀信号的膜层。
 ribbonIcon: turning-point-monitoring-sensitivity
 ---
 

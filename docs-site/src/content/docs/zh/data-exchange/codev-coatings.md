@@ -1,6 +1,6 @@
 ---
 title: CODE V 镀膜
-description: 读写 CODE V MULTILAYER (MUL) 镀膜：把 .seq 或 .mul 文件中的膜层导入设计或镀膜库，或把当前设计导出为 .seq 文件。
+description: 在 TFStudio 中读取 CODE V 的 .seq 或 .mul 文件，将多层镀膜导入设计或镀膜库。选择当前设计的一面导出为 .seq 命令文件，在 CODE V 中生成对应的镀膜。
 ribbonIcon: codev-coatings
 ---
 

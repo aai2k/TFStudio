@@ -1,6 +1,6 @@
 ---
 title: Edge Filter
-description: Build an edge filter from two materials whose s and p edges fall at the same wavelength at an oblique angle of incidence.
+description: Design a shortwave-pass or longwave-pass filter for oblique incidence in TFStudio. Align the s and p edges at the same wavelength using two coating materials.
 ribbonIcon: edge-filter
 ---
 
