@@ -86,17 +86,21 @@ function columnDescriptors({
             sampleName: groupSampleName(sampleNames, xIndex, groupEnd),
             xIndex,
             x: allValues[xIndex]!,
-            xUnit: columnXUnit(headerText, columnNames[xIndex], allValues[xIndex]!),
+            xUnit: columnXUnit(columnUnits[xIndex], columnNames[xIndex], headerText, allValues[xIndex]!),
             values: allValues[index]!,
         });
     }
     return descriptors;
 }
 
-/** The X unit a column's own axis carries, by header text then by range. */
-function columnXUnit(headerText: string, name: string | undefined, values: number[]) {
-    const declared = detectXUnit(`${headerText} ${name || ''}`);
-    return declared === X_UNITS.UNKNOWN ? guessXUnitFromRange(values) : declared;
+/** A title like "Filter 1550 nm" can mention a different unit from the axis. */
+function columnXUnit(unit: string | undefined, name: string | undefined, headerText: string, values: number[]) {
+    for (const label of [unit, name, headerText]) {
+        if (!label) continue;
+        const declared = detectXUnit(label);
+        if (declared !== X_UNITS.UNKNOWN) return declared;
+    }
+    return guessXUnitFromRange(values);
 }
 
 function buildColumn({ index, name, baseName, unit, sampleName, xIndex, x, xUnit, values, hasColumnNames, headerText }: Descriptor & { name: string; hasColumnNames: boolean; headerText: string }) {

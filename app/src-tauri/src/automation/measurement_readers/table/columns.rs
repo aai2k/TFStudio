@@ -38,19 +38,34 @@ fn repeated_axis(values: &[f64], primary: &[f64]) -> bool {
         })
 }
 
-pub(super) fn wavelength_unit(header: &str, values: &[f64]) -> Unit {
+pub(super) fn wavelength_unit(header: &Header, axis: usize, text: &str, values: &[f64]) -> Unit {
+    // A title like "Filter 1550 nm" can mention a different unit from the axis.
+    let unit = header.units.get(axis).map(String::as_str);
+    let name = header.names.get(axis).map(String::as_str);
+    [unit, name, Some(text)]
+        .into_iter()
+        .flatten()
+        .find_map(declared_unit)
+        .unwrap_or_else(|| guess_unit(values))
+}
+
+fn declared_unit(header: &str) -> Option<Unit> {
     if re!(r"(?i)\bcm-?1\b|1\s*/\s*cm|cm\^?-?1|wavenumber|cm⁻").is_match(header) {
-        return Unit::Cm1;
+        return Some(Unit::Cm1);
     }
     if re!(r"(?i)nanomet|\bnm\b").is_match(header) {
-        return Unit::Nm;
+        return Some(Unit::Nm);
     }
     if re!(r"(?i)microm|micron|µm|μm|\bum\b").is_match(header) {
-        return Unit::Um;
+        return Some(Unit::Um);
     }
     if re!(r"(?i)\bev\b|photon\s*energy").is_match(header) {
-        return Unit::Ev;
+        return Some(Unit::Ev);
     }
+    None
+}
+
+fn guess_unit(values: &[f64]) -> Unit {
     let mut finite: Vec<_> = values
         .iter()
         .copied()
