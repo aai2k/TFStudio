@@ -168,11 +168,21 @@ mod tests {
 
     fn check_handover(dir: &Path) {
         let Start::First(first) = acquire(dir, None) else { panic!("the first start takes the lock") };
-        let endpoint = first.listener.as_ref().expect("first start listens");
+        let (listener, secret, _) = first.listener.as_ref().expect("first start listens");
         let path = dir.join("example.tfs");
         assert!(matches!(acquire(dir, Some(&path)), Start::HandedOver));
-        endpoint.0.set_nonblocking(true).unwrap();
-        assert_eq!(read_request(endpoint.0.accept().unwrap().0, &endpoint.1), Some(Request { open: Some(path) }));
+        // Fail immediately if no copy connected. On macOS the stream inherits nonblocking
+        // mode, so restore blocking reads like serve() while the request is still in flight.
+        listener.set_nonblocking(true).unwrap();
+        let (stream, _) = listener.accept().unwrap();
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        assert_eq!(
+            read_request(stream, secret),
+            Some(Request { open: Some(path) })
+        );
     }
 
     #[test]
