@@ -9,10 +9,21 @@ describe('instrument table import', () => {
         ['# Filter 1550 nm\nWavelength (µm),Sample %T', 'um'],
         ['Wavelength (µm),Sample 1550 nm %T', 'um'],
         ['# Filter 1550 nm\nWave,Sample\n[µm],[%]', 'um'],
+        ['# Filter 1550 nm\n[µm],%R', 'um'],
         ['# Wavelength unit: nm\nWave,Sample', 'nm'],
+        ['# Wavelength unit: nm\n# Sample: 1.55 µm, run 3', 'nm'],
     ])('reads the wavelength unit from the axis before the rest of the header: %s', (header, unit) => {
         const table = parseSpectrumTable(`${header}\n1.549,18\n1.55,86\n1.551,21`);
         expect(table).toMatchObject({ xUnit: unit, columns: [{ xUnit: unit }] });
+    });
+
+    it.each([
+        ['Wavelength (nm),T%\n# Filter 1.55 µm, transmission\n1549,18\n1550,86', 'nm', 'T'],
+        ['# Wavelength (µm),%R\n# Filter 1550 nm, transmission\n1.549,18\n1.55,86', 'um', 'R'],
+        ['Wave,R\n[µm],[%]\n# Filter 1550 nm, transmission\n1.549,18\n1.55,86', 'um', 'R'],
+    ])('keeps the axis and quantity above a sample comment: %s', (csv, xUnit, quantity) => {
+        const { table } = readSpectrumText(csv);
+        expect(table).toMatchObject({ xUnit, columns: [{ xUnit, quantity, isPercent: true }] });
     });
 
     it('groups WVASE wavelength rows by angle and refuses an angle-only table', () => {

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use super::headers::Header;
+use super::headers::{Header, axis_heading};
 use super::{Column, Scale, Unit};
 
 fn monotonic(values: &[f64]) -> bool {
@@ -41,7 +41,11 @@ fn repeated_axis(values: &[f64], primary: &[f64]) -> bool {
 pub(super) fn wavelength_unit(header: &Header, axis: usize, text: &str, values: &[f64]) -> Unit {
     // A title like "Filter 1550 nm" can mention a different unit from the axis.
     let unit = header.units.get(axis).map(String::as_str);
-    let name = header.names.get(axis).map(String::as_str);
+    let name = header
+        .names
+        .get(axis)
+        .map(String::as_str)
+        .filter(|name| axis_heading(name));
     [unit, name, Some(text)]
         .into_iter()
         .flatten()

@@ -3,6 +3,14 @@
 
 import { X_UNITS } from './constants.ts';
 
+// A sample comment such as "# Filter 1.55 µm, transmission" has two fields
+// and mentions a unit, but neither field labels the spectral axis.
+export function isAxisHeading(field: string) {
+    const label = field.replace(/^(?:#|;|!|\/\/)\s*/, '');
+    return /^(?:wave(?:length)?|wl|lambda|λ|wavenumber|(?:photon\s*)?energy|x)(?:$|[\s([/:._-])/i.test(label)
+        || /^[[(]?(?:nm|[µμu]m|ev|cm\^?-?1|cm⁻¹|1\/cm)[\])]?$/i.test(label);
+}
+
 export function detectXUnit(headerText: string) {
     const s = (headerText || '').toLowerCase();
     if (/\bcm-?1\b|1\s*\/\s*cm|cm\^?-?1|wavenumber|cm⁻/.test(s)) return X_UNITS.CM1;

@@ -543,12 +543,39 @@ mod tests {
             ("# Filter 1550 nm\nWavelength (µm),Sample %T", "um"),
             ("Wavelength (µm),Sample 1550 nm %T", "um"),
             ("# Filter 1550 nm\nWave,Sample\n[µm],[%]", "um"),
+            ("# Filter 1550 nm\n[µm],%R", "um"),
             ("# Wavelength unit: nm\nWave,Sample", "nm"),
+            ("# Wavelength unit: nm\n# Sample: 1.55 µm, run 3", "nm"),
         ] {
             let csv = format!("{header}\n1.549,18\n1.55,86\n1.551,21");
             let table = parse_table(&csv).expect("spectrum table");
             assert_eq!(table.unit.name(), unit, "{header}");
         }
+    }
+
+    #[test]
+    fn column_headings_take_precedence_over_a_trailing_sample_comment() {
+        let empty = Map::new();
+        let opts = SpectrumOptions::read(SPECTRUM, &empty).expect("empty options");
+        let check = |csv: &str, quantity: &str| {
+            let table = parse_table(csv).expect("spectrum table");
+            let curves = spectrum_columns(&table, "scan.csv", &opts, table.unit);
+            assert_eq!(curves[0]["wavelength"], json!([1549.0, 1550.0]), "{csv}");
+            assert_eq!(curves[0]["quantity"], quantity, "{csv}");
+            assert_eq!(curves[0]["values"], json!([0.18, 0.86]), "{csv}");
+        };
+        check(
+            "Wavelength (nm),T%\n# Filter 1.55 µm, transmission\n1549,18\n1550,86",
+            "T",
+        );
+        check(
+            "# Wavelength (µm),%R\n# Filter 1550 nm, transmission\n1.549,18\n1.55,86",
+            "R",
+        );
+        check(
+            "Wave,R\n[µm],[%]\n# Filter 1550 nm, transmission\n1.549,18\n1.55,86",
+            "R",
+        );
     }
 
     #[test]

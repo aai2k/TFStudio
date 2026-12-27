@@ -9,6 +9,7 @@
  */
 
 import { parseNumber, splitFields } from './numberParsing.ts';
+import { isAxisHeading } from './headerHeuristics.ts';
 
 // Tokens a header line can be commented out with. They are not column names.
 const COMMENT_TOKENS = new Set([';', '#', '//', '%', '*', '!']);
@@ -117,19 +118,19 @@ function isNameRow(names: string[], nCols: number, decimal: string) {
  * Read the row above the names, which holds either the units that go with them
  * or the sample each group of columns belongs to.
  */
-function pairRowAbove(names: string[], previous: string[]) {
-    if (previous.length < 2) return { names, units: [], sampleNames: [] };
+function pairRowAbove(names: string[], line: string | undefined, delimiter: string, nCols: number) {
+    const previous = line && !isDataMarkerLine(line) ? headerFields(line, delimiter, nCols) : [];
+    if (previous.length < 2 || Math.abs(previous.length - nCols) > 1) return { names, units: [], sampleNames: [] };
     if (isUnitRow(names) && previous.length === names.length) {
         return { names: previous, units: names, sampleNames: [] };
     }
     return { names, units: [], sampleNames: previous };
 }
 
-// Find the last header-shaped row rather than assuming the final non-data row
-// is the header. Instruments commonly put a "Begin Spectral Data" marker after
-// the column labels. `aois` holds an angle per column when the header states
-// one per column, and is empty otherwise.
+// Prefer an axis heading or unit row, keeping the last generic row for
+// instruments with unnamed axes.
 function detectHeaderLayout(headerLines: string[], delimiter: string, decimal: string, nCols: number) {
+    let fallback;
     for (let i = headerLines.length - 1; i >= 0; i--) {
         if (isDataMarkerLine(headerLines[i]!)) continue;
         const instrument = instrumentLayout(headerLines[i]!, nCols, decimal);
@@ -138,13 +139,11 @@ function detectHeaderLayout(headerLines: string[], delimiter: string, decimal: s
         if (byAngle) return byAngle;
         const names = headerFields(headerLines[i]!, delimiter, nCols);
         if (!isNameRow(names, nCols, decimal)) continue;
-        const above = i > 0 && !isDataMarkerLine(headerLines[i - 1]!)
-            ? headerFields(headerLines[i - 1]!, delimiter, nCols)
-            : [];
-        const usable = Math.abs(above.length - nCols) <= 1 ? above : [];
-        return { ...pairRowAbove(names, usable), aois: [] };
+        const layout = { ...pairRowAbove(names, headerLines[i - 1], delimiter, nCols), aois: [] };
+        if (layout.units.length || layout.names.some(isAxisHeading)) return layout;
+        fallback ??= layout;
     }
-    return { names: [], units: [], sampleNames: [], aois: [] };
+    return fallback ?? { names: [], units: [], sampleNames: [], aois: [] };
 }
 
 function groupSampleName(sampleNames: string[], start: number, end: number) {

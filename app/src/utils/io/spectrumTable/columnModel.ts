@@ -9,7 +9,7 @@
 
 import { X_UNITS } from './constants.ts';
 import {
-    detectXUnit, guessXUnitFromRange, detectQuantity, detectPolarizedQuantity, detectIsPercent, isAbsorbanceHeader,
+    detectXUnit, guessXUnitFromRange, detectQuantity, detectPolarizedQuantity, detectIsPercent, isAbsorbanceHeader, isAxisHeading,
 } from './headerHeuristics.ts';
 import { groupSampleName } from './headerLayout.ts';
 
@@ -95,7 +95,8 @@ function columnDescriptors({
 
 /** A title like "Filter 1550 nm" can mention a different unit from the axis. */
 function columnXUnit(unit: string | undefined, name: string | undefined, headerText: string, values: number[]) {
-    for (const label of [unit, name, headerText]) {
+    const heading = name && isAxisHeading(name) ? name : undefined;
+    for (const label of [unit, heading, headerText]) {
         if (!label) continue;
         const declared = detectXUnit(label);
         if (declared !== X_UNITS.UNKNOWN) return declared;

@@ -133,7 +133,17 @@ pub(super) fn detect(lines: &[&str], layout: Layout, count: usize, allow_tag: bo
     found
 }
 
+// A sample comment can have the right field count and mention a wavelength
+// without naming the spectral axis.
+pub(super) fn axis_heading(field: &str) -> bool {
+    let label = re!(r"^(?:#|;|!|//)\s*").replace(field, "");
+    re!(r"(?i)^(?:wave(?:length)?|wl|lambda|λ|wavenumber|(?:photon\s*)?energy|x)(?:$|[\s(\[/:._-])")
+        .is_match(&label)
+        || re!(r"(?i)^[\[(]?(?:nm|[µμu]m|ev|cm\^?-?1|cm⁻¹|1/cm)[\])]?$").is_match(&label)
+}
+
 fn detect_layout(lines: &[&str], layout: Layout, count: usize) -> Header {
+    let mut fallback = None;
     for (index, line) in lines.iter().enumerate().rev() {
         if let Some(header) = instrument_layout(line, count, layout.decimal) {
             return header;
@@ -153,21 +163,24 @@ fn detect_layout(lines: &[&str], layout: Layout, count: usize) -> Header {
         } else {
             Vec::new()
         };
-        return if above.len() >= 2 && above.len() == names.len() && is_unit_row(&names) {
-            Header {
+        if above.len() >= 2 && above.len() == names.len() && is_unit_row(&names) {
+            return Header {
                 names: above,
                 units: names,
                 ..Header::default()
-            }
-        } else {
-            Header {
-                names,
-                samples: above,
-                ..Header::default()
-            }
+            };
+        }
+        let header = Header {
+            names,
+            samples: above,
+            ..Header::default()
         };
+        if header.names.iter().any(|name| axis_heading(name)) {
+            return header;
+        }
+        fallback.get_or_insert(header);
     }
-    Header::default()
+    fallback.unwrap_or_default()
 }
 
 fn instrument_layout(line: &str, count: usize, decimal: char) -> Option<Header> {
