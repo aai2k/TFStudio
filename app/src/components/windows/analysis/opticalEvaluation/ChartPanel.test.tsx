@@ -1,6 +1,6 @@
 import { useState, type ContextType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
@@ -78,6 +78,70 @@ it('hides only the material shading and label, and saves and restores that choic
     expect(saveAnalysisSettings.mock.lastCall?.[0]).toMatchObject({ opticalEvaluation: { booleans: { showMaterialBands: false } } });
     fireEvent.click(screen.getByText(en.analysisChrome.restoreDefaults));
     expect(series()).toEqual([curve, band]);
+});
+
+function switchingDesigns() {
+    const replies: ((value: unknown) => void)[] = [];
+    vi.stubGlobal('electronAPI', { analysisEvaluate: () => new Promise(resolve => replies.push(resolve)) });
+    vi.stubGlobal('echarts', {});
+    const plot = (id: string) => {
+        const design = { ...makeDefaultDesign(id, id), frontLayers: [{ id, material: 'builtin:SiO2', thickness: 100 }] };
+        const value = { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>;
+        return <DesignContext.Provider value={value}><OpticalEvaluation c={getPalette()} t={en}/></DesignContext.Provider>;
+    };
+    const answer = (index: number, R: number[]) => act(async () => {
+        replies[index]!([{ lambda: [400, 800], series: [{ theta: 0, R }] }]);
+    });
+    const view = render(plot('a'));
+    return { answer, switchTo: (id: string) => view.rerender(plot(id)) };
+}
+
+it('draws the selected spectrum without first drawing an empty chart or retaining the old curve', async () => {
+    const { answer, switchTo } = switchingDesigns();
+    await answer(0, [.2, .3]);
+    const old = vi.mocked(drawChart).mock.lastCall![0]!;
+    vi.mocked(drawChart).mockClear();
+    switchTo('b');
+    expect(old.isConnected).toBe(false);
+    expect(drawChart).not.toHaveBeenCalled();
+    await answer(1, [.8, .9]);
+    expect(vi.mocked(drawChart).mock.lastCall![2].series).toMatchObject([{ data: [[400, 80], [800, 90]] }]);
+});
+
+it('keeps the row count and buttons steady without allowing actions on the previous design', async () => {
+    const { answer, switchTo } = switchingDesigns();
+    const oe = en.opticalEval;
+    await answer(0, [.2, .3]);
+    const count = screen.getByText(oe.rowCount(2));
+    const measure = screen.getByRole('button', { name: oe.measurement.measure });
+    const csv = screen.getByRole('button', { name: oe.export });
+    fireEvent.click(count);
+    const table = screen.getByRole('table');
+    const pane = table.parentElement!;
+    const cells = table.querySelectorAll('td');
+    expect(cells[1]!.textContent).not.toBe('');
+    const height = pane.style.height;
+    const appearance = () => [measure.style.opacity, measure.style.color, csv.style.opacity];
+    const ready = appearance();
+    switchTo('b');
+    expect(count.textContent).toBe(oe.rowCount(2));
+    expect(appearance()).toEqual(ready);
+    expect(pane.isConnected).toBe(true);
+    expect(pane.style.height).toBe(height);
+    expect(screen.getByRole('table')).toBe(table);
+    expect(cells[0]!.textContent).toContain('400');
+    expect(cells[1]!.textContent).toBe('');
+    for (const button of [measure, csv]) {
+        expect(button).toHaveProperty('disabled', true);
+        fireEvent.click(button);
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+    }
+    await answer(1, [.8, .9]);
+    expect(screen.getByRole('table')).toBe(table);
+    expect(cells[1]!.textContent).toContain('80');
+    expect(appearance()).toEqual(ready);
+    expect(csv).toHaveProperty('disabled', false);
+    expect(measure).toHaveProperty('disabled', false);
 });
 
 it('allows wheel zoom without showing a hand for drag panning', () => {

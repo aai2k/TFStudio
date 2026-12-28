@@ -105,7 +105,7 @@ export function IntegralValues({ c, theme, t }: { c: Palette; theme?: string; t:
         ),
         h(BadgeRow, { c, t, design, environment: model.environment, cone: true }),
         h(ResultsSection, {
-            c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, count: rows.length, pending: model.pending, countLabel: dt.rowCount,
             open: model.showTable, setOpen: model.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: model.current && rows.length > 0, ...csv,

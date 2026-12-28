@@ -1,9 +1,16 @@
-import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
+import type { ContextType } from 'react';
+import { act, cleanup, fireEvent, render, renderHook, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { getPalette } from '../../../../constants/colorPalettes.js';
+import en from '../../../../constants/locales/en.js';
 import { AppShortcut, useAppCommands } from '../../../../hooks/useAppCommands.js';
+import { DesignContext, makeDefaultDesign } from '../../../../state/DesignContext.js';
 import { appShortcutFor } from '../../../../utils/misc/appShortcuts.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { BandWindow } from './BandWindow.js';
+import { OpticalEvaluation } from './OpticalEvaluation.js';
+
+vi.mock('./SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 
 afterEach(() => {
     cleanup();
@@ -64,17 +71,13 @@ it('keeps the same desktop readout across tab changes and closes it with its plo
     expect(api.windowControl).toHaveBeenLastCalledWith('close');
 });
 
-it('prepares WebView2 while idle, sizes before showing and reuses the dragged window', () => {
+it('waits for Measure on Windows, sizes before showing and reuses the dragged window', () => {
     const { child, api, openMeasureWindow, fit } = nativeWindow('win32');
-    const idle = vi.fn().mockReturnValue(7);
-    vi.stubGlobal('requestIdleCallback', idle);
+    vi.stubGlobal('requestIdleCallback', vi.fn());
     vi.stubGlobal('cancelIdleCallback', vi.fn());
     const view = render(panel(true, false));
+    expect(window.requestIdleCallback).not.toHaveBeenCalled();
     expect(openMeasureWindow).not.toHaveBeenCalled();
-    act(() => idle.mock.calls[0]![0]());
-    expect(openMeasureWindow).toHaveBeenCalledOnce();
-    expect(api.windowReady).not.toHaveBeenCalled();
-    expect(api.fitMeasure).not.toHaveBeenCalled();
     const proto = Object.getPrototypeOf(child.document.createElement('section'));
     Object.defineProperty(proto, 'offsetHeight', { configurable: true, get: () => 275 });
     vi.stubGlobal('screenX', -2560);
@@ -92,6 +95,55 @@ it('prepares WebView2 while idle, sizes before showing and reuses the dragged wi
     expect(api.windowReady).toHaveBeenCalledTimes(2);
     expect(openMeasureWindow).toHaveBeenCalledOnce();
     view.rerender(panel(false, false));
+    expect(api.windowControl).toHaveBeenLastCalledWith('close');
+});
+
+it.each(['win32', 'linux', 'darwin'])('reuses Measure on %s and clears the previous design’s band and readings', async platform => {
+    const { api, child, openMeasureWindow } = nativeWindow(platform);
+    const spectra: ((data: unknown) => void)[] = [];
+    const scans: { design: { id: string }; band: number[] }[] = [];
+    const analysisEvaluate = (operation: string, payload: typeof scans[number]) => {
+        if (operation === 'opticalSpectra') return new Promise(resolve => spectra.push(resolve));
+        scans.push(payload);
+        return Promise.resolve({ noSamples: true });
+    };
+    vi.stubGlobal('electronAPI', { platform, openMeasureWindow, analysisEvaluate });
+    const plot = (id: string) => {
+        const design = { ...makeDefaultDesign(id, id), frontLayers: [{ id, material: 'builtin:SiO2', thickness: 100 }] };
+        const value = { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>;
+        return <DesignContext.Provider value={value}><OpticalEvaluation c={getPalette()} t={en}/></DesignContext.Provider>;
+    };
+    const view = render(plot('a'));
+    const spectrum = [{ lambda: [400, 800], series: [{ theta: 0, T: [.8, .7], R: [.2, .3] }] }];
+    await act(async () => spectra[0]!(spectrum));
+    const words = en.opticalEval.measurement;
+    const toggle = () => fireEvent.click(view.getByRole('button', { name: words.measure }));
+    toggle();
+    const curve = () => child.document.querySelector<HTMLSelectElement>('.oe-band-curve')!;
+    const firstCurve = curve().value;
+    fireEvent.change(curve(), { target: { value: curve().options[1]!.value } });
+    expect(curve().value).not.toBe(firstCurve);
+    const start = () => within(child.document.body).getByRole('textbox', { name: words.start }) as HTMLInputElement;
+    const original = start().value;
+    fireEvent.change(start(), { target: { value: '520' } });
+    fireEvent.keyDown(start(), { key: 'Enter' });
+    expect(scans.at(-1)?.band[0]).toBe(520);
+    view.rerender(plot('b'));
+    view.rerender(plot('c'));
+    expect(start().value).toBe(original);
+    await act(async () => spectra[1]!(spectrum));
+    expect(scans.at(-1)?.design.id).toBe('a');
+    await act(async () => spectra[2]!(spectrum));
+    expect(curve().value).toBe(firstCurve);
+    expect(scans.at(-1)).toMatchObject({ design: { id: 'c' }, band: scans[0]!.band });
+    expect(api.windowReady).toHaveBeenCalledOnce();
+    toggle();
+    view.rerender(plot('d'));
+    await act(async () => spectra[3]!(spectrum));
+    toggle();
+    expect(openMeasureWindow).toHaveBeenCalledOnce();
+    expect(api.windowControl).not.toHaveBeenCalledWith('close');
+    view.unmount();
     expect(api.windowControl).toHaveBeenLastCalledWith('close');
 });
 

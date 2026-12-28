@@ -8,6 +8,7 @@ import { makeMeasuredCurve } from '../../../utils/io/spectrumTable.js';
 import { csvFromRows } from '../../ui/ResultsSection.js';
 import { chartColors } from '../../ui/chartOptions.js';
 import { WindowCopyProvider } from '../windowSession.js';
+import { ResultsViews } from './colorEvaluation/ResultsViews.js';
 import { useColorReports } from './colorEvaluation/useColorReports.js';
 import { buildEllipsometryOption } from './ellipsometryEvaluation/EllipsometryChart.js';
 import { buildEllipsometryTable } from './ellipsometryEvaluation/EllipsometryResults.js';
@@ -20,6 +21,7 @@ import { useRoughnessScattering } from './roughnessScattering/useRoughnessScatte
 import { useSystematicDeviations } from './systematicDeviations/useSystematicDeviations.js';
 import { useLayerSensitivity } from './layerSensitivity/useLayerSensitivity.js';
 import { PulseAnalysis } from './pulseAnalysis/PulseAnalysis.js';
+import { TurningSensitivity } from './turningSensitivity/TurningSensitivity.js';
 
 vi.mock('./opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 
@@ -46,6 +48,34 @@ function deferredBackend(actions = {}) {
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+});
+
+it('keeps an expanded results grid steady until the new layer count is known, including zero', async () => {
+    const answers = deferredBackend();
+    const show = (id: string, isOptimizing = false) => h(DesignContext.Provider, {
+        value: { design: { ...designWithEnvironments(), id }, evalMode: 'front', isOptimizing } as unknown as ContextType<typeof DesignContext>,
+    }, h(TurningSensitivity, { c: getPalette(), t: en }));
+    const row = { layer: 1, material: 'builtin:SiO2', quarterWaves: 1.25, sensitivity: null, status: 'ok' };
+    const { rerender } = render(show('a'));
+    await act(async () => answers[0]!.resolve([row]));
+    const count = screen.getByText(en.dataTable.rowCount(1));
+    const table = screen.getByRole('table');
+    const exportButton = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+    const ready = exportButton.style.opacity;
+    rerender(show('b'));
+    expect(count.textContent).toBe(en.dataTable.rowCount(1));
+    expect(screen.getByRole('table')).toBe(table);
+    expect(table.textContent).not.toContain('1.25');
+    expect(exportButton.style.opacity).toBe(ready);
+    expect(exportButton.disabled).toBe(true);
+    await act(async () => answers[1]!.resolve([row, { ...row, layer: 2 }]));
+    expect(count.textContent).toBe(en.dataTable.rowCount(2));
+    expect(exportButton.disabled).toBe(false);
+    rerender(show('c', true));
+    expect(exportButton.style.opacity).toBe('0.5');
+    expect(exportButton.disabled).toBe(true);
+    await act(async () => answers[2]!.resolve([]));
+    expect(count.textContent).toBe(en.dataTable.rowCount(0));
 });
 
 it('keeps a pending pulse calculation out of the metrics and leaves Stop available', async () => {
@@ -482,6 +512,15 @@ it.each([false, true])('keeps the layer ranking while recalculating a perturbati
     await act(async () => answers[1]!.resolve({ rows: [{ ...row, deltaMFAbs: 8 }], mf0: 7 }));
     expect(result.current.busy).toBe(false);
     expect(result.current.orderedRows[0]?.deltaMFAbs).toBe(8);
+});
+
+it('keeps the environment reference for a pending single-angle color comparison', () => {
+    const ce = en.colorEval;
+    const state = { exposure: 'fit', illuminant: 'D65', resultsView: 'differences', tableSpace: 'Lab',
+        setResultsView: vi.fn(), setTableSpace: vi.fn() };
+    render(h(ResultsViews, { c: getPalette(), ce, state, colors: {}, reports: [], table: null,
+        angles: [45], referenceEnvironment: 'Dry' }));
+    expect(screen.getByText(ce.againstEnvironment('Dry'))).toBeTruthy();
 });
 
 it('keeps the color report paired with its observer and angles while recalculating', async () => {

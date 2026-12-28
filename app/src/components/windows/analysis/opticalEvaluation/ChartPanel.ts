@@ -1,4 +1,4 @@
-import { BandReadout } from './BandReadout.js';
+import { BandReadout, type BandChoice } from './BandReadout.js';
 import { calculatedBandCurves, measuredBandCurves } from './bandCurves.js';
 import type { BandMark, WavelengthBand } from './bandMeasurements.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -16,6 +16,34 @@ type Props = Omit<ChartProps, 'designId' | 'overlays' | 'materialBands' | 'spect
     error?: string | null; busy?: boolean; showEmpty?: boolean; oe: typeof en.opticalEval; t: typeof en };
 
 const { createElement: h, useMemo } = React;
+const firstCurve: BandChoice = { curve: '', mark: { level: 0.5 } };
+
+// The band and its marks belong to the design. The Measure window belongs to the plot.
+function useBandSelection(id: Props['design']['id'], { min, max }: Props['lamRange']) {
+    const [bandDesign, setBandDesign] = React.useState(id);
+    const [choice, setChoice] = React.useState(firstCurve);
+    const [selection, selectBand] = React.useState<WavelengthBand | null>(null);
+    const [marked, setMarked] = React.useState<BandMark | null>(null);
+    if (bandDesign !== id) {
+        setBandDesign(id);
+        setChoice(firstCurve);
+        selectBand(null);
+        setMarked(null);
+    }
+    // A draft in the range fields belongs to this particular band, even for identical limits.
+    const fullBand = useMemo<WavelengthBand>(() => [min, max], [id, min, max]);
+    const band = selection && selection[0] >= fullBand[0] && selection[1] <= fullBand[1] ? selection : fullBand;
+    const setBand = (band: WavelengthBand) => { selectBand(band); setMarked(null); };
+    return { fullBand, band, setBand, marked, setMarked, choice, setChoice };
+}
+
+// Building empty axes delays the spectrum request. Overlays can already
+// be drawn while the calculation is pending.
+function showPlot(props: Props, materialBands: ReturnType<typeof useMaterialBands>) {
+    if (!props.busy || props.data || props.editMode) return true;
+    if (props.showTargets && props.targets?.length) return true;
+    return !!props.design.measuredCurves?.length || materialBands.length > 0;
+}
 
 export function ChartPanel(props: Props) {
     const {
@@ -25,10 +53,7 @@ export function ChartPanel(props: Props) {
         error, busy, showEmpty, oe, t,
     } = props;
     const materialBands = useMaterialBands(rangeMaterials, [lamRange.min, lamRange.max], t, props.showMaterialBands);
-    const [selection, selectBand] = React.useState<WavelengthBand | null>(null);
-    const [marked, setMarked] = React.useState<BandMark | null>(null);
-    const fullBand = useMemo<WavelengthBand>(() => [lamRange.min, lamRange.max], [lamRange.min, lamRange.max]);
-    const band = selection && selection[0] >= fullBand[0] && selection[1] <= fullBand[1] ? selection : fullBand;
+    const { fullBand, band, setBand, marked, setMarked, choice, setChoice } = useBandSelection(design.id, lamRange);
     const ready = !!data && !error && !busy;
     const open = props.measure && !editMode;
     const measuring = open && ready;
@@ -38,11 +63,10 @@ export function ChartPanel(props: Props) {
     const measured = useMemo(() => open
         ? measuredBandCurves(design.measuredCurves, showTargets ? targets : null, yScale, fullBand, oe) : [],
         [open, design.measuredCurves, showTargets, targets, yScale, fullBand, oe]);
-    const setBand = (band: WavelengthBand) => { selectBand(band); setMarked(null); };
     return h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' } },
-            h(SpectrumChart, {
-                data, designId: design.id, showCurves, targets, showTargets, c, theme,
+            showPlot(props, materialBands) && h(SpectrumChart, {
+                key: design.id, data, designId: design.id, showCurves, targets, showTargets, c, theme,
                 editMode, editTool, editCurve, editPol, editKind, lamRange, yRange, yScale,
                 spectralUnit, overlays: design.measuredCurves, materialBands,
                 spectralTitles: t.spectralAxis, curveLabels: t.opticalEval.curveLabels, legendNames: t.legendNames,
@@ -76,7 +100,7 @@ export function ChartPanel(props: Props) {
                 }
             }, oe.noFrontLayers),
             h(BandReadout, { c, curves: [...calculated, ...measured], band, limits: fullBand, open, ready, spectralUnit,
-                t, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
+                t, choice, onChoice: setChoice, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
         ),
     );
 }

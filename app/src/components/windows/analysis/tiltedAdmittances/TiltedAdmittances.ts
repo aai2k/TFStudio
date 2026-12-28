@@ -79,7 +79,7 @@ export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: 
             })
             : h(CenteredMessage, { c, message: message || t.analysisEvaluation.computing })),
         h(ResultsSection, {
-            c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, count: rows.length, pending: !message && !current, countLabel: dt.rowCount,
             open: state.showTable, setOpen: value => set('showTable', value),
             actions: h(ExportMenu, {
                 c, enabled: current && rows.length > 0, ...csv, labels: {

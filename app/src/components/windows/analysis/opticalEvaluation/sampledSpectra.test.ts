@@ -18,9 +18,9 @@ function hover(option: ReturnType<typeof buildChartOption>, nm: number) {
     return tip.formatter([{ seriesIndex: 0, marker: '', axisValue: nm, value: [nm, 40] }]);
 }
 
-function spectrum(targetsVisible: boolean, fit = target) {
+function spectrum(targetsVisible: boolean, fit = target, angles = [45]) {
     return buildChartOption({
-        data: { lambda: [400, 549, 700], series: [{ theta: 45, T: [0, 0.4, 0] }] },
+        data: { lambda: [400, 549, 700], series: angles.map(theta => ({ theta, T: [0, 0.4, 0] })) },
         showCurves: { T: true }, targetsVisible, curveLabels: en.opticalEval.curveLabels, legendNames: en.legendNames,
         targets: [fit, { ...target, id: 'b', curveName: 'Second', sampleTargets: [0.2, 0.6, 0.2] },
             { ...target, enabled: false, curveName: 'Disabled' }, { ...target, quantity: 'PSI', curveName: 'Psi' }],
@@ -28,6 +28,11 @@ function spectrum(targetsVisible: boolean, fit = target) {
         spectralTitles: en.spectralAxis, spectralUnit: 'nm', lamRange: { min: 400, max: 700 },
     });
 }
+
+it.each([{ angles: [45] }, { angles: [0, 45] }, { angles: [22.5] }])('shows computed angles $angles in the tooltip', ({ angles }) => {
+    const text = hover(spectrum(false, target, angles), 549);
+    for (const angle of angles) expect(text).toContain(`T avg @ ${angle}°`);
+});
 
 it('reads each same-style MCURVE independently on its own grid and escapes imported names', () => {
     const chart = spectrum(true);

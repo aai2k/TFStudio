@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { textClipboard } from '../../utils/misc/textClipboard.js';
 import { useDismiss } from './PickerDropdown.js';
 import { ownerWindow } from './ownerWindow.js';
+import { PendingResultCount } from './ResultsSection.js';
 import { useExportMenuState } from './useExportMenuState.js';
 import type { electronApi } from '../../backend/electronApi';
 
@@ -36,7 +37,7 @@ function placeMenu(menu: HTMLElement, trigger: HTMLElement, preferDown: boolean)
  * button label reporting what just happened.
  *
  *   labels  { export, copyCsv, saveCsv, copied, saved, failed }
- *   enabled false greys the button out when there is nothing to export
+ *   enabled false blocks export when there is nothing to export
  *   drop    'up' for a menu in a footer, which opens above it; 'down' for one in
  *           a window's top row, where a list opened upward would be off the
  *           window and out of reach
@@ -48,7 +49,9 @@ function placeMenu(menu: HTMLElement, trigger: HTMLElement, preferDown: boolean)
 export function ExportMenu({
     c, labels, enabled: ready, copied, copyCSV, saved, saveCSV, drop = 'up', items = null, failed = null,
 }: ExportMenuProps) {
-    const { enabled, open, setOpen } = useExportMenuState(ready);
+    const { enabled, optimizing, open, setOpen } = useExportMenuState(ready);
+    const pending = React.useContext(PendingResultCount) !== null;
+    const dimmed = optimizing || (!ready && !pending);
     const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
     useDismiss(open, (_, reason) => {
         setOpen(false);
@@ -93,10 +96,10 @@ export function ExportMenu({
             'aria-expanded': open, title: failed || undefined,
             style: {
                 height: 22, display: 'flex', alignItems: 'center', gap: 5,
-                padding: '0 8px', fontSize: 11, cursor: enabled ? 'pointer' : 'default',
+                padding: '0 8px', fontSize: 11, cursor: dimmed ? 'default' : 'pointer',
                 border: `1px solid ${c.border}`, borderRadius: 6,
                 backgroundColor: 'transparent', color: statusColor,
-                outline: 'none', fontFamily: 'system-ui', opacity: enabled ? 1 : 0.5,
+                outline: 'none', fontFamily: 'system-ui', opacity: dimmed ? 0.5 : 1,
             },
         },
             h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },

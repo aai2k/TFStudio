@@ -141,13 +141,18 @@ function ViewTabs({ state, ce, c, single, first, firstEnv }: Base & { single: bo
  * the Table or Differences view shows (resultsModel.js, viewTable), worked out
  * by the window, whose header counts its rows.
  */
-export function ResultsViews({ reports, table, state, ce, c, colors }: Base & { reports: ReportEntry[]; table: ReturnType<typeof viewTable>; colors: Record<string, string> }) {
-    const single = reports.length === 1;
+export function ResultsViews({ reports, table, state, ce, c, colors, angles, referenceEnvironment }: Base & {
+    angles: number[]; referenceEnvironment: string | null;
+    reports: ReportEntry[]; table: ReturnType<typeof viewTable> | null; colors: Record<string, string>;
+}) {
+    const single = reports.length ? reports.length === 1 : !referenceEnvironment && angles.length === 1;
     let body;
-    if (state.resultsView === 'patch') body = h(PatchView, { reports, state, ce, c, colors });
+    if (!table) body = h('div', { style: { height: BODY_HEIGHT } });
+    else if (state.resultsView === 'patch') body = h(PatchView, { reports, state, ce, c, colors });
     else if (!table.columns) body = h(SpaceList, { rows: table.rows as SpaceRow[], c });
     else body = h(ResultsGrid<Row>, { columns: table.columns as unknown as ResultsColumn<Row>[], rows: table.rows as Row[], c, height: BODY_HEIGHT });
-    const firstEnv = acrossEnvironments(reports) ? reports[0]!.env!.label : null;
+    const firstEnv = !reports.length ? referenceEnvironment
+        : acrossEnvironments(reports) ? reports[0]!.env!.label : null;
     return h(React.Fragment, null,
-        h(ViewTabs, { state, ce, c, single, first: reports[0]!.theta, firstEnv }), body);
+        h(ViewTabs, { state, ce, c, single, first: reports[0]?.theta ?? angles[0] ?? 0, firstEnv }), body);
 }

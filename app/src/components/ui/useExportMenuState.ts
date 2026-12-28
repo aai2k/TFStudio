@@ -9,5 +9,5 @@ export function useExportMenuState(ready: boolean) {
     useLayoutEffect(() => {
         if (!enabled) setOpen(false);
     }, [enabled]);
-    return { enabled, open: enabled && open, setOpen };
+    return { enabled, optimizing, open: enabled && open, setOpen };
 }

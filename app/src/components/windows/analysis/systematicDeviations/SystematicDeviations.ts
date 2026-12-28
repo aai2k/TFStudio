@@ -113,6 +113,7 @@ export function SystematicDeviations({ c, t }: { c: Palette; theme?: string; t: 
         }, h(SystematicEditor, { c, sd, state, units: t.units })),
         h(ResultsSection, {
             c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+            pending: state.mode === 'single' && !state.spectraCurrent && !state.computeError,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
                 (state.mode === 'single' && state.specDev && design?.qualifiers?.length! > 0) && h(DeviationSpecVerdict, {

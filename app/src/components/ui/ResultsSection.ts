@@ -1,10 +1,10 @@
 import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from 'react';
-import { useSteadyColumns, useVirtualRows, virtualBody } from './virtualRows.js';
+import { spacerRow, useSteadyColumns, useVirtualRows, virtualBody } from './virtualRows.js';
 
 declare const React: typeof import('react');
 
 type Colors = { border: string; bg: string; field: string; text: string; textDim: string; panel: string };
-type SectionProps = { label: ReactNode; count?: number; countLabel?: (count: number | undefined) => ReactNode; summary?: ReactNode; open: boolean; setOpen: Dispatch<SetStateAction<boolean>>; c: Omit<Colors, 'panel'>; actions?: ReactNode; children?: ReactNode };
+type SectionProps = { label: ReactNode; count?: number; pending?: boolean; countLabel?: (count: number | undefined) => ReactNode; summary?: ReactNode; open: boolean; setOpen: Dispatch<SetStateAction<boolean>>; c: Omit<Colors, 'panel'>; actions?: ReactNode; children?: ReactNode };
 export type ResultsColumn<Row, Key extends keyof Row = keyof Row> = {
     [ColumnKey in Key]-?: {
         key: ColumnKey;
@@ -20,6 +20,10 @@ export type ResultsColumn<Row, Key extends keyof Row = keyof Row> = {
 type GridProps<Row> = { columns?: ResultsColumn<Row>[] | null; rows?: Row[] | null; c: Colors; height?: number; fill?: boolean };
 
 const { createElement: h } = React;
+
+// A temporary gap between answers is different from a completed, empty result.
+// Keep only the row count for layout. Never supply old rows to the grid or export.
+export const PendingResultCount = React.createContext<number | null>(null);
 
 /**
  * Collapsible strip below the plot, so every analysis window opens its numbers
@@ -38,9 +42,16 @@ const { createElement: h } = React;
  *               beside the toggle rather than inside it, since a button cannot
  *               be nested in a button
  */
-export function ResultsSection({ label, count, countLabel, summary, open, setOpen, c, actions, children }: SectionProps) {
-    const detail = summary != null ? summary : (countLabel ? countLabel(count) : null);
+export function ResultsSection({ label, count, countLabel, summary, open, setOpen, c, actions, children, pending = false }: SectionProps) {
+    const settled = React.useRef(count);
+    React.useLayoutEffect(() => {
+        if (!pending) settled.current = count;
+    }, [count, pending]);
+    const shown = pending && !count ? settled.current ?? count : count;
+    const detail = summary != null ? summary : countLabel?.(shown);
+    const pendingCount = pending ? shown ?? 0 : null;
     return h('section', {
+        'aria-busy': pending || undefined,
         style: { flexShrink: 0, borderTop: `1px solid ${c.border}`, backgroundColor: c.bg },
     },
         h('div', {
@@ -70,9 +81,9 @@ export function ResultsSection({ label, count, countLabel, summary, open, setOpe
                 detail != null && h('span', { style: { color: c.textDim } }, '·'),
                 detail != null && h('span', { style: { color: c.textDim } }, detail),
             ),
-            actions,
+            h(PendingResultCount.Provider, { value: pendingCount }, actions),
         ),
-        open && children,
+        open && h(PendingResultCount.Provider, { value: pendingCount }, children),
     );
 }
 
@@ -96,7 +107,9 @@ export function ResultsGrid<Row>({ columns, rows, c, height = 185, fill = false 
         ...col,
     }));
     const data = rows || [];
-    const view = useVirtualRows(data.length, RESULT_ROW_HEIGHT);
+    const pendingCount = React.useContext(PendingResultCount);
+    const count = data.length || pendingCount || 0;
+    const view = useVirtualRows(count, RESULT_ROW_HEIGHT);
     const widths = useSteadyColumns(cols.map(col => col.label));
     const thBase: CSSProperties = {
         padding: '3px 8px', fontWeight: 600, fontSize: 11,
@@ -113,7 +126,8 @@ export function ResultsGrid<Row>({ columns, rows, c, height = 185, fill = false 
         if (col.fmt) return col.fmt(value, row);
         return value == null ? '' : String(value);
     };
-    const body = virtualBody(data, view, RESULT_ROW_HEIGHT, cols.length, (row: Row, index: number) => h('tr', {
+    const body = data.length === 0 ? spacerRow('pending', count, RESULT_ROW_HEIGHT, cols.length)
+        : virtualBody(data, view, RESULT_ROW_HEIGHT, cols.length, (row: Row, index: number) => h('tr', {
         key: index,
         style: {
             height: RESULT_ROW_HEIGHT,

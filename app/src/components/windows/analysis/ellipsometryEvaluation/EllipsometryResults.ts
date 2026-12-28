@@ -16,7 +16,7 @@ type Row = { x: number; [key: string]: number | null | undefined };
 type Table = { columns: ResultsColumn<Row>[]; rows: Row[] };
 type State = { data: Sweep | null; sets: Set[] | null; mode: string; showPsi: boolean; showDelta: boolean;
     environment: ComponentProps<typeof BadgeRow>['environment']; showTable: boolean;
-    busy: boolean; error: string | null;
+    current: boolean; busy: boolean; error: string | null;
     setShowTable: ComponentProps<typeof ResultsSection>['setOpen'] };
 type Props = { c: Palette; t: typeof en; text: typeof en.ellipsometry; state: State; table: Table;
     hasData: boolean; overlays: ComponentProps<typeof EllipsometryChart>['overlays']; xLabel: string; exportMenu?: ReactNode };
@@ -76,7 +76,7 @@ export function EllipsometryResults({ c, t, text, state, table, hasData, overlay
         ),
         h(BadgeRow, { c, t, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
-            c, label: dt.results, count: table.rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, count: table.rows.length, pending: !state.current, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable, actions: exportMenu,
         }, h(ResultsGrid<Row>, { columns: table.columns, rows: table.rows, c })),
     );

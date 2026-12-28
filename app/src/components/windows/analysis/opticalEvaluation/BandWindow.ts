@@ -18,7 +18,7 @@ type Props = {
 const gutter = 6;
 const width = 258;
 const topInset = 38;
-type Bridge = Pick<typeof electronApi, 'openMeasureWindow' | 'platform' | 'nativeWindowDrag'>;
+type Bridge = Pick<typeof electronApi, 'openMeasureWindow' | 'nativeWindowDrag'>;
 type MeasureWindow = typeof window & NonNullable<ReturnType<Bridge['openMeasureWindow']>>;
 
 function withinView(point: Point, panel: HTMLElement): Point {
@@ -113,7 +113,6 @@ function useDesktopSize(panel: RefObject<HTMLElement | null>, active?: boolean, 
     const first = useRef(true);
     useLayoutEffect(() => {
         if (!active || !panel.current) return;
-        // The plot may have moved since the hidden window was created.
         const point = first.current && plot ? initialPosition(plot) : undefined;
         first.current = false;
         return fitToReadout(panel.current, point);
@@ -153,33 +152,25 @@ function ReadoutPanel({ title, settingsLabel, closeLabel, settings, working, tog
         h('div', { className: 'oe-band-body' }, children));
 }
 
-// WebView2 takes longer to create a window than to draw the readout. Prepare
-// it while the plot is idle. Other hosts open on demand and reuse the window.
-function useMeasureHost(open: boolean, visible: boolean, prewarm: boolean) {
-    const [prepared, setPrepared] = useState(false);
-    React.useEffect(() => {
-        if (open || !visible) return setPrepared(open);
-        if (prepared || !prewarm || !window.requestIdleCallback) return;
-        const id = window.requestIdleCallback(() => setPrepared(true));
-        return () => window.cancelIdleCallback(id);
-    }, [open, visible, prepared, prewarm]);
-    return { mounted: open || prepared, reset: () => setPrepared(false) };
-}
-
 export function BandWindow(props: Props) {
     const visible = useWindowVisible();
     const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
     const [blocked, setBlocked] = useState(false);
+    // Opening a WebView2 window blocks the plot even from an idle callback.
+    // Create it on first use and keep it for toggles while this plot is visible.
+    const [keepWindow, setKeepWindow] = useState(false);
+    React.useEffect(() => {
+        if (props.open || !visible) setKeepWindow(props.open);
+    }, [props.open, visible]);
     const api = (window as Window & { electronAPI?: Partial<Bridge> }).electronAPI;
     const open = api?.openMeasureWindow;
-    const host = useMeasureHost(props.open, visible, !!open && !blocked && api?.platform === 'win32');
     if (!open || blocked) return h(ReadoutPanel, props);
     const plot = anchor?.parentElement;
     const owner = plot?.ownerDocument.defaultView;
     return h(React.Fragment, null, h('span', { ref: setAnchor, hidden: true }),
-        host.mounted && owner && h(PopoutWindow, {
+        (props.open || keepWindow) && owner && h(PopoutWindow, {
             id: 'measure', title: props.title, visible: visible && props.open,
-            onClose: () => { host.reset(); props.close(); }, onBlocked: () => setBlocked(true),
+            onClose: () => { setKeepWindow(false); props.close(); }, onBlocked: () => setBlocked(true),
             bounds: { width }, openWindow: features => open(owner, features),
         }, h(ReadoutPanel, { ...props, desktop: true, plot: api?.nativeWindowDrag ? undefined : plot })));
 }

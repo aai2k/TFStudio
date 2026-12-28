@@ -60,7 +60,7 @@ export function useVirtualRows(count: number, rowHeight: number) {
 }
 
 // The rows above or below the drawn ones, as one empty row of their height.
-function spacerRow(key: string, count: number, rowHeight: number, span: number) {
+export function spacerRow(key: string, count: number, rowHeight: number, span: number) {
     return count > 0 && h('tr', { key, 'aria-hidden': true },
         h('td', { colSpan: span, style: { height: count * rowHeight, padding: 0, border: 'none' } }));
 }

@@ -168,7 +168,7 @@ function useEnvironmentIntegrals(design: SavedDesign | null | undefined, params:
     const current = spectrumCurrent && !!integralPayload && integralResult.payload === integralPayload;
     const pending = !spectrumCurrent || (!!integralPayload && !current);
     const displayed = useRetainedResult(frameKey, { sets, tables, spectrum: spectra?.[0] ?? null }, pending);
-    return { environment, coneActive, materials, ...displayed, current,
+    return { environment, coneActive, materials, ...displayed, current, pending,
         evaluationError: spectrumResult.error || (current ? integralResult.error : null) };
 }
 export function useIntegralValues(design: SavedDesign | null | undefined) {
@@ -233,7 +233,7 @@ export function useIntegralValues(design: SavedDesign | null | undefined) {
         sets,
         materials,
         coneActive,
-        evaluationError: evaluation.evaluationError, current: evaluation.current,
+        evaluationError: evaluation.evaluationError, current: evaluation.current, pending: evaluation.pending,
         integrals,
         results,
         selected,

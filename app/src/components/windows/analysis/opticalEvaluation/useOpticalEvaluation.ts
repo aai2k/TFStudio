@@ -69,7 +69,7 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
     // Keep the wavelength axis, measurement limits and target angles on the grid
     // that produced the displayed curves until the replacement spectrum arrives.
     const plottedGrid = spectra && result.payload ? result.payload.params : spectrumParams;
-    return { data, exportData, spectrumViews, plottedGrid, error: result.errorDetail || result.error, busy: !compatible || result.busy };
+    return { data, exportData, pending: result.payload !== payload, spectrumViews, plottedGrid, error: result.errorDetail || result.error, busy: !compatible || result.busy };
 }
 
 // `shownRows` are the merit rows the plot draws, the ones a drawn or dragged

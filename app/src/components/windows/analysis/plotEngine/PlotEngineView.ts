@@ -108,7 +108,7 @@ function PlotModeChoice({ surfacePlot, c, pe }: Pick<Base, 'surfacePlot' | 'c' |
     });
 }
 
-function ResultsTable({ rows, columns, design, surfacePlot, c, t }: { rows: Row[]; columns: ResultsColumn<Row>[]; design: SavedDesign; surfacePlot: Surface & { setShowTable: (value: SetStateAction<boolean>) => void }; c: Palette; t: typeof en }) {
+function ResultsTable({ rows, columns, design, surfacePlot, c, t, pending }: { pending: boolean; rows: Row[]; columns: ResultsColumn<Row>[]; design: SavedDesign; surfacePlot: Surface & { setShowTable: (value: SetStateAction<boolean>) => void }; c: Palette; t: typeof en }) {
     const dt = t.dataTable;
     const csv = useCsvExport(
         () => csvFromRows(columns, rows),
@@ -116,7 +116,7 @@ function ResultsTable({ rows, columns, design, surfacePlot, c, t }: { rows: Row[
     );
     return h(ResultsSection, {
         c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
-        open: surfacePlot.showTable, setOpen: surfacePlot.setShowTable,
+        pending, open: surfacePlot.showTable, setOpen: surfacePlot.setShowTable,
         actions: h(ExportMenu, {
             c, enabled: rows.length > 0, ...csv,
             labels: {
@@ -166,6 +166,6 @@ export function PlotEngineView({ curvePlot, surfacePlot, design, c, t, pe, notic
                     prompt: computing ? computingPrompt(progress, pe) : undefined,
                 }),
         ),
-        h(ResultsTable, { rows, columns: columns as unknown as ResultsColumn<Row>[], design, surfacePlot, c, t }),
+        h(ResultsTable, { pending: is2D ? curvePlot.busy : computing, rows, columns: columns as unknown as ResultsColumn<Row>[], design, surfacePlot, c, t }),
     );
 }

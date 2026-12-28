@@ -25,8 +25,9 @@ function useRoughnessPlot(built: ReturnType<typeof roughnessRequest>, environmen
         [answer, built]);
     // The short-range model needs an additional spectrum for extrapolation.
     const viewKey = JSON.stringify([environmentKey, built?.meta.short]);
-    const plotted = useRetainedResult(viewKey, { calc, oblique }, !!request && !current);
-    return { ...plotted, current, error: current ? evaluated.error : null };
+    const pending = !!request && !current;
+    const plotted = useRetainedResult(viewKey, { calc, oblique }, pending);
+    return { ...plotted, current, pending, error: current ? evaluated.error : null };
 }
 
 // `rs` is t.roughnessScattering, which names a medium the design leaves unset.

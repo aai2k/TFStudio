@@ -81,7 +81,7 @@ export function RoughnessScattering({ c, t }: { c: Colors; theme?: unknown; t: t
             actions: h(RoughnessEditorActions, { c, rs, state }),
         }, h(RoughnessEditor, { c, rs, state, units: t.units })),
         h(ResultsSection, {
-            c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, count: rows.length, pending: state.pending, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: canExport, ...csv,

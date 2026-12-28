@@ -166,7 +166,7 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
     // What the Table or Differences view shows; the header counts its rows. The
     // patches are no table, so the header gives no count over them.
     const table = reports?.length ? viewTable(reports, plotted, words, t.units) : null;
-    const counted = table && state.resultsView !== 'patch';
+    const counted = state.resultsView !== 'patch' && (table || !current);
 
     const notices = [
         error && {
@@ -186,7 +186,7 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
         ),
         h(BadgeRow, { c, t, design, environment, cone: true }),
         h(ResultsSection, {
-            c, label: dt.results, count: counted ? table.rows.length : 0, countLabel: (counted ? dt.rowCount : null) as typeof dt.rowCount | undefined,
+            c, label: dt.results, pending: !current, count: table?.rows.length ?? 0, countLabel: counted ? dt.rowCount : undefined,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: current && !!reports?.length, ...csv,
@@ -195,8 +195,11 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
                     copied: dt.csvCopied, saved: dt.csvSaved,
                 },
             }),
-        },reports?.length
-            ? h(ResultsViews, { reports, table: table!, state: plotted, ce, c, colors })
+        }, reports?.length || !current
+            ? h(ResultsViews, {
+                reports: reports ?? [], angles: displayedOptions.thetas, table, state: plotted, ce, c, colors,
+                referenceEnvironment: environment.every && environment.views.length > 1 ? environment.views[0]!.label : null,
+            })
             : h(CenteredMessage, { c, message: ce.noData })),
     );
 }

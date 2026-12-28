@@ -14,8 +14,9 @@ import type { ChangeEvent } from 'react';
 
 declare const React: typeof import('react');
 const { createElement: h, useId, useLayoutEffect, useState } = React;
+export type BandChoice = { curve: string; mark: SelectedMark };
 type Props = {
-    c: Palette; curves: BandCurve[];
+    c: Palette; curves: BandCurve[]; choice: BandChoice; onChoice: (choice: BandChoice) => void;
     band: WavelengthBand; limits: WavelengthBand; open: boolean; ready: boolean; spectralUnit: string;
     t: typeof en; onMark: (mark: BandMark | null) => void;
     onBand: (band: WavelengthBand) => void; close: () => void;
@@ -104,10 +105,9 @@ function BandMetrics({ result, metrics, t, spectralUnit }: {
         }));
 }
 
-export function BandReadout({ c, curves, band, limits, open, ready, spectralUnit, t, onMark, onBand, close }: Props) {
+export function BandReadout({ c, curves, choice, onChoice, band, limits, open, ready, spectralUnit, t, onMark, onBand, close }: Props) {
     const words = t.opticalEval.measurement;
     const curveId = useId();
-    const [chosen, setChosen] = useState('');
     const [settings, setSettings] = useState(false);
     const [flag, setFlag] = useState(DEFAULT_CROSSING_FLAG);
     const [notch, setNotch] = useState(false);
@@ -116,9 +116,10 @@ export function BandReadout({ c, curves, band, limits, open, ready, spectralUnit
     const [percent, setPercent] = useState([50, 10]);
     const [metrics, setMetrics] = useState<readonly Metric[]>(METRICS);
     const [extrema, setExtrema] = useState(false);
-    const [selection, select] = useState<SelectedMark>({ level: 0.5 });
     const levels = absolute ? percent : fractions;
-    const selected = curves.find(item => item.id === chosen) ?? curves[0];
+    const selection = choice.mark;
+    const select = (mark: SelectedMark) => onChoice({ ...choice, mark });
+    const selected = curves.find(item => item.id === choice.curve) ?? curves[0];
     const curve = selected?.key;
     const { result, pending, reply, error } = useBandMeasurement(open && ready, selected, band,
         { notch, absolute, levels, flag, extrema });
@@ -148,7 +149,7 @@ export function BandReadout({ c, curves, band, limits, open, ready, spectralUnit
         h('div', { className: 'oe-band-row' }, h('label', { htmlFor: curveId }, words.curve),
             h('select', { id: curveId, className: 'oe-band-curve', disabled: !selected,
                 value: selected?.id ?? '', title: selected?.label,
-                onChange: (event: ChangeEvent<HTMLSelectElement>) => { setChosen(event.currentTarget.value); select({ level: levels[0]! }); },
+                onChange: (event: ChangeEvent<HTMLSelectElement>) => onChoice({ curve: event.currentTarget.value, mark: { level: levels[0]! } }),
             }, h('button', { type: 'button', tabIndex: -1, 'aria-hidden': true }, selected?.compact ?? selected?.label),
             ...curves.map(item => h('option', { key: item.id, value: item.id }, item.label)))),
         h(CrossingControls, { words, labels: t.statusMonitors, notch, setNotch, absolute, setAbsolute }),

@@ -63,7 +63,7 @@ export function AntireflectionLimit({ c, t }: { c: Palette; t: typeof en; theme?
             ? h(LimitChart, { c, t, result, target: state.target })
             : h(CenteredMessage, { c, message: error || (current && evaluation.error
                 ? evaluation.errorDetail || t.analysisEvaluation.failed : t.windowChrome.working) })),
-        h(ResultsSection, { c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+        h(ResultsSection, { c, label: dt.results, count: rows.length, pending: !error && !current, countLabel: dt.rowCount,
             open: state.showTable, setOpen: value => set('showTable', value),
             actions: h(ExportMenu, { c, enabled: current && rows.length > 0, ...csv, labels: {
                 export: dt.export, saveCsv: dt.saveCsv, copyCsv: dt.copyCsv, copied: dt.csvCopied, saved: dt.csvSaved,

@@ -138,7 +138,7 @@ function computedSeries(data: Spectrum, showCurves: Record<string, boolean>, cur
             output.push(lineSeries({
                 x: data.lambda,
                 y: result[curve.key]!.map(plotPercent(yScale, curve.key)),
-                name: seriesLabel(curveLabels[curve.key]!, result, angles > 1),
+                name: seriesLabel(curveLabels[curve.key]!, result, true),
                 color: hexToRgba(resultColor(curve, result, colors), aoiAlpha(resultIndex % angles, angles)),
                 width: 1.5,
                 dash: curve.dash,

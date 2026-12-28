@@ -9,17 +9,18 @@ import type { ComponentProps, Dispatch, SetStateAction } from 'react';
 
 declare const React: typeof import('react');
 type Words = { measurement: { measure: string } } & SetupProps['oe'] & ComponentProps<typeof CurveGroup>['oe'] & { editTargetsTooltipOn: string; editTargetsTooltipOff: string; editTargets: string; targetsTooltipOn: string; targetsTooltipOff: string; targets: string; polAvg: string; polSShort: string; polPShort: string };
-type Props = SetupProps & { measure: boolean; hasSpectrum: boolean; setMeasure: (on: boolean) => void; oe: Words; t: SetupProps['t'] & { analysisChrome: { notices: string } }; showCurves: Record<string, boolean>; toggleCurve: (key: string) => void; notices: ComponentProps<typeof NoticeBadge>['notices']; editMode: boolean; setEditMode: Dispatch<SetStateAction<boolean>>; showTargets: boolean; setShowTargets: Dispatch<SetStateAction<boolean>>; hasTargets: boolean };
+type Props = SetupProps & { measure: boolean; hasSpectrum: boolean; pending: boolean; setMeasure: (on: boolean) => void; oe: Words; t: SetupProps['t'] & { analysisChrome: { notices: string } }; showCurves: Record<string, boolean>; toggleCurve: (key: string) => void; notices: ComponentProps<typeof NoticeBadge>['notices']; editMode: boolean; setEditMode: Dispatch<SetStateAction<boolean>>; showTargets: boolean; setShowTargets: Dispatch<SetStateAction<boolean>>; hasTargets: boolean };
 
 const { createElement: h } = React;
 
-function MeasureButton({ c, oe, measure, setMeasure, hasSpectrum, editMode }: Props) {
+function MeasureButton({ c, oe, measure, setMeasure, hasSpectrum, pending, editMode }: Props) {
     const disabled = editMode || (!hasSpectrum && !measure);
+    const dimmed = disabled && (editMode || !pending);
     const active = measure && !editMode;
     return h('button', {
         type: 'button', title: oe.measurement.measure, 'aria-label': oe.measurement.measure,
         'aria-expanded': active, disabled, onClick: () => setMeasure(!measure),
-        style: { ...rowButtonStyle(c, { active, disabled }), width: 26, padding: 0, justifyContent: 'center' },
+        style: { ...rowButtonStyle(c, { active, disabled: dimmed }), width: 26, padding: 0, justifyContent: 'center' },
     }, h('svg', { width: 15, height: 15, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
         h('rect', { x: 1.5, y: 4.5, width: 13, height: 7, rx: 1.1, stroke: 'currentColor', strokeWidth: 1.2 }),
         h('path', { d: 'M4.5 5v3M7 5v2M9.5 5v3M12 5v2', stroke: 'currentColor', strokeWidth: 1.1 })));

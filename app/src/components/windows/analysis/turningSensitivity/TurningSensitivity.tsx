@@ -67,7 +67,8 @@ export function TurningSensitivity({ c, t }: { c: Palette; t: typeof en }) {
         <PlotArea>{rows.some(row => row.sensitivity !== null)
             ? <ChartSurface c={c} hasData buildOption={() => bars(rows, t, c)}/>
             : <CenteredMessage c={c} message={message}/>}</PlotArea>
-        <ResultsSection c={c} label={dt.results} count={rows.length} countLabel={dt.rowCount} open={state.showTable}
+        <ResultsSection c={c} label={dt.results} count={rows.length} countLabel={dt.rowCount}
+            pending={offered[side] && answer.payload !== request} open={state.showTable}
             setOpen={value => set('showTable', value)} actions={<ExportMenu c={c} enabled={rows.length > 0} {...csv}
                 labels={{ export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv, copied: dt.csvCopied, saved: dt.csvSaved }}/>}>
             <ResultsGrid c={c} columns={cols} rows={rows}/>

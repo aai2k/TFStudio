@@ -1,4 +1,5 @@
 import { ResultsSection } from '../../../ui/ResultsSection.js';
+import { useRetainedResult } from '../useRetainedResult.js';
 import { DataTable } from './DataTable.js';
 import type { TableProps } from './DataTable.js';
 import type { ComponentProps, ReactNode } from 'react';
@@ -15,11 +16,14 @@ const { createElement: h } = React;
  * (chrome/badgeRow.js).
  */
 export function ResultsPanel({
-    data, showCurves, yScale, spectralUnit, showTable, setShowTable, c, t, oe, exportMenu,
+    data, pending, showCurves, yScale, spectralUnit, showTable, setShowTable, c, t, oe, exportMenu,
 }: Props) {
+    // Keep wavelength labels, column widths and the scroll position while the
+    // selected design calculates. Only a matching reply can fill the cells.
+    const grid = useRetainedResult(spectralUnit, data, pending && !data);
     return h(ResultsSection, {
-        c, label: oe.results, count: data?.lambda?.length || 0, countLabel: oe.rowCount,
+        c, label: oe.results, pending, count: data?.lambda.length ?? 0, countLabel: oe.rowCount,
         open: showTable, setOpen: setShowTable,
         actions: exportMenu,
-    }, data && h(DataTable, { data, showCurves, yScale, spectralUnit, units: t.units, c, oe }));
+    }, grid && h(DataTable, { data: grid, pending: !data, showCurves, yScale, spectralUnit, units: t.units, c, oe }));
 }
