@@ -23,7 +23,7 @@ import {
     getSynthesisInnerEngine, getSynthesisCandMode, getNeedleSensMode, getSynthesisSmartSeed,
     getSynthesisSeedMode, getSynthesisConsolidate, getSynthesisConsolidateTol, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
-import { minOmfOf } from '../synthesisShared/synthesisMath.js';
+import { minOmfOf, optimizedLayerCount } from '../synthesisShared/synthesisMath.js';
 import { lastRowOf } from '../synthesisShared/showAcceptedDesign.js';
 import { activeBaseline, activeRunNum, openRunBlock } from '../synthesisShared/runBlocks.js';
 import { bestRowOf, cacheRun } from './geStateHelpers.js';
@@ -201,7 +201,7 @@ function endRun(ctx: Ctx, result: Result, run: Run) {
     ctx.setMf(result.mf);
     ctx.setOmf(lastRowOf(ctx.cyclesRef.current, result.frontLayers!, result.backLayers!)?.omf ?? null);
     ctx.setMfBest(bestRowOf(ctx.cyclesRef.current)?.mf ?? result.mf);
-    ctx.setLayerCount(result.frontLayers!.length + result.backLayers!.length);
+    ctx.setLayerCount(optimizedLayerCount(ctx.designRef.current, result));
     cacheRun(ctx);
     ctx.runningRef.current = false;
     ctx.runOpenRef.current = false;

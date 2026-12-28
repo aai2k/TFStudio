@@ -15,6 +15,17 @@ export const sideKeyFor = (d: Design | null | undefined) =>
         ? 'backLayers' : 'frontLayers';
 export const activeSide = (d: Design | null | undefined) => resolveScanSide(d?.surfaceMode || 'front_only', 'front');
 
+type Coatings = { frontLayers?: readonly unknown[] | null; backLayers?: readonly unknown[] | null };
+
+// Needle and Gradual Evolution report the last insertion side. Compare the
+// stacks they optimized, counting a symmetric pair only once.
+export function optimizedLayerCount(design: (Coatings & { surfaceMode?: string | null }) | null | undefined, stacks: Coatings | null | undefined = design) {
+    const front = stacks?.frontLayers?.length ?? 0;
+    const back = stacks?.backLayers?.length ?? 0;
+    if (design?.surfaceMode === 'both_independent') return front + back;
+    return design?.surfaceMode === 'back_only' ? back : front;
+}
+
 // ── Rows a synthesis run leaves out ─────────────────────────────────────────────
 // A peak-to-peak (PPEF) row scores the highest less the lowest error over its
 // curve block, so its gradient sits on the two worst wavelengths alone. The

@@ -9,7 +9,7 @@ type Cached = NonNullable<ReturnType<typeof getCachedOptState>>;
  * newly active one.
  */
 
-import { sideKeyFor, minOmfOf, computePareto } from '../synthesisShared/synthesisHelpers.js';
+import { optimizedLayerCount, minOmfOf, computePareto } from '../synthesisShared/synthesisHelpers.js';
 import { getCachedOptState } from './sessionState.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
 
@@ -44,12 +44,11 @@ function applyCachedState(ctx: Ctx, cached: Cached) {
     ctx.setOmf(lastGen?.omf ?? null);
     ctx.setOmfBest(bestOMFv);
     ctx.setGeneration(lastGen?.genNum ?? 0);
-    ctx.setLayerCount(lastGen?.layerCount ?? 0);
     ctx.setCanReset(!!cached.savedDesign);
 }
 
 // Clear all optimization display/refs state for a design with no cached run.
-function clearOptState(ctx: Ctx, design: SavedDesign | null) {
+function clearOptState(ctx: Ctx) {
     ctx.gensRef.current        = [];
     ctx.runsRef.current        = [];
     ctx.runOpenRef.current     = false;
@@ -63,7 +62,6 @@ function clearOptState(ctx: Ctx, design: SavedDesign | null) {
     ctx.setOmf(null);
     ctx.setOmfBest(null);
     ctx.setGeneration(0);
-    ctx.setLayerCount((design?.[sideKeyFor(design as Parameters<typeof sideKeyFor>[0])] || []).length);
     ctx.setCanReset(false);
 }
 
@@ -79,7 +77,8 @@ export function syncOnDesignSwitch(ctx: Ctx, design: SavedDesign | null, getDesi
 
     const cached = getCachedOptState(newId);
     if (cached) applyCachedState(ctx, cached);
-    else clearOptState(ctx, design);
+    else clearOptState(ctx);
+    ctx.setLayerCount(optimizedLayerCount(design));
 
     // The edit-revision baseline. A cached run brings back the revision its
     // base design belongs to, so an edit made while the window was closed reads

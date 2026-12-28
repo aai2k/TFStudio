@@ -14,7 +14,7 @@ type Undone = { runs: RunBlock[]; gens: Cycle[]; baseline: Baseline; runNum: num
  * state directly.
  */
 
-import { sideKeyFor, minOmfOf } from '../synthesisShared/synthesisHelpers.js';
+import { sideKeyFor, optimizedLayerCount, minOmfOf } from '../synthesisShared/synthesisHelpers.js';
 import { activeBaseline, undoRunBlock } from '../synthesisShared/runBlocks.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
 import { getCached, setCached, clearCached } from './sessionState.js';
@@ -79,7 +79,6 @@ export function restoreOrClearForDesign(design: SavedDesign, ctx: RestoreCtx) {
         setOmfBest(minOmfOf(cy));
         setGeneration(lastCy?.genNum ?? 0);
         setGeSteps(cached.geSteps ?? 0);
-        setLayerCount(lastCy?.layerCount ?? 0);
         setCanReset(!!cached.savedDesign);
     } else {
         cyclesRef.current     = [];
@@ -96,9 +95,9 @@ export function restoreOrClearForDesign(design: SavedDesign, ctx: RestoreCtx) {
         setOmfBest(null);
         setGeneration(0);
         setGeSteps(0);
-        setLayerCount((design?.[designSideKey(design)] || []).length);
         setCanReset(false);
     }
+    setLayerCount(optimizedLayerCount(design));
     // The edit-revision baseline. A cached run brings back the revision its
     // base design belongs to, so an edit made while the window was closed reads
     // as an edit on the next Run; a design with no cached run takes its current
@@ -153,8 +152,7 @@ function undoCurrentRun(ctx: ActionCtx, undone: Undone) {
     setOmf(last?.omf ?? null);
     setGeneration(last?.genNum ?? 0);
     setGeSteps(0);
-    setLayerCount(last?.layerCount
-        ?? (undone.baseline.frontLayers.length + undone.baseline.backLayers.length));
+    setLayerCount(optimizedLayerCount(designRef.current, undone.baseline));
     setCanReset(!!prev);
     setStatusMsg(ctx.t.gradualEvolution.runSeparator(undone.runNum) + ' ✕');
     if (runsRef.current.length) cacheRun(ctx); else clearCached(designRef.current?.id);
@@ -181,7 +179,7 @@ export function clearRunHistory(ctx: ActionCtx) {
     setOmf(null);
     setGeneration(0);
     setGeSteps(0);
-    setLayerCount((designRef.current?.[designSideKey(designRef.current)] || []).length);
+    setLayerCount(optimizedLayerCount(designRef.current));
     setCanReset(false);
     setStatusMsg('');
 }
