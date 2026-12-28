@@ -123,14 +123,6 @@ export const App = () => {
     const activeDesign  = store.activeDesignId ? store.designs[store.activeDesignId] : null;
     const isActiveDirty = store.activeDesignId ? !!store.dirtyDesigns[store.activeDesignId] : false;
 
-    // Lightweight signature of the active design's front stack — drives tutorial
-    // "run" gates (Next unlocks when the optimizer changes layer count/thickness).
-    const frontLayers  = activeDesign?.frontLayers || [];
-    const designLayers = frontLayers.length;
-    const designSig    = activeDesign
-        ? `${designLayers}|${Math.round(frontLayers.reduce((s, l) => s + (Number(l.thickness) || 0), 0))}`
-        : '';
-
     // ── Render ────────────────────────────────────────────────────────────────
 
     return h(AnalysisSettingsProvider, { initial: analysisSettings },
@@ -213,7 +205,7 @@ export const App = () => {
             h(AppModals, {
                 c, t, settings, dialogs, welcome, project,
                 activeDesignId: store.activeDesignId,
-                designSig, designLayers,
+                frontLayers: activeDesign?.frontLayers,
                 onUserPathChanged: handleUserPathChanged,
                 inputDialog, messageNotifications,
                 onDismissMessage: dismissMessage,

@@ -15,7 +15,7 @@ type Undo = { runs: Block[]; gens: Row[]; baseline: Baseline; runNum: number };
  * generation seen, and restore an arbitrary generation from history.
  */
 
-import { sideKeyFor, minOmfOf, computePareto } from '../synthesisShared/synthesisHelpers.js';
+import { sideKeyFor, optimizedLayerCount, minOmfOf, computePareto } from '../synthesisShared/synthesisHelpers.js';
 import { activeBaseline, undoRunBlock } from '../synthesisShared/runBlocks.js';
 import { clearCachedOptState, setCachedOptState } from './sessionState.js';
 
@@ -61,8 +61,7 @@ function undoCurrentRun(ctx: Action, updateDesign: Update, undone: Undo) {
     ctx.setMf(last?.mf ?? null);
     ctx.setOmf(last?.omf ?? null);
     ctx.setGeneration(last?.genNum ?? 0);
-    ctx.setLayerCount(last?.layerCount
-        ?? (undone.baseline.frontLayers.length + undone.baseline.backLayers.length));
+    ctx.setLayerCount(optimizedLayerCount(ctx.designRef.current, undone.baseline));
     ctx.setCanReset(!!prev);
     ctx.setStatusMsg(ctx.t.needle.runSeparator(undone.runNum) + ' ✕');
     if (ctx.runsRef.current.length) cacheRun(ctx); else clearCachedOptState(ctx.designRef.current?.id);
@@ -84,7 +83,7 @@ export function clearRunHistory(ctx: Action) {
     ctx.setMf(null);
     ctx.setOmf(null);
     ctx.setGeneration(0);
-    ctx.setLayerCount((ctx.designRef.current?.[sideKeyFor(ctx.designRef.current as Parameters<typeof sideKeyFor>[0])] || []).length);
+    ctx.setLayerCount(optimizedLayerCount(ctx.designRef.current));
     ctx.setCanReset(false);
     ctx.setStatusMsg('');
 }

@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SynthesisEvent } from '../../backend/types/SynthesisEvent';
+import { computePareto, optimizedLayerCount } from '../../components/windows/optimization/synthesisShared/synthesisMath.js';
 import { runGradualEvolution } from '../gradualEvolution/runGradualEvolution.js';
 import { getMaterial } from '../materials/materialDatabase.js';
 import { runNeedle } from '../needle/runNeedle.js';
@@ -41,6 +42,52 @@ it.each([
     await expect(result).resolves.toMatchObject({ completed: false, stopReason: 'stopped' });
     expect(backend.start).not.toHaveBeenCalled();
     expect(backend.listener).toBeNull();
+});
+
+it.each([
+    ['front_only', 21], ['back_only', 29], ['symmetric', 21], ['both_independent', 50],
+] as const)('counts the optimized layers for %s', (surfaceMode, expected) => {
+    expect(optimizedLayerCount({ surfaceMode, frontLayers: Array(21), backLayers: Array(29) })).toBe(expected);
+});
+
+it.each([
+    ['Needle Automatic', runNeedle],
+    ['Gradual Evolution', runGradualEvolution],
+] as const)('%s ranks both independent coatings by their combined layer count', async (name, run) => {
+    const design = { surfaceMode: 'both_independent' as const, frontLayers: [], backLayers: [] };
+    const pool = [{ id: 'TiO2', name: 'TiO2', mat: getMaterial('TiO2') }];
+    const record = vi.fn();
+    const onProgress = vi.fn();
+    const done = run(design, [{ id: 'r', type: 'R', enabled: true }], { pool }, {
+        onGeneration: record, onRow: record, onProgress,
+    });
+    await vi.waitFor(() => expect(backend.listener).toBeTypeOf('function'));
+    const emit = backend.listener!;
+    const layer = { id: null, material: 'TiO2', thicknessNm: 25, locked: false };
+    for (const [number, side, back, merit] of [[1, 'back', 24, 0.02], [2, 'front', 27, 0.01]] as const) {
+        const row = {
+            number, side, merit, layerCount: side === 'front' ? 21 : back,
+            frontLayers: Array(21).fill(layer), backLayers: Array(back).fill(layer),
+            inserted: 'TiO2', opticalMerit: merit, dMerit: null, totalNm: 25 * (21 + back),
+        };
+        if (name === 'Needle Automatic') {
+            emit({ kind: 'generation', run: 10, generation: { ...row, rescued: false, closing: false } });
+        } else {
+            emit({ kind: 'reported', run: 10, frontLayers: row.frontLayers, backLayers: row.backLayers,
+                merit, opticalMerit: merit, bestMerit: merit, bestOpticalMerit: merit, layerCount: null, steps: null });
+            emit({ kind: 'row', run: 10, row: { ...row, id: number, kind: 'needle' },
+                replacesLast: false, layerCount: row.layerCount, bestMerit: merit, opticalMerit: merit });
+        }
+    }
+    emit({ kind: 'finished', run: 10, completed: true, end: 'target', merit: 0.01, opticalMerit: 0.01,
+        frontLayers: [], backLayers: [], steps: null, error: null });
+    await done;
+    const top = computePareto(record.mock.calls.map(([row]) => row));
+    expect(top.map(row => row.layerCount)).toEqual([45, 48]);
+    if (name === 'Gradual Evolution') {
+        expect(record.mock.calls[1]![1].layerCount).toBe(48);
+        expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ layerCount: 48 }));
+    }
 });
 
 it.each([

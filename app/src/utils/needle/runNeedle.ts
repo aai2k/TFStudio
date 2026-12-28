@@ -8,7 +8,7 @@ import { startNeedle } from '../../backend/index.ts';
 import { runSynthesis } from '../synthesis/runEvents.js';
 import { isConstraint } from '../physics/optimizer.js';
 import {
-    buildARSeedCandidates, synthesisRows,
+    buildARSeedCandidates, optimizedLayerCount, synthesisRows,
 } from '../../components/windows/optimization/synthesisShared/synthesisMath.js';
 import { designWithPool } from '../synthesis/poolRequest.js';
 import { NEEDLE_DEFAULTS, planRun } from './settings.js';
@@ -83,7 +83,7 @@ function requestFor(design: Design, rows: Operand[], plan: Plan, settings: Setti
 }
 
 // The row a generation of the run adds to the history.
-function rowOf(generation: GenerationView, history: History, t0: number) {
+function rowOf(design: Design, generation: GenerationView, history: History, t0: number) {
     const front = layersOf(generation.frontLayers);
     const back = layersOf(generation.backLayers);
     return {
@@ -92,7 +92,7 @@ function rowOf(generation: GenerationView, history: History, t0: number) {
         rescued: generation.rescued || undefined,
         final: generation.closing || undefined,
         side: generation.side,
-        layerCount: generation.layerCount,
+        layerCount: optimizedLayerCount(design, generation),
         tot: generation.totalNm,
         tMs: performance.now() - t0,
         insertMat: generation.inserted ?? null,
@@ -182,7 +182,7 @@ export async function runNeedle(design: Design, operands: Operand[], settings: S
                 mf: merit(event.merit), omf: merit(event.opticalMerit),
             } });
         } else if (event.kind === 'generation') {
-            const row = rowOf(event.generation, history, t0);
+            const row = rowOf(design, event.generation, history, t0);
             // A closing row repeats nothing a row of this run or of the history already shows.
             if (row.final && shown.some(g => Math.abs((g.mf as number) - (row.mf as number)) < 1e-12
                 && sameLayers(g.frontSnap, row.frontSnap) && sameLayers(g.backSnap, row.backSnap))) return;
@@ -194,7 +194,7 @@ export async function runNeedle(design: Design, operands: Operand[], settings: S
             hooks.onProgress?.({
                 design: { frontLayers: front, backLayers: back },
                 mf: merit(event.merit), mfBest: merit(event.merit),
-                layerCount: front.length + back.length,
+                layerCount: optimizedLayerCount(design, event),
             });
         } else if (event.kind === 'restarted') {
             const front = layersOf(event.frontLayers);
@@ -202,7 +202,7 @@ export async function runNeedle(design: Design, operands: Operand[], settings: S
             hooks.onProgress?.({
                 design: { frontLayers: front, backLayers: back },
                 mf: merit(event.merit),
-                layerCount: front.length + back.length,
+                layerCount: optimizedLayerCount(design, event),
                 activity: { id: 'rescueApplied', factor: event.factor, totalNm: event.totalNm },
             });
         } else if (event.kind === 'finished') {

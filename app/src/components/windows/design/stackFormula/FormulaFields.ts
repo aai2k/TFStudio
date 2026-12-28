@@ -23,7 +23,7 @@ export function FormulaFields({ c, t, draft, activeSide, problem, substrateFirst
         patch({ rows: draft.rows.map((row, index) => index === i ? { ...row, ...change } : row) });
     return h('div', { style: { flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 } },
         h('div', { style: { fontSize: 12, color: c.textDim } }, z.intro),
-        h('textarea', { value: draft.text, 'aria-label': z.title, rows: 3, spellCheck: false,
+        h('textarea', { value: draft.text, 'aria-label': z.title, 'data-tour': 'stack-formula-input', rows: 3, spellCheck: false,
             style: { ...dialogField(c, '100%', 14), minHeight: 64, padding: '8px 10px',
                 fontFamily: 'ui-monospace, Consolas, monospace', resize: 'vertical' },
             onChange: (event: ChangeEvent<HTMLTextAreaElement>) => patch({ text: event.target.value }) }),

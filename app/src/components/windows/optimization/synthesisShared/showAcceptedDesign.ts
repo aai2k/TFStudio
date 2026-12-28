@@ -3,7 +3,7 @@
 // (baseDesignRef). A worker's in-flight candidate is only ever a transient
 // preview and is not kept.
 
-import { sideKeyFor } from './synthesisMath.js';
+import { optimizedLayerCount, type sideKeyFor } from './synthesisMath.js';
 import { historySnapshot } from '../../../../state/candidateLayers.js';
 import type { useDesign } from '../../../../state/DesignContext.js';
 import type { SavedDesign, SavedLayer } from '../../../../utils/io/newDesign.js';
@@ -86,11 +86,11 @@ export function lastRowOf(rows: Row[], frontLayers: Layer[] | undefined, backLay
 export function showAcceptedDesign({ baseDesignRef, rowsRef, setMf, setOmf, setLayerCount }: {
     baseDesignRef: { current: Design | null };
     rowsRef: { current: Row[] }; setMf: (value: number | null) => void; setOmf: (value: number | null) => void; setLayerCount: (value: number) => void;
-}) {
+}, countLayers: (design: Design) => number = optimizedLayerCount) {
     const base = baseDesignRef.current;
     if (!base) return;
     const last = lastRowOf(rowsRef.current, base.frontLayers, base.backLayers);
     setMf(last?.mf ?? null);
     setOmf(last?.omf ?? null);
-    setLayerCount(last?.layerCount ?? (base[sideKeyFor(base)] || []).length);
+    setLayerCount(last?.layerCount ?? countLayers(base));
 }

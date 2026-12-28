@@ -15,7 +15,7 @@ export {
 } from './catalogPool.js';
 export { loadSavedCatSelection, saveCatSelection, useCatSelection } from './catSelection.js';
 export {
-    sideKeyFor, activeSide, withoutPPEF, minOmfOf, computePareto, buildARSeedCandidates,
+    sideKeyFor, activeSide, optimizedLayerCount, withoutPPEF, minOmfOf, computePareto, buildARSeedCandidates,
 } from './synthesisMath.js';
 export { MaterialPoolPanel } from './MaterialPoolPanel.js';
 export { MeritRangeBadge } from './MeritRangeBadge.js';

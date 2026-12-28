@@ -27,7 +27,7 @@ type Finished = Extract<SynthesisEvent, { kind: 'finished' }>;
 import { startGradual } from '../../backend/index.ts';
 import { runSynthesis } from '../synthesis/runEvents.js';
 import {
-    buildARSeedCandidates, synthesisRows,
+    buildARSeedCandidates, optimizedLayerCount, synthesisRows,
 } from '../../components/windows/optimization/synthesisShared/synthesisMath.js';
 import { designWithPool } from '../synthesis/poolRequest.js';
 import { GE_DEFAULTS, planRun } from './settings.js';
@@ -89,14 +89,14 @@ function requestFor(design: Design, rows: Operand[], plan: Plan, settings: Recor
 }
 
 // The readout a report moves, as the keys the window reads.
-function readoutOf(event: Report) {
+function readoutOf(design: Design, event: Report) {
     const readout: Partial<Pick<Progress, "mf" | "omf" | "mfBest" | "omfBest" | "layerCount" | "geSteps">> = {};
     const put = (key: keyof typeof readout, value: number | null) => { if (value != null) readout[key] = value; };
     put('mf', merit(event.merit));
     put('omf', merit(event.opticalMerit));
     put('mfBest', merit(event.bestMerit));
     put('omfBest', merit(event.bestOpticalMerit));
-    put('layerCount', event.layerCount);
+    readout.layerCount = optimizedLayerCount(design, event);
     put('geSteps', event.steps);
     return readout;
 }
@@ -141,7 +141,7 @@ function resultOf(event: Finished) {
  *                                   'perturbing' } or { id: 'consolidating' }; side is 'front'
  *                                   or 'back' when both sides are scanned, else null
  *                         design    the { frontLayers, backLayers } the run goes on from, with
- *                                   mf, and omf, mfBest, omfBest, layerCount and geSteps when
+ *                                   mf and layerCount, and omf, mfBest, omfBest and geSteps when
  *                                   they change with it
  *   onRow(row, info)      a history row: { id, genNum, type ('seed', 'baseline', 'needle',
  *                         'refine', 'ge', 'clean' or 'perturb'), mf, omf, dMF, side,
@@ -180,21 +180,22 @@ export async function runGradualEvolution(design: Design, operands: Operand[], s
         } else if (event.kind === 'reported') {
             hooks.onProgress?.({
                 design: { frontLayers: layersOf(event.frontLayers), backLayers: layersOf(event.backLayers) },
-                ...readoutOf(event),
+                ...readoutOf(design, event),
             });
         } else if (event.kind === 'row') {
             const { row } = event;
             const front = layersOf(row.frontLayers);
             const back = layersOf(row.backLayers);
+            const layerCount = optimizedLayerCount(design, row);
             hooks.onRow?.({
                 id: `${event.run}:${row.id}`,
                 genNum: history.genNum + row.number, type: row.kind,
                 mf: merit(row.merit), omf: merit(row.opticalMerit), dMF: row.dMerit,
-                side: row.side, layerCount: row.layerCount, insertMat: row.inserted ?? null,
+                side: row.side, layerCount, insertMat: row.inserted ?? null,
                 tot: row.totalNm, tMs: performance.now() - t0,
                 layers: row.side === 'back' ? back : front, frontSnap: front, backSnap: back,
             }, {
-                replacesLast: event.replacesLast, layerCount: event.layerCount,
+                replacesLast: event.replacesLast, layerCount,
                 mfBest: merit(event.bestMerit), omf: merit(event.opticalMerit),
             });
         } else if (event.kind === 'finished') {

@@ -260,7 +260,7 @@ export function SynthesisShell({ c, controlBar, sidebar, trend, table, topDesign
                 ),
                 // History table (lower 60%)
                 h('div', {
-                    style: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }
+                    style: { flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 'min(30%, 60px)' }
                 },
                     h('div', { style: sectionHeaderStyle(c) }, tableLabel),
                     table

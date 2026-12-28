@@ -127,7 +127,8 @@ export function loadDesignSwitch(ctx: SwitchCtx) {
 // design was edited while the run was going.
 function showAcceptedAfterStop(wasRunning: boolean, { designRef, baseRevRef, getDesignRevision, ...shown }: Parameters<typeof showAcceptedDesign>[0] & { designRef: Ref<SavedDesign>; baseRevRef: Ref<number>; getDesignRevision: Props["getDesignRevision"] }) {
     if (!wasRunning || getDesignRevision?.(designRef.current?.id) !== baseRevRef.current) return;
-    showAcceptedDesign(shown);
+    // Structural varies only the active side, even on an independent pair.
+    showAcceptedDesign(shown, base => base[sideKeyFor(base)]?.length ?? 0);
 }
 
 // Drop a cached optimizer base after a real editor write. Optimizer previews are

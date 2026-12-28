@@ -20,7 +20,7 @@ import {
     getSynthesisInnerEngine, getSynthesisCandMode, getNeedleSensMode, getSynthesisSmartSeed,
     getSynthesisSeedMode, getSynthesisConsolidate, getSynthesisConsolidateTol, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
-import { minOmfOf } from '../synthesisShared/synthesisMath.js';
+import { minOmfOf, optimizedLayerCount } from '../synthesisShared/synthesisMath.js';
 import { acceptDesign, lastRowOf, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
 import { activeRunNum } from '../synthesisShared/runBlocks.js';
 import { startRun, type RunContext, type WindowRun } from '../synthesisShared/startRun.js';
@@ -153,7 +153,7 @@ function endRun(ctx: Ctx, result: Result, run: WindowRun, settings: Settings) {
     ctx.setMf(result.mf);
     ctx.setOmf(lastRowOf(ctx.cyclesRef.current, result.frontLayers!, result.backLayers!)?.omf ?? null);
     ctx.setMfBest(bestRowOf(ctx.cyclesRef.current)?.mf ?? result.mf);
-    ctx.setLayerCount(result.frontLayers!.length + result.backLayers!.length);
+    ctx.setLayerCount(optimizedLayerCount(ctx.designRef.current, result));
     cacheRun(ctx);
     ctx.runOpenRef.current = false;
     ctx.setStatusMsg(END_TEXT[result.stopReason]!(tg, result, settings));

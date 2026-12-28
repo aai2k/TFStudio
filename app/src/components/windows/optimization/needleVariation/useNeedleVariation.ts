@@ -24,7 +24,7 @@ import { useDesign } from '../../../../state/DesignContext.js';
 import { useOptimizationActivity } from '../useOptimizationActivity.js';
 
 import {
-    sideKeyFor, useCatSelection,
+    optimizedLayerCount, useCatSelection,
     getPoolMaterials as getPoolMaterialsShared,
 } from '../synthesisShared/synthesisHelpers.js';
 import { usePersistentNumber } from '../../../ui/usePersistentState.js';
@@ -140,12 +140,8 @@ export function useNeedleVariation(t: typeof en) {
     }, [design?.id]);
     const handleDMin = useCallback((v: number) => { dMinTyped(dMinTrack); setDMin(v); }, []);
 
-    // Layer count display — read from whichever side is active for the current
-    // surface mode (back for back_only, front otherwise).
     useEffect(() => {
-        if (!runningRef.current) {
-            setLayerCount((design[sideKeyFor(design as Parameters<typeof sideKeyFor>[0])] || []).length);
-        }
+        if (!runningRef.current) setLayerCount(optimizedLayerCount(design));
     }, [design]);
 
     // Restore/clear state on mount and when the active design changes.

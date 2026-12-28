@@ -11,6 +11,7 @@ import type { CSSProperties } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { HistoryEntry } from './sessionState.js';
+import { HistoryPane } from '../HistoryPane.js';
 declare const React: typeof import('react');
 type Group = { runNum: number | null; runMethod?: string | string[]; rows: HistoryEntry[] };
 const { createElement: h } = React;   // React is a window global
@@ -96,26 +97,15 @@ export function HistoryPanel({ entries, selectedId, onSelect, onRestore, c, t }:
     const th = tr.history;
     const rowOpts = { selectedId, onSelect, onRestore, c, tr };
 
-    return h('div', {
-        style: {
-            borderTop: `1px solid ${c.border}`, background: c.panel,
-            flexShrink: 0, maxHeight: 130, overflow: 'hidden',
-            display: 'flex', flexDirection: 'column'
-        }
-    },
-        h('div', {
-            style: { padding: '3px 8px', fontSize: 10, fontWeight: 600, color: c.textDim, letterSpacing: '0.05em', textTransform: 'uppercase', borderBottom: `1px solid ${c.border}`, flexShrink: 0 }
-        }, th.title),
-        h('div', { style: { flex: 1, overflow: 'auto' } },
-            entries.length === 0
-                ? h('div', { style: { padding: '8px 10px', fontSize: 11, color: c.textDim, fontStyle: 'italic' } }, th.empty)
-                : historyGroups(entries).flatMap(group => {
-                    const heading = runHeading(group, tr);
-                    return [
-                        heading && headingRow(heading, `run-${group.runNum}`, c),
-                        ...group.rows.map(entry => entryRow(entry, rowOpts)),
-                    ];
-                })
-        )
+    return h(HistoryPane, { c, title: th.title, initialHeight: 130 },
+        entries.length === 0
+            ? h('div', { style: { padding: '8px 10px', fontSize: 11, color: c.textDim, fontStyle: 'italic' } }, th.empty)
+            : historyGroups(entries).flatMap(group => {
+                const heading = runHeading(group, tr);
+                return [
+                    heading && headingRow(heading, `run-${group.runNum}`, c),
+                    ...group.rows.map(entry => entryRow(entry, rowOpts)),
+                ];
+            })
     );
 }

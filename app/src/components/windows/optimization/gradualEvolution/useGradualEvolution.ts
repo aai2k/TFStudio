@@ -22,7 +22,7 @@ import { poolCatalogs } from '../synthesisShared/synthesisHelpers.js';
 
 // Shared synthesis helpers (see synthesisHelpers.js).
 import {
-    sideKeyFor, useCatSelection,
+    optimizedLayerCount, useCatSelection,
     getPoolMaterials as getPoolMaterialsShared,
 } from '../synthesisShared/synthesisHelpers.js';
 import { usePersistentNumber } from '../../../ui/usePersistentState.js';
@@ -131,9 +131,7 @@ function useGeRunState({ design, beginOptimization, endOptimization, getDesignRe
 
     // Update layer count display when not running
     useEffect(() => {
-        if (!runningRef.current) {
-            setLayerCount((design[sideKeyFor(design as Parameters<typeof sideKeyFor>[0])] || []).length);
-        }
+        if (!runningRef.current) setLayerCount(optimizedLayerCount(design));
     }, [design]);
 
     // Restore/clear on design switch

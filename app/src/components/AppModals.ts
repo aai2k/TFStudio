@@ -33,7 +33,7 @@ type Props = {
     c: Settings['c']; t: Settings['t']; settings: Settings;
     dialogs: ReturnType<typeof useAppDialogs>; welcome: ReturnType<typeof useWelcomeAndTutorials>;
     project: ReturnType<typeof useProjectTree>; activeDesignId: string | null;
-    designSig: string; designLayers: number; onUserPathChanged: () => Promise<void>;
+    frontLayers?: Parameters<typeof TutorialPlayer>[0]['frontLayers']; onUserPathChanged: () => Promise<void>;
     inputDialog: Parameters<typeof InputDialog>[0]['inputDialog'];
     messageNotifications: Notices['notices']; onDismissMessage: Notices['dismiss'];
 };
@@ -41,7 +41,7 @@ const { createElement: h, Fragment } = React;
 
 export function AppModals({
     c, t, settings, dialogs, welcome, project,
-    designSig, designLayers, onUserPathChanged,
+    frontLayers, onUserPathChanged,
     inputDialog, messageNotifications, onDismissMessage,
 }: Props) {
     return h(Fragment, null,
@@ -137,11 +137,11 @@ export function AppModals({
         // Keyed by lesson, so the next lesson starts on its own first step.
         welcome.activeTutorial && h(TutorialPlayer, {
             key: welcome.activeTutorial.key,
+            hidden: welcome.showTutorials || welcome.showTour || welcome.showWelcome,
             c, t,
             lesson: welcome.activeTutorial as unknown as Parameters<typeof TutorialPlayer>[0]['lesson'],
             nextLesson: welcome.nextLesson as Parameters<typeof TutorialPlayer>[0]['nextLesson'],
-            designSig,
-            designLayers,
+            frontLayers,
             onAction: welcome.onTutorialAction as unknown as Parameters<typeof TutorialPlayer>[0]['onAction'],
             onComplete: welcome.markTutorialDone,
             onClose: () => welcome.setActiveTutorial(null),

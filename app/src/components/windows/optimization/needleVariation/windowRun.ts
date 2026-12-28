@@ -24,7 +24,7 @@ import { runNeedle } from '../../../../utils/needle/runNeedle.js';
 import {
     getSynthesisInnerEngine, getSynthesisCandMode, getNeedleSensMode, getSynthesisSmartSeed, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
-import { activeSide, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
+import { optimizedLayerCount, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
 import { activeRunNum, type Run, type Baseline } from '../synthesisShared/runBlocks.js';
 import { startRun, type RunContext, type WindowRun } from '../synthesisShared/startRun.js';
 import { acceptDesign, showCandidate, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
@@ -141,9 +141,7 @@ function showWinner(ctx: Ctx, result: Result, curDes: SavedDesign) {
     ctx.setOmf(result.omf ?? null);
     ctx.setMfBest(Math.min(...ctx.gensRef.current.map(g => g.mf!)));
     ctx.setOmfBest(minOmfOf(ctx.gensRef.current));
-    const front = result.frontLayers?.length || 0, back = result.backLayers?.length || 0;
-    if ((curDes.surfaceMode || 'front_only') === 'both_independent') ctx.setLayerCount(front + back);
-    else ctx.setLayerCount(activeSide(curDes as Parameters<typeof activeSide>[0]) === 'back' ? back : front);
+    ctx.setLayerCount(optimizedLayerCount(curDes, result));
 }
 
 // The run is over. One that ended on its own closes its run block, so the next
