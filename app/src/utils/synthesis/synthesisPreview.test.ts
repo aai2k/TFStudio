@@ -3,10 +3,11 @@ import type { SynthesisEvent } from '../../backend/types/SynthesisEvent';
 import { runGradualEvolution } from '../gradualEvolution/runGradualEvolution.js';
 import { getMaterial } from '../materials/materialDatabase.js';
 import { runNeedle } from '../needle/runNeedle.js';
+import { runStructural } from '../structural/runStructural.js';
 
 const backend = vi.hoisted(() => ({
     listener: null as ((event: SynthesisEvent) => void) | null,
-    start: async () => 10,
+    start: vi.fn(async () => 10),
 }));
 
 vi.mock('../../backend/index.ts', () => ({
@@ -16,10 +17,31 @@ vi.mock('../../backend/index.ts', () => ({
     },
     startGradual: backend.start,
     startNeedle: backend.start,
+    startStructural: backend.start,
     stopSynthesis: vi.fn(),
 }));
 
-beforeEach(() => { backend.listener = null; });
+beforeEach(() => {
+    backend.listener = null;
+    backend.start.mockClear();
+});
+
+it.each([
+    ['Needle Automatic', runNeedle],
+    ['Gradual Evolution', runGradualEvolution],
+    ['Structural Optimizer', runStructural],
+] as const)('%s skips native startup if stopped while subscribing', async (_name, run) => {
+    const controller = new AbortController();
+    const design = { frontLayers: [{ id: 'start', material: 'MgF2', thickness: 100 }] };
+    const rows = [{ id: 'r', type: 'R', enabled: true }];
+    const pool = [{ id: 'TiO2', name: 'TiO2', mat: getMaterial('TiO2') }];
+    const result = run(design, rows, { pool }, { signal: controller.signal });
+    expect(backend.listener).toBeTypeOf('function');
+    controller.abort();
+    await expect(result).resolves.toMatchObject({ completed: false, stopReason: 'stopped' });
+    expect(backend.start).not.toHaveBeenCalled();
+    expect(backend.listener).toBeNull();
+});
 
 it.each([
     ['Needle Automatic', runNeedle],

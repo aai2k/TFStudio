@@ -8,7 +8,7 @@ export type Block = { runNum: number; baseline: Baseline; openedAt: number };
 export type Config = { maxIter: number; targetMF: number; T0: number; jitterPct: number; refineIter: number; dMin: number; addMaxNm: number; maxLayers: number; kinds: Set<string>; deepMode: boolean; deepMaxMin: number; seed: number | null };
 type Result = { completed: boolean; stopReason: string; mf: number | null; omf: number | null; frontLayers: SavedLayer[] | null; backLayers: SavedLayer[] | null; message?: string | null; stopMF?: number | null; patience?: number | null };
 type Progress = { activity?: { id: string; count?: number | null }; design?: Partial<SavedDesign>; seed?: number | null; iter?: number; temp?: number | null; accRate?: number | null; reheats?: number; mf?: number | null; mfBest?: number | null; omf?: number | null; omfBest?: number | null; layerCount?: number; trend?: Trend; redraw?: boolean; live?: { mf?: number | null; omf?: number | null } };
-export type Ctx = { gensRef: Ref<Row[]>; trendRef: Ref<Trend[]>; runOpenRef: Ref<boolean>; genCountRef: Ref<number>; runsRef: Ref<Block[]>; cfgRef: Ref<Config>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; checkpointRef: Ref<(() => void) | null>; designRef: Ref<SavedDesign>; savedDesignRef: Ref<Baseline | null>; baseDesignRef: Ref<SavedDesign | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options: { transient: boolean }) => void>; runningRef: Ref<boolean>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; operandsRef: Ref<SavedMeritOperand[]>; ts: typeof en['structural']; setCanReset: (v: boolean) => void; setSeed: (v: number | null) => void; setIter: (v: number) => void; setTemp: (v: number | null) => void; setAccRate: (v: number | null) => void; setReheats: (v: number) => void; setMf: (v: number | null) => void; setMfBest: (v: number | null) => void; setOmf: (v: number | null) => void; setOmfBest: (v: number | null) => void; setLayerCount: (v: number) => void; setTrend: (v: Trend[]) => void; setGenerations: (v: Row[]) => void; setTopDesigns: (v: Row[]) => void; setStatusMsg: (v: string) => void; setRunning: (v: boolean) => void; saveCache: () => void; stopOpt: (v: string) => void; reconcileBaseWithEdits: () => void };
+export type Ctx = RunContext & { gensRef: Ref<Row[]>; trendRef: Ref<Trend[]>; runOpenRef: Ref<boolean>; genCountRef: Ref<number>; runsRef: Ref<Block[]>; cfgRef: Ref<Config>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; checkpointRef: Ref<(() => void) | null>; designRef: Ref<SavedDesign>; savedDesignRef: Ref<Baseline | null>; baseDesignRef: Ref<SavedDesign | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options: { transient: boolean }) => void>; operandsRef: Ref<SavedMeritOperand[]>; ts: typeof en['structural']; setCanReset: (v: boolean) => void; setSeed: (v: number | null) => void; setIter: (v: number) => void; setTemp: (v: number | null) => void; setAccRate: (v: number | null) => void; setReheats: (v: number) => void; setMf: (v: number | null) => void; setMfBest: (v: number | null) => void; setOmf: (v: number | null) => void; setOmfBest: (v: number | null) => void; setLayerCount: (v: number) => void; setTrend: (v: Trend[]) => void; setGenerations: (v: Row[]) => void; setTopDesigns: (v: Row[]) => void; setRunning: (v: boolean) => void; saveCache: () => void; stopOpt: (v: string) => void; reconcileBaseWithEdits: () => void };
 // Starts a Structural run for the Structural Optimizer window and shows it.
 // The window's fields become the run's settings; what the run reports lands on
 // the readout, the design, the history, Top Designs, the trend and the status
@@ -25,6 +25,7 @@ import {
 import { activeSide, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
 import { getPoolMaterials } from '../synthesisShared/catalogPool.js';
 import { activeBaseline, activeRunNum, openRunBlock } from '../synthesisShared/runBlocks.js';
+import { reserveRun, type RunContext } from '../synthesisShared/startRun.js';
 
 // Live readout: a refine's in-flight merit is shown at most this often, in ms.
 const LIVE_EVERY_MS = 100;
@@ -179,9 +180,7 @@ function endRun(ctx: Ctx, result: Result, run: { started: boolean }, curDes: Sav
     }
     showBest(ctx, result, curDes);
     ctx.saveCache();
-    ctx.runningRef.current = false;
     ctx.runOpenRef.current = false;
-    ctx.setRunning(false);
     ctx.setTemp(null);
     ctx.setCanReset(true);
     ctx.setStatusMsg(END_TEXT[result.stopReason]!(ctx.ts, result));
@@ -195,35 +194,26 @@ function endRun(ctx: Ctx, result: Result, run: { started: boolean }, curDes: Sav
  * the window) shows nothing more.
  */
 export function startWindowRun(ctx: Ctx) {
-    if (ctx.runningRef.current) return Promise.resolve();
+    if (!ctx.designRef.current) return Promise.resolve();
+    const pending = reserveRun(ctx, ctx.setRunning);
+    if (!pending) return Promise.resolve();
+    const { signal, isCurrent, release } = pending;
     ctx.reconcileBaseWithEdits();
     const curDes = ctx.baseDesignRef.current || ctx.designRef.current;
-    if (!curDes) return Promise.resolve();
-    const token = {};
-    const controller = new AbortController();
-    ctx.activeRunRef.current = token;
-    ctx.abortRef.current = controller;
-    const isCurrent = () => ctx.activeRunRef.current === token;
     const run = { started: false };
     const clock = { last: 0 };
     const hooks = {
-        signal: controller.signal,
+        signal,
         onStart: () => {
             if (!isCurrent()) return;
             run.started = true;
             openBlock(ctx, curDes);
             ctx.runningRef.current = true;
-            ctx.setRunning(true);
             ctx.setIter(0);
             ctx.setReheats(0);
         },
         onProgress: (patch: Progress) => { if (isCurrent()) showProgress(ctx, patch, clock); },
         onRow: (row: Record<string, unknown>) => { if (isCurrent()) recordRow(ctx, row as Row); },
-    };
-    const release = () => {
-        if (!isCurrent()) return;
-        ctx.activeRunRef.current = null;
-        ctx.abortRef.current = null;
     };
     let promise;
     try {

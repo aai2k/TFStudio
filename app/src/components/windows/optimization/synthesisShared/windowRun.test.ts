@@ -1,0 +1,281 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { createElement, type ReactNode } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import * as backend from '../../../../backend/index.js';
+import en from '../../../../constants/locales/en.js';
+import { DesignProvider, makeDefaultDesign, useDesign } from '../../../../state/DesignContext.js';
+import type { SavedDesign } from '../../../../utils/io/newDesign.js';
+import { useGradualEvolution } from '../gradualEvolution/useGradualEvolution.js';
+import { useNeedleVariation } from '../needleVariation/useNeedleVariation.js';
+import { useStructuralOptimizer } from '../structuralOptimizer/useStructuralOptimizer.js';
+
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
+
+const windows = [
+    { name: 'Needle', useWindow: () => useNeedleVariation(en) },
+    { name: 'Gradual Evolution', useWindow: () => {
+        const state = useGradualEvolution({ ...useDesign(), t: en });
+        return { ...state, running: state.phase !== 'idle' };
+    } },
+    { name: 'Structural', useWindow: () => useStructuralOptimizer({ ...useDesign(), t: en }) },
+];
+
+function design(thickness: number) {
+    return {
+        ...makeDefaultDesign(), frontLayers: [{ id: 'film', material: 'MgF2', thickness }],
+        meritOperands: [{ id: 'target', type: 'R', enabled: true }],
+    };
+}
+
+function mount(useWindow: typeof windows[number]['useWindow']) {
+    const first = design(101), second = design(202);
+    const designs: Record<string, SavedDesign> = { [first.id]: first, [second.id]: second };
+    let activeDesignId = first.id;
+    const onDesignChange = vi.fn((id: string, value: SavedDesign) => { designs[id] = value; });
+    const onCheckpoint = vi.fn();
+    const start = vi.fn(async () => 1);
+    vi.spyOn(backend, 'startNeedle').mockImplementation(start);
+    vi.spyOn(backend, 'startGradual').mockImplementation(start);
+    vi.spyOn(backend, 'startStructural').mockImplementation(start);
+    const stop = vi.spyOn(backend, 'stopSynthesis').mockResolvedValue(true);
+    const unlisten = vi.fn();
+    const listen = vi.spyOn(backend, 'onSynthesis').mockResolvedValue(unlisten);
+    const { result, rerender, unmount } = renderHook(() => {
+        const { design, updateDesign, isOptimizing } = useDesign();
+        return { ...useWindow(), design, updateDesign, optimizing: isOptimizing };
+    }, {
+        wrapper: ({ children }: { children: ReactNode }) => createElement(DesignProvider, {
+            designs, activeDesignId, onDesignChange, onCheckpoint, getDesignState: () => ({ activeDesignId, designs }),
+        }, children),
+    });
+    const switchDesign = () => { activeDesignId = activeDesignId === first.id ? second.id : first.id; rerender(); };
+    const closeDesign = () => { delete designs[first.id]; switchDesign(); };
+    const send = (event: backend.SynthesisEvent) => listen.mock.lastCall![0](event);
+    const started = (run = 1) => act(() => send({ kind: 'started', run }));
+    return { result, switchDesign, closeDesign, rerender, unmount, started, start, stop, send, unlisten, onDesignChange, onCheckpoint };
+}
+
+it.each(windows)('$name accepts one Run and allows Stop before the solver starts', async ({ useWindow }) => {
+    const { result, start, stop, started, unlisten, onCheckpoint, onDesignChange } = mount(useWindow);
+    await act(async () => {
+        result.current.runOpt();
+        result.current.runOpt();
+    });
+    expect(start).toHaveBeenCalledOnce();
+    expect(result.current).toMatchObject({ running: true, optimizing: true, canReset: false });
+    await act(async () => result.current.stopOpt());
+    started();
+    expect(stop).toHaveBeenCalledWith(1);
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(result.current).toMatchObject({ running: false, optimizing: false, canReset: false });
+    expect(onCheckpoint).not.toHaveBeenCalled();
+    expect(onDesignChange).not.toHaveBeenCalled();
+});
+
+it.each(windows)('$name unlocks after rejection without opening a run block', async ({ useWindow }) => {
+    const { result, start, onCheckpoint, unlisten } = mount(useWindow);
+    start.mockRejectedValueOnce(new Error('Invalid settings'));
+    await act(async () => result.current.runOpt());
+    expect(result.current).toMatchObject({ running: false, optimizing: false, canReset: false, statusMsg: 'Invalid settings' });
+    expect(onCheckpoint).not.toHaveBeenCalled();
+    expect(unlisten).toHaveBeenCalledOnce();
+    await act(async () => result.current.runOpt());
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(result.current.running).toBe(true);
+});
+
+it.each(windows)('$name stops on design switch without writing the old layers to the new design', async ({ useWindow }) => {
+    const { result, started, stop, switchDesign, onCheckpoint, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+    switchDesign();
+    expect(stop).toHaveBeenCalledWith(1);
+    expect(onDesignChange).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ running: false, optimizing: false, canReset: false });
+});
+
+it.each(windows)('$name ignores a cancelled startup reply after an immediate restart', async ({ useWindow }) => {
+    const { result, start, stop, started, unlisten, onCheckpoint } = mount(useWindow);
+    let reply!: (run: number) => void;
+    start.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    await act(async () => result.current.runOpt());
+    started(2);
+    await act(async () => {
+        result.current.stopOpt();
+        result.current.runOpt();
+        reply(2);
+    });
+    expect(stop).toHaveBeenCalledExactlyOnceWith(2);
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(onCheckpoint).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ running: true, optimizing: true });
+    started();
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+});
+
+function finishedEvent(name: string): backend.SynthesisEvent {
+    const answer = {
+        run: 1, completed: true, end: 'target', merit: 0.02, opticalMerit: 0.01, error: null,
+        frontLayers: [{ id: 'film', material: 'MgF2', thicknessNm: 88, locked: false }], backLayers: [],
+    };
+    return name === 'Structural'
+        ? { ...answer, kind: 'structuralFinished', iterations: 3, reheats: 0, seed: 1, patience: null }
+        : { ...answer, kind: 'finished', steps: null };
+}
+
+it.each(windows)('$name applies the final layers once and keeps them through a cancelled retry', async ({ name, useWindow }) => {
+    const { result, started, send, unlisten, onCheckpoint, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    await act(async () => send(finishedEvent(name)));
+    expect(unlisten).toHaveBeenCalledOnce();
+    expect(result.current).toMatchObject({ running: false, optimizing: false, canReset: true, mf: 0.02 });
+    expect(onDesignChange.mock.lastCall![1].frontLayers[0]!.thickness).toBe(88);
+    await act(async () => result.current.runOpt());
+    await act(async () => result.current.stopOpt());
+    expect(onDesignChange).toHaveBeenCalledOnce();
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+});
+
+const candidate = {
+    kind: 'candidatePreview', run: 1, merit: 0.1, opticalMerit: 0.1,
+    frontLayers: [{ id: null, material: 'TiO2', thicknessNm: 25, locked: false }], backLayers: [],
+} satisfies backend.SynthesisEvent;
+
+const previews = windows.filter(({ name }) => name !== 'Structural');
+
+function acceptedEvent(name: string): backend.SynthesisEvent {
+    const accepted = {
+        frontLayers: [{ id: 'accepted', material: 'MgF2', thicknessNm: 83, locked: false }],
+        backLayers: [], merit: 0.08, opticalMerit: 0.07, layerCount: 1,
+    };
+    if (name === 'Structural') {
+        return { kind: 'structuralStep', run: 1, step: { kind: 'best', shown: { ...accepted, layers: 1 } } };
+    }
+    if (name === 'Needle') {
+        return { kind: 'generation', run: 1, generation: { ...accepted, number: 1, dMerit: null, rescued: false,
+            closing: false, side: 'front', totalNm: 83, inserted: 'MgF2' } };
+    }
+    return { kind: 'reported', run: 1, ...accepted, bestMerit: 0.08, bestOpticalMerit: 0.07, steps: 1 };
+}
+
+it.each(previews)('$name rolls back the latest preview on Stop even without an intervening render', async ({ useWindow }) => {
+    const { result, started, send, onDesignChange } = mount(useWindow);
+    const time = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => {
+        send(candidate);
+        time.mockReturnValue(1200);
+        send({ ...candidate, frontLayers: [{ ...candidate.frontLayers[0]!, thicknessNm: 27 }] });
+        result.current.stopOpt();
+    });
+    expect(onDesignChange.mock.calls.map(([, value]) => value.frontLayers[0]?.thickness)).toEqual([25, 27, 101]);
+});
+
+it.each(previews)('$name rolls back only the outgoing preview when switching before a render', async ({ useWindow }) => {
+    const { result, started, send, switchDesign, onDesignChange, onCheckpoint } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => { send(candidate); switchDesign(); });
+    expect(result.current.design.frontLayers[0]?.thickness).toBe(202);
+    switchDesign();
+    expect(result.current.design.frontLayers[0]).toMatchObject({ material: 'MgF2', thickness: 101 });
+    expect(onDesignChange).toHaveBeenCalledTimes(2);
+    expect(onDesignChange).toHaveBeenLastCalledWith(result.current.design.id, expect.anything(),
+        expect.objectContaining({ transient: true, compareDirty: true }));
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+});
+
+it.each(previews)('$name keeps the last accepted stack on unmount', async ({ name, useWindow }) => {
+    const { result, started, send, unmount, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => {
+        send(acceptedEvent(name));
+        send(candidate);
+    });
+    expect(onDesignChange.mock.lastCall![1].frontLayers[0]?.thickness).toBe(25);
+    unmount();
+    expect(onDesignChange.mock.lastCall![1].frontLayers[0]?.thickness).toBe(83);
+});
+
+it.each(windows)('$name leaves an accepted design alone when switching after a preview', async ({ name, useWindow }) => {
+    const { result, started, send, switchDesign, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => {
+        send(candidate);
+        send(acceptedEvent(name));
+        switchDesign();
+    });
+    expect(result.current.design.frontLayers[0]?.thickness).toBe(202);
+    switchDesign();
+    expect(result.current.design.frontLayers[0]?.thickness).toBe(83);
+    expect(onDesignChange).toHaveBeenCalledTimes(name === 'Structural' ? 1 : 2);
+});
+
+it.each(previews)('$name leaves edited and deleted designs alone on cleanup', async ({ useWindow }) => {
+    const { result, started, send, switchDesign, closeDesign, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => {
+        send(candidate);
+        result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
+        switchDesign();
+    });
+    switchDesign();
+    expect(result.current.design.frontLayers[0]?.thickness).toBe(50);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => { send(candidate); closeDesign(); });
+    expect(onDesignChange).toHaveBeenCalledTimes(3);
+});
+
+it.each(previews)('$name drops the preview on worker failure without an undo entry', async ({ useWindow }) => {
+    const { result, started, send, onDesignChange, onCheckpoint } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    await act(async () => {
+        send(candidate);
+        send({ kind: 'finished', run: 1, completed: false, end: 'failed', merit: null, opticalMerit: null,
+            frontLayers: null, backLayers: null, steps: null, error: 'Worker failed' });
+    });
+    expect(result.current).toMatchObject({ running: false, statusMsg: 'Worker failed' });
+    expect(onDesignChange).toHaveBeenCalledTimes(2);
+    expect(onDesignChange.mock.lastCall![1].frontLayers[0]?.thickness).toBe(101);
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+});
+
+it.each(windows)('$name stops after an editor change even while waiting for an event', async ({ useWindow }) => {
+    const { result, started, stop, rerender, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    await act(async () => {
+        result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
+        rerender();
+    });
+    expect(onDesignChange).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledExactlyOnceWith(1);
+    expect(result.current).toMatchObject({ running: false, optimizing: false });
+});
+
+for (const stage of ['candidate', 'accepted', 'finished']) {
+    it.each(windows)('$name protects an edit from ' + stage + ' events before React renders', async ({ name, useWindow }) => {
+        const { result, started, send, onDesignChange } = mount(useWindow);
+        await act(async () => result.current.runOpt());
+        started();
+        await act(async () => {
+            result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
+            if (stage === 'candidate') send(candidate);
+            if (stage === 'accepted') send(acceptedEvent(name));
+            send(finishedEvent(name));
+        });
+        expect(onDesignChange).toHaveBeenCalledOnce();
+        expect(result.current).toMatchObject({ running: false, optimizing: false });
+    });
+}

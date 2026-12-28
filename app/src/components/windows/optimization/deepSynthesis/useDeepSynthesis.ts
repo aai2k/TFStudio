@@ -8,6 +8,7 @@ import {
 } from './historyActions.js';
 import { createRunContext, stopDeepSynthesis, abandonDeepSynthesis } from './runners/lifecycle.js';
 import { runDeepSynthesisWorker } from './runners/workerPool.js';
+import { useOptimizationActivity } from '../useOptimizationActivity.js';
 import type en from '../../../../constants/locales/en.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 declare const React: typeof import('react');
@@ -58,14 +59,6 @@ function useDesignLifecycle(ctx: Context, designId: string | null | undefined) {
     useEffect(() => () => { abandonDeepSynthesis(ctx, ''); saveHistory(ctx); }, []);
 }
 
-function useOptimizingFlag(running: boolean, { beginOptimization, endOptimization }: Props) {
-    useEffect(() => {
-        if (!running) return undefined;
-        beginOptimization();
-        return () => endOptimization();
-    }, [running, beginOptimization, endOptimization]);
-}
-
 // Every history action first leaves a run, since each changes the design.
 function useActions(ctx: Context) {
     return useMemo(() => {
@@ -89,7 +82,7 @@ export function useDeepSynthesis(props: Props) {
     const refs = { selectedCatsRef: pool.selectedCatsRef, excludedMatsRef: pool.excludedMatsRef };
     useSyncedContext(ctx, props, { dMin, maxLayers, refs });
     useDesignLifecycle(ctx, props.design?.id);
-    useOptimizingFlag(view.running, props);
+    useOptimizationActivity(view.running, props.beginOptimization, props.endOptimization);
     const actions = useActions(ctx);
     return { view, dMin, setDMin, maxMNT, maxLayers, setMaxLayers, pool, actions };
 }

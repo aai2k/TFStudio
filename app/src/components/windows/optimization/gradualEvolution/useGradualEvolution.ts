@@ -2,6 +2,7 @@ import type { SavedDesign, SavedMeritOperand } from '../../../../utils/io/newDes
 import type { Cycle, Baseline, RunBlock } from './sessionState.js';
 import type en from '../../../../constants/locales/en.js';
 import type { useDesign } from '../../../../state/DesignContext.js';
+import { useOptimizationActivity } from '../useOptimizationActivity.js';
 declare const React: typeof import('react');
 type Props = Pick<ReturnType<typeof useDesign>, 'design' | 'updateDesign' | 'checkpoint' | 'beginOptimization' | 'endOptimization' | 'getDesignRevision'> & { t: typeof en };
 /**
@@ -32,6 +33,7 @@ import {
     restoreOrClearForDesign, performReset, clearRunHistory, applyCycleSnapshot, bestRowOf,
 } from './geStateHelpers.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
+import { useStopOnEdit } from '../synthesisShared/startRun.js';
 import { showAcceptedDesign } from '../synthesisShared/showAcceptedDesign.js';
 import { synthesisMntFloor, deriveDMinDefault, loadDMinTrack, dMinTyped } from '../synthesisShared/minThickness.js';
 
@@ -97,14 +99,7 @@ function useGeSettings(design: SavedDesign) {
 function useGeRunState({ design, beginOptimization, endOptimization, getDesignRevision }: Pick<Props, "design" | "beginOptimization" | "endOptimization" | "getDesignRevision">) {
     const [phase,      setPhase]      = useState('idle');
 
-    // While GE is active, flip the global isOptimizing flag so live-preview
-    // consumers (OpticalEvaluation autoCalc) throttle their main-thread TMM +
-    // chart redraw. Effect-cleanup also fires on unmount.
-    useEffect(() => {
-        if (phase === 'idle') return;
-        beginOptimization();
-        return () => endOptimization();
-    }, [phase === 'idle', beginOptimization, endOptimization]);
+    useOptimizationActivity(phase !== 'idle', beginOptimization, endOptimization);
     const [generation, setGeneration] = useState(0);
     const [geSteps,    setGeSteps]    = useState(0);
     const [cycles,     setCycles]     = useState<Cycle[]>([]);
@@ -191,7 +186,7 @@ export function useGradualEvolution({ design, updateDesign, checkpoint, beginOpt
         teardownRun(run);
         // Not over an edit made while the run was going.
         if (wasRunning && getDesignRevision?.(run.designRef.current?.id) === run.baseRevRef.current) {
-            showAcceptedDesign({ ...run, baseDesignRef: run.baseDesignRef as Parameters<typeof showAcceptedDesign>[0]["baseDesignRef"], updateDesignRef: updateDesignRef as Parameters<typeof showAcceptedDesign>[0]["updateDesignRef"], rowsRef: run.cyclesRef });
+            showAcceptedDesign({ ...run, baseDesignRef: run.baseDesignRef as Parameters<typeof showAcceptedDesign>[0]["baseDesignRef"], rowsRef: run.cyclesRef });
         }
         run.setPhase('idle');
         // Stopping a run clears the phase text it was showing; a finished run's
@@ -216,6 +211,7 @@ export function useGradualEvolution({ design, updateDesign, checkpoint, beginOpt
     // ── Run ─────────────────────────────────────────────────────────────────────
     // The window assembles a `ctx` bag (refs + state setters + the reconcile /
     // stop / pool helpers) a run is shown through (windowRun.js).
+    const stopIfEdited = useStopOnEdit(getDesignRevision, run.baseRevRef, run.activeRunRef, stopOpt);
     const runOpt = useCallback(() => {
         startWindowRun({
             runningRef: run.runningRef, activeRunRef: run.activeRunRef, abortRef: run.abortRef,
@@ -233,10 +229,10 @@ export function useGradualEvolution({ design, updateDesign, checkpoint, beginOpt
             setMf: run.setMf, setOmf: run.setOmf, setMfBest: run.setMfBest, setOmfBest: run.setOmfBest,
             setCycles: run.setCycles, setGeneration: run.setGeneration,
             setLayerCount: run.setLayerCount, setGeSteps: run.setGeSteps,
-            reconcileBaseWithEdits, stopOpt, t,
+            reconcileBaseWithEdits, stopOpt, stopIfEdited, t,
             getPoolMaterials: makeGetPoolMaterials(run.designRef),
         });
-    }, [stopOpt, reconcileBaseWithEdits, t]);
+    }, [stopOpt, stopIfEdited, reconcileBaseWithEdits, t]);
 
     // ── Reset / Clear history ────────────────────────────────────────────────
     // Reset undoes ONE Run press; Clear history forgets every run and leaves the

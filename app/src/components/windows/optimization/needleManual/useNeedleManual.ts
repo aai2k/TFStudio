@@ -12,6 +12,7 @@
 //            Sullivan & Dobrowolski, Applied Optics 35(28), 5484 (1996).
 
 import { useDesign } from '../../../../state/DesignContext.js';
+import { useOptimizationActivity } from '../useOptimizationActivity.js';
 import { poolCatalogs } from '../synthesisShared/synthesisHelpers.js';
 import { needleManualSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
@@ -371,14 +372,8 @@ function useNeedleApply({
     const updateDesignRef = useRef(updateDesign);
     updateDesignRef.current = updateDesign;
 
-    // Flip the global isOptimizing flag while a refine runs (throttles live
-    // previews in other windows, matches NeedleVariation).
     const { beginOptimization, endOptimization } = useDesign();
-    useEffect(() => {
-        if (!refining) return;
-        beginOptimization();
-        return () => endOptimization();
-    }, [refining, beginOptimization, endOptimization]);
+    useOptimizationActivity(refining, beginOptimization, endOptimization);
 
     useEffect(() => () => runRef.current?.ctrl.abort(), []);
     useEffect(() => {

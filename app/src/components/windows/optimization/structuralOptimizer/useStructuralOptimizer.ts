@@ -1,13 +1,14 @@
 import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import type { Ctx, Row, Trend, Baseline, Block, Config } from './windowRun.js';
 import type { useDesign } from '../../../../state/DesignContext.js';
+import { useOptimizationActivity } from '../useOptimizationActivity.js';
 import type en from '../../../../constants/locales/en.js';
 declare const React: typeof import('react');
 type Ref<T> = { current: T };
 type Props = Pick<ReturnType<typeof useDesign>, 'design' | 'updateDesign' | 'checkpoint' | 'beginOptimization' | 'endOptimization' | 'getDesignRevision'> & { t: typeof en };
 type Cache = { generations: Row[]; runs?: Block[]; savedDesign: Baseline | null; baseDesign: SavedDesign | null; baseRev?: number; trend?: Trend[] };
 type CacheRefs = Pick<Ctx, 'designRef' | 'gensRef' | 'savedDesignRef' | 'baseDesignRef' | 'trendRef' | 'runsRef'> & { baseRevRef: Ref<number> };
-type SwitchCtx = Omit<CacheRefs, "designRef"> & Pick<Ctx, 'genCountRef' | 'runOpenRef' | 'setGenerations' | 'setTopDesigns' | 'setTrend' | 'setMfBest' | 'setMf' | 'setOmf' | 'setOmfBest' | 'setLayerCount' | 'setCanReset' | 'setIter' | 'setStatusMsg'> & { design: SavedDesign; lastDesignId: Ref<string | null>; stopOpt: (message?: string) => void; getDesignRevision: Props['getDesignRevision'] };
+type SwitchCtx = Omit<CacheRefs, "designRef"> & Pick<Ctx, 'genCountRef' | 'runOpenRef' | 'setGenerations' | 'setTopDesigns' | 'setTrend' | 'setMfBest' | 'setMf' | 'setOmf' | 'setOmfBest' | 'setLayerCount' | 'setCanReset' | 'setIter' | 'setStatusMsg'> & { design: SavedDesign; lastDesignId: Ref<string | null>; cancelRun: () => void; getDesignRevision: Props['getDesignRevision'] };
 type Update = Props['updateDesign'];
 import {
     sideKeyFor, useCatSelection, minOmfOf, computePareto,
@@ -16,6 +17,7 @@ import { usePersistentNumber } from '../../../ui/usePersistentState.js';
 import { activeBaseline, undoRunBlock } from '../synthesisShared/runBlocks.js';
 import { getCached, setCached, clearCached } from './sessionState.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
+import { useStopOnEdit } from '../synthesisShared/startRun.js';
 import { showAcceptedDesign } from '../synthesisShared/showAcceptedDesign.js';
 import { STRUCTURAL_DEFAULTS } from '../../../../utils/structural/settings.js';
 import { STRUCT_CATS_KEY, loadKinds, saveKinds } from './structuralSettings.js';
@@ -105,11 +107,13 @@ function applyFreshRun(ctx: SwitchCtx) {
 
 /** Stop on a design switch and show the new design's cached run, or none. */
 export function loadDesignSwitch(ctx: SwitchCtx) {
-    const { design, lastDesignId, stopOpt, baseRevRef, getDesignRevision } = ctx;
+    const { design, lastDesignId, cancelRun, baseRevRef, getDesignRevision } = ctx;
     const prevId = lastDesignId.current;
     const newId = design?.id ?? null;
     lastDesignId.current = newId;
-    if (prevId && prevId !== newId) stopOpt('');
+    // The updater already targets the new design. Only an explicit Stop may
+    // restore the last accepted layers.
+    if (prevId && prevId !== newId) cancelRun();
     const cached = getCached(newId) as Cache | null;
     if (cached) applyCachedRun(ctx, cached);
     else applyFreshRun(ctx);
@@ -208,11 +212,7 @@ export function useStructuralOptimizer({
     const operands = design?.meritOperands || [];
     useEffect(() => { operandsRef.current = operands; }, [operands]);
 
-    useEffect(() => {
-        if (!running) return;
-        beginOptimization();
-        return () => endOptimization();
-    }, [running, beginOptimization, endOptimization]);
+    useOptimizationActivity(running, beginOptimization, endOptimization);
 
     useEffect(() => {
         if (!runningRef.current) {
@@ -220,10 +220,16 @@ export function useStructuralOptimizer({
         }
     }, [design]);
 
+    const cancelRun = useCallback(() => {
+        teardownRun({ runningRef, activeRunRef, abortRef });
+        setRunning(false);
+        setTemp(null);
+    }, []);
+
     const lastDesignId = useRef<string | null>(null);
     useEffect(() => {
         loadDesignSwitch({
-            design, lastDesignId, stopOpt,
+            design, lastDesignId, cancelRun,
             gensRef, genCountRef, savedDesignRef, baseDesignRef, baseRevRef, trendRef, runsRef, runOpenRef,
             getDesignRevision,
             setGenerations, setTopDesigns, setTrend, setMfBest, setMf, setOmf, setOmfBest,
@@ -242,31 +248,30 @@ export function useStructuralOptimizer({
 
     const stopOpt = useCallback((message?: string) => {
         const wasRunning = runningRef.current;
-        teardownRun({ runningRef, activeRunRef, abortRef });
+        cancelRun();
         showAcceptedAfterStop(wasRunning, {
             designRef, baseRevRef, getDesignRevision,
-            baseDesignRef: baseDesignRef as Parameters<typeof showAcceptedDesign>[0]["baseDesignRef"], updateDesignRef: updateDesignRef as Parameters<typeof showAcceptedDesign>[0]["updateDesignRef"], rowsRef: gensRef, setMf, setOmf, setLayerCount,
+            baseDesignRef: baseDesignRef as Parameters<typeof showAcceptedDesign>[0]["baseDesignRef"], rowsRef: gensRef, setMf, setOmf, setLayerCount,
         });
-        setRunning(false);
-        setTemp(null);
         setStatusMsg(message != null ? message : (wasRunning ? ts.statusStopped : ''));
-    }, [ts, getDesignRevision]);
+    }, [ts, getDesignRevision, cancelRun]);
 
     const reconcileBaseWithEdits = useCallback(() => {
         reconcileStructuralBaseWithEdits({ designRef, baseDesignRef, baseRevRef, runOpenRef }, getDesignRevision);
     }, [getDesignRevision]);
 
+    const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt);
     const runOpt = useCallback(() => {
         startWindowRun({
             cfgRef, runningRef, activeRunRef, abortRef, designRef, operandsRef,
             savedDesignRef, baseDesignRef, gensRef, genCountRef, trendRef, runsRef, runOpenRef,
             updateDesignRef, checkpointRef, selectedCatsRef, excludedMatsRef,
-            saveCache, stopOpt, reconcileBaseWithEdits, ts,
+            saveCache, stopOpt, stopIfEdited, reconcileBaseWithEdits, ts,
             setRunning, setIter, setTemp, setAccRate, setMf, setMfBest,
             setOmf, setOmfBest, setLayerCount, setGenerations, setTopDesigns,
             setTrend, setCanReset, setStatusMsg, setReheats, setSeed,
         });
-    }, [stopOpt, reconcileBaseWithEdits, t]);
+    }, [stopOpt, stopIfEdited, reconcileBaseWithEdits, t]);
 
     // Push the display state that follows from the current generation list.
     function syncFromGens() {

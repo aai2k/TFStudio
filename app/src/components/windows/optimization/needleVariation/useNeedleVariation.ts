@@ -21,6 +21,7 @@ declare const React: typeof import('react');
  */
 
 import { useDesign } from '../../../../state/DesignContext.js';
+import { useOptimizationActivity } from '../useOptimizationActivity.js';
 
 import {
     sideKeyFor, useCatSelection,
@@ -33,6 +34,7 @@ import { startWindowRun } from './windowRun.js';
 import { setCachedOptState } from './sessionState.js';
 import { syncOnDesignSwitch } from './needleLifecycle.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
+import { useStopOnEdit } from '../synthesisShared/startRun.js';
 import { showAcceptedDesign } from '../synthesisShared/showAcceptedDesign.js';
 import { performReset, clearRunHistory, findBestGeneration, jumpToGeneration } from './needleActions.js';
 import { synthesisMntFloor, deriveDMinDefault, loadDMinTrack, dMinTyped } from '../synthesisShared/minThickness.js';
@@ -81,14 +83,7 @@ export function useNeedleVariation(t: typeof en) {
     // ── Display state ─────────────────────────────────────────────────────────
     const [phase,       setPhase]       = useState('idle');   // 'idle'|'scanning'|'refining'
 
-    // While Needle/scan/refine is active, flip the global isOptimizing flag so
-    // live-preview consumers (OpticalEvaluation autoCalc) throttle their main-
-    // thread TMM + chart redraw. Effect-cleanup also fires on unmount.
-    useEffect(() => {
-        if (phase === 'idle') return;
-        beginOptimization();
-        return () => endOptimization();
-    }, [phase === 'idle', beginOptimization, endOptimization]);
+    useOptimizationActivity(phase !== 'idle', beginOptimization, endOptimization);
     const [generation,  setGeneration]  = useState(0);
     const [generations, setGenerations] = useState<Row[]>([]);
     const [topDesigns,  setTopDesigns]  = useState<Row[]>([]);
@@ -176,7 +171,7 @@ export function useNeedleVariation(t: typeof en) {
         teardownRun({ runningRef, activeRunRef, abortRef });
         // Not over an edit made while the run was going.
         if (wasRunning && getDesignRevision?.(designRef.current?.id) === baseRevRef.current) {
-            showAcceptedDesign({ baseDesignRef: baseDesignRef as Parameters<typeof showAcceptedDesign>[0]["baseDesignRef"], updateDesignRef: updateDesignRef as Parameters<typeof showAcceptedDesign>[0]["updateDesignRef"], rowsRef: gensRef, setMf, setOmf, setLayerCount });
+            showAcceptedDesign({ baseDesignRef: baseDesignRef as Parameters<typeof showAcceptedDesign>[0]["baseDesignRef"], rowsRef: gensRef, setMf, setOmf, setLayerCount });
         }
         setPhase('idle');
         // Stopping a run clears the phase text it was showing; a finished run's
@@ -201,6 +196,8 @@ export function useNeedleVariation(t: typeof en) {
         }
     }, [getDesignRevision]);
 
+    const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt);
+
     // Build the ctx bundle a run is shown through (refs + setters + a few
     // window helpers; windowRun.js).
     const buildEngineCtx = useCallback(() => ({
@@ -211,12 +208,12 @@ export function useNeedleVariation(t: typeof en) {
         selectedCatsRef, excludedMatsRef, updateDesignRef, checkpointRef,
         setPhase, setStatusMsg, setMf, setMfBest, setOmf, setOmfBest,
         setLayerCount, setCanReset, setGeneration, setGenerations, setTopDesigns,
-        reconcileBaseWithEdits, t, stopOpt,
+        reconcileBaseWithEdits, t, stopOpt, stopIfEdited,
         // Every cached run carries the edit revision its base design belongs to
         // (needleLifecycle.js restores it).
         setCachedOptState: (id: string | null | undefined, cached: Parameters<typeof setCachedOptState>[1]) => setCachedOptState(id, { ...cached, baseRev: baseRevRef.current }),
         getPoolMaterials: makeGetPoolMaterials(designRef),
-    }), [reconcileBaseWithEdits, stopOpt, t]);
+    }), [reconcileBaseWithEdits, stopOpt, stopIfEdited, t]);
 
     const runOpt = useCallback(() => {
         startWindowRun(buildEngineCtx() as Parameters<typeof startWindowRun>[0]);

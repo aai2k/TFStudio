@@ -5,7 +5,8 @@
 // runs it through runStructural, and the run itself is the backend's (`start_structural`): it
 // reports as it goes and Stop ends it between the iterations of a refinement.
 
-import { onSynthesis, startStructural, stopSynthesis } from '../../backend/index.ts';
+import { startStructural } from '../../backend/index.ts';
+import { runSynthesis } from '../synthesis/runEvents.js';
 import { randomSeed } from '../physics/errorAnalysis/mcConfig.js';
 import { isConstraint } from '../physics/optimizer.js';
 import {
@@ -183,9 +184,7 @@ export async function runStructural(design: Design, operands: Operand[], setting
     const enabled = synthesisRows(design, operands);
     if (!enabled.some(op => !isConstraint(op.type))) return ended('noOperands');
 
-    const mine: { run: number | null; queued: SynthesisEvent[]; finish: (result: ReturnType<typeof resultOf>) => void; rows: number } = { run: null, queued: [], finish: () => {}, rows: 0 };
-    const done = new Promise<ReturnType<typeof resultOf>>(resolve => { mine.finish = resolve; });
-
+    let rowCount = 0;
     const handle = (event: SynthesisEvent) => {
         if (event.kind === 'started') {
             hooks.onStart?.();
@@ -196,7 +195,7 @@ export async function runStructural(design: Design, operands: Operand[], setting
             const front = layersOf(row.frontLayers);
             const back = layersOf(row.backLayers);
             hooks.onRow?.({
-                id: `${mine.run}:${++mine.rows}`,
+                id: `${event.run}:${++rowCount}`,
                 genNum: row.generation, seed: row.seed, kind: row.kind,
                 mf: merit(row.merit), omf: merit(row.opticalMerit), dMF: row.dMerit,
                 side: row.side, layerCount: row.layerCount, insertMat: row.inserted ?? null,
@@ -204,37 +203,8 @@ export async function runStructural(design: Design, operands: Operand[], setting
                 layers: layersOf(row.layers), frontSnap: front, backSnap: back,
             });
         } else if (event.kind === 'structuralFinished' || event.kind === 'finished') {
-            mine.finish(resultOf(event));
+            return resultOf(event);
         }
     };
-    // The run's number comes back after it has started, and its first messages can come before
-    // that: they wait for it.
-    const stopListening = await onSynthesis((event) => {
-        if (mine.run === null) mine.queued.push(event);
-        else if (event.run === mine.run) handle(event);
-    });
-    try {
-        try {
-            mine.run = await startStructural(requestFor(design, enabled, plan));
-        } catch (error) {
-            return ended('workerError', { message: String((error as { message?: unknown } | null | undefined)?.message ?? error) });
-        }
-        // A Stop answers at once: the run ends within an iteration, and what it still reports is
-        // not shown.
-        const onAbort = () => {
-            stopSynthesis(mine.run!);
-            mine.finish(ended('stopped'));
-        };
-        hooks.signal?.addEventListener('abort', onAbort);
-        if (hooks.signal?.aborted) onAbort();
-        else {
-            mine.queued.filter(event => event.run === mine.run).forEach(handle);
-            mine.queued = [];
-        }
-        const result = await done;
-        hooks.signal?.removeEventListener('abort', onAbort);
-        return result;
-    } finally {
-        stopListening();
-    }
+    return runSynthesis<ReturnType<typeof resultOf>>(hooks.signal, () => startStructural(requestFor(design, enabled, plan)), handle, ended);
 }

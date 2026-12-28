@@ -8,7 +8,7 @@ import * as solver from '../../../../utils/refinement/runRefinement.js';
 import { automaticMaxIter, defaultMaxIter } from '../../../../utils/refinement/methods.js';
 import { ControlBar } from './ControlBar.js';
 import en from '../../../../constants/locales/en.js';
-import { DesignContext } from '../../../../state/DesignContext.js';
+import { DesignContext, DesignProvider, useDesign } from '../../../../state/DesignContext.js';
 import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { useRefinement } from './useRefinement.js';
 
@@ -23,6 +23,7 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
 });
@@ -94,7 +95,8 @@ it('only handles F5 while the mounted Refinement tab is visible', () => {
 
 it('sends default, automatic and explicit iteration limits from the toolbar and F5', async () => {
     const designContext = { design: { id: 'refinement-cycles', frontLayers: [], backLayers: [],
-        meritOperands: [{ id: 'test-min', type: 'MNT', enabled: true, target: 5, weight: 1 }] } } as unknown as ContextType<typeof DesignContext>;
+        meritOperands: [{ id: 'test-min', type: 'MNT', enabled: true, target: 5, weight: 1 }] },
+        beginOptimization: vi.fn(), endOptimization: vi.fn() } as unknown as ContextType<typeof DesignContext>;
     const run = vi.spyOn(solver, 'runRefinement').mockResolvedValue({
         completed: false, stopReason: 'stopped', iter: 0, mf: null, omf: null, mfInitial: null,
         omfInitial: null, frontLayers: null, backLayers: null, seed: null,
@@ -217,7 +219,7 @@ it.each(['all', 'dls-multi'])('counts methods separately from DLS restarts in %s
 
 it('keeps the readout steady when F5 starts and locks settings without delaying Stop', async () => {
     vi.useFakeTimers();
-    const design = { id: 'refinement-start', frontLayers: [], backLayers: [],
+    const design = { id: 'refinement-start', frontLayers: [{ thickness: 100 }], backLayers: [],
         meritOperands: [{ id: 'target', type: 'MNT', enabled: true, target: 5, weight: 1 }] };
     function Provider() {
         const [current, setCurrent] = useState(design);
@@ -257,7 +259,7 @@ it('keeps the readout steady when F5 starts and locks settings without delaying 
         expect(readout.textContent).toContain('0.240000');
         await act(async () => finish({
             completed: true, stopReason: 'stalled', iter: 6, mf: 0.2, omf: 0.08, mfInitial: 0.5, omfInitial: 0.125,
-            frontLayers: [], backLayers: [], seed: null,
+            frontLayers: [{ thickness: 110 }], backLayers: [], seed: null,
         }));
         expect(method.disabled).toBe(false);
         expect(analysisEvaluate).toHaveBeenCalledTimes(2);
@@ -359,6 +361,122 @@ it.each([
     }
 });
 
+function refinementRun(id: string) {
+    const design = { id, frontLayers: [{ id: 'a', thickness: 100 }], backLayers: [],
+        meritOperands: [{ id: 'min', type: 'MNT', enabled: true, weight: 1, target: 5 }] };
+    const context = { design, updateDesign: vi.fn(), checkpoint: vi.fn(), beginOptimization: vi.fn(), endOptimization: vi.fn() };
+    let send!: (event: RefinementEvent) => void;
+    vi.spyOn(backend, 'onRefinement').mockImplementation(async handler => { send = handler; return () => {}; });
+    const start = vi.spyOn(backend, 'startRefinement').mockResolvedValue(1);
+    const stop = vi.spyOn(backend, 'stopRefinement').mockResolvedValue(true);
+    const { result } = renderHook(() => useRefinement({ t: en }), {
+        wrapper: ({ children }: { children: ReactNode }) => createElement(DesignContext.Provider, {
+            value: context as unknown as ContextType<typeof DesignContext>,
+        }, children),
+    });
+    const layers = (nm: number) => ({ front: [nm], back: [] });
+    return {
+        ...context, result, start, stop,
+        started: () => act(() => send({ kind: 'started', run: 1, seed: null })),
+        progress: (nm: number, merit: number) => act(() => send({
+            kind: 'progress', run: 1, method: 'sqp', iteration: 2, methodIndex: 0, restartsDone: 0,
+            merit, opticalMerit: merit, bestMerit: 0.1, layers: layers(nm),
+        })),
+        finish: (nm: number, completed: boolean) => act(async () => send({
+            kind: 'finished', run: 1, completed, end: completed ? 'target' : 'stopped', iterations: 3,
+            merit: 0.05, opticalMerit: 0.05, initialMerit: 1, initialOpticalMerit: 1,
+            layers: layers(nm), seed: null, message: null, error: null,
+        })),
+    };
+}
+
+it('allows F5 to stop an unconfirmed run and ignores a late start without taking an undo checkpoint', async () => {
+    const run = refinementRun('pending-start');
+    await act(async () => run.result.current.onRun());
+    expect(run.result.current.running).toBe(true);
+    expect(run.beginOptimization).toHaveBeenCalledOnce();
+    fireEvent.keyDown(window, { key: 'F5' });
+    expect(run.stop).toHaveBeenCalledWith(1);
+    run.started();
+    run.progress(110, 0.1);
+    await run.finish(110, true);
+    expect(run.endOptimization).toHaveBeenCalledOnce();
+    expect(run.result.current.canReset).toBe(false);
+    expect(run.checkpoint).not.toHaveBeenCalled();
+    expect(run.updateDesign).not.toHaveBeenCalled();
+});
+
+it('skips the native run when Stop arrives while subscribing', async () => {
+    const run = refinementRun('pending-listener');
+    await act(async () => {
+        run.result.current.onRun();
+        run.result.current.onStop();
+    });
+    expect(run.start).not.toHaveBeenCalled();
+});
+
+it.each(['onBest', 'onStop'] as const)('leaves the displayed layers untouched after %s while keeping the final best available', async action => {
+    const run = refinementRun('late-' + action);
+    await act(async () => run.result.current.onRun());
+    run.started();
+    run.progress(110, 0.1);
+    run.progress(120, 0.4);
+    act(() => run.result.current[action]());
+    expect(run.updateDesign.mock.lastCall?.[0].frontLayers[0].thickness).toBe(action === 'onBest' ? 110 : 120);
+    run.updateDesign.mockClear();
+    run.progress(130, 0.3);
+    await run.finish(105, action === 'onBest');
+    expect(run.updateDesign).not.toHaveBeenCalled();
+    expect(run.result.current.position).toBeNull();
+    act(() => run.result.current.onBest());
+    expect(run.updateDesign.mock.lastCall?.[0].frontLayers[0].thickness).toBe(105);
+});
+
+it('publishes only changed thicknesses, including a return to the original stack in one batch', async () => {
+    const run = refinementRun('same-layers');
+    await act(async () => run.result.current.onRun());
+    run.started();
+    run.progress(100, 0.1);
+    expect(run.updateDesign).not.toHaveBeenCalled();
+    act(() => {
+        run.progress(105, 0.1);
+        run.progress(105, 0.1);
+        run.progress(100, 0.1);
+    });
+    await run.finish(100, true);
+    expect(run.updateDesign.mock.calls.map(([patch]) => patch.frontLayers[0].thickness)).toEqual([105, 100]);
+    expect(run.result.current.mfBest).toBe(0.05);
+});
+
+it('ends refinement on a manual layer edit and never applies queued progress over it', async () => {
+    let finish!: (value: Awaited<ReturnType<typeof solver.runRefinement>>) => void;
+    const run = vi.spyOn(solver, 'runRefinement').mockImplementation((_design, _rows, _settings, hooks) => {
+        hooks?.onStart?.({ seed: null });
+        return new Promise(resolve => { finish = resolve; });
+    });
+    const { result } = renderHook(() => ({ ctx: useDesign(), toolbar: useRefinement({ t: en }) }), { wrapper: DesignProvider });
+    const layers = (thickness: number) => ({ frontLayers: [{ id: 'a', thickness }], backLayers: [] });
+    try {
+        act(() => result.current.ctx.updateDesign({ ...layers(100), meritOperands: [
+            { id: 'min', type: 'MNT', enabled: true, weight: 1, target: 5 },
+        ] }));
+        act(() => result.current.toolbar.onRun());
+        const hooks = run.mock.lastCall![3]!;
+        act(() => hooks.onProgress?.({ design: layers(110) }));
+        expect(result.current.ctx.isOptimizing).toBe(true);
+        act(() => {
+            result.current.ctx.updateLayer('front', 'a', { thickness: 202 });
+            hooks.onProgress?.({ design: layers(111) });
+        });
+        expect(result.current.ctx.isOptimizing).toBe(false);
+        expect(hooks.signal?.aborted).toBe(true);
+        await act(async () => finish({ ...layers(112), completed: true, stopReason: 'target', iter: 6,
+            mf: 0.1, omf: 0.1, mfInitial: 0.5, omfInitial: 0.5, seed: null }));
+        expect(result.current.ctx.design.frontLayers[0]!.thickness).toBe(202);
+        expect(result.current.toolbar.stopReason).toBeNull();
+    } finally { run.mockRestore(); }
+});
+
 it('lets only one Refinement copy write a design, including after Stop while its solver unwinds', async () => {
     const updateDesign = vi.fn();
     const context = { design: { id: 'writer-test', frontLayers: [], backLayers: [],
@@ -379,7 +497,7 @@ it('lets only one Refinement copy write a design, including after Stop while its
     });
     const first = copy(0);
     const second = copy(1);
-    const progress = (i: number) => run.mock.calls[i]![3]?.onProgress?.({ design: { frontLayers: [], backLayers: [] } });
+    const progress = (i: number) => run.mock.calls[i]![3]?.onProgress?.({ design: { frontLayers: [{ thickness: 100 + i }], backLayers: [] } });
     try {
         act(() => first.result.current.onRun());
         front = 1;

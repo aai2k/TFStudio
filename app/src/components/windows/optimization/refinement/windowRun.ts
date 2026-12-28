@@ -19,8 +19,24 @@ type RecordRow = Parameters<NonNullable<Hooks['onRecord']>>[0];
 type Result = Awaited<ReturnType<typeof runRefinement>>;
 type Side = 'frontLayers' | 'backLayers';
 type Ref<T> = RefObject<T>;
-type Context = { methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setPosition: (value: RunPosition | null) => void; t: typeof en };
-type Run = { sides: Side[]; method: string | string[]; num: number | null; fullTrend: HistoryEntry['mfHistory'] | null; isCurrent: () => boolean; onDesign: () => boolean };
+type Context = { unedited: () => boolean; methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setPosition: (value: RunPosition | null) => void; t: typeof en };
+type Run = {
+    sides: Side[]; method: string | string[]; num: number | null; fullTrend: HistoryEntry['mfHistory'] | null;
+    status: () => 'active' | 'stopped' | 'discarded'; publish: (layers: Stacks) => void;
+};
+
+// Refinement changes thicknesses only. The solver can report the same stack at
+// several iterations and again at completion, even before React has rendered it.
+function publishChanges(ctx: Context, initial: Stacks) {
+    let last = initial;
+    const same = (a: SavedLayer[], b: SavedLayer[]) =>
+        a.length === b.length && a.every((layer, i) => layer.thickness === b[i]!.thickness);
+    return ({ frontLayers, backLayers }: Stacks) => {
+        if (same(last.frontLayers, frontLayers) && same(last.backLayers, backLayers)) return;
+        last = { frontLayers, backLayers };
+        ctx.updateDesignRef.current(last, { transient: true });
+    };
+}
 
 // Readout values a run reports, and the setter that shows each.
 const PATCH_SETTERS = [
@@ -71,8 +87,6 @@ function beginRun(ctx: Context, design: SavedDesign, seed: number | null) {
         ctx.baselineRef.current = true;
     }
     if (seed != null) ctx.setSeed(seed);
-    ctx.runningRef.current = true;
-    ctx.setRunning(true);
     ctx.setCanReset(true);
     ctx.setStopReason(null);
     ctx.lastBestRef.current = null;
@@ -84,10 +98,7 @@ function beginRun(ctx: Context, design: SavedDesign, seed: number | null) {
 // Best works from the run's best as soon as there is one.
 function showProgress(ctx: Context, patch: Progress, run: Run) {
     for (const [key, setter] of PATCH_SETTERS) if (key in patch) (ctx as unknown as Record<string, (value: unknown) => void>)[setter]!(patch[key as keyof Progress]);
-    if (patch.design) {
-        ctx.updateDesignRef.current(
-            { frontLayers: patch.design.frontLayers, backLayers: patch.design.backLayers }, { transient: true });
-    }
+    if (patch.design) run.publish(patch.design);
     if (patch.best) ctx.lastBestRef.current = bestRecord(patch.best, run.sides);
 }
 
@@ -125,10 +136,21 @@ function badgeOf(result: Result | { completed: false; stopReason: string; messag
 // with it; any run ends with its badge, unless the window has moved on to
 // another design.
 function endWindowRun(ctx: Context, result: Result | { completed: false; stopReason: string; message?: string }, run: Run) {
+    const status = run.status();
+    if (status === 'discarded') return;
+    // Stop freezes the displayed stack. The solver can still return a better
+    // candidate for an explicit Best press, including after the last preview.
+    if (status === 'stopped') {
+        if (run.num != null && 'frontLayers' in result && result.frontLayers && result.mf != null) {
+            ctx.lastBestRef.current = bestRecord(result, run.sides);
+            ctx.setMfBest(result.mf);
+            ctx.setOmfBest(result.omf);
+        }
+        return;
+    }
     ctx.runningRef.current = false;
     ctx.setRunning(false);
     ctx.setPosition(null);
-    if (!run.onDesign()) return;
     if (result.completed && run.fullTrend?.length) ctx.setMfHistory(run.fullTrend);
     if (result.completed && 'frontLayers' in result && result.frontLayers) {
         // Progress is sampled. The last sample can differ from the layers
@@ -140,20 +162,24 @@ function endWindowRun(ctx: Context, result: Result | { completed: false; stopRea
         ctx.setMfInitial(result.mfInitial);
         ctx.setOmfInitial(result.omfInitial);
         ctx.setIter(result.iter);
-        ctx.updateDesignRef.current({ frontLayers: result.frontLayers, backLayers: result.backLayers as SavedLayer[] }, { transient: true });
+        run.publish({ frontLayers: result.frontLayers, backLayers: result.backLayers as SavedLayer[] });
         ctx.lastBestRef.current = bestRecord(result, run.sides);
     }
     ctx.setStopReason(badgeOf(result));
 }
 
+// Only an explicit Stop or Best leaves this run eligible to report its best
+// candidate. Reset, a new writer, a different design or an edit discard it.
+function runStatus(ctx: Context, id: string, controller: AbortController, ownsDesign: () => boolean) {
+    if (ctx.activeRunRef.current !== controller || !ownsDesign() || ctx.designRef.current?.id !== id) return 'discarded';
+    if (controller.signal.aborted) return 'stopped';
+    return ctx.unedited() ? 'active' : 'discarded';
+}
+
 /**
  * Starts a run of the window's method on the design and operands on screen.
- * Returns a promise that settles once the run's end is shown. What a run
- * stopped by Stop or Best still reports while it unwinds is shown, so a method
- * cut short still offers its best to Best. A run the window has let go of
- * (ctx.activeRunRef no longer holds it, after Reset, Restore, an operand edit,
- * a design switch or closing the window) shows nothing more, and neither does
- * one whose design is no longer on screen.
+ * The window owns the run as soon as it requests it. Only a validated start
+ * takes an undo checkpoint. A replaced run cannot update the new owner's view.
  */
 export function startWindowRun(ctx: Context) {
     if (ctx.runningRef.current) return Promise.resolve();
@@ -164,30 +190,32 @@ export function startWindowRun(ctx: Context) {
     if (!writer) return Promise.resolve();
     ctx.activeRunRef.current = controller;
     ctx.abortRef.current = controller;
+    ctx.runningRef.current = true;
+    ctx.setRunning(true);
     const run: Run = {
         sides: optimizedSides(design.surfaceMode),
         method: settings.method,
         num: null,
         fullTrend: null,
-        isCurrent: () => ctx.activeRunRef.current === controller && writer.current(),
-        onDesign: () => run.isCurrent() && ctx.designRef.current?.id === design.id,
+        status: () => runStatus(ctx, design.id, controller, writer.current),
+        publish: publishChanges(ctx, design),
     };
     // One number per Run press, however many methods it runs.
     const onStart = ({ seed }: { seed: number | null }) => {
-        if (!run.onDesign()) return;
+        if (run.status() !== 'active') return;
         beginRun(ctx, design, seed);
         run.num = ctx.bumpRunCount();
     };
     const hooks = {
         signal: controller.signal,
         onStart,
-        onProgress: (patch: Progress) => { if (run.onDesign()) showProgress(ctx, patch, run); },
-        onRecord: (row: RecordRow) => { if (run.onDesign()) recordRow(ctx, row, run); },
+        onProgress: (patch: Progress) => { if (run.status() === 'active') showProgress(ctx, patch, run); },
+        onRecord: (row: RecordRow) => { if (run.status() === 'active') recordRow(ctx, row, run); },
     };
     return runRefinement(design, ctx.operandsRef.current || [], settings, hooks)
-        .then(result => { if (run.isCurrent()) endWindowRun(ctx, result, run); })
+        .then(result => endWindowRun(ctx, result, run))
         .catch(err => {
             console.error('[Refine] the run failed:', err);
-            if (run.isCurrent()) endWindowRun(ctx, { completed: false, stopReason: 'stopped' }, run);
+            endWindowRun(ctx, { completed: false, stopReason: 'stopped' }, run);
         }).finally(writer.release);
 }

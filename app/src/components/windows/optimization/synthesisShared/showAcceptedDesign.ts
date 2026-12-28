@@ -4,11 +4,47 @@
 // preview and is not kept.
 
 import { sideKeyFor } from './synthesisMath.js';
+import type { useDesign } from '../../../../state/DesignContext.js';
+import type { SavedDesign, SavedLayer } from '../../../../utils/io/newDesign.js';
 type Layer = { material?: string; thickness?: number };
 type Design = { surfaceMode?: NonNullable<Parameters<typeof sideKeyFor>[0]>['surfaceMode']; frontLayers?: Layer[]; backLayers?: Layer[]; [key: string]: unknown };
 type Row = { frontSnap?: Layer[]; backSnap?: Layer[]; mf?: number | null; omf?: number | null; layerCount?: number | null };
 
-const deep = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+export type PreviewContext = {
+    designRef: { current: SavedDesign };
+    baseDesignRef: { current: SavedDesign | null };
+    updateDesignRef: { current: ReturnType<typeof useDesign>['updateDesign'] };
+    abortRef: { current: AbortController | null };
+};
+
+type Stacks = { frontLayers?: SavedLayer[] | null; backLayers?: SavedLayer[] | null };
+
+function layerPatch({ frontLayers, backLayers }: Stacks) {
+    const patch: Partial<SavedDesign> = {};
+    if (frontLayers) patch.frontLayers = JSON.parse(JSON.stringify(frontLayers));
+    if (backLayers) patch.backLayers = JSON.parse(JSON.stringify(backLayers));
+    return patch;
+}
+
+// An accepted stack becomes the starting point for the next Run.
+export function acceptDesign(ctx: PreviewContext, layers: Stacks) {
+    const patch = layerPatch(layers);
+    ctx.updateDesignRef.current(patch, { transient: true });
+    ctx.baseDesignRef.current = { ...(ctx.baseDesignRef.current || ctx.designRef.current), ...patch };
+}
+
+// Keep the updater bound to the preview's design. Each new candidate replaces
+// the previous rollback, and a later accepted stack or edit supersedes it.
+export function showCandidate(ctx: PreviewContext, layers: Stacks) {
+    const base = ctx.baseDesignRef.current;
+    const signal = ctx.abortRef.current?.signal;
+    if (!base || !signal || signal.aborted) return;
+    const update = ctx.updateDesignRef.current;
+    const preview = update(layerPatch(layers), { transient: true });
+    if (!preview) return;
+    signal.onabort = () => update({ frontLayers: base.frontLayers, backLayers: base.backLayers },
+        { transient: true, compareDirty: true, ifCurrent: preview });
+}
 
 const sameLayers = (a: Layer[] = [], b: Layer[] = []) =>
     a.length === b.length && a.every((layer, i) => layer.material === b[i]!.material && layer.thickness === b[i]!.thickness);
@@ -26,17 +62,12 @@ export function lastRowOf(rows: Row[], frontLayers: Layer[] | undefined, backLay
  * OMF and layer count); with none, MF and OMF are empty and the layer count is
  * that of the design.
  */
-export function showAcceptedDesign({ baseDesignRef, updateDesignRef, rowsRef, setMf, setOmf, setLayerCount }: {
-    baseDesignRef: { current: Design | null }; updateDesignRef: { current: (patch: Partial<Design>, options: { transient: boolean }) => void };
+export function showAcceptedDesign({ baseDesignRef, rowsRef, setMf, setOmf, setLayerCount }: {
+    baseDesignRef: { current: Design | null };
     rowsRef: { current: Row[] }; setMf: (value: number | null) => void; setOmf: (value: number | null) => void; setLayerCount: (value: number) => void;
 }) {
     const base = baseDesignRef.current;
     if (!base) return;
-    const patch: Partial<Design> = {};
-    if (base.frontLayers) patch.frontLayers = deep(base.frontLayers);
-    if (base.backLayers) patch.backLayers = deep(base.backLayers);
-    updateDesignRef.current(patch, { transient: true });
-
     const last = lastRowOf(rowsRef.current, base.frontLayers, base.backLayers);
     setMf(last?.mf ?? null);
     setOmf(last?.omf ?? null);

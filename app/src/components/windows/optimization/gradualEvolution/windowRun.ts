@@ -3,7 +3,7 @@ import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../uti
 import type { Cycle } from './sessionState.js';
 import type en from '../../../../constants/locales/en.js';
 type Ref<T> = { current: T };
-type Ctx = Parameters<typeof cacheRun>[0] & { runningRef: Ref<boolean>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; operandsRef: Ref<SavedMeritOperand[]>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; maxLayersRef: Ref<number>; maxGeCyclesRef: Ref<number>; targetMFRef: Ref<number>; dlsIterRef: Ref<number>; dMinRef: Ref<number>; deepSearchRef: Ref<boolean>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options: { transient: boolean }) => void>; setPhase: (phase: string) => void; getPoolMaterials: (cats: Set<string>, excluded: Set<string>) => object[]; reconcileBaseWithEdits: () => void; stopOpt: (message: string) => void };
+type Ctx = RunContext & PreviewContext & Parameters<typeof cacheRun>[0] & { operandsRef: Ref<SavedMeritOperand[]>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; maxLayersRef: Ref<number>; maxGeCyclesRef: Ref<number>; targetMFRef: Ref<number>; dlsIterRef: Ref<number>; dMinRef: Ref<number>; deepSearchRef: Ref<boolean>; checkpointRef: Ref<(() => void) | null>; setPhase: (phase: string) => void; getPoolMaterials: (cats: Set<string>, excluded: Set<string>) => object[]; reconcileBaseWithEdits: () => void; stopOpt: (message: string) => void };
 type Locale = typeof en['gradualEvolution'];
 type Activity = NonNullable<Progress['activity']>;
 type Settings = ReturnType<typeof settingsOf>;
@@ -24,14 +24,14 @@ import {
     getSynthesisSeedMode, getSynthesisConsolidate, getSynthesisConsolidateTol, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
 import { minOmfOf } from '../synthesisShared/synthesisMath.js';
-import { lastRowOf } from '../synthesisShared/showAcceptedDesign.js';
+import { acceptDesign, lastRowOf, showCandidate, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
 import { activeBaseline, activeRunNum, openRunBlock } from '../synthesisShared/runBlocks.js';
+import { reserveRun, type RunContext } from '../synthesisShared/startRun.js';
 import { bestRowOf, cacheRun } from './geStateHelpers.js';
 
 // Live preview: a worker's in-flight design is shown at most this often, in ms.
 const LIVE_EVERY_MS = 90;
 
-const deep = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
 const ACTIVITY_TEXT: Record<string, (tg: Locale, a: Activity) => string> = {
     smartSeeding:       (tg, a) => tg.smartSeeding(a.count!),
@@ -116,16 +116,6 @@ function openBlock(ctx: Ctx, curDes: SavedDesign) {
     ctx.setCanReset(true);
 }
 
-// Show both sides of `layers`; with `asBase` they are also the design the next
-// Run press goes on from.
-function showDesign(ctx: Ctx, layers: ShownLayers, asBase: boolean) {
-    const patch: { frontLayers?: SavedLayer[]; backLayers?: SavedLayer[] } = {};
-    if (layers.frontLayers) patch.frontLayers = deep(layers.frontLayers);
-    if (layers.backLayers)  patch.backLayers  = deep(layers.backLayers);
-    ctx.updateDesignRef.current(patch, { transient: true });
-    if (asBase) ctx.baseDesignRef.current = { ...(ctx.baseDesignRef.current || ctx.designRef.current), ...patch };
-}
-
 // A worker's in-flight design, at most every LIVE_EVERY_MS.
 function showLive(ctx: Ctx, live: ShownLayers, clock: { last: number }) {
     const now = Date.now();
@@ -134,7 +124,7 @@ function showLive(ctx: Ctx, live: ShownLayers, clock: { last: number }) {
     if (live.mf != null) ctx.setMf(live.mf);
     if (live.omf != null) ctx.setOmf(live.omf);
     if (!live.frontLayers && !live.backLayers) return;
-    showDesign(ctx, live, false);
+    showCandidate(ctx, live);
     if (live.layers) ctx.setLayerCount(live.layers.length);
 }
 
@@ -147,7 +137,7 @@ function showProgress(ctx: Ctx, patch: Progress, clock: { last: number }) {
     const tg = ctx.t.gradualEvolution;
     if ('phase' in patch) ctx.setPhase(patch.phase!);
     if ('activity' in patch) ctx.setStatusMsg(patch.activity ? ACTIVITY_TEXT[patch.activity.id]!(tg, patch.activity) : '');
-    if (patch.design) showDesign(ctx, patch.design, true);
+    if (patch.design) acceptDesign(ctx, patch.design);
     for (const [key, setter] of READOUT) if (key in patch) ctx[setter](patch[key]!);
     if ('geSteps' in patch) { ctx.geStepsRef.current = patch.geSteps!; ctx.setGeSteps(patch.geSteps!); }
     if (patch.live) showLive(ctx, patch.live, clock);
@@ -196,16 +186,14 @@ function endRun(ctx: Ctx, result: Result, run: Run) {
         if (run.started) ctx.stopOpt(text!); else ctx.setStatusMsg(text!);
         return;
     }
-    showDesign(ctx, result, true);
+    acceptDesign(ctx, result);
     markAnswer(ctx, result);
     ctx.setMf(result.mf);
     ctx.setOmf(lastRowOf(ctx.cyclesRef.current, result.frontLayers!, result.backLayers!)?.omf ?? null);
     ctx.setMfBest(bestRowOf(ctx.cyclesRef.current)?.mf ?? result.mf);
     ctx.setLayerCount(result.frontLayers!.length + result.backLayers!.length);
     cacheRun(ctx);
-    ctx.runningRef.current = false;
     ctx.runOpenRef.current = false;
-    ctx.setPhase('idle');
     ctx.setStatusMsg(END_TEXT[result.stopReason]!(tg, result, run.settings!));
     ctx.setCanReset(true);
 }
@@ -218,18 +206,15 @@ function endRun(ctx: Ctx, result: Result, run: Run) {
  * the window) shows nothing more.
  */
 export function startWindowRun(ctx: Ctx) {
-    if (ctx.runningRef.current) return Promise.resolve();
+    const pending = reserveRun(ctx, busy => ctx.setPhase(busy ? 'starting' : 'idle'));
+    if (!pending) return Promise.resolve();
+    const { signal, isCurrent, release } = pending;
     ctx.reconcileBaseWithEdits();
     const curDes = ctx.baseDesignRef.current || ctx.designRef.current;
-    const token = {};
-    const controller = new AbortController();
-    ctx.activeRunRef.current = token;
-    ctx.abortRef.current = controller;
-    const isCurrent = () => ctx.activeRunRef.current === token;
     const run: Run = { settings: null, started: false };
     const clock = { last: 0 };
     const hooks = {
-        signal: controller.signal,
+        signal,
         onStart: () => {
             if (!isCurrent()) return;
             run.started = true;
@@ -238,11 +223,6 @@ export function startWindowRun(ctx: Ctx) {
         },
         onProgress: (patch: Progress) => { if (isCurrent()) showProgress(ctx, patch, clock); },
         onRow: (row: HistoryRow, info: RowInfo) => { if (isCurrent()) recordRow(ctx, row, info); },
-    };
-    const release = () => {
-        if (!isCurrent()) return;
-        ctx.activeRunRef.current = null;
-        ctx.abortRef.current = null;
     };
     let promise;
     try {

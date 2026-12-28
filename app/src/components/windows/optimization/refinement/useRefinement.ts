@@ -29,6 +29,7 @@ import { clearRefinement, readRefinement, writeRefinement } from './sessionState
 import { busyInAnotherWindow, useOtherRefinementWriter } from './designWriter.js';
 import { startWindowRun } from './windowRun.js';
 import { useMeritTable } from '../useMeritTable.js';
+import { useOptimizationActivity } from '../useOptimizationActivity.js';
 import { useRefinementWindowShortcut } from '../../../docking/windowShortcuts.js';
 
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
@@ -131,10 +132,13 @@ function hydrateFromCache(env: Env, designId: Id | null | undefined) {
 // setters, cache helpers, and the locale table so the run's window side can
 // stay a plain function in its own module instead of a closure over this hook's
 // scope.
-function buildRunCtx(env: Env, t: typeof en) {
+function buildRunCtx(env: Env, t: typeof en, getDesignRevision: ReturnType<typeof useDesign>['getDesignRevision']) {
     const { refs, setters } = env;
+    const revision = getDesignRevision?.();
     return {
         ...refs,
+        // A solver report can arrive before an editor write has rendered.
+        unedited: () => getDesignRevision?.() === revision,
         methodRef: env.methodRef,
         commitBaseline: (sd: Stacks) => commitBaselineTo(env, sd),
         bumpRunCount:   () => bumpRunCountOf(env),
@@ -342,15 +346,7 @@ function useWorkerLifecycle({ env, running, beginOptimization, endOptimization }
         abortRun(env);
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // While the DLS is running, flip the global isOptimizing flag so live-
-    // preview consumers (OpticalEvaluation autoCalc) throttle their main-thread
-    // TMM + chart redraw. Effect-cleanup also fires on unmount, so a tab
-    // switch mid-run won't leave the counter stuck.
-    useEffect(() => {
-        if (!running) return;
-        beginOptimization();
-        return () => endOptimization();
-    }, [running, beginOptimization, endOptimization]);
+    useOptimizationActivity(running, beginOptimization, endOptimization);
 
     return { stopOpt };
 }
@@ -390,7 +386,7 @@ function useOperandHandlers({ env, updateDesign, selectedId }: { env: Env; updat
 
 // ── Hook ───────────────────────────────────────────────────────────────────
 export function useRefinement({ t }: { t: typeof en }) {
-    const { design, updateDesign, checkpoint, beginOptimization, endOptimization } = useDesign();
+    const { design, updateDesign, checkpoint, beginOptimization, endOptimization, getDesignRevision } = useDesign();
     const operands = design?.meritOperands || [];
 
     const [selectedId,  setSelectedId]  = useState<Id | null>(null);
@@ -485,7 +481,14 @@ export function useRefinement({ t }: { t: typeof en }) {
 
     const { stopOpt } = useWorkerLifecycle({ env, running, beginOptimization, endOptimization });
 
-    const buildCtx = useCallback(() => buildRunCtx(env, t), [t]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Transient previews leave the revision alone. A committed edit in another
+    // window ends the run just like an operand edit in this one.
+    const revision = getDesignRevision?.();
+    React.useLayoutEffect(() => {
+        if (runningRef.current) haltAndInvalidate(env);
+    }, [revision]);
+
+    const buildCtx = useCallback(() => buildRunCtx(env, t, getDesignRevision), [t, getDesignRevision]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const { runOpt, resetOpt, bestOpt, handleRestore } = useRunActions({
         env, running, buildCtx, savedDesign, updateDesign, stopOpt,

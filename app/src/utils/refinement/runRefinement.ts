@@ -73,6 +73,17 @@ function withThicknesses<L extends SavedLayer>(design: Design<L>, layers: Refine
 // The merit as the window shows it: a number, or null where there is none.
 const merit = (value: number | null) => (Number.isFinite(value) ? value : null);
 
+function progressOf<L extends SavedLayer>(design: Design<L>, event: Extract<RefinementEvent, { kind: 'progress' }>, history: History): Progress<L> {
+    const shown = withThicknesses(design, event.layers);
+    const scores = { mf: merit(event.merit), omf: merit(event.opticalMerit) };
+    const best = event.bestMerit != null && event.merit != null && event.merit <= event.bestMerit;
+    return {
+        ...scores, iter: event.iteration, mfBest: merit(event.bestMerit), mfHistory: history,
+        position: { methodIndex: event.methodIndex, restartsDone: event.restartsDone },
+        design: shown, ...(best ? { best: { ...scores, ...shown } } : {}),
+    };
+}
+
 // The methods a `method` setting names: an id, a list of ids, or 'all'.
 const methodsOf = (method: Settings["method"]) => (Array.isArray(method) ? method : [method]);
 
@@ -126,7 +137,7 @@ export async function runRefinement<L extends SavedLayer>(design: Design<L>, ope
     if (hooks.signal?.aborted) return ended('stopped');
     if (!operands.some(op => op.enabled)) return ended('noOperands');
     const layerSide = design.surfaceMode === 'back_only' ? 'backLayers' : 'frontLayers';
-    const mine: { run: number | null; queued: RefinementEvent[]; history: History; bestMerit: number; finish: ((result: Result<L>) => void) | null } = { run: null, queued: [], history: [], bestMerit: Infinity, finish: null };
+    const mine: { run: number | null; queued: RefinementEvent[]; history: History; finish: ((result: Result<L>) => void) | null } = { run: null, queued: [], history: [], finish: null };
     const done = new Promise<Result<L>>(resolve => { mine.finish = resolve; });
 
     const handle = (event: RefinementEvent) => {
@@ -139,16 +150,7 @@ export async function runRefinement<L extends SavedLayer>(design: Design<L>, ope
             });
         } else if (event.kind === 'progress') {
             mine.history = appendMfSample(mine.history, event.iteration, event.merit);
-            const shown = withThicknesses(design, event.layers);
-            const best = event.bestMerit != null && event.merit != null && event.merit <= event.bestMerit
-                ? { mf: merit(event.merit), omf: merit(event.opticalMerit), ...shown }
-                : null;
-            hooks.onProgress?.({
-                iter: event.iteration, mf: merit(event.merit), omf: merit(event.opticalMerit),
-                mfBest: merit(event.bestMerit), mfHistory: mine.history,
-                position: { methodIndex: event.methodIndex, restartsDone: event.restartsDone },
-                design: shown, ...(best ? { best } : {}),
-            });
+            hooks.onProgress?.(progressOf(design, event, mine.history));
         } else if (event.kind === 'record') {
             mine.history = [];
             hooks.onRecord?.({
@@ -177,6 +179,7 @@ export async function runRefinement<L extends SavedLayer>(design: Design<L>, ope
         else if (event.run === mine.run) handle(event);
     });
     try {
+        if (hooks.signal?.aborted) return ended('stopped');
         try {
             mine.run = await startRefinement(requestFor(design, operands, settings));
         } catch (error) {

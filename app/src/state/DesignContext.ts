@@ -21,7 +21,7 @@ import { makeDefaultDesign, ensureLayerIds, copyLayerWithFreshIds } from '../uti
 
 type Design = SavedDesign;
 type Designs = Record<string, Design>;
-type WriteOptions = { transient?: boolean; compareDirty?: boolean };
+type WriteOptions = { transient?: boolean; compareDirty?: boolean; ifCurrent?: Design };
 type DesignUpdater = Design | ((current: Design) => Design);
 type SetDesign = (updater: DesignUpdater, opts?: WriteOptions) => void;
 type WriteDesign = (id: string, design: Design, opts?: WriteOptions) => void;
@@ -41,7 +41,7 @@ type ProviderProps = DesignSourceProps & {
 type ContextValue = {
     design: Design; designs: Designs; catalogRevision: number; folders: object | null;
     activeDesignId: string | null; hasActiveDesign: boolean;
-    updateDesign: (patch: Partial<Design>, opts?: WriteOptions) => void;
+    updateDesign: (patch: Partial<Design>, opts?: WriteOptions) => Design | void;
     applyRunDesign: ApplyRunDesign;
     checkpoint: () => void; history: History; jumpToHistory: (index: number) => void;
     removeLayer: (side: Side, layerId: string) => void;
@@ -305,15 +305,14 @@ export function DesignProvider(props: ProviderProps) {
     const { getDesignRevision, countEdit } = useEditRevisions(_activeId);
 
     const _setDesign = useCallback((updater: DesignUpdater, opts?: WriteOptions) => {
-        // No active design (fresh install, nothing selected → the empty fallback
-        // is shown). Editing it has no real target, so ignore the write instead
-        // of creating a stray `designs[null]` entry the explorer never shows.
-        // The user creates/selects a design first (the explorer invites it).
-        if (_activeId == null) return;
+        // The fallback design has no write target. A preview rollback can run
+        // after a switch, edit or deletion and may only replace its own write.
+        const previous = _activeId == null ? undefined : read().designs[_activeId];
+        if (_activeId == null || (opts?.ifCurrent && previous !== opts.ifCurrent)) return;
         countEdit(_activeId, opts);
-        const previous = read().designs[_activeId];
         const next = storedDesign(previous ?? makeDefaultDesign('New Design', _activeId), updater);
         if (next !== previous) write(_activeId, next, opts);
+        return next;
     }, [_activeId, read, write, countEdit]);
 
     // Compare and write against the same store state, even before React renders an earlier edit.

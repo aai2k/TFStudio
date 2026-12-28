@@ -24,7 +24,8 @@ type Finished = Extract<SynthesisEvent, { kind: 'finished' }>;
 // runGradualEvolution, and the run itself is the backend's (`start_gradual`): it reports as it
 // goes and Stop ends it between the iterations of a refinement.
 
-import { onSynthesis, startGradual, stopSynthesis } from '../../backend/index.ts';
+import { startGradual } from '../../backend/index.ts';
+import { runSynthesis } from '../synthesis/runEvents.js';
 import {
     buildARSeedCandidates, synthesisRows,
 } from '../../components/windows/optimization/synthesisShared/synthesisMath.js';
@@ -165,9 +166,6 @@ export async function runGradualEvolution(design: Design, operands: Operand[], s
 
     const { history } = plan;
     const t0 = performance.now() - history.elapsedMs;
-    const mine: { run: number | null; queued: SynthesisEvent[]; finish: (result: Result) => void } = { run: null, queued: [], finish: () => {} };
-    const done = new Promise<Result>(resolve => { mine.finish = resolve; });
-
     const handle = (event: SynthesisEvent) => {
         if (event.kind === 'started') {
             hooks.onStart?.();
@@ -189,7 +187,7 @@ export async function runGradualEvolution(design: Design, operands: Operand[], s
             const front = layersOf(row.frontLayers);
             const back = layersOf(row.backLayers);
             hooks.onRow?.({
-                id: `${mine.run}:${row.id}`,
+                id: `${event.run}:${row.id}`,
                 genNum: history.genNum + row.number, type: row.kind,
                 mf: merit(row.merit), omf: merit(row.opticalMerit), dMF: row.dMerit,
                 side: row.side, layerCount: row.layerCount, insertMat: row.inserted ?? null,
@@ -200,37 +198,8 @@ export async function runGradualEvolution(design: Design, operands: Operand[], s
                 mfBest: merit(event.bestMerit), omf: merit(event.opticalMerit),
             });
         } else if (event.kind === 'finished') {
-            mine.finish(resultOf(event));
+            return resultOf(event);
         }
     };
-    // The run's number comes back after it has started, and its first messages can come before
-    // that: they wait for it.
-    const stopListening = await onSynthesis((event) => {
-        if (mine.run === null) mine.queued.push(event);
-        else if (event.run === mine.run) handle(event);
-    });
-    try {
-        try {
-            mine.run = await startGradual(requestFor(design, rows, plan, settings));
-        } catch (error) {
-            return ended('workerError', { message: String((error as { message?: unknown } | null | undefined)?.message ?? error) });
-        }
-        // A Stop answers at once: the run ends within an iteration, and what it still reports is
-        // not shown.
-        const onAbort = () => {
-            stopSynthesis(mine.run!);
-            mine.finish(ended('stopped'));
-        };
-        hooks.signal?.addEventListener('abort', onAbort);
-        if (hooks.signal?.aborted) onAbort();
-        else {
-            mine.queued.filter(event => event.run === mine.run).forEach(handle);
-            mine.queued = [];
-        }
-        const result = await done;
-        hooks.signal?.removeEventListener('abort', onAbort);
-        return result;
-    } finally {
-        stopListening();
-    }
+    return runSynthesis<Result>(hooks.signal, () => startGradual(requestFor(design, rows, plan, settings)), handle, ended);
 }
