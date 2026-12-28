@@ -11,7 +11,7 @@ import { hasNativeWindows } from './layoutStorage.js';
 import { startDragPreview } from './dragPreview.js';
 import { zoneToAction } from './dropZones.js';
 
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
 import type { DockNode, DockTab } from './treeUtils.js';
 declare const React: typeof import('react');
@@ -19,7 +19,29 @@ type Tree = DockNode | null;
 type Insert = { groupId: string; insertIdx: number };
 type Target = { groupId: string; zone: string };
 type Drag = { tabId: string; fromGroupId: string; tab: DockTab; sourceRect?: DOMRect };
-const { useRef, useCallback, useEffect } = React;
+const { useRef, useCallback, useEffect, useState } = React;
+
+// A native window drag can return the pointer to a compass just before it
+// disappears. Only a tab drag owns this target. Detached windows use forcedZone.
+export function useTabDropTarget(groupId: string, source: string | null | undefined, target?: MutableRefObject<Target | null>) {
+  const [hovZone, setHovZone] = useState<string | null>(null);
+  useEffect(() => {
+    if (source == null) setHovZone(null);
+  }, [source]);
+
+  function handleZoneEnter(zone: string) {
+    if (source == null) return;
+    setHovZone(zone);
+    if (target) target.current = { groupId, zone };
+  }
+
+  function handleZoneLeave(zone: string) {
+    setHovZone(current => current === zone ? null : current);
+    if (target?.current?.groupId === groupId && target.current.zone === zone) target.current = null;
+  }
+
+  return { hovZone, handleZoneEnter, handleZoneLeave };
+}
 
 // Same-group reorder: move tab to insertIdx position.
 function reorderWithinGroup(prev: Tree, tabId: string, fromGroupId: string, insert: Insert) {

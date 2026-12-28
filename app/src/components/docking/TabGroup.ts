@@ -7,6 +7,7 @@ const { createElement: h, useState, useRef, useCallback, useEffect } = React;
 import { HelpButton } from '../ui/HelpButton.js';
 import { toolIcon } from '../ribbonIcons.js';
 import { iconColorForTool } from '../Toolbar.js';
+import { useTabDropTarget } from './useTabDrag.js';
 import { attachTabWheelScroll } from './tabWheel.js';
 import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
@@ -72,7 +73,7 @@ type Props = { node: DockGroup; c: Palette; dragActive: boolean; dragSrcGroupId?
   helpAnchorFor?: (id: string) => string; locale: string;
   t: { docking?: { allTabs?: string; close?: string }; windowTitles?: Record<string, string>; windowChrome: ChromeWords }; ribbonStyle?: string };
 export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, runsInBackground, helpAnchorFor, locale, t, ribbonStyle = ribbonDefaults.style }: Props) {
-  const [hovZone,     setHovZone]     = useState<string | null>(null);
+  const { hovZone, handleZoneEnter, handleZoneLeave } = useTabDropTarget(node.id, dragSrcGroupId, dropTargetRef);
   const [insertAtIdx, setInsertAtIdx] = useState(-1);  // insertion cursor for same-group reorder
   const [overflowing, setOverflowing] = useState(false);  // tabs exceed the strip width
   const [menuOpen,    setMenuOpen]    = useState(false);   // overflow tab-list dropdown
@@ -166,18 +167,6 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
     setInsertAtIdx(-1);
     if (dragInsertRef) dragInsertRef.current = null;
   }, [isSameGroupDrag, dragInsertRef]);
-
-  const handleZoneEnter = (zoneId: string) => {
-    setHovZone(zoneId);
-    if (dropTargetRef) dropTargetRef.current = { groupId: node.id, zone: zoneId };
-  };
-
-  const handleZoneLeave = (zoneId: string) => {
-    setHovZone(z => z === zoneId ? null : z);
-    if (dropTargetRef && dropTargetRef.current?.groupId === node.id && dropTargetRef.current?.zone === zoneId) {
-      dropTargetRef.current = null;
-    }
-  };
 
   const activeTab = node.tabs[node.activeTab] ?? node.tabs[0];
   const focusGroup = () => onGroupFocus?.(node.id);

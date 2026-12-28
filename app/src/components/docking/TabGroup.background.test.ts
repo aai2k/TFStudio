@@ -211,3 +211,29 @@ it('keeps progress visible in the overflow menu until the tabs fit again', () =>
     expect(screen.queryByTitle(en.docking.allTabs)).toBeNull();
     expect(screen.getAllByText(gd.title)).toHaveLength(1);
 });
+
+it('keeps a detached window’s last pointer event out of the next tab drag', () => {
+    const node = makeGroup([gd]);
+    const dropTargetRef = { current: null };
+    const c = getPalette('Light');
+    const draw = (dragActive: boolean, dragSrcGroupId: string | null) => h(TabGroup, {
+        c, t: en, locale: 'en', node, dropTargetRef, dragActive, dragSrcGroupId,
+        onTabClick: vi.fn(), onTabClose: vi.fn(), onTabDragStart: vi.fn(),
+        runsInBackground: () => false, renderContent: () => null,
+    });
+    const view = render(draw(true, null));
+    const top = () => view.container.querySelector<HTMLElement>('[data-dockzone="top"]')!;
+    // KWin returns the pointer before the detached window's compass disappears.
+    fireEvent.mouseEnter(top());
+    view.rerender(draw(false, null));
+    view.rerender(draw(true, 'another-group'));
+    expect(dropTargetRef.current).toBeNull();
+    expect(top()).toHaveStyle({ backgroundColor: c.panel });
+
+    fireEvent.mouseEnter(top());
+    expect(dropTargetRef.current).toEqual({ groupId: node.id, zone: 'top' });
+    expect(top()).toHaveStyle({ backgroundColor: c.accent });
+    view.rerender(draw(false, null));
+    view.rerender(draw(true, 'another-group'));
+    expect(top()).toHaveStyle({ backgroundColor: c.panel });
+});
