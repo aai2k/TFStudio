@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as backend from '../../../../backend/index.js';
 import en from '../../../../constants/locales/en.js';
 import { DesignProvider, makeDefaultDesign, useDesign } from '../../../../state/DesignContext.js';
+import { renderDesignHook } from '../../../../test/renderDesignHook.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { useGradualEvolution } from '../gradualEvolution/useGradualEvolution.js';
 import { useNeedleVariation } from '../needleVariation/useNeedleVariation.js';
@@ -30,12 +31,7 @@ function design(thickness: number) {
     };
 }
 
-function mount(useWindow: typeof windows[number]['useWindow']) {
-    const first = design(101), second = design(202);
-    const designs: Record<string, SavedDesign> = { [first.id]: first, [second.id]: second };
-    let activeDesignId = first.id;
-    const onDesignChange = vi.fn((id: string, value: SavedDesign) => { designs[id] = value; });
-    const onCheckpoint = vi.fn();
+function mockSynthesis() {
     const start = vi.fn(async () => 1);
     vi.spyOn(backend, 'startNeedle').mockImplementation(start);
     vi.spyOn(backend, 'startGradual').mockImplementation(start);
@@ -43,6 +39,16 @@ function mount(useWindow: typeof windows[number]['useWindow']) {
     const stop = vi.spyOn(backend, 'stopSynthesis').mockResolvedValue(true);
     const unlisten = vi.fn();
     const listen = vi.spyOn(backend, 'onSynthesis').mockResolvedValue(unlisten);
+    return { start, stop, unlisten, listen };
+}
+
+function mount(useWindow: typeof windows[number]['useWindow']) {
+    const first = design(101), second = design(202);
+    const designs: Record<string, SavedDesign> = { [first.id]: first, [second.id]: second };
+    let activeDesignId = first.id;
+    const onDesignChange = vi.fn((id: string, value: SavedDesign) => { designs[id] = value; });
+    const onCheckpoint = vi.fn();
+    const { start, stop, unlisten, listen } = mockSynthesis();
     const { result, rerender, unmount } = renderHook(() => {
         const { design, updateDesign, isOptimizing } = useDesign();
         return { ...useWindow(), design, updateDesign, optimizing: isOptimizing };
@@ -182,6 +188,37 @@ it.each(windows)('$name resumes after Stop with one checkpoint and the original 
     expect(result.current.canReset).toBe(false);
 });
 
+it.each([false, true])('keeps trials out of another run and its Reset (later acceptance: %s)', async later => {
+    const { start, listen } = mockSynthesis();
+    const { result } = renderDesignHook(() => {
+        const ctx = useDesign();
+        return { ...ctx, needle: useNeedleVariation(en), ge: useGradualEvolution({ ...ctx, t: en }) };
+    });
+    const { frontLayers, meritOperands } = design(101);
+    act(() => result.current.updateDesign({ frontLayers, meritOperands }));
+    const send = (event: backend.SynthesisEvent) => act(() => listen.mock.calls[event.run - 1]![0](event));
+    const thickness = () => result.current.design.frontLayers[0]!.thickness;
+    await act(async () => result.current.needle.runOpt());
+    send({ kind: 'started', run: 1 });
+    send(acceptedEvent('Needle'));
+    send(candidate);
+    expect(thickness()).toBe(25);
+    start.mockResolvedValueOnce(2);
+    await act(async () => result.current.ge.runOpt());
+    expect(start.mock.lastCall).toMatchObject([{ design: { frontLayers: [{ thickness: 83 }] } }]);
+    send({ kind: 'started', run: 2 });
+    if (later) await act(async () => listen.mock.calls[0]![0](finishedEvent('Needle')));
+    send({ ...candidate, run: 2, frontLayers: [{ ...candidate.frontLayers[0]!, thicknessNm: 47 }] });
+    act(() => result.current.needle.stopOpt());
+    expect(thickness()).toBe(47);
+    act(() => result.current.ge.stopOpt());
+    expect(thickness()).toBe(later ? 88 : 83);
+    act(() => result.current.updateDesign({ referenceWavelength: 600 }));
+    expect(thickness()).toBe(later ? 88 : 83);
+    act(() => result.current.ge.resetOpt());
+    expect(thickness()).toBe(83);
+});
+
 it.each(previews)('$name rolls back the latest preview on Stop even without an intervening render', async ({ useWindow }) => {
     const { result, started, send, onDesignChange } = mount(useWindow);
     const time = vi.spyOn(Date, 'now').mockReturnValue(1000);
@@ -245,6 +282,7 @@ it.each(previews)('$name cancels a preview after a notes edit and restores the a
     expect(onDesignChange.mock.lastCall![1]).toMatchObject({
         notes: 'Keep my note', frontLayers: [{ material: 'MgF2', thickness: 83 }],
     });
+    expect(result.current.mf).toBeNull();
     expect(onCheckpoint).toHaveBeenCalledOnce();
 });
 
@@ -284,15 +322,19 @@ it.each(previews)('$name drops the preview on worker failure without an undo ent
     expect(onCheckpoint).toHaveBeenCalledOnce();
 });
 
-it.each(windows)('$name stops after an editor change even while waiting for an event', async ({ useWindow }) => {
-    const { result, stop, rerender, onDesignChange } = await runningWindow(useWindow);
+it.each(windows)('$name refreshes the readout when an edit stops the run', async ({ name, useWindow }) => {
+    const { result, send, stop, rerender, onDesignChange } = await runningWindow(useWindow);
+    act(() => send(acceptedEvent(name)));
+    expect(result.current).toMatchObject({ mf: 0.08, layerCount: 1 });
+    const { mfBest } = result.current;
+    onDesignChange.mockClear();
     await act(async () => {
-        result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
+        result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }, { material: 'MgF2', thickness: 33 }] });
         rerender();
     });
     expect(onDesignChange).toHaveBeenCalledOnce();
     expect(stop).toHaveBeenCalledExactlyOnceWith(1);
-    expect(result.current).toMatchObject({ running: false, optimizing: false });
+    expect(result.current).toMatchObject({ running: false, optimizing: false, layerCount: 2, mf: null, mfBest });
 });
 
 for (const stage of ['candidate', 'accepted', 'finished']) {

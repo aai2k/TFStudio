@@ -1,4 +1,5 @@
-import { useCallback, useEffect, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, type RefObject } from 'react';
+import { historySnapshot } from '../../../../state/candidateLayers.js';
 import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import { activeBaseline, openRunBlock, type Baseline, type Run } from './runBlocks.js';
 import type { synthesisRows } from './synthesisMath.js';
@@ -22,15 +23,20 @@ export type RunContext = {
     stopIfEdited: () => void;
 };
 
-// A committed edit takes priority over both in-flight previews and a pending
-// final answer. Check during rendering and again on events that beat the render.
+// An edit can change the targets as well as the stack. Only the historical
+// best remains meaningful until the edited design has been scored.
 export function useStopOnEdit(getRevision: () => number, base: RefObject<number>,
-    active: RefObject<object | null>, stop: (message: string) => void) {
+    active: RefObject<object | null>, stop: (message: string) => void,
+    { setMf, setOmf }: { setMf: (value: null) => void; setOmf: (value: null) => void }) {
     const revision = getRevision?.() ?? 0;
     const stopIfEdited = useCallback(() => {
-        if (active.current && (getRevision?.() ?? 0) !== base.current) stop('');
-    }, [getRevision, base, active, stop]);
-    useEffect(stopIfEdited, [revision, stopIfEdited]);
+        if (!active.current || (getRevision?.() ?? 0) === base.current) return;
+        stop('');
+        setMf(null);
+        setOmf(null);
+    }, [getRevision, base, active, stop, setMf, setOmf]);
+    // Stop before the windows' idle effects read the new layer count.
+    useLayoutEffect(stopIfEdited, [revision, stopIfEdited]);
     return stopIfEdited;
 }
 
@@ -66,7 +72,7 @@ function reserveRun(ctx: RunContext, setBusy: (busy: boolean) => void) {
 function openBlock(ctx: RunContext, design: SavedDesign, onNewBlock?: () => void) {
     if (ctx.runOpenRef.current) return;
     ctx.checkpointRef.current?.();
-    ctx.runsRef.current = openRunBlock(ctx.runsRef.current, ctx.designRef.current);
+    ctx.runsRef.current = openRunBlock(ctx.runsRef.current, historySnapshot(ctx.designRef.current));
     ctx.savedDesignRef.current = activeBaseline(ctx.runsRef.current);
     ctx.baseDesignRef.current = design;
     ctx.genCountRef.current = 0;
@@ -84,7 +90,7 @@ type WindowOptions = {
 
 function prepareRun(ctx: RunContext, pending: ReturnType<typeof reserveRun>, options: WindowOptions) {
     ctx.reconcileBaseWithEdits();
-    const design = ctx.baseDesignRef.current || ctx.designRef.current;
+    const design = ctx.baseDesignRef.current || historySnapshot(ctx.designRef.current);
     let started = false;
     const onStart = pending.whenCurrent(() => {
         started = true;

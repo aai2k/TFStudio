@@ -211,7 +211,7 @@ export function useGradualEvolution({ design, updateDesign, checkpoint, beginOpt
     // ── Run ─────────────────────────────────────────────────────────────────────
     // The window assembles a `ctx` bag (refs + state setters + the reconcile /
     // stop / pool helpers) a run is shown through (windowRun.js).
-    const stopIfEdited = useStopOnEdit(getDesignRevision, run.baseRevRef, run.activeRunRef, stopOpt);
+    const stopIfEdited = useStopOnEdit(getDesignRevision, run.baseRevRef, run.activeRunRef, stopOpt, run);
     const runOpt = useCallback(() => {
         startWindowRun({
             runningRef: run.runningRef, activeRunRef: run.activeRunRef, abortRef: run.abortRef,

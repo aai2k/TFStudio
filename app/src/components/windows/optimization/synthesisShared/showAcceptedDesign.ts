@@ -4,6 +4,7 @@
 // preview and is not kept.
 
 import { sideKeyFor } from './synthesisMath.js';
+import { historySnapshot } from '../../../../state/candidateLayers.js';
 import type { useDesign } from '../../../../state/DesignContext.js';
 import type { SavedDesign, SavedLayer } from '../../../../utils/io/newDesign.js';
 type Layer = { material?: string; thickness?: number };
@@ -55,13 +56,14 @@ export function acceptDesign(ctx: PreviewContext, layers: Stacks) {
 // Keep the updater bound to the preview's design. Each new candidate replaces
 // the previous rollback, and a later accepted stack or edit supersedes it.
 export function showCandidate(ctx: PreviewContext, layers: Stacks) {
-    const base = ctx.baseDesignRef.current;
     const signal = ctx.abortRef.current?.signal;
-    if (!base || !signal || signal.aborted) return;
+    if (!ctx.baseDesignRef.current || !signal || signal.aborted) return;
     const update = ctx.updateDesignRef.current;
     const preview = update(layerPatch(layers), { transient: true, candidate: true });
     if (!preview) return;
-    signal.onabort = () => update({ frontLayers: base.frontLayers, backLayers: base.backLayers },
+    // Another window may have accepted layers since this run started.
+    const { frontLayers, backLayers } = historySnapshot(preview);
+    signal.onabort = () => update({ frontLayers, backLayers },
         { transient: true, compareDirty: true, ifCurrentLayers: preview });
 }
 

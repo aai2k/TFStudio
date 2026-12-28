@@ -260,7 +260,7 @@ export function useStructuralOptimizer({
         reconcileStructuralBaseWithEdits({ designRef, baseDesignRef, baseRevRef, runOpenRef }, getDesignRevision);
     }, [getDesignRevision]);
 
-    const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt);
+    const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt, { setMf, setOmf });
     const runOpt = useCallback(() => {
         startWindowRun({
             cfgRef, runningRef, activeRunRef, abortRef, designRef, operandsRef,

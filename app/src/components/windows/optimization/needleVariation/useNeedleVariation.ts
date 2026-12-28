@@ -196,7 +196,7 @@ export function useNeedleVariation(t: typeof en) {
         }
     }, [getDesignRevision]);
 
-    const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt);
+    const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt, { setMf, setOmf });
 
     // Build the ctx bundle a run is shown through (refs + setters + a few
     // window helpers; windowRun.js).
