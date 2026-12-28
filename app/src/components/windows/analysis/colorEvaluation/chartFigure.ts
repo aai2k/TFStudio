@@ -33,7 +33,7 @@ type Target = { value: Point; label: string };
 type Editor = ReturnType<typeof useColorTargetEditor> & { geometry: ReturnType<typeof editableColorTargets>; viewPoints: Point[] | undefined };
 type Options = { reports: ReportEntry[]; observer: string; diagram: string; exposure?: string; display: ColorState; c: Palette; tr: Words; units: Units; colors?: Colors; grid?: (aspect: number) => ReturnType<typeof squareGrid>; fill?: boolean; targets?: Target[]; white?: ReportEntry['report']['white']; lightness?: number; viewPoints?: Point[]; drawing?: boolean };
 
-const { createElement: h, useEffect, useRef } = React;
+const { createElement: h, useLayoutEffect, useRef } = React;
 // Above the plot, the room the other analysis plots leave for the one row of
 // legend and toolbox.
 const MARGIN = { left: 48, right: 12, top: plotMargin().top, bottom: 42 };
@@ -485,7 +485,7 @@ export function ChromaticityChart(props: Options & { editor: Editor }) {
       grid: aspect => squareGrid(divRef.current, MARGIN, aspect),
     }));
   };
-  useEffect(redraw);
+  useLayoutEffect(redraw);
   useChartTeardown(divRef, chartRef, redraw);
   if (typeof echarts === 'undefined') return h('div', {
     style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: c.textDim },

@@ -1,5 +1,6 @@
 import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from 'react';
 import { spacerRow, useSteadyColumns, useVirtualRows, virtualBody } from './virtualRows.js';
+import { RetainedView } from './RetainedView.js';
 
 declare const React: typeof import('react');
 
@@ -22,7 +23,7 @@ type GridProps<Row> = { columns?: ResultsColumn<Row>[] | null; rows?: Row[] | nu
 const { createElement: h } = React;
 
 // A temporary gap between answers is different from a completed, empty result.
-// Keep only the row count for layout. Never supply old rows to the grid or export.
+// Keep the header and export controls separate from the retained table.
 export const PendingResultCount = React.createContext<number | null>(null);
 
 /**
@@ -83,7 +84,8 @@ export function ResultsSection({ label, count, countLabel, summary, open, setOpe
             ),
             h(PendingResultCount.Provider, { value: pendingCount }, actions),
         ),
-        open && h(PendingResultCount.Provider, { value: pendingCount }, children),
+        open && h(PendingResultCount.Provider, { value: pendingCount },
+            h(RetainedView, { pending: pending && !count }, children)),
     );
 }
 
@@ -153,7 +155,7 @@ export function ResultsGrid<Row>({ columns, rows, c, height = 185, fill = false 
                     style: { ...thBase, textAlign: col.align, color: col.color || c.textDim },
                 }, col.label))),
             ),
-            h('tbody', { className: 'tf-copyable' }, body),
+            h('tbody', { className: 'tf-copyable', inert: pendingCount !== null }, body),
         ),
     );
 }

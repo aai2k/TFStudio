@@ -12,7 +12,7 @@ import type { CSSProperties } from 'react';
 declare const React: typeof import('react');
 
 export type TableData = { lambda: number[]; series: object[] };
-export type TableProps = { data: TableData; pending: boolean; showCurves: Record<string, boolean>; yScale: string; spectralUnit: string; units: Record<SpectralUnitId, string>; c: { border: string; panel: string; text: string; textDim: string; bg: string }; oe: { curveLabels: Record<string, string>; spectralColumn: (symbol: string, unit: string) => string } };
+export type TableProps = { data: TableData; showCurves: Record<string, boolean>; yScale: string; spectralUnit: string; units: Record<SpectralUnitId, string>; c: { border: string; panel: string; text: string; textDim: string; bg: string }; oe: { curveLabels: Record<string, string>; spectralColumn: (symbol: string, unit: string) => string } };
 type Column = { label: string; color: string; ys: number[] };
 
 const { createElement: h } = React;
@@ -20,7 +20,7 @@ const { createElement: h } = React;
 // One row per wavelength, drawn only while in view: nothing limits how many
 // wavelengths a range and step ask for. The first column reads in the unit the
 // plot is labelled in.
-export function DataTable({ data, pending, showCurves, yScale, spectralUnit, units, c, oe }: TableProps) {
+export function DataTable({ data, showCurves, yScale, spectralUnit, units, c, oe }: TableProps) {
     const unit = SPECTRAL_UNITS[spectralUnit as SpectralUnitId] ? spectralUnit as SpectralUnitId : 'nm';
     const curveColors = useAnalysisColors('opticalEvaluation');
     const columns: Column[] = buildTableColumns(data, showCurves, curveColors, yScale, oe.curveLabels);
@@ -47,7 +47,7 @@ export function DataTable({ data, pending, showCurves, yScale, spectralUnit, uni
                 widths.fit(0, fromNm(lambda, unit).toFixed(decimals))),
             ...columns.map((column, columnIndex) =>
                 h('td', { key: columnIndex, style: { ...tdBase, textAlign: 'right', color: c.text } },
-                    pending ? '' : widths.fit(columnIndex + 1, formatYCell(yScale, column.ys[index]!))
+                    widths.fit(columnIndex + 1, formatYCell(yScale, column.ys[index]!))
                 )
             )
         )

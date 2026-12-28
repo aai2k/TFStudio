@@ -12,6 +12,7 @@
 import { useDesign } from '../../../../state/DesignContext.js';
 import { useMaterialsLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { environmentTable } from '../chrome/environmentTable.js';
@@ -55,16 +56,16 @@ export function EFieldEvaluation({ c, t }: { c: Palette; theme?: string; t: type
     return h(AnalysisWindow, { c },
         h(EFieldControls, { c, t, ef, state, notices: [rangeNotice].filter(Boolean) }),
         h(PlotArea, null,
-            state.profile
+            h(RetainedView, { pending: state.pending }, state.profile
                 ? h(EFieldChart, {
                     profileData: state.profile, sets: state.sets, pol: state.pol,
                     matColorMap: state.matColorMap, c, ef, display: state.display,
                 })
-                : h(CenteredMessage, { c, message: ef.noLayers }),
+                : h(CenteredMessage, { c, message: state.pending ? t.analysisEvaluation.computing : ef.noLayers })),
         ),
         h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
-            c, label: dt.results, count: table.rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, pending: state.pending, count: table.rows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: table.rows.length > 0, ...csv,

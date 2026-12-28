@@ -4,7 +4,7 @@ import { buildMatColorMap } from './profileModel.js';
 import { eFieldSession } from './sessionState.js';
 import { offeredSides } from '../availableSide.js';
 import { useWindowSession } from '../../windowSession.js';
-import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
 
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { FieldProfile } from './profileViewModel.js';
@@ -29,11 +29,11 @@ function useProfiles(views: View[], params: Params) {
     const payload = useMemo(
         () => ({ designs: views.map(view => view.design), options: params }),
         [views, params]);
-    const { data: raw } = useAnalysisEvaluation(true, 'fieldProfiles', payload);
-    const data = raw as (WireProfile | null)[] | null;
-    return useMemo(
+    const { data, pending } = useCurrentEvaluation<(WireProfile | null)[]>(true, 'fieldProfiles', payload);
+    const profiles = useMemo(
         () => views.map((_view, k) => withMissingAsNaN(data?.[k] ?? null)),
         [views, data]);
+    return { profiles, pending };
 }
 
 /**
@@ -61,7 +61,7 @@ export function useEFieldState(design: SavedDesign) {
     const params = useMemo(
         () => ({ lambda, theta, pol, side, refLambda }),
         [lambda, theta, pol, side, refLambda]);
-    const profiles = useProfiles(views, params);
+    const { profiles, pending } = useProfiles(views, params);
     const [profile] = profiles;
     const sets = useMemo(() => (every
         ? views.map((view, k) => ({ env: { number: view.number, label: view.label }, profile: profiles[k] }))
@@ -75,7 +75,7 @@ export function useEFieldState(design: SavedDesign) {
 
     return {
         lambda, theta, pol, side, showTable, profile, sets, matColorMap, sideOffered: offeredSides(design),
-        environment, materials,
+        environment, materials, pending,
         // The box shows the λ₀ in force, so it never contradicts the axis title
         // next to it; it falls back to its own stored value only while the
         // design carries no λ₀ to read.

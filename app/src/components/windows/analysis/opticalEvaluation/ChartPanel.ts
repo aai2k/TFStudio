@@ -3,6 +3,7 @@ import { calculatedBandCurves, measuredBandCurves } from './bandCurves.js';
 import type { BandMark, WavelengthBand } from './bandMeasurements.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { SpectrumChart } from './SpectrumChart.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { useMaterialBands } from '../chrome/materialBands.js';
 import type { ComponentProps } from 'react';
 import type en from '../../../../constants/locales/en.js';
@@ -65,8 +66,8 @@ export function ChartPanel(props: Props) {
         [open, design.measuredCurves, showTargets, targets, yScale, fullBand, oe]);
     return h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' } },
-            showPlot(props, materialBands) && h(SpectrumChart, {
-                key: design.id, data, designId: design.id, showCurves, targets, showTargets, c, theme,
+            h(RetainedView, { pending: busy }, showPlot(props, materialBands) && h(SpectrumChart, {
+                data, designId: design.id, showCurves, targets, showTargets, c, theme,
                 editMode, editTool, editCurve, editPol, editKind, lamRange, yRange, yScale,
                 spectralUnit, overlays: design.measuredCurves, materialBands,
                 spectralTitles: t.spectralAxis, curveLabels: t.opticalEval.curveLabels, legendNames: t.legendNames,
@@ -74,15 +75,14 @@ export function ChartPanel(props: Props) {
                 band: measuring && band !== fullBand ? band : null, marked: measuring ? marked : null,
                 onBand: measuring ? setBand : undefined,
                 onMeasure: !editMode && data ? () => props.setMeasure(!open) : undefined,
-            }),
-            busy && h('div', {
+            }), busy && h('div', {
                 className: 'tf-delayed-show',
                 style: {
                     position: 'absolute', inset: 0,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     color: c.textDim, fontSize: 12, fontStyle: 'italic', background: c.bg,
                 },
-            }, t.analysisEvaluation.computing),
+            }, t.analysisEvaluation.computing)),
             (!busy && error) && h('div', {
                 style: {
                     position: 'absolute', inset: 0,

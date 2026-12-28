@@ -2,6 +2,7 @@ import { BandDrag } from './BandDrag.js';
 import type { BandMark, WavelengthBand } from './bandMeasurements.js';
 import { buildEditableTargetGeometry } from '../../../../utils/physics/spectrumTargets.js';
 import { drawChart, useChartTeardown } from '../../../ui/plotSurface.js';
+import { RetainedViewContext } from '../../../ui/RetainedView.js';
 import { TargetEditorOverlay } from '../../../ui/TargetEditorOverlay.js';
 import { buildChartOption, curveColorFor, readableTargets } from './model.js';
 import { optionWavelengthRuling, wavelengthViewRuling } from './wavelengthZoom.js';
@@ -27,7 +28,7 @@ type WavelengthAxis = NonNullable<Parameters<typeof wavelengthViewRuling>[0]>;
 type LogAxis = { type?: string; interval?: number; axisLabel?: { formatter?: (value: number) => string } };
 type Option = ReturnType<typeof buildChartOption>;
 
-const { createElement: h, useCallback, useEffect, useMemo, useRef } = React;
+const { createElement: h, useCallback, useLayoutEffect, useMemo, useRef } = React;
 
 const AXES = { xAxisIndex: 0, yAxisIndex: 0 };
 
@@ -51,10 +52,9 @@ function syncWavelengthRuling(chart: EChartsType, base: Option, afterRedraw: boo
     appliedRef.current = key;
 }
 
-function useSpectrumPlot(option: Option, designId: Props['designId'], yScale: Props['yScale']) {
+function useSpectrumPlot(option: Option | null, yScale: Props['yScale']) {
     const divRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<EChartsType | null>(null);
-    const designIdRef = useRef(designId);
     const optionRef = useRef<Option | null>(null);
     const yScaleRef = useRef(yScale);
     const zoomListenerRef = useRef<EChartsType | null>(null);
@@ -91,17 +91,11 @@ function useSpectrumPlot(option: Option, designId: Props['designId'], yScale: Pr
         zoomRulingRef.current = wanted?.interval ?? null;
     }, []);
 
-    useEffect(() => {
+    // Apply the spectrum before the browser can paint the new table cells.
+    useLayoutEffect(() => {
         const chart = chartRef.current;
-        if (chart && optionRef.current === option && designIdRef.current === designId) return;
-        if (chart && designIdRef.current !== designId) {
-            chart.dispatchAction({
-                type: 'takeGlobalCursor', key: 'dataZoomSelect', dataZoomSelectActive: false,
-            });
-            chart.dispatchAction({ type: 'dataZoom', start: 0, end: 100 });
-        }
-        designIdRef.current = designId;
-        const drawn = drawChart(divRef.current, chartRef, option);
+        if (!option || (chart && optionRef.current === option)) return;
+        const drawn = drawChart(divRef.current, chartRef, option, { mergeSeriesOnly: true });
         if (drawn) optionRef.current = option;
         if (drawn && zoomListenerRef.current !== drawn) {
             drawn.on('datazoom', () => syncZoomRuling(false));
@@ -124,6 +118,7 @@ export function SpectrumChart(props: Props) {
         bgColor: c.bg || '#1e1e1e', paperColor: c.panel || '#252526',
         gridColor: c.border || '#3a3a3a', textColor: c.text || '#cccccc',
     }), [c.bg, c.panel, c.border, c.text]);
+    const retained = React.useContext(RetainedViewContext);
     const option = useMemo(() => buildChartOption({
         data, showCurves, targets, targetsVisible: showTargets || editMode,
         overlays, curveColors, ...colors, editMode, editTool, yRange, yScale,
@@ -136,20 +131,20 @@ export function SpectrumChart(props: Props) {
         () => editMode ? buildEditableTargetGeometry(readableTargets(targets, yScale), lamRange) : [],
         [editMode, targets, yScale, lamRange],
     );
-    const { divRef, chartRef } = useSpectrumPlot(option, designId, yScale);
+    const { divRef, chartRef } = useSpectrumPlot(retained ? null : option, yScale);
 
     if (typeof echarts === 'undefined') return h('div', {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: c.textDim },
     }, 'ECharts not loaded — check index.html');
 
     return h('div', { onContextMenu: event => {
-        if (props.onMeasure && !event.shiftKey) { event.preventDefault(); props.onMeasure(); }
+        if (!retained && props.onMeasure && !event.shiftKey) { event.preventDefault(); props.onMeasure(); }
     }, style: { position: 'relative', width: '100%', height: '100%', minHeight: 200, overflow: 'hidden' } },
         h('div', { ref: divRef, style: { position: 'absolute', inset: 0 } }),
-        props.onBand && h(BandDrag, { chartRef, onBand: props.onBand, color: c.accent, range: lamRange,
+        !retained && props.onBand && h(BandDrag, { chartRef, onBand: props.onBand, color: c.accent, range: lamRange,
             band: props.band, marked: props.marked, yScale }),
         h(TargetEditorOverlay, {
-            chartRef,
+            key: designId, chartRef,
             geometry: editableGeometry,
             enabled: editMode,
             tool: editTool,

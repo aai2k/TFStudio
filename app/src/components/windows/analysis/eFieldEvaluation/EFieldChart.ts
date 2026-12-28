@@ -7,7 +7,7 @@ import type { Palette } from '../../../../constants/colorPalettes.ts';
 import type en from '../../../../constants/locales/en.js';
 import type { FieldProfile, Display } from './profileViewModel.js';
 declare const React: typeof import('react');
-const { createElement: h, useEffect, useRef } = React;
+const { createElement: h, useLayoutEffect, useRef } = React;
 
 export function EFieldChart({ profileData, sets, pol, matColorMap, c, ef, display }: { profileData: FieldProfile; sets: { env: { number: number; label: string }; profile: FieldProfile | null | undefined }[] | null; pol: string; matColorMap: Record<string, string>; c: Palette; ef: typeof en.eField; display: Display }) {
     const divRef = useRef<HTMLDivElement | null>(null);
@@ -21,7 +21,7 @@ export function EFieldChart({ profileData, sets, pol, matColorMap, c, ef, displa
         accentColor: c.accent || '#007acc',
     };
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         drawChart(divRef.current, chartRef,
             efieldOption(profileData, pol, matColorMap, colors, { curve, tr: ef, display, sets }));
     });

@@ -19,6 +19,7 @@
  */
 
 import { observeResize } from './observeResize.js';
+import { RetainedViewContext } from './RetainedView.js';
 import {
     clampToPlot, dataPoint, drawnItem, dropOutcome, finitePoint, hasPointerTravelled, isPointItem, itemAxes,
     moveGeometry, nearestPoint, projectGeometry, projectItem,
@@ -312,5 +313,7 @@ function ActiveTargetEditorOverlay(props: Props) {
  * applied a second, much smaller zoom.
  */
 export function TargetEditorOverlay(props: Props) {
-    return props.enabled ? h(ActiveTargetEditorOverlay, props) : null;
+    // Drop any captured pointer along with the design that owned the drag.
+    const retained = React.useContext(RetainedViewContext);
+    return props.enabled && !retained ? h(ActiveTargetEditorOverlay, props) : null;
 }

@@ -17,7 +17,7 @@ type Props = Omit<ChartOptions, 'referenceLambda' | 'showReference' | 'colors' |
     refLambda?: number; showRef: boolean; c: Pick<Palette, 'bg' | 'panel' | 'border' | 'text'>;
 } & (({ editMode: true } & EditorProps) | ({ editMode?: false } & Partial<EditorProps>));
 
-const { createElement: h, useEffect, useMemo, useRef } = React;
+const { createElement: h, useLayoutEffect, useMemo, useRef } = React;
 
 export function GDChart(props: Props) {
     const {
@@ -37,7 +37,7 @@ export function GDChart(props: Props) {
         () => props.editMode ? buildEditableGdGddTargetGeometry(targets, props.lamRange) : [],
         [editMode, targets, lamRange],
     );
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (data) drawChart(divRef.current, chartRef, buildGDChartOption({
             data, sets, meta, referenceLambda: refLambda, showReference: showRef,
             targets, yRange, yInterval, colors, curveColors, xLabel, editMode, editTool, materialBands,

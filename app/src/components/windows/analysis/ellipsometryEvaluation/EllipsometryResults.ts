@@ -1,4 +1,5 @@
 import { ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { CenteredMessage, PlotArea } from '../chrome/layout.js';
 import { EllipsometryChart } from './EllipsometryChart.js';
@@ -67,12 +68,12 @@ export function EllipsometryResults({ c, t, text, state, table, hasData, overlay
     const empty = state.error ? t.analysisEvaluation.failed : state.busy ? t.analysisEvaluation.computing : text.noLayers;
     return h(PlotArea, null,
         h('div', { style: { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' } },
-            hasData
+            h(RetainedView, { pending: !state.current && !hasData }, hasData
                 ? h(EllipsometryChart, {
                     data: state.data, sets: state.sets, c, overlays, xLabel, spectral: state.mode === 'spectral', names: t.legendNames,
                     show: { psi: state.showPsi, delta: state.showDelta },
                 })
-                : h(CenteredMessage, { c, message: empty }),
+                : h(CenteredMessage, { c, message: empty })),
         ),
         h(BadgeRow, { c, t, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {

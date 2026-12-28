@@ -1,4 +1,5 @@
 import { ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { CenteredMessage, PlotArea } from '../chrome/layout.js';
 import { GDChart } from './GDChart.js';
@@ -37,7 +38,7 @@ export function GDResults({ c, t, text, state, view, exportMenu, yRange, editor,
     const targets = state.showTargets || editor.editMode ? state.targets : EMPTY_TARGETS;
     return h(PlotArea, null,
         h('div', { style: { flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex' } },
-            view.plotData && view.plotData.lambda.length
+            h(RetainedView, { pending: state.pending }, view.plotData && view.plotData.lambda.length
                 ? h(GDChart, {
                     data: view.plotData, sets: 'sets' in view ? view.sets : undefined, meta: view.meta,
                     refLambda: state.refLam, showRef: state.showRef, c,
@@ -48,11 +49,11 @@ export function GDResults({ c, t, text, state, view, exportMenu, yRange, editor,
                     drawColor: gdGddTargetColor(state.target),
                     onCreate: editor.onCreate, onEdit: editor.onEdit, onDelete: editor.onDelete,
                 })
-                : h(CenteredMessage, { c, message: text.noLayers }),
+                : h(CenteredMessage, { c, message: state.pending ? t.analysisEvaluation.computing : text.noLayers })),
         ),
         h(BadgeRow, { c, t, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
-            c, label: dt.results, count: view.tableRows.length, countLabel: dt.rowCount,
+            c, label: dt.results, pending: state.pending, count: view.tableRows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable, actions: exportMenu,
         }, h(ResultsGrid<Row>, { columns: view.tableColumns, rows: view.tableRows, c })),
     );

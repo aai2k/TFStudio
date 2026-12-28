@@ -22,6 +22,9 @@ import { useSystematicDeviations } from './systematicDeviations/useSystematicDev
 import { useLayerSensitivity } from './layerSensitivity/useLayerSensitivity.js';
 import { PulseAnalysis } from './pulseAnalysis/PulseAnalysis.js';
 import { TurningSensitivity } from './turningSensitivity/TurningSensitivity.js';
+import { EFieldEvaluation } from './eFieldEvaluation/EFieldEvaluation.js';
+import { GDGDDEvaluation } from './gdGddEvaluation/GDGDDEvaluation.js';
+import { EllipsometryEvaluation } from './ellipsometryEvaluation/EllipsometryEvaluation.js';
 
 vi.mock('./opticalEvaluation/SpectrumChart.js', () => ({ SpectrumChart: () => null }));
 
@@ -65,17 +68,52 @@ it('keeps an expanded results grid steady until the new layer count is known, in
     rerender(show('b'));
     expect(count.textContent).toBe(en.dataTable.rowCount(1));
     expect(screen.getByRole('table')).toBe(table);
-    expect(table.textContent).not.toContain('1.25');
+    expect(table.textContent).toContain('1.25');
+    expect(table.closest('[inert]')).toBeTruthy();
     expect(exportButton.style.opacity).toBe(ready);
     expect(exportButton.disabled).toBe(true);
     await act(async () => answers[1]!.resolve([row, { ...row, layer: 2 }]));
     expect(count.textContent).toBe(en.dataTable.rowCount(2));
+    expect(table.closest('[inert]')).toBeNull();
     expect(exportButton.disabled).toBe(false);
     rerender(show('c', true));
     expect(exportButton.style.opacity).toBe('0.5');
     expect(exportButton.disabled).toBe(true);
     await act(async () => answers[2]!.resolve([]));
     expect(count.textContent).toBe(en.dataTable.rowCount(0));
+    expect(table.textContent).not.toContain('1.25');
+});
+
+it.each([
+    { Window: GDGDDEvaluation, operation: 'gdGddSpectra', result: { lambda: [500, 600], gd: [1, 2], gdd: [3, 4] } },
+    { Window: EFieldEvaluation, operation: 'fieldProfiles', result: {
+        incidentIndex: 1, validLayers: [], avg: { z: [0, 100], e2: [1, 2] },
+    } },
+    { Window: EllipsometryEvaluation, operation: 'ellipsometrySweeps', result: ellipsometry },
+])('keeps $operation visible without exporting under the next design name', async ({ Window, operation, result }) => {
+    const answers = deferredBackend();
+    const show = (id: string) => h(DesignContext.Provider, {
+        value: { design: { ...designWithEnvironments(), id, name: id }, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>,
+    }, h(WindowCopyProvider, { copyId: operation }, h(Window, { c: getPalette(), t: en })));
+    const { rerender } = render(show('a'));
+    expect(answers[0]!.operation).toBe(operation);
+    await act(async () => answers[0]!.resolve([result]));
+    const count = screen.getByText(en.dataTable.rowCount(2));
+    if (!screen.queryByRole('table')) fireEvent.click(count);
+    const table = screen.getByRole('table');
+    const values = table.textContent;
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+    const opacity = button.style.opacity;
+    expect(button.disabled).toBe(false);
+    rerender(show('b'));
+    expect(button.disabled).toBe(true);
+    expect(button.style.opacity).toBe(opacity);
+    expect(table.closest('[inert]')).toBeTruthy();
+    expect(table.textContent).toBe(values);
+    await act(async () => answers[1]!.resolve([result]));
+    expect(screen.getByRole('table')).toBe(table);
+    expect(table.closest('[inert]')).toBeNull();
+    expect(button.disabled).toBe(false);
 });
 
 it('keeps a pending pulse calculation out of the metrics and leaves Stop available', async () => {

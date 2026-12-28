@@ -20,7 +20,7 @@ type Names = { fitTargetAt: (name: string, quantity: string, aoi: number) => str
 type ChartOptions = { curve?: Colors; show?: Show; overlays?: Overlay[]; spectral?: boolean; names?: Names; sets?: Set[] | null };
 type ChartProps = { data: Sweep | null; sets?: Set[] | null; c: Theme; xLabel: string; spectral?: boolean; show?: Show; overlays?: Overlay[]; names?: Names };
 
-const { createElement: h, useEffect, useRef } = React;
+const { createElement: h, useLayoutEffect, useRef } = React;
 
 // Δ is drawn on a 0 to 360° axis. An instrument may write it in another range,
 // CompleteEASE in -90 to 270°, and a reading of -12° is 348° on this axis
@@ -126,7 +126,7 @@ export function EllipsometryChart({ data, sets, c, xLabel, spectral, show = { ps
         background: c.bg || '#1e1e1e', paper: c.panel || '#252526',
         grid: c.border || '#3a3a3a', text: c.text || '#cccccc',
     };
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (data) drawChart(divRef.current, chartRef, buildEllipsometryOption(data, colors, xLabel, { curve, show, overlays, spectral, names, sets }));
     });
     useChartTeardown(divRef, chartRef);

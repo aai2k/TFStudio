@@ -80,36 +80,66 @@ it('hides only the material shading and label, and saves and restores that choic
     expect(series()).toEqual([curve, band]);
 });
 
-function switchingDesigns() {
+function switchingDesigns(copyId: string) {
     const replies: ((value: unknown) => void)[] = [];
     vi.stubGlobal('electronAPI', { analysisEvaluate: () => new Promise(resolve => replies.push(resolve)) });
     vi.stubGlobal('echarts', {});
     const plot = (id: string) => {
         const design = { ...makeDefaultDesign(id, id), frontLayers: [{ id, material: 'builtin:SiO2', thickness: 100 }] };
         const value = { design, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>;
-        return <DesignContext.Provider value={value}><OpticalEvaluation c={getPalette()} t={en}/></DesignContext.Provider>;
+        return <DesignContext.Provider value={value}>
+            <WindowCopyProvider copyId={copyId}><OpticalEvaluation c={getPalette()} t={en}/></WindowCopyProvider>
+        </DesignContext.Provider>;
     };
     const answer = (index: number, R: number[]) => act(async () => {
         replies[index]!([{ lambda: [400, 800], series: [{ theta: 0, R }] }]);
     });
     const view = render(plot('a'));
-    return { answer, switchTo: (id: string) => view.rerender(plot(id)) };
+    const fail = (index: number) => act(async () => { replies[index]!(Promise.reject(new Error('Bad layer'))); });
+    return { answer, fail, switchTo: (id: string) => view.rerender(plot(id)) };
 }
 
-it('draws the selected spectrum without first drawing an empty chart or retaining the old curve', async () => {
-    const { answer, switchTo } = switchingDesigns();
+it('keeps the plot in place and updates it only for the last selected design', async () => {
+    const { answer, switchTo } = switchingDesigns('oe-rapid-switch');
     await answer(0, [.2, .3]);
     const old = vi.mocked(drawChart).mock.lastCall![0]!;
     vi.mocked(drawChart).mockClear();
     switchTo('b');
-    expect(old.isConnected).toBe(false);
+    expect(old.isConnected).toBe(true);
+    expect(old.closest('[inert]')).toBeTruthy();
+    switchTo('c');
+    await answer(1, [.4, .5]);
     expect(drawChart).not.toHaveBeenCalled();
-    await answer(1, [.8, .9]);
+    await answer(2, [.8, .9]);
+    expect(vi.mocked(drawChart).mock.lastCall![0]).toBe(old);
+    expect(old.closest('[inert]')).toBeNull();
     expect(vi.mocked(drawChart).mock.lastCall![2].series).toMatchObject([{ data: [[400, 80], [800, 90]] }]);
 });
 
+it('drops both retained results on failure and recovers on the next switch', async () => {
+    const { answer, fail, switchTo } = switchingDesigns('oe-failed-switch');
+    await answer(0, [.2, .3]);
+    fireEvent.click(screen.getByText(en.opticalEval.rowCount(2)));
+    const table = screen.getByRole('table');
+    switchTo('b');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        await fail(1);
+    } finally {
+        log.mockRestore();
+    }
+    expect(screen.getByText('Bad layer')).toBeTruthy();
+    expect(table.isConnected).toBe(false);
+    expect(vi.mocked(drawChart).mock.lastCall![2].series).toHaveLength(0);
+    expect(screen.getByRole('button', { name: en.opticalEval.export })).toHaveProperty('disabled', true);
+    switchTo('c');
+    await answer(2, [.8, .9]);
+    expect(screen.getByRole('table').textContent).toContain('80');
+    expect(screen.queryByText('Bad layer')).toBeNull();
+});
+
 it('keeps the row count and buttons steady without allowing actions on the previous design', async () => {
-    const { answer, switchTo } = switchingDesigns();
+    const { answer, switchTo } = switchingDesigns('oe-open-table');
     const oe = en.opticalEval;
     await answer(0, [.2, .3]);
     const count = screen.getByText(oe.rowCount(2));
@@ -130,7 +160,8 @@ it('keeps the row count and buttons steady without allowing actions on the previ
     expect(pane.style.height).toBe(height);
     expect(screen.getByRole('table')).toBe(table);
     expect(cells[0]!.textContent).toContain('400');
-    expect(cells[1]!.textContent).toBe('');
+    expect(cells[1]!.textContent).toContain('20');
+    expect(table.closest('[inert]')).toBeTruthy();
     for (const button of [measure, csv]) {
         expect(button).toHaveProperty('disabled', true);
         fireEvent.click(button);
@@ -139,6 +170,7 @@ it('keeps the row count and buttons steady without allowing actions on the previ
     await answer(1, [.8, .9]);
     expect(screen.getByRole('table')).toBe(table);
     expect(cells[1]!.textContent).toContain('80');
+    expect(table.closest('[inert]')).toBeNull();
     expect(appearance()).toEqual(ready);
     expect(csv).toHaveProperty('disabled', false);
     expect(measure).toHaveProperty('disabled', false);

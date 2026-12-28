@@ -38,6 +38,7 @@ import { exportTable, viewTable } from './resultsModel.js';
 import { ResultsViews } from './ResultsViews.js';
 import { colorEvaluationSession } from './sessionState.js';
 import { useColorReports } from './useColorReports.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { useColorTargetEditor } from './useColorTargetEditor.js';
 import { useWindowSession } from '../../windowSession.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -182,7 +183,8 @@ export function ColorEvaluation({ c, t }: { c: Palette; t: typeof en }) {
         h(ColorTargetToolbar, { c, ce, editor }),
         h(PlotArea, null,
             h(DiagramTabs, { c, ce, state }),
-            h(DiagramArea, { c, t, ce, state: plotted, reports, colors, busy, targets, editor, canEdit: displayedOptions === options }),
+            h(RetainedView, { pending: busy },
+                h(DiagramArea, { c, t, ce, state: plotted, reports, colors, busy, targets, editor, canEdit: displayedOptions === options })),
         ),
         h(BadgeRow, { c, t, design, environment, cone: true }),
         h(ResultsSection, {

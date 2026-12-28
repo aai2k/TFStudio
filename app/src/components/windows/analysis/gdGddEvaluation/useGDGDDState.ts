@@ -5,7 +5,7 @@ import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { offeredSides } from '../availableSide.js';
 import { rowsShown, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
-import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import type { SetStateAction } from 'react';
 import type { Spectrum } from './viewModel.js';
@@ -33,13 +33,14 @@ function useSpectra(liveDesign: SavedDesign | null | undefined, views: Views, op
     const payload = useMemo(
         () => ({ designs: views.map(view => view.design), options }),
         [views, options]);
-    const { data } = useAnalysisEvaluation<RawSpectrum[]>(active, 'gdGddSpectra', payload);
-    return useMemo(() => (active && data
+    const { data, pending } = useCurrentEvaluation<RawSpectrum[]>(active, 'gdGddSpectra', payload);
+    const spectra = useMemo(() => (data && data.length === views.length
         ? views.map((view, index) => ({
             env: { number: view.number, label: view.label },
             raw: data[index]!,
         }))
-        : null), [active, data, views]);
+        : null), [data, views]);
+    return { spectra, pending };
 }
 
 export function useGDGDDState(design: SavedDesign | null | undefined) {
@@ -63,7 +64,7 @@ export function useGDGDDState(design: SavedDesign | null | undefined) {
         side, target, polarization: pol, thetaDeg: theta, preview: !!preview,
         lambdaStart: Math.min(lamStart, lamEnd), lambdaEnd: Math.max(lamStart, lamEnd),
     }), [side, target, pol, theta, preview, lamStart, lamEnd]);
-    const spectra = useSpectra(liveDesign, views, options);
+    const { spectra, pending } = useSpectra(liveDesign, views, options);
     // The materials the range notice and the shaded bands read: those of the
     // side computed, in every environment shown.
     const materials = useMemo(() => views.flatMap(view => rangeMaterials(view.design, side)), [views, side]);
@@ -80,7 +81,7 @@ export function useGDGDDState(design: SavedDesign | null | undefined) {
         side, target, quantity, pol, theta]);
 
     return {
-        liveDesign, environment, materials,
+        liveDesign, environment, materials, pending,
         side, setSide: (value: string) => setField('side', value), sideOffered: offeredSides(liveDesign || design),
         target, setTarget: (value: string) => setField('target', value),
         quantity,

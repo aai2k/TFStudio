@@ -4,7 +4,7 @@ import type en from '../../../../constants/locales/en.js';
 import { useDesign } from '../../../../state/DesignContext.js';
 import { designMaterialLookup } from '../../../../utils/materials/designMaterials.js';
 import { matName } from '../../simulation/wizardShared.js';
-import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
 import { offeredSides, resolveAvailableSide } from '../availableSide.js';
 import { AnalysisWindow, CenteredMessage, ControlRow, PlotArea } from '../chrome/layout.js';
 import { SideChoice } from '../chrome/sideChoice.js';
@@ -13,6 +13,7 @@ import { ChartSurface } from '../../optimization/synthesisShared/ChartSurface.js
 import { createWindowSession, useWindowSession } from '../../windowSession.js';
 import { axisTooltip, cartesianOption, formatChartReadout, valueAxis } from '../../../ui/chartOptions.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection, type ResultsColumn } from '../../../ui/ResultsSection.js';
 
 type Side = 'front' | 'back';
@@ -46,8 +47,7 @@ export function TurningSensitivity({ c, t }: { c: Palette; t: typeof en }) {
     const offered = offeredSides(design);
     const side = resolveAvailableSide(state.side, offered.front, offered.back);
     const request = useMemo(() => ({ design, side }), [design, side]);
-    const answer = useAnalysisEvaluation<Answer[], typeof request>(offered[side], 'turningSensitivity', request);
-    const data = answer.payload === request ? answer.data : null;
+    const { data, pending, error, errorDetail } = useCurrentEvaluation<Answer[]>(offered[side], 'turningSensitivity', request);
     const rows = useMemo(() => {
         const material = designMaterialLookup(design);
         return (data ?? []).map(row => ({ ...row, material: matName(material, row.material), status: t.turningSensitivity.reasons[row.status] }));
@@ -57,18 +57,22 @@ export function TurningSensitivity({ c, t }: { c: Palette; t: typeof en }) {
     const csv = useCsvExport(() => csvFromRows(cols, rows), () => 'turning-point-monitoring-sensitivity.csv');
     let message = t.turningSensitivity.noEligible;
     if (!offered[side]) message = t.layerSensitivity.noLayers;
-    else if (answer.error) message = answer.errorDetail || t.analysisEvaluation.failed;
+    else if (error) message = errorDetail || t.analysisEvaluation.failed;
     else if (!data) message = t.analysisEvaluation.computing;
     return <AnalysisWindow c={c}>
         <ControlRow c={c}>
             <SideChoice c={c} labels={t.eField} activeId={side} offered={offered} onSelect={value => set('side', value)}/>
             <span>λ₀ · {design?.referenceWavelength ?? 550} {t.units.nm}</span>
         </ControlRow>
-        <PlotArea>{rows.some(row => row.sensitivity !== null)
-            ? <ChartSurface c={c} hasData buildOption={() => bars(rows, t, c)}/>
-            : <CenteredMessage c={c} message={message}/>}</PlotArea>
+        <PlotArea>
+            <RetainedView pending={pending}>
+                {rows.some(row => row.sensitivity !== null)
+                    ? <ChartSurface c={c} hasData buildOption={() => bars(rows, t, c)}/>
+                    : <CenteredMessage c={c} message={message}/>}
+            </RetainedView>
+        </PlotArea>
         <ResultsSection c={c} label={dt.results} count={rows.length} countLabel={dt.rowCount}
-            pending={offered[side] && answer.payload !== request} open={state.showTable}
+            pending={pending} open={state.showTable}
             setOpen={value => set('showTable', value)} actions={<ExportMenu c={c} enabled={rows.length > 0} {...csv}
                 labels={{ export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv, copied: dt.csvCopied, saved: dt.csvSaved }}/>}>
             <ResultsGrid c={c} columns={cols} rows={rows}/>

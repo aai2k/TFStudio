@@ -8,6 +8,7 @@
  */
 
 import { observeResize } from './observeResize.js';
+import { RetainedViewContext } from './RetainedView.js';
 import { useWindowVisible } from '../windows/windowVisibility.js';
 import type { EChartsInitOpts, EChartsOption, EChartsType, SetOptionOpts } from 'echarts';
 
@@ -141,7 +142,7 @@ function optionShape(option: EChartsOption) {
 }
 
 function mergeableUpdate(previous: EChartsOption | undefined, option: EChartsOption) {
-    if (!previous || !Array.isArray(previous.series) || !Array.isArray(option.series)) return false;
+    if (!Array.isArray(previous?.series) || !Array.isArray(option.series)) return false;
     if (previous.series.length !== option.series.length) return false;
     return sameOption(optionShape(previous), optionShape(option));
 }
@@ -260,7 +261,8 @@ function trackReleaseInOwnDocument(chart: EChartsType, element: HTMLElement) {
  * layers direct access to coordinate conversion and events without querying DOM
  * internals. Options are replaced atomically so removed series/axes never linger.
  */
-export function drawChart(element: HTMLElement | null | undefined, chartRef: ChartRef, option: EChartsOption, initOptions?: EChartsInitOpts) {
+export function drawChart(element: HTMLElement | null | undefined, chartRef: ChartRef, option: EChartsOption,
+    { mergeSeriesOnly, ...initOptions }: EChartsInitOpts & { mergeSeriesOnly?: boolean } = {}) {
     const api = runtime();
     if (!element || !api || !option || !hasRoomToDraw(element, option)) return null;
     // ECharts sizes its canvas in whole pixels. A host of fractional height,
@@ -290,15 +292,19 @@ export function drawChart(element: HTMLElement | null | undefined, chartRef: Cha
     if (previous !== undefined && worthComparing(option)
         && sameOption(previous, option)) return chart;
     let settings: SetOptionOpts = { notMerge: true, lazyUpdate: false };
+    let update = option;
     if (mergeableUpdate(previous, option)) {
         settings = { notMerge: false, lazyUpdate: false };
+        // The tooltip formatter closes over the plotted series. Keep the axes,
+        // including the current zoom, when only the samples changed.
+        if (mergeSeriesOnly) update = { series: option.series, tooltip: option.tooltip };
     } else if (replaceableUpdate(previous, option)) {
         settings = { notMerge: false, replaceMerge: REPLACEABLE, lazyUpdate: false };
     }
     // Only a full replacement rebuilds the toolbox, so only it can strand the
     // rectangle tool's brush controller.
     if (settings.notMerge) disarmRectangleZoom(chart);
-    chart.setOption(option, settings);
+    chart.setOption(update, settings);
     appliedOptions.set(chart, option);
     return chart;
 }
@@ -342,12 +348,16 @@ export function disposeChart(element: HTMLElement | null | undefined, chartRef?:
 /** Chart lifetime is shared by ordinary plots and the more expensive maps. */
 export function useChartCleanup(divRef: ElementRef, chartRef: ChartRef) {
     const visible = useWindowVisible();
-    useEffect(() => {
-        if (visible) return;
+    const retained = React.useContext(RetainedViewContext);
+    React.useLayoutEffect(() => {
+        if (visible && !retained) return;
         const chart = chartRef.current || chartForElement(divRef.current);
         // The tooltip is attached to the document body, outside the hidden pane.
-        if (chart && !chart.isDisposed?.()) chart.dispatchAction({ type: 'hideTip' });
-    }, [chartRef, divRef, visible]);
+        if (chart && !chart.isDisposed?.()) {
+            disarmRectangleZoom(chart);
+            chart.dispatchAction({ type: 'hideTip' });
+        }
+    }, [chartRef, divRef, visible, retained]);
     useEffect(() => {
         const element = divRef.current;
         return () => disposeChart(element, chartRef);
