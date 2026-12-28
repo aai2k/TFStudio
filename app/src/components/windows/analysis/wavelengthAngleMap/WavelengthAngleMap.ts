@@ -41,9 +41,9 @@ export function WavelengthAngleMap({ c, t }: { c: Colors; t: Translation }) {
         h(MapControls, { c, t, wam, state, notices: [rangeNotice].filter(Boolean) }),
         h(PlotArea, null,
             // Start the waiting message's delay after the sweep's debounce.
-            h(RetainedView, { pending: state.pending }, (state.computing || state.result) && h(SurfaceChart, {
+            h(RetainedView, { pending: state.pending && !state.result }, (state.computing || state.result) && h(SurfaceChart, {
                 key: state.render,
-                result: state.result, spec: state.spec, design, c, t,
+                result: state.result, spec: state.spec, design: state.plotDesign, c, t,
                 prompt: wam.computingFirst,
             })),
         ),
