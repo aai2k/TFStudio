@@ -82,12 +82,15 @@ export function DockMenu({ tree, lastGroupRef, labels, titles, onPick, onPreview
     }, popup, trigger);
     useLayoutEffect(() => {
         if (!open) return;
-        const view = trigger.current?.ownerDocument.defaultView;
+        const { body, defaultView: view } = trigger.current!.ownerDocument;
+        const host = window as Window & { electronAPI?: { transparentTools?: boolean } };
+        if (host.electronAPI?.transparentTools) body.classList.add('tf-dock-selecting');
         const close = () => setSelected(null);
         view?.addEventListener('blur', close);
         popup.current?.querySelector<HTMLButtonElement>('[data-position="center"]')?.focus({ preventScroll: true });
         return () => {
             view?.removeEventListener('blur', close);
+            body.classList.remove('tf-dock-selecting');
             onPreview(null);
         };
     }, [open, onPreview]);

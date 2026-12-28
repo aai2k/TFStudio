@@ -25,8 +25,8 @@ const group = makeGroup([editor]);
 const other = makeGroup([plot]);
 const layout = makeSplit('h', [group, other]);
 
-function detached(initial: DockNode | null, platform = 'linux') {
-    vi.stubGlobal('electronAPI', { platform, nativeWindowDrag: platform === 'linux' });
+function detached(initial: DockNode | null, platform = 'linux', transparentTools = true) {
+    vi.stubGlobal('electronAPI', { platform, transparentTools, nativeWindowDrag: platform === 'linux' });
     const frame = document.createElement('iframe');
     document.body.append(frame);
     const startWindowDrag = vi.fn(), onPreview = vi.fn();
@@ -52,7 +52,7 @@ function detached(initial: DockNode | null, platform = 'linux') {
     const view = render(h(Layout));
     fireEvent.click(view.getByText('Detach'));
     const ui = within(win.document.body);
-    return { ui, win, startWindowDrag, lastGroupRef, onPreview, tree: () => current };
+    return { ui, win, startWindowDrag, lastGroupRef, onPreview, tree: () => current, unmount: view.unmount };
 }
 
 const labels = en.docking.placement;
@@ -108,11 +108,13 @@ it('navigates and dismisses in the detached document without starting a drag', (
     expect(win.document.activeElement).toBe(ui.getByTitle(labels.center));
     fireEvent.keyDown(win.document, { key: 'Escape' });
     expect(win.document.activeElement).toBe(arrow);
+    expect(win.document.body).not.toHaveClass('tf-dock-selecting');
     expect(onPreview).toHaveBeenLastCalledWith(null);
     expect(ui.queryByTitle(labels.left)).toBeNull();
     for (const outside of [win.document.body, document.body]) {
         fireEvent.click(arrow);
         fireEvent.mouseDown(outside);
+        expect(win.document.body).not.toHaveClass('tf-dock-selecting');
         expect(ui.queryByTitle(labels.left)).toBeNull();
     }
     expect(tree()).toEqual(group);
@@ -123,19 +125,43 @@ it('keeps the pane map when removing a tool left a split around a nested layout'
     fireEvent.click(ui.getByTitle(labels.choose));
     expect(ui.getByRole('group', { name: labels.pane })).toBeVisible();
     fireEvent.blur(win);
+    expect(win.document.body).not.toHaveClass('tf-dock-selecting');
     expect(ui.queryByTitle(labels.center)).toBeNull();
     expect(onPreview).toHaveBeenLastCalledWith(null);
     expect(tabsIn(tree())).toEqual([editor, plot]);
 });
 
 it.each(['linux', 'win32', 'darwin'])('keeps the same five labelled icons and direct Dock action on %s', platform => {
-    const { ui, tree } = detached(group, platform);
+    const { ui, tree, win } = detached(group, platform);
     const arrow = ui.getByTitle(labels.choose);
     fireEvent.click(arrow);
     const dialog = ui.getByRole('dialog');
+    expect(win.document.body).toHaveClass('tf-dock-selecting');
+    expect(document.body).not.toHaveClass('tf-dock-selecting');
+    const content = win.document.querySelector('.tf-float-content')!;
+    expect(content).toHaveAttribute('data-tutorial-tool', tool.toolId);
+    expect(content).not.toContainElement(dialog);
     expect(within(dialog).getAllByRole('button')).toHaveLength(5);
     expect(dialog.textContent).toBe('');
     fireEvent.click(arrow);
+    expect(win.document.body).not.toHaveClass('tf-dock-selecting');
     fireEvent.click(ui.getByTitle(en.docking.dock));
     expect(tabsIn(tree())).toEqual([editor, tool]);
+});
+
+it('restores the detached body when the layout removes an open menu', () => {
+    const { ui, win, unmount } = detached(group);
+    const body = win.document.body;
+    fireEvent.click(ui.getByTitle(labels.choose));
+    expect(body).toHaveClass('tf-dock-selecting');
+    unmount();
+    expect(body).not.toHaveClass('tf-dock-selecting');
+});
+
+it('keeps placement usable on a display without transparency', () => {
+    const { ui, win, tree } = detached(group, 'linux', false);
+    fireEvent.click(ui.getByTitle(labels.choose));
+    expect(win.document.body).not.toHaveClass('tf-dock-selecting');
+    fireEvent.click(ui.getByTitle(labels.left));
+    expect(tabsIn(tree()?.children?.[0])).toEqual([tool]);
 });

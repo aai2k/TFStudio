@@ -119,7 +119,7 @@ export function FloatFrame({
             display: 'flex', flexDirection: 'column',
             width: '100%', height: '100%', overflow: 'hidden',
             border: desktopWindowBorder(c.border),
-            backgroundColor: c.panel, color: c.text,
+            color: c.text,
             fontFamily: 'system-ui, -apple-system, sans-serif',
         }
     },
@@ -183,6 +183,7 @@ export function FloatFrame({
         ),
 
         h('div', {
+            className: 'tf-float-content',
             'data-tutorial-tool': toolId,
             style: { flex: 1, overflow: 'hidden', position: 'relative', backgroundColor: c.panel }
         }, ready && h(WindowVisibilityProvider, { visible: !minimized }, children))

@@ -349,6 +349,17 @@ describe("the electronAPI bridge", () => {
     ]);
   });
 
+  it("reads tool transparency independently of how the window moves", () => {
+    expect(electronApi.transparentTools).toBe(false);
+    vi.stubGlobal("__TFSTUDIO_TRANSPARENT_TOOLS__", true);
+    try {
+      expect(electronApi.transparentTools).toBe(true);
+      expect(electronApi.nativeWindowDrag).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("uses the child's native drag and withholds the desktop preview on Wayland", async () => {
     vi.stubGlobal("__TFSTUDIO_NATIVE_WINDOW_DRAG__", true);
     try {

@@ -71,6 +71,7 @@ pub fn configure_owner(window: &tauri::WebviewWindow) {
 /// Unclaimed tear-offs and the plot window that owns each Measure panel.
 #[derive(Default)]
 pub struct FloatWindows {
+    pub transparent_tools: bool,
     #[cfg(target_os = "linux")]
     drag: Mutex<Option<kwin::Drag>>,
     #[cfg(target_os = "linux")]
@@ -81,6 +82,29 @@ pub struct FloatWindows {
 }
 
 impl FloatWindows {
+    /// Read the display on the GTK thread. The window builder, theme updates and
+    /// renderer must agree on whether a transparent page can reveal the workspace.
+    pub fn for_display() -> Self {
+        #[cfg(target_os = "linux")]
+        let transparent_tools = native_window_drag()
+            || gtk::gdk::Screen::default()
+                .is_some_and(|screen| screen.is_composited() && screen.rgba_visual().is_some());
+        #[cfg(not(target_os = "linux"))]
+        let transparent_tools = cfg!(any(windows, target_os = "macos"));
+        Self {
+            transparent_tools,
+            ..Self::default()
+        }
+    }
+
+    // A Measure panel also starts with "float-" but keeps its native background.
+    pub fn transparent_tool(&self, label: &str) -> bool {
+        self.transparent_tools
+            && label
+                .strip_prefix(FLOAT_PREFIX)
+                .is_some_and(|id| id.parse::<u32>().is_ok())
+    }
+
     #[cfg(target_os = "linux")]
     fn visibility(&self, label: &str, state: gtk::gdk::VisibilityState) {
         let mut hidden = self.suspended.lock().unwrap();
@@ -120,15 +144,6 @@ fn is_float(label: &str) -> bool {
     label.starts_with(FLOAT_PREFIX)
 }
 
-// Only torn-off tools need a transparent surface. A Measure panel also
-// starts with "float-" but has its own native background.
-pub fn transparent_tool(label: &str) -> bool {
-    label
-        .strip_prefix(FLOAT_PREFIX)
-        .is_some_and(|id| id.parse::<u32>().is_ok())
-        && (cfg!(windows) || native_window_drag())
-}
-
 /// Opens a torn-off window for a `window.open` of the main window, at the size and place the
 /// features string asks for. Measure uses a fragment on a blank page to identify its window.
 pub fn on_new_window(
@@ -158,12 +173,9 @@ pub fn on_new_window(
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
         });
-        // The page paints an opaque body at rest and reveals the stationary
-        // targets in the main window during a title drag.
-        let builder = if transparent_tool(&label) {
-            #[cfg(any(target_os = "linux", windows))]
-            let builder = builder.transparent(true);
-            builder
+        // The page reveals the workspace during a docking preview.
+        let builder = if floats.transparent_tool(&label) {
+            builder.transparent(true)
         } else {
             builder.background_color(crate::main_window::background(&app))
         };
@@ -382,12 +394,15 @@ mod tests {
         assert!(!windows.suspended(MAIN_LABEL));
     }
 
-    #[cfg(windows)]
     #[test]
-    fn only_detached_tools_get_a_transparent_surface() {
-        assert!(transparent_tool(&FloatWindows::default().reserve()));
-        assert!(!transparent_tool("float-measure-3"));
-        assert!(!transparent_tool(MAIN_LABEL));
+    fn only_detached_tools_on_supported_displays_get_a_transparent_surface() {
+        let mut windows = FloatWindows::default();
+        let tool = windows.reserve();
+        assert!(!windows.transparent_tool(&tool));
+        windows.transparent_tools = true;
+        assert!(windows.transparent_tool(&tool));
+        assert!(!windows.transparent_tool("float-measure-3"));
+        assert!(!windows.transparent_tool(MAIN_LABEL));
     }
 
     #[test]

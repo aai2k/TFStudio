@@ -77,7 +77,6 @@ pub fn run() {
         .manage(live_link::LiveBridge::new(
             places.user_data_dir.join(live_link::LINK_FILE),
         ))
-        .manage(float_windows::FloatWindows::default())
         .manage(drag_ghost::DragGhost::default())
         .manage(main_window::Reveal::default())
         .manage(places.clone())
@@ -108,12 +107,18 @@ pub fn run() {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let main = main_window::fit_to_work_area(app.handle(), main);
             let native_window_drag = float_windows::native_window_drag();
+            let floats = float_windows::FloatWindows::for_display();
+            let transparent_tools = floats.transparent_tools;
+            app.manage(floats);
             let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?;
             let builder = script_console::worker::replies::attach(builder, app.handle().clone());
             let window = builder
                 .background_color(main_window::background(app.handle()))
                 .visible(false)
-                .initialization_script(format!("window.__TFSTUDIO_NATIVE_WINDOW_DRAG__ = {native_window_drag};"))
+                .initialization_script(format!(
+                    "window.__TFSTUDIO_NATIVE_WINDOW_DRAG__ = {native_window_drag}; \
+                     window.__TFSTUDIO_TRANSPARENT_TOOLS__ = {transparent_tools};"
+                ))
                 .on_new_window(float_windows::on_new_window(app.handle().clone()))
                 .build()?;
             float_windows::configure_owner(&window);

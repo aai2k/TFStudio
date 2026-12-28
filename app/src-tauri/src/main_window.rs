@@ -141,8 +141,9 @@ pub fn host_set_window_background(app: AppHandle, color: String) {
     let Some([r, g, b]) = parse_hex_color(&color) else {
         return;
     };
+    let floats = app.state::<crate::float_windows::FloatWindows>();
     for window in app.webview_windows().values() {
-        if crate::float_windows::transparent_tool(window.label()) {
+        if floats.transparent_tool(window.label()) {
             continue;
         }
         let _ = window.set_background_color(Some(Color(r, g, b, 255)));

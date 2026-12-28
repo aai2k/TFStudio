@@ -57,6 +57,10 @@ export const electronApi = {
   /** This host can give a tool a top-level window of its own, so a tab may be torn out of the layout. */
   nativeWindows: true,
   openMeasureWindow,
+  /** The native tool surface can reveal the workspace through the page. */
+  get transparentTools(): boolean {
+    return (window as Window & { __TFSTUDIO_TRANSPARENT_TOOLS__?: boolean }).__TFSTUDIO_TRANSPARENT_TOOLS__ === true;
+  },
   /** GTK has opened a Wayland display, where the compositor owns window placement. */
   get nativeWindowDrag(): boolean {
     return (window as Window & { __TFSTUDIO_NATIVE_WINDOW_DRAG__?: boolean }).__TFSTUDIO_NATIVE_WINDOW_DRAG__ === true;

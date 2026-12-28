@@ -12,14 +12,17 @@ body {
     user-select: none;
 }
 
-/* Reveal the stationary docking targets through the moving tool. */
-body.tf-dock-preview {
+/* Let the workspace show through the detached window during placement. */
+body.tf-dock-preview,
+body.tf-dock-selecting {
     background: transparent !important;
     outline: 1px solid var(--tf-accent);
     outline-offset: -1px;
 }
 
-body.tf-dock-preview > * {
+/* The menu stays readable in the title bar while the tool fades. */
+body.tf-dock-preview > *,
+body.tf-dock-selecting .tf-float-content {
     opacity: 0.2;
 }
 
