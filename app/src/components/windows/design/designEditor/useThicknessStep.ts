@@ -1,4 +1,5 @@
 import { applyLayers } from './layerActions.js';
+import { stepWriteOptions } from '../../../ui/numberField.js';
 import { createStepBursts, stepLayerThicknesses, thicknessStep } from './thicknessStep.js';
 declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
@@ -43,6 +44,6 @@ export function useThicknessStep({ layers, side, design, updateDesign, selectedI
             base => stepLayerThicknesses(base, ids, step));
         if (!result) return;
         ReactDOM.flushSync(() => applyLayers(current.design, current.updateDesign, current.side,
-            result.next, result.commit ? undefined : { transient: true, compareDirty: true }));
+            result.next, stepWriteOptions({ continues: !result.commit })));
     }, []);
 }

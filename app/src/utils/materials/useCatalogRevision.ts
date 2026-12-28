@@ -1,6 +1,8 @@
 declare const React: typeof import('react');
 
 import { CATALOGS_CHANGED } from './catalogManager.js';
+import { designMaterialIds, isBuiltinId } from './designMaterials.js';
+import type { SavedDesign } from '../io/newDesign.js';
 
 // Both ways the catalogs can change under a window that has already read them:
 // the asynchronous startup scan finishing, and any later edit.
@@ -28,4 +30,20 @@ export function useCatalogRevision() {
         };
     }, []);
     return revision;
+}
+
+/**
+ * The design as windows receive it: the same object until a catalog changes,
+ * then a copy, when the design uses a material a catalog can hold.
+ *
+ * A window computes from material data but keys its memos on the design, and
+ * a catalog edit leaves the design as it was, so without this the window keeps
+ * the old n,k (and any lookup it memoized) until the design itself is edited.
+ * The copy is only what windows see: the store, the undo history and the
+ * unsaved state keep the stored object.
+ */
+export function useCatalogFollowing(stored: SavedDesign, catalogRevision: number) {
+    return React.useMemo(() => (
+        catalogRevision > 0 && designMaterialIds(stored).some(id => !isBuiltinId(id)) ? { ...stored } : stored
+    ), [stored, catalogRevision]);
 }

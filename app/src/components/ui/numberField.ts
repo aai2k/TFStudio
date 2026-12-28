@@ -80,10 +80,9 @@ const BURST_GAP_MS = 1000;
 const ARROW_STEP: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowDown: -1 };
 
 /**
- * The options updateDesign takes for a number field's step: a step that
- * continues a burst is transient, so the burst is one undo step.
+ * Every tick edits the design. Later ticks share the first tick's undo step.
  */
-export const stepWriteOptions = (step?: { continues?: boolean } | null) => (step?.continues ? { transient: true, compareDirty: true } : undefined);
+export const stepWriteOptions = (step?: { continues?: boolean } | null) => (step?.continues ? { grouped: true, compareDirty: true } : undefined);
 
 const textOf = (value: number | null) => (value == null ? '' : String(value));
 const clampTo = (number: number, min?: number, max?: number) => Math.min(Math.max(number, min ?? -Infinity), max ?? Infinity);

@@ -11,7 +11,8 @@
  * step, so an edit cannot be seen half-applied.
  */
 
-import { makeDefaultDesign } from '../state/DesignContext.js';
+import { createDesignRevisions, makeDefaultDesign, type WriteOptions } from '../state/DesignContext.js';
+import { historySnapshot } from '../state/candidateLayers.js';
 import { updateDirtyDesigns } from '../utils/io/projectPersistence.js';
 import { sessionEntryFor } from '../utils/io/sessionMerge.js';
 import { writeSessionEntry, MAX_HISTORY } from '../utils/io/appSession.js';
@@ -28,8 +29,8 @@ type History = { past: SavedDesign[]; future: SavedDesign[] };
 type Histories = Record<string, History>;
 type Dirty = Record<string, boolean>;
 type Ref<T> = MutableRefObject<T>;
-type WriteOptions = { transient?: boolean; compareDirty?: boolean };
 type Store = {
+    editRevisions: ReturnType<typeof createDesignRevisions>;
     designsRef: Ref<Designs>; historyRef: Ref<Histories>;
     setDesigns: Dispatch<SetStateAction<Designs>>; setDirtyDesigns: Dispatch<SetStateAction<Dirty>>;
     bumpHistory: () => void; scheduleSessionSave: (id: string) => void;
@@ -65,7 +66,7 @@ function pushCheckpoint(s: Store, id: string) {
     const hist = historyFor(s, id);
     const cur  = s.designsRef.current[id];
     if (!cur) return;
-    hist.past   = appendDistinctSnapshot(hist.past, cur, MAX_HISTORY);
+    hist.past   = appendDistinctSnapshot(hist.past, historySnapshot(cur), MAX_HISTORY);
     hist.future = [];
     s.bumpHistory();
     s.scheduleSessionSave(id);
@@ -75,28 +76,26 @@ function pushCheckpoint(s: Store, id: string) {
  * A design change from DesignContext: push to the per-design undo history and
  * save the session. No disk write.
  *
- * `opts.transient` updates the working state only and creates no history entry;
- * that is what a live optimization preview is, and it pairs with a checkpoint
- * pushed before the run. `opts.compareDirty` compares a transient change with
- * the disk copy all the same, for an edit that can end where it began, such as
- * a thickness stepped up and back down.
+ * Optimizer previews (transient) and manual edits sharing an undo step
+ * (grouped) both reuse a previous checkpoint. Only manual edits advance the
+ * revision. compareDirty checks against disk when an edit can end where it
+ * began, such as a thickness stepped up and back down.
  */
 function applyDesignChange(s: Store, id: string, newDesign: SavedDesign, opts?: WriteOptions) {
     const hist = historyFor(s, id);
-    const transient = !!(opts && opts.transient);
+    const skipHistory = opts?.transient || opts?.grouped;
     const prev = s.designsRef.current[id];
-    if (!transient && prev && prev !== newDesign) {
-        hist.past = appendDistinctSnapshot(hist.past, prev, MAX_HISTORY);
+    if (!skipHistory && prev && prev !== newDesign) {
+        hist.past = appendDistinctSnapshot(hist.past, historySnapshot(prev), MAX_HISTORY);
         hist.future = [];
     }
     s.setDesigns(d => ({ ...d, [id]: newDesign }));
-    // A committed edit always grows `past`; bump so the History window
-    // re-renders. (Transient previews don't touch the stacks.)
-    if (!transient) s.bumpHistory();
+    // The History window reads the edited stacks on the next render.
+    if (!skipHistory) s.bumpHistory();
     // A live optimization preview is always dirty vs the last disk save — skip
     // the per-iteration canonical compare and just flag it. The exact compare
     // runs on committed edits, undo, and redo.
-    if (transient && !opts?.compareDirty) s.setDirtyDesigns(d => (d[id] ? d : { ...d, [id]: true }));
+    if (skipHistory && !opts?.compareDirty) s.setDirtyDesigns(d => (d[id] ? d : { ...d, [id]: true }));
     else s.recomputeDirty(id, newDesign);
     s.scheduleSessionSave(id);
 }
@@ -120,6 +119,7 @@ function moveHistory(s: Store, id: string, target: SavedDesign, stacks: History)
     hist.past   = stacks.past;
     hist.future = stacks.future;
     const present = asPresent(s.designsRef.current[id], target);
+    s.editRevisions.bump(id);
     s.setDesigns(d => ({ ...d, [id]: present }));
     s.recomputeDirty(id, present);
     s.bumpHistory();
@@ -129,7 +129,7 @@ function moveHistory(s: Store, id: string, target: SavedDesign, stacks: History)
 function undoStep(s: Store, id: string) {
     const h = s.historyRef.current[id];
     if (!h?.past?.length) return;
-    const present = s.designsRef.current[id]!;
+    const present = historySnapshot(s.designsRef.current[id]!);
     moveHistory(s, id, h.past[h.past.length - 1]!, {
         past:   h.past.slice(0, -1),
         future: [present, ...(h.future || [])].slice(0, MAX_HISTORY),
@@ -139,7 +139,7 @@ function undoStep(s: Store, id: string) {
 function redoStep(s: Store, id: string) {
     const h = s.historyRef.current[id];
     if (!h?.future?.length) return;
-    const present = s.designsRef.current[id]!;
+    const present = historySnapshot(s.designsRef.current[id]!);
     moveHistory(s, id, h.future[0]!, {
         past:   [...(h.past || []), present].slice(-MAX_HISTORY),
         future: h.future.slice(1),
@@ -153,7 +153,7 @@ function jumpTo(s: Store, id: string, targetIndex: number) {
     if (!h) return;
     const past    = h.past   || [];
     const future  = h.future || [];
-    const timeline = [...past, s.designsRef.current[id]!, ...future];
+    const timeline = [...past, historySnapshot(s.designsRef.current[id]!), ...future];
     const i = Math.max(0, Math.min(timeline.length - 1, targetIndex | 0));
     if (i === past.length) return;
     moveHistory(s, id, timeline[i]!, {
@@ -234,6 +234,7 @@ export function useDesignStore({ onSessionFull }: { onSessionFull?: () => void }
     const [designs, setDesigns, designsRef] = useWorkingState<Designs>({});
     const [activeDesignId, setActiveDesignId, activeDesignIdRef] = useWorkingState<string | null>(null);
     const [dirtyDesigns,   setDirtyDesigns]   = useState<Dirty>({});
+    const [editRevisions] = useState(createDesignRevisions);
     // Bumped whenever the past/future stacks change (checkpoint / undo / redo /
     // jump). The History window re-renders off this; the "present" entry moves
     // with `designs` state, so transient previews need no bump.
@@ -318,7 +319,7 @@ export function useDesignStore({ onSessionFull }: { onSessionFull?: () => void }
     const s = useRef<Store>({} as Store);
     s.current = {
         designsRef, historyRef, setDesigns, setDirtyDesigns,
-        bumpHistory, scheduleSessionSave, recomputeDirty,
+        bumpHistory, scheduleSessionSave, recomputeDirty, editRevisions,
     };
 
     const handleDesignChange = useCallback(
@@ -363,7 +364,7 @@ export function useDesignStore({ onSessionFull }: { onSessionFull?: () => void }
         designs, setDesigns, designsRef, getDesignState,
         activeDesignId, setActiveDesignId, activateDesign,
         dirtyDesigns, setDirtyDesigns, diskDesignsRef,
-        historyRef, historyView,
+        historyRef, historyView, editRevisions,
         handleDesignChange, pushCheckpoint: pushCheckpointFor,
         undo, redo, jumpToHistory,
         scheduleSessionSave, flushSession, dropDesigns,

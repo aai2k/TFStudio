@@ -40,10 +40,10 @@ export function showCandidate(ctx: PreviewContext, layers: Stacks) {
     const signal = ctx.abortRef.current?.signal;
     if (!base || !signal || signal.aborted) return;
     const update = ctx.updateDesignRef.current;
-    const preview = update(layerPatch(layers), { transient: true });
+    const preview = update(layerPatch(layers), { transient: true, candidate: true });
     if (!preview) return;
     signal.onabort = () => update({ frontLayers: base.frontLayers, backLayers: base.backLayers },
-        { transient: true, compareDirty: true, ifCurrent: preview });
+        { transient: true, compareDirty: true, ifCurrentLayers: preview });
 }
 
 const sameLayers = (a: Layer[] = [], b: Layer[] = []) =>

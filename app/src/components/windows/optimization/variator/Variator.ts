@@ -6,9 +6,9 @@
  *
  * Scope (v1):
  *   - Layer thickness sliders (front + back): propagate to the design via
- *     updateDesign(patch, { transient: true }) so every other open window
+ *     updateDesign(patch, { grouped: true }) so every other open window
  *     (Optical Evaluation, Admittance, E-field, …) re-renders live.
- *   - Substrate thickness slider: same transient propagation.
+ *   - The substrate thickness slider shares the same undo step.
  *   - Material n/k offset sliders: one row per UNIQUE material in the stack.
  *     These stay LOCAL to the Variator — applied as offsets when this window
  *     computes its preview spectrum. Other windows see the unperturbed
@@ -25,7 +25,7 @@
  *     edit in another window), its current thicknesses become the baseline
  *     and the thickness sliders return to zero.
  *   - The Revert button zeros every slider and restores the baseline
- *     (transient update — no extra checkpoint pushed).
+ *     without pushing another checkpoint.
  */
 
 import { useVariator } from './useVariator.js';

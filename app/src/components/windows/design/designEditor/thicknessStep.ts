@@ -39,8 +39,8 @@ export function stepLayerThicknesses<T extends Layer>(layers: T[], ids: Iterable
 
 /**
  * Groups thickness steps into bursts for undo. A burst is a run of steps on
- * the same cells with no pause longer than `gapMs`. Its first write is an
- * undoable edit and the rest are transient, so one Ctrl+Z takes back a whole
+ * the same cells with no pause longer than `gapMs`. Subsequent writes share
+ * the first write's undo step, so one Ctrl+Z takes back a whole
  * wheel spin, a run of arrow clicks, or a held arrow.
  *
  * `step(key, layers, now, build)` builds the next stack from the one this

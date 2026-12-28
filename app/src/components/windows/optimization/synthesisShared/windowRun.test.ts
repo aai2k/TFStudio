@@ -219,6 +219,34 @@ it.each(windows)('$name leaves an accepted design alone when switching after a p
     expect(onDesignChange).toHaveBeenCalledTimes(name === 'Structural' ? 1 : 2);
 });
 
+it.each(previews)('$name cancels a preview after a notes edit and restores the accepted layers only', async ({ name, useWindow }) => {
+    const { result, started, send, rerender, stop, onCheckpoint, onDesignChange } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => {
+        send(acceptedEvent(name));
+        send(candidate);
+        result.current.updateDesign({ notes: 'Keep my note' });
+        rerender();
+    });
+    expect(stop).toHaveBeenCalledExactlyOnceWith(1);
+    expect(result.current.optimizing).toBe(false);
+    expect(onDesignChange.mock.lastCall![1]).toMatchObject({
+        notes: 'Keep my note', frontLayers: [{ material: 'MgF2', thickness: 83 }],
+    });
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+});
+
+it.each(previews)('$name rolls back after a no-op edit followed immediately by a switch', async ({ useWindow }) => {
+    const { result, started, send, switchDesign } = mount(useWindow);
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => { send(candidate); result.current.updateDesign({}); switchDesign(); });
+    expect(result.current.design.frontLayers[0]?.thickness).toBe(202);
+    switchDesign();
+    expect(result.current.design.frontLayers[0]?.thickness).toBe(101);
+});
+
 it.each(previews)('$name leaves edited and deleted designs alone on cleanup', async ({ useWindow }) => {
     const { result, started, send, switchDesign, closeDesign, onDesignChange } = mount(useWindow);
     await act(async () => result.current.runOpt());

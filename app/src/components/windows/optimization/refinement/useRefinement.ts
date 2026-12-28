@@ -7,9 +7,9 @@ declare const React: typeof import('react');
 type Ref<T> = { current: T };
 type Set<T> = Dispatch<SetStateAction<T>>;
 type Id = string | number;
-type Refs = { runningRef: Ref<boolean>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<ReturnType<typeof useDesign>['updateDesign']>; baselineRef: Ref<boolean>; lastBestRef: Ref<Best | null>; abortRef: Ref<AbortController | null>; activeRunRef: Ref<object | null>; histRunCount: Ref<number>; seedRef: Ref<number | null> };
+type Refs = { runningRef: Ref<boolean>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<ReturnType<typeof useDesign>['updateDesign']>; baselineRef: Ref<boolean>; lastBestRef: Ref<Best | null>; abortRef: Ref<AbortController | null>; activeRunRef: Ref<ActiveRun | null>; histRunCount: Ref<number>; seedRef: Ref<number | null> };
 type Setters = { setMf: Set<number | null>; setMfBest: Set<number | null>; setMfInitial: Set<number | null>; setOmf: Set<number | null>; setOmfBest: Set<number | null>; setOmfInitial: Set<number | null>; setIter: Set<number>; setMfHistory: Set<LastRun['mfHistory']>; setRunning: Set<boolean>; setCanReset: Set<boolean>; setPosition: Set<RunPosition | null>; setStopReason: Set<string | null>; setSelectedId: Set<Id | null>; setSavedDesign: Set<Stacks | null>; setHistEntries: Set<HistoryEntry[]>; setComputed: Set<(number | null)[]>; setEvaluationErrors: Set<(string | null)[]>; setEnvironmentValues: Set<unknown>; setSeed: Set<number | null>; setRunOwner: Set<Id | null>; setProvisional: Set<boolean[] | null>; setMfProvisional: Set<boolean> };
-type Env = { refs: Refs; setters: Setters; methodRef: Ref<string | string[]> };
+type Env = { refs: Refs; setters: Setters; methodRef: Ref<string | string[]>; getDesignRevision: ReturnType<typeof useDesign>['getDesignRevision'] };
 type Update = ReturnType<typeof useDesign>['updateDesign'];
 type Edit = { id: Id; key: string; value: unknown };
 // Hook powering the Refinement window: run/stop/reset lifecycle, the
@@ -27,10 +27,11 @@ import { loadMethod, saveMethod } from './refinementConfig.js';
 import { DEFAULT_SETTINGS, type CycleChoice } from '../../../../utils/refinement/methods.js';
 import { clearRefinement, readRefinement, writeRefinement } from './sessionState.js';
 import { busyInAnotherWindow, useOtherRefinementWriter } from './designWriter.js';
-import { startWindowRun } from './windowRun.js';
+import { startWindowRun, type ActiveRun } from './windowRun.js';
 import { useMeritTable } from '../useMeritTable.js';
 import { useOptimizationActivity } from '../useOptimizationActivity.js';
 import { useRefinementWindowShortcut } from '../../../docking/windowShortcuts.js';
+import { flushSync } from 'react-dom';
 
 const { useState, useEffect, useRef, useCallback, useMemo } = React;
 
@@ -132,13 +133,11 @@ function hydrateFromCache(env: Env, designId: Id | null | undefined) {
 // setters, cache helpers, and the locale table so the run's window side can
 // stay a plain function in its own module instead of a closure over this hook's
 // scope.
-function buildRunCtx(env: Env, t: typeof en, getDesignRevision: ReturnType<typeof useDesign>['getDesignRevision']) {
+function buildRunCtx(env: Env, t: typeof en, getDesignState: ReturnType<typeof useDesign>['getDesignState']) {
     const { refs, setters } = env;
-    const revision = getDesignRevision?.();
     return {
         ...refs,
-        // A solver report can arrive before an editor write has rendered.
-        unedited: () => getDesignRevision?.() === revision,
+        getDesignRevision: env.getDesignRevision, getDesignState,
         methodRef: env.methodRef,
         commitBaseline: (sd: Stacks) => commitBaselineTo(env, sd),
         bumpRunCount:   () => bumpRunCountOf(env),
@@ -206,8 +205,13 @@ function applyBest(env: Env, updateDesign: Update) {
     if (busyInAnotherWindow(env.refs.designRef.current.id, env.refs.abortRef.current)) return;
     const best = env.refs.lastBestRef.current;
     if (!best || !best.sides) return;
+    const active = env.refs.activeRunRef.current;
+    const unedited = active?.revision === env.getDesignRevision?.();
     stopRun(env);
     updateDesign(Object.fromEntries(best.sides.map(side => [side, best[side]])));
+    // Applying Best is an undoable edit from this run. An unrelated edit
+    // before or after it still invalidates any remaining solver messages.
+    if (active && unedited) active.revision = env.getDesignRevision?.();
 }
 
 function restoreHistoryEntry(env: Env, entry: HistoryEntry, updateDesign: Update) {
@@ -358,13 +362,14 @@ export const writeThrough = <T>(ref: Ref<T>, set: Set<T>) => (value: T) => { ref
 function useRunActions({ env, running, buildCtx, savedDesign, updateDesign, stopOpt }: { env: Env; running: boolean; buildCtx: () => Parameters<typeof startWindowRun>[0]; savedDesign: Stacks | null; updateDesign: Update; stopOpt: () => void }) {
     const runOpt = useCallback(() => startRun(env, buildCtx), [buildCtx]); // eslint-disable-line react-hooks/exhaustive-deps
     const resetOpt = useCallback(() => performReset(env, savedDesign, updateDesign), [savedDesign, updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
-    const bestOpt = useCallback(() => applyBest(env, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
+    const bestOpt = useCallback(() => applyBest(env, updateDesign), [updateDesign, env.getDesignRevision]); // eslint-disable-line react-hooks/exhaustive-deps
     const handleRestore = useCallback((entry: HistoryEntry) => restoreHistoryEntry(env, entry, updateDesign), [updateDesign]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useRefinementWindowShortcut(doc => {
         if (running) { stopOpt(); return; }
-        // Number fields commit on blur. The run reads their updated refs immediately.
-        (doc.activeElement as HTMLElement | null)?.blur?.();
+        // A field in either window can commit a design edit on blur. A newly
+        // opened tab receives the shortcut after those edits have rendered.
+        if (doc) flushSync(() => (doc.activeElement as HTMLElement | null)?.blur?.());
         runOpt();
     });
 
@@ -386,7 +391,7 @@ function useOperandHandlers({ env, updateDesign, selectedId }: { env: Env; updat
 
 // ── Hook ───────────────────────────────────────────────────────────────────
 export function useRefinement({ t }: { t: typeof en }) {
-    const { design, updateDesign, checkpoint, beginOptimization, endOptimization, getDesignRevision } = useDesign();
+    const { design, updateDesign, checkpoint, beginOptimization, endOptimization, getDesignRevision, getDesignState } = useDesign();
     const operands = design?.meritOperands || [];
 
     const [selectedId,  setSelectedId]  = useState<Id | null>(null);
@@ -430,7 +435,7 @@ export function useRefinement({ t }: { t: typeof en }) {
     const runningRef      = useRef(false);
     const abortRef        = useRef<AbortController | null>(null);   // AbortController of the run in flight
     const otherWriter = useOtherRefinementWriter(design?.id, abortRef);
-    const activeRunRef    = useRef<object | null>(null);   // the latest run started (windowRun.js)
+    const activeRunRef    = useRef<ActiveRun | null>(null);   // the latest run started (windowRun.js)
     const lastBestRef     = useRef<Best | null>(null);   // { mfBest, omf, frontLayers, backLayers }: what Best applies
     const baselineRef     = useRef(false);  // run baseline/checkpoint already taken this session
     const operandsRef     = useRef(operands);
@@ -471,7 +476,7 @@ export function useRefinement({ t }: { t: typeof en }) {
         setSelectedId, setSavedDesign, setHistEntries, setComputed, setEvaluationErrors, setEnvironmentValues, setSeed,
         setRunOwner, setProvisional, setMfProvisional,
     };
-    const env: Env = { refs, setters, methodRef };
+    const env: Env = { refs, setters, methodRef, getDesignRevision };
 
     useDesignCacheSync({ design, env });
     const run = useMemo(() => ({ iter, stopReason, mfHistory, mfBest, mfInitial, omfBest, omfInitial }),
@@ -488,7 +493,7 @@ export function useRefinement({ t }: { t: typeof en }) {
         if (runningRef.current) haltAndInvalidate(env);
     }, [revision]);
 
-    const buildCtx = useCallback(() => buildRunCtx(env, t, getDesignRevision), [t, getDesignRevision]); // eslint-disable-line react-hooks/exhaustive-deps
+    const buildCtx = useCallback(() => buildRunCtx(env, t, getDesignState), [t, getDesignRevision, getDesignState]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const { runOpt, resetOpt, bestOpt, handleRestore } = useRunActions({
         env, running, buildCtx, savedDesign, updateDesign, stopOpt,

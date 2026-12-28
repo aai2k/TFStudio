@@ -52,7 +52,7 @@ function useSessionReconcile({ design, session, patchSession, copyId, written }:
     }, [design]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-// Pushes the thickness sliders onto the design as transient updates, once per
+// Pushes the thickness sliders onto the design as grouped edits, once per
 // move. Keyed on the sliders alone: a write keyed on the design as well would
 // run again after every render and write the sliders back over an undo. A
 // baseline the store has already replaced is not written; the render with the
@@ -69,7 +69,7 @@ function useThicknessSync({ design, updateDesign, session, copyId, written }: Sl
         const patch = buildThicknessPatch(current, baseline, dThkFront, dThkBack, dSubMm);
         if (!patch) return;
         written.add(thicknessKey({ ...current, ...patch }));
-        updateRef.current(patch, { transient: true });
+        updateRef.current(patch, { grouped: true });
     }, [baseline, dThkFront, dThkBack, dSubMm]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

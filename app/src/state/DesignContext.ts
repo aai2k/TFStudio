@@ -13,15 +13,22 @@ const { createContext, useContext, useState, useCallback, useEffect, useMemo } =
 
 import { mirrorLayers } from '../utils/physics/optimizer/layerOps.js';
 import { resolveEvalMode } from '../utils/physics/evalMode.js';
-import { designMaterialIds, isBuiltinId, withHerpinRecords } from '../utils/materials/designMaterials.js';
-import { useCatalogRevision } from '../utils/materials/useCatalogRevision.js';
+import { withHerpinRecords } from '../utils/materials/designMaterials.js';
+import { useCatalogFollowing, useCatalogRevision } from '../utils/materials/useCatalogRevision.js';
 import { REFRESH_ALL, useRefreshRevision } from './refreshAll.js';
+import { historySnapshot, sameStacks, trackCandidate } from './candidateLayers.js';
 import { decideDesignApply, type DesignState, type RunDesignStart } from './runDesignApply.js';
 import { makeDefaultDesign, ensureLayerIds, copyLayerWithFreshIds } from '../utils/io/newDesign.js';
 
 type Design = SavedDesign;
 type Designs = Record<string, Design>;
-type WriteOptions = { transient?: boolean; compareDirty?: boolean; ifCurrent?: Design };
+export type WriteOptions = {
+    transient?: boolean;
+    grouped?: boolean;
+    compareDirty?: boolean;
+    candidate?: boolean;
+    ifCurrentLayers?: Design;
+};
 type DesignUpdater = Design | ((current: Design) => Design);
 type SetDesign = (updater: DesignUpdater, opts?: WriteOptions) => void;
 type WriteDesign = (id: string, design: Design, opts?: WriteOptions) => void;
@@ -35,6 +42,7 @@ type DesignSourceProps = { activeDesignId?: string | null } & (
 );
 type ProviderProps = DesignSourceProps & {
     children?: ReactNode; folders?: object | null;
+    editRevisions?: ReturnType<typeof createDesignRevisions>;
     onCheckpoint?: (id: string | null) => void; historyView?: History | null;
     onJumpToHistory?: (index: number) => void;
 };
@@ -52,6 +60,7 @@ type ContextValue = {
     beginOptimization: () => void; endOptimization: () => void;
     liveUpdate: boolean; setLiveUpdate: Dispatch<SetStateAction<boolean>>;
     getDesignRevision: (id?: string | null) => number;
+    getDesignState: () => DesignState;
 };
 
 export { makeDefaultDesign, ensureLayerIds };
@@ -85,22 +94,6 @@ export function useDesign() {
     const ctx = useContext(DesignContext);
     if (!ctx) throw new Error('useDesign must be used inside DesignProvider');
     return ctx;
-}
-
-/**
- * The design as windows receive it: the same object until a catalog changes,
- * then a copy, when the design uses a material a catalog can hold.
- *
- * A window computes from material data but keys its memos on the design, and
- * a catalog edit leaves the design as it was, so without this the window keeps
- * the old n,k (and any lookup it memoized) until the design itself is edited.
- * The copy is only what windows see: the store, the undo history and the
- * unsaved state keep the stored object.
- */
-function useCatalogFollowing(stored: Design, catalogRevision: number) {
-    return useMemo(() => (
-        catalogRevision > 0 && (designMaterialIds(stored) as string[]).some(id => !isBuiltinId(id)) ? { ...stored } : stored
-    ), [stored, catalogRevision]);
 }
 
 /**
@@ -157,19 +150,22 @@ function useOptimizerCount() {
     return { isOptimizing: optimizerActive > 0, optimizationActive, beginOptimization, endOptimization };
 }
 
-// Per-design "user edit" revision counter. Bumped ONLY on non-transient
-// writes (real user/tool edits), NOT on the transient live-preview stream a
-// long-running optimizer emits. Synthesis windows snapshot this at run start
-// and re-read the design if it changed, so a manual thickness edit between
-// runs is picked up instead of optimizing a stale cached stack.
-function useEditRevisions(activeId: string | null) {
-    const seqRef = React.useRef<Record<string, number>>({});
+// History moves and manual edits must be visible to a running optimizer
+// immediately, even when its next frame arrives before React renders.
+export function createDesignRevisions() {
+    const revisions = new Map<string | null, number>();
+    const get = (id: string | null) => revisions.get(id) ?? 0;
+    const bump = (id: string) => { revisions.set(id, get(id) + 1); };
+    return { get, bump };
+}
+
+function useEditRevisions(activeId: string | null, shared?: ProviderProps['editRevisions']) {
+    const [local] = useState(createDesignRevisions);
+    const { get, bump } = shared ?? local;
     const getDesignRevision = useCallback(
-        (id?: string | null) => seqRef.current[String(id ?? activeId)] || 0, [activeId]);
-    const bump = useCallback((id: string | null) => { const key = String(id); seqRef.current[key] = (seqRef.current[key] || 0) + 1; }, []);
+        (id?: string | null) => get(id ?? activeId), [activeId, get]);
     const countEdit = useCallback((id: string, opts?: WriteOptions) => {
-        if (opts && opts.transient) return;
-        bump(id);
+        if (!opts?.transient) bump(id);
     }, [bump]);
     // A design Refresh all replaced with what it read is an edit too, though
     // it reaches the store without passing through here.
@@ -186,13 +182,26 @@ function useEditRevisions(activeId: string | null) {
 // producer (imports, wizards) is covered, and in symmetric mode the back stack
 // derived from the front. The backfill is a cheap no-op when ids are already
 // present and unique (the common path).
-function storedDesign(current: Design, updater: DesignUpdater) {
-    const next = typeof updater === 'function' ? updater(current) : updater;
-    if (!next) return next;
+function storedDesign(current: Design, updater: DesignUpdater, opts?: WriteOptions) {
+    let next = typeof updater === 'function' ? updater(current) : updater;
+    if (!next || next === current) return next;
+    // An ordinary edit cancels synthesis. Keep the edit and discard the trial
+    // layers before deriving a symmetric back or recording another change.
+    if (!opts?.transient && sameStacks(next, current)) next = historySnapshot(next);
     const f = ensureLayerIds(next.frontLayers);
     const b = ensureLayerIds(next.backLayers);
     const withIds = f !== next.frontLayers || b !== next.backLayers ? { ...next, frontLayers: f, backLayers: b } : next;
     return withSymmetricBack(current, withIds);
+}
+
+// A switch keeps the outgoing design as the rollback target. A rename
+// can replace its object while retaining the same trial layers.
+function nextDesign(id: string, previous: Design | undefined, updater: DesignUpdater, opts?: WriteOptions) {
+    if (opts?.ifCurrentLayers && (!previous || !sameStacks(previous, opts.ifCurrentLayers))) return;
+    if (opts?.candidate && !previous) return;
+    const next = storedDesign(previous ?? makeDefaultDesign('New Design', id), updater, opts);
+    if (opts?.candidate && previous) trackCandidate(previous, next);
+    return next;
 }
 
 // The undo checkpoint and the History window's jump, for the active design.
@@ -302,16 +311,16 @@ export function DesignProvider(props: ProviderProps) {
     // It is therefore per-design and persists with the project.
     const evalMode = resolveEvalMode(design);
 
-    const { getDesignRevision, countEdit } = useEditRevisions(_activeId);
+    const { getDesignRevision, countEdit } = useEditRevisions(_activeId, props.editRevisions);
 
     const _setDesign = useCallback((updater: DesignUpdater, opts?: WriteOptions) => {
-        // The fallback design has no write target. A preview rollback can run
-        // after a switch, edit or deletion and may only replace its own write.
-        const previous = _activeId == null ? undefined : read().designs[_activeId];
-        if (_activeId == null || (opts?.ifCurrent && previous !== opts.ifCurrent)) return;
-        countEdit(_activeId, opts);
-        const next = storedDesign(previous ?? makeDefaultDesign('New Design', _activeId), updater);
-        if (next !== previous) write(_activeId, next, opts);
+        if (_activeId == null) return;
+        const previous = read().designs[_activeId];
+        const next = nextDesign(_activeId, previous, updater, opts);
+        if (next && next !== previous) {
+            countEdit(_activeId, opts);
+            write(_activeId, next, opts);
+        }
         return next;
     }, [_activeId, read, write, countEdit]);
 
@@ -367,7 +376,7 @@ export function DesignProvider(props: ProviderProps) {
             evalMode,
             isOptimizing, beginOptimization, endOptimization,
             liveUpdate, setLiveUpdate,
-            getDesignRevision
+            getDesignRevision, getDesignState: read,
         }
     }, children);
 }

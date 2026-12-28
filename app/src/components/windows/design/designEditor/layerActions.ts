@@ -1,3 +1,4 @@
+import type { WriteOptions } from '../../../../state/DesignContext.js';
 import { mirrorLayers } from '../../../../utils/physics/optimizer.js';
 import { copyLayerWithFreshIds, newLayerId } from '../../../../utils/io/newDesign.js';
 import { materialDefinitionsForPaste } from './layerClipboard.js';
@@ -5,7 +6,7 @@ import type { ClipboardLayer } from './layerClipboard.js';
 import { followingLayer } from './followingLayer.js';
 type Layer = { id: string; material: string; thickness: number; locked?: boolean; [key: string]: unknown };
 type Design = { frontLayers?: Layer[]; backLayers?: Layer[]; surfaceMode?: string; referenceWavelength?: number; materials?: Parameters<typeof followingLayer>[2]['designMaterials'] };
-type Update = (patch: Partial<Design>, options?: { transient?: boolean; compareDirty?: boolean }) => void;
+type Update = (patch: Partial<Design>, options?: WriteOptions) => void;
 
 const keyOf = (side: string) => side === 'back' ? 'backLayers' : 'frontLayers';
 
@@ -56,7 +57,7 @@ export function duplicateLayerAt(design: Design, updateDesign: Update, side: str
 }
 
 /** Write one side's layers as a single design update; `opts` goes to updateDesign. */
-export function applyLayers(design: Design, updateDesign: Update, side: string, next: Layer[], opts?: { transient?: boolean; compareDirty?: boolean }) {
+export function applyLayers(design: Design, updateDesign: Update, side: string, next: Layer[], opts?: WriteOptions) {
     const key = keyOf(side);
     const patch: Partial<Design> = { [key]: next };
     if (design.surfaceMode === 'symmetric' && side === 'front') {

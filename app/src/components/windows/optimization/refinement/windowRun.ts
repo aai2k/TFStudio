@@ -10,6 +10,7 @@ import { getThreadCount } from '../../../../utils/synthesis/synthesisConfig/thre
 
 import { runRefinement, type RunPosition } from '../../../../utils/refinement/runRefinement.js';
 import type { RefObject } from 'react';
+import type { DesignState } from '../../../../state/runDesignApply.js';
 import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
 import type { Best, HistoryEntry, Stacks } from './sessionState.js';
@@ -19,22 +20,23 @@ type RecordRow = Parameters<NonNullable<Hooks['onRecord']>>[0];
 type Result = Awaited<ReturnType<typeof runRefinement>>;
 type Side = 'frontLayers' | 'backLayers';
 type Ref<T> = RefObject<T>;
-type Context = { unedited: () => boolean; methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<object | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setPosition: (value: RunPosition | null) => void; t: typeof en };
+export type ActiveRun = { controller: AbortController; revision: number | undefined };
+type Context = { getDesignState: () => DesignState; getDesignRevision: () => number; methodRef: Ref<string | string[]>; cyclesRef: Ref<CycleChoice>; nRestartsRef: Ref<number>; perturbPctRef: Ref<number>; seedRef: Ref<number | null>; designRef: Ref<SavedDesign>; operandsRef: Ref<SavedMeritOperand[]>; checkpointRef: Ref<(() => void) | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options?: { transient?: boolean }) => void>; baselineRef: Ref<boolean>; runningRef: Ref<boolean>; lastBestRef: Ref<Best | null>; activeRunRef: Ref<ActiveRun | null>; abortRef: Ref<AbortController | null>; commitBaseline: (stacks: Stacks) => void; bumpRunCount: () => number; addHistEntry: (entry: HistoryEntry) => void; setSeed: (value: number | null) => void; setRunning: (value: boolean) => void; setCanReset: (value: boolean) => void; setStopReason: (value: string | null) => void; setMfInitial: (value: number | null) => void; setOmfInitial: (value: number | null) => void; setMf: (value: number | null) => void; setMfBest: (value: number | null) => void; setOmf: (value: number | null) => void; setOmfBest: (value: number | null) => void; setIter: (value: number) => void; setMfHistory: (value: { iter: number; mf: number }[]) => void; setPosition: (value: RunPosition | null) => void; t: typeof en };
 type Run = {
     sides: Side[]; method: string | string[]; num: number | null; fullTrend: HistoryEntry['mfHistory'] | null;
     status: () => 'active' | 'stopped' | 'discarded'; publish: (layers: Stacks) => void;
 };
 
-// Refinement changes thicknesses only. The solver can report the same stack at
-// several iterations and again at completion, even before React has rendered it.
-function publishChanges(ctx: Context, initial: Stacks) {
-    let last = initial;
+// Compare with the stored layers. React may still be rendering the previous
+// frame and another optimizer can publish between two identical reports.
+function publishChanges(ctx: Context, id: string) {
     const same = (a: SavedLayer[], b: SavedLayer[]) =>
-        a.length === b.length && a.every((layer, i) => layer.thickness === b[i]!.thickness);
+        a.length === b.length && a.every((layer, i) => layer.id === b[i]!.id
+            && layer.material === b[i]!.material && layer.thickness === b[i]!.thickness);
     return ({ frontLayers, backLayers }: Stacks) => {
-        if (same(last.frontLayers, frontLayers) && same(last.backLayers, backLayers)) return;
-        last = { frontLayers, backLayers };
-        ctx.updateDesignRef.current(last, { transient: true });
+        const current = ctx.getDesignState().designs[id];
+        if (!current || (same(current.frontLayers, frontLayers) && same(current.backLayers, backLayers))) return;
+        ctx.updateDesignRef.current({ frontLayers, backLayers }, { transient: true });
     };
 }
 
@@ -171,9 +173,11 @@ function endWindowRun(ctx: Context, result: Result | { completed: false; stopRea
 // Only an explicit Stop or Best leaves this run eligible to report its best
 // candidate. Reset, a new writer, a different design or an edit discard it.
 function runStatus(ctx: Context, id: string, controller: AbortController, ownsDesign: () => boolean) {
-    if (ctx.activeRunRef.current !== controller || !ownsDesign() || ctx.designRef.current?.id !== id) return 'discarded';
-    if (controller.signal.aborted) return 'stopped';
-    return ctx.unedited() ? 'active' : 'discarded';
+    const active = ctx.activeRunRef.current;
+    if (active?.controller !== controller || !ownsDesign() || ctx.designRef.current?.id !== id) return 'discarded';
+    // A solver report can arrive before an editor write has rendered.
+    if (active.revision !== ctx.getDesignRevision?.()) return 'discarded';
+    return controller.signal.aborted ? 'stopped' : 'active';
 }
 
 /**
@@ -188,7 +192,7 @@ export function startWindowRun(ctx: Context) {
     const controller = new AbortController();
     const writer = claimRefinementWriter(design.id, controller);
     if (!writer) return Promise.resolve();
-    ctx.activeRunRef.current = controller;
+    ctx.activeRunRef.current = { controller, revision: ctx.getDesignRevision?.() };
     ctx.abortRef.current = controller;
     ctx.runningRef.current = true;
     ctx.setRunning(true);
@@ -198,7 +202,7 @@ export function startWindowRun(ctx: Context) {
         num: null,
         fullTrend: null,
         status: () => runStatus(ctx, design.id, controller, writer.current),
-        publish: publishChanges(ctx, design),
+        publish: publishChanges(ctx, design.id),
     };
     // One number per Run press, however many methods it runs.
     const onStart = ({ seed }: { seed: number | null }) => {

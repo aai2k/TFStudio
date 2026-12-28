@@ -188,10 +188,10 @@ it('starts a new undo step after toggling physical thickness between wavelength 
     };
     nudge();
     nudge();
-    expect(changed.mock.lastCall![2]?.transient).toBe(true);
+    expect(changed.mock.lastCall![2]).toEqual({ grouped: true, compareDirty: true });
     fireEvent.click(screen.getByRole('checkbox', { name: en.designEditor.keepPhysical }));
     nudge();
-    expect(changed.mock.lastCall![2]?.transient).toBeFalsy();
+    expect(changed.mock.lastCall![2]?.grouped).toBeFalsy();
     cleanup();
     render(editor());
     const checkbox = screen.getByRole('checkbox', { name: en.designEditor.keepPhysical }) as HTMLInputElement;

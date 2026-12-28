@@ -3,7 +3,7 @@ import { useWindowCopy } from '../windows/windowSession.js';
 import { useWindowVisible } from '../windows/windowVisibility.js';
 import type { DockNode } from './treeUtils.js';
 
-type RunActions = Map<string | number, () => void>;
+type RunActions = Map<string | number, (doc?: Document) => void>;
 type ShortcutHost = { view: Window; actions: RunActions; dispatch: (view: Window) => void };
 export const WindowShortcutHost = createContext<ShortcutHost | null>(null);
 
@@ -69,7 +69,7 @@ export function useRefinementWorkspaceShortcut({ tree, focusedGroup, openRefinem
         const target = shortcutTarget(source, view, docked, { floats, floatWindows });
         focusShortcutTarget(source, target);
         if (target.copy !== undefined) {
-            actions.get(target.copy)?.();
+            actions.get(target.copy)?.(target.view.document);
             return;
         }
         opening.current = true;
@@ -87,7 +87,7 @@ export function useRefinementWorkspaceShortcut({ tree, focusedGroup, openRefinem
     return useMemo(() => ({ view, actions, dispatch }), [view, actions, dispatch]);
 }
 
-export function useRefinementWindowShortcut(handle: (doc: Document) => void) {
+export function useRefinementWindowShortcut(handle: (doc?: Document) => void) {
     const host = useContext(WindowShortcutHost);
     const actions = host?.actions;
     const copy = useWindowCopy();
@@ -95,8 +95,8 @@ export function useRefinementWindowShortcut(handle: (doc: Document) => void) {
     const view = host?.view ?? globalThis.window;
     const onF5 = useEffectEvent(handle);
     useEffect(() => {
-        const run = () => onF5(view.document);
-        if (!actions || copy == null) return visible ? watchF5(view, run) : undefined;
+        if (!actions || copy == null) return visible ? watchF5(view, () => onF5(view.document)) : undefined;
+        const run = (doc?: Document) => onF5(doc);
         // The workspace selects active tabs and can dispatch from another
         // window before the target reports that it has been restored.
         actions.set(copy, run);

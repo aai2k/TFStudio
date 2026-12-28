@@ -6,7 +6,7 @@ import { getPalette } from '../../../constants/colorPalettes.js';
 import en from '../../../constants/locales/en.js';
 import { DesignContext, DesignProvider, makeDefaultDesign, useDesign } from '../../../state/DesignContext.js';
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../state/useLiveDesign.js';
-import { initCatalogs } from '../../../utils/materials/catalogManager.js';
+import { initCatalogs, notifyCatalogsChanged } from '../../../utils/materials/catalogManager.js';
 import * as deviations from '../../../utils/physics/systematicDeviations.js';
 import { WindowVisibilityProvider } from '../windowVisibility.js';
 import { AdmittanceDiagram } from './admittanceDiagram/AdmittanceDiagram.js';
@@ -294,6 +294,45 @@ it.each([Inhomogeneities, RoughnessScattering, SystematicDeviations].map(Window 
         expect(rows().closest('[inert]')).toBeNull();
         expect(button.disabled).toBe(false);
     });
+
+it('refreshes catalog data without advancing a held stack', () => {
+    const view = (d: number, catalogRevision: number) => {
+        const value = frame(d)!;
+        value.catalogRevision = catalogRevision;
+        value.design.frontLayers[0]!.material = 'custom:Film';
+        return value;
+    };
+    let active = view(100, 1);
+    // Saving a different optimizer stack may omit the held layer's material.
+    active.design.materials = { 'custom:Film': { n: 1.5 } };
+    const wrapper = ({ children }: PropsWithChildren) => <DesignContext.Provider value={active}>{children}</DesignContext.Provider>;
+    const { result, rerender } = renderHook(() => useLiveDesign().design, { wrapper });
+    const first = result.current;
+    active = view(120, 1);
+    rerender();
+    expect(result.current).toBe(first);
+    active = view(140, 2);
+    active.design.frontLayers[0]!.material = 'custom:Other';
+    active.design.materials = { 'custom:Other': { n: 1.4 } };
+    rerender();
+    expect(result.current).not.toBe(first);
+    expect(result.current.frontLayers[0]!.thickness).toBe(100);
+    const refreshed = result.current;
+    expect(refreshed.materials?.['custom:Film']).toEqual({ n: 1.5 });
+    active = view(160, 2);
+    active.design.materials = { 'custom:Other': { n: 1.4 } };
+    rerender();
+    expect(result.current).toBe(refreshed);
+
+    // The store only backs up materials needed by the latest stack. The
+    // held stack still needs Film when it is removed from the catalog.
+    active = view(175, 3);
+    active.design.frontLayers[0]!.material = 'custom:Other';
+    act(() => notifyCatalogsChanged({ 'custom:Film': { n: 1.7 } }));
+    rerender();
+    expect(result.current.materials?.['custom:Film']).toEqual({ n: 1.7 });
+    expect(result.current.frontLayers[0]!.thickness).toBe(100);
+});
 
 it('applies a manual edit in the first render after a held preview', () => {
     const readings: number[] = [];

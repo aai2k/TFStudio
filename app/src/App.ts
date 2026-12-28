@@ -140,6 +140,7 @@ export const App = () => {
             folders:          project.folders,
             onDesignChange:   store.handleDesignChange,
             getDesignState:   store.getDesignState,
+            editRevisions:    store.editRevisions,
             onCheckpoint:     store.pushCheckpoint,
             historyView:      store.historyView,
             onJumpToHistory:  store.jumpToHistory,
