@@ -237,9 +237,10 @@ function prepProcessExport() {
 const TOOL = (id: string) => `[data-tutorial-tool="${id}"]`;
 // Selector for an element by its data-tour anchor.
 const AT = (anchor: string) => `[data-tour="${anchor}"]`;
-// A control a step names, inside an open tool window, then the window itself
-// while the control is not on screen: the player rings the first one it finds.
-const CONTROL = (tool: string, anchor: string) => [`${TOOL(tool)} ${AT(anchor)}`, TOOL(tool)];
+// Prefer the field, then a control that reveals it, then the tool itself.
+const CONTROL = (tool: string, ...anchors: string[]) => [
+    ...anchors.map(anchor => `${TOOL(tool)} ${AT(anchor)}`), TOOL(tool),
+];
 // As CONTROL, ringing every control of that anchor together, such as the
 // thickness cells of all the layers when a step sets more than one.
 const CONTROLS = (tool: string, anchor: string) => [{ all: `${TOOL(tool)} ${AT(anchor)}` }, TOOL(tool)];
@@ -248,9 +249,11 @@ export function buildTutorials() {
     const EXPLORER = AT('explorer');
     const DE = TOOL('design-editor');
     const OE = TOOL('optical-eval');
-    // Stack Formula is opened from the ribbon: its button once the Setup tab
-    // is showing, the tab until then.
-    const FORMULA = [AT('ribbon-button-stack-formula'), AT('ribbon-tab-setup')];
+    // Keep the formula field and Replace button on the left clear of the coach.
+    const FORMULA = {
+        selector: [AT('stack-formula-input'), AT('ribbon-button-stack-formula'), AT('ribbon-tab-setup')],
+        panel: 'right' as const, gate: 'changed' as const,
+    };
     // Optical Evaluation's Settings, where the plot's Y range and angles are
     // set, and where a lesson's last step asks for them back.
     const PLOT_SETTINGS = CONTROL('optical-eval', 'settings');
@@ -308,10 +311,10 @@ export function buildTutorials() {
             steps: [
                 { },                                                                       // HL pairs add in phase
                 { loadDesign: (name: string) => design(name, [], []), selector: EXPLORER },        // bare BK7
-                { selector: FORMULA, gate: 'changed' },                                    // (H L)^8 in Stack Formula
+                FORMULA,                                                                  // (H L)^8 in Stack Formula
                 { selector: OE },                                                          // the high-reflectance band
-                { selector: FORMULA, gate: 'changed' },                                    // (H L)^4: fewer pairs
-                { tool: 'design-editor', selector: [AT('reference-wavelength'), AT('stack-settings'), DE] }, // λ₀ 700: the band moves
+                FORMULA,                                                                  // (H L)^4: fewer pairs
+                { tool: 'design-editor', selector: CONTROL('design-editor', 'reference-wavelength', 'stack-settings') }, // λ₀ 700: the band moves
                 { },                                                                       // done
             ],
         },
@@ -377,7 +380,7 @@ export function buildTutorials() {
                 { loadDesign: buildNarrowbandFilter, selector: EXPLORER },  // 9-layer narrowband
                 { tool: 'error-analysis', selector: CONTROL('error-analysis', 'quantity') }, // T, then Run
                 { tool: 'error-analysis', selector: TOOL('error-analysis') },              // read the corridor
-                { tool: 'error-analysis', selector: CONTROL('error-analysis', 'sigma-rel') }, // 2 %
+                { tool: 'error-analysis', selector: CONTROL('error-analysis', 'sigma-rel', 'errors') }, // 2 %
                 { },                                                                       // done
             ],
         },
@@ -387,7 +390,7 @@ export function buildTutorials() {
                 { },                                                                       // coatings by name
                 { loadDesign: buildRefinedAR, selector: EXPLORER },         // refined 4-layer AR
                 // The Export tab, then Generate preview once the tab is open.
-                { tool: 'zemax-coatings', selector: [`${TOOL('zemax-coatings')} ${AT('generate')}`, ...CONTROL('zemax-coatings', 'tab-export')] },
+                { tool: 'zemax-coatings', selector: CONTROL('zemax-coatings', 'generate', 'tab-export') },
                 { tool: 'zemax-coatings', selector: TOOL('zemax-coatings') },              // read the preview
                 { tool: 'zemax-coatings', selector: CONTROL('zemax-coatings', 'save') },   // save under a new name
                 { },                                                                       // in OpticStudio

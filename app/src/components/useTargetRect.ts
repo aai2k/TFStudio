@@ -6,7 +6,7 @@ type TargetRect = Rect & { element: Element };
 //
 // Resolves a selector, or a list of them, to elements and returns their live
 // bounding rect (or null if absent / zero-sized), with `element`, the first of
-// them. A selector is a CSS selector string, which takes its first match, or
+// them. A selector is a CSS selector string, which takes its first visible match, or
 // `{ all: selector }`, which takes every match and joins their rects, as for the
 // thickness cells of all the layers. In a list the first selector with an
 // element on screen wins, so a step can point at a control and fall back to the
@@ -23,21 +23,23 @@ const POLL_MS = 250;
 
 const selectorList = (selector: Selector | Selector[] | null | undefined): Selector[] => (Array.isArray(selector) ? selector : (selector ? [selector] : []));
 
-const onScreen = (el: Element | null): el is Element => {
-    const r = el?.getBoundingClientRect();
-    return !!r && (r.width > 0 || r.height > 0);
-};
-
-// The elements of one selector that are on screen.
-const shownBy = (entry: Selector) => (typeof entry === 'string'
-    ? [document.querySelector(entry)]
-    : [...document.querySelectorAll(entry.all)]).filter(onScreen);
+// Inactive dock tabs retain their size and can contain the same controls as the active tab.
+function onScreen(el: Element) {
+    if (el.closest('[inert]') || getComputedStyle(el).visibility !== 'visible') return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+}
 
 // The elements of the first selector in `selectors` with any on screen.
 function findTargets(selectors: Selector[]) {
     for (const entry of selectors) {
-        const elements = shownBy(entry);
-        if (elements.length) return elements;
+        if (typeof entry === 'string') {
+            const first = [...document.querySelectorAll(entry)].find(onScreen);
+            if (first) return [first];
+        } else {
+            const elements = [...document.querySelectorAll(entry.all)].filter(onScreen);
+            if (elements.length) return elements;
+        }
     }
     return null;
 }
@@ -93,7 +95,7 @@ export function useTargetRect(selector: Selector | Selector[] | null | undefined
             try { element.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
         }
         const r = joinedRect(elements);
-        setRect(previous => (sameRect(previous, r) ? previous : { ...r, element }));
+        setRect(previous => (previous?.element === element && sameRect(previous, r) ? previous : { ...r, element }));
     }, [selectors]);
 
     useMeasureLoop(selectors.length > 0, measure);

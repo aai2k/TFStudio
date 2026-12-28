@@ -4,7 +4,7 @@ import { useSteadyColumns, useVirtualRows, virtualBody } from './virtualRows.js'
 declare const React: typeof import('react');
 
 type Colors = { border: string; bg: string; field: string; text: string; textDim: string; panel: string };
-type SectionProps = { label: ReactNode; count?: number; countLabel?: (count: number | undefined) => ReactNode; summary?: ReactNode; open: boolean; setOpen: Dispatch<SetStateAction<boolean>>; c: Omit<Colors, 'panel'>; actions?: ReactNode; children?: ReactNode };
+type SectionProps = { label: ReactNode; count?: number; countLabel?: (count: number | undefined) => ReactNode; summary?: ReactNode; open: boolean; setOpen: Dispatch<SetStateAction<boolean>>; c: Omit<Colors, 'panel'>; actions?: ReactNode; children?: ReactNode; tour?: string };
 export type ResultsColumn<Row, Key extends keyof Row = keyof Row> = {
     [ColumnKey in Key]-?: {
         key: ColumnKey;
@@ -38,7 +38,7 @@ const { createElement: h } = React;
  *               beside the toggle rather than inside it, since a button cannot
  *               be nested in a button
  */
-export function ResultsSection({ label, count, countLabel, summary, open, setOpen, c, actions, children }: SectionProps) {
+export function ResultsSection({ label, count, countLabel, summary, open, setOpen, c, actions, children, tour }: SectionProps) {
     const detail = summary != null ? summary : (countLabel ? countLabel(count) : null);
     return h('section', {
         style: { flexShrink: 0, borderTop: `1px solid ${c.border}`, backgroundColor: c.bg },
@@ -51,6 +51,7 @@ export function ResultsSection({ label, count, countLabel, summary, open, setOpe
         },
             h('button', {
                 onClick: () => setOpen(current => !current),
+                'data-tour': tour,
                 'aria-expanded': open,
                 style: {
                     flex: 1, minWidth: 0, height: 30,

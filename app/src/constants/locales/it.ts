@@ -1069,7 +1069,7 @@ const locale: LocaleShape<typeof en> = {
           },
           {
             title: 'Fatto',
-            body: "L'affinamento ha cambiato quattro spessori. Non ha cambiato i materiali, il loro ordine né il numero di strati. Per lasciarli scegliere al programma serve la sintesi: è la prossima. Se hai cambiato Y, prima di continuare riportala da 0 a 100 in Impostazioni.",
+            body: "L'affinamento ha cambiato quattro spessori. Non ha cambiato i materiali, il loro ordine né il numero di strati. Per lasciarli scegliere al programma serve la sintesi. Se hai cambiato Y, prima di continuare riportala da 0 a 100 in Impostazioni.",
           },
         ],
       },
@@ -1392,7 +1392,7 @@ const locale: LocaleShape<typeof en> = {
           },
           {
             title: 'Avvia il Needle',
-            body: "Il Needle si è aperto a sinistra. Abbiamo già preparato tutto per te: l'insieme di materiali Multibanda (TiO₂/SiO₂), il motore migliore e il numero di iterazioni. Premi Avvia. Si ferma da solo a 60 strati, e a quel punto il filtro multibanda è buono.",
+            body: "A sinistra si è aperto Needle automatico con i materiali del catalogo Multipassband (TiO₂/SiO₂). Premi Avvia e attendi la fine del calcolo. Il limite è di 60 strati. Il numero finale può essere leggermente inferiore.",
             tip: 'Guarda gli strati comparire mentre la funzione di merito scende: lo strato spesso viene affettato in uno stack multistrato.',
           },
           {
@@ -1401,7 +1401,8 @@ const locale: LocaleShape<typeof en> = {
           },
           {
             title: 'Mettilo in ordine',
-            body: 'La Pulizia del design si è aperta a sinistra (scheda Ottimizzazione). Rimuove gli strati ultrasottili trascurabili e unisce gli strati adiacenti dello stesso materiale. Riottimizza dopo è attivo, quindi Applica affina anche lo stack ripulito per recuperare lo spettro. Premi Applica.',
+            body: 'In Pulizia del design, imposta Rimuovi sotto a 5 nm. Seleziona Unisci lo stesso materiale e Riottimizza dopo, poi premi Applica. Il programma rimuove gli strati sottili, unisce quelli adiacenti dello stesso materiale e affina gli spessori rimasti.',
+            wait: 'Premi Applica in Pulizia del design per continuare.',
             tip: "MF dopo, nell'anteprima, è il merito prima della riottimizzazione, quindi può sembrare molto peggiore. Leggi il merito che la Pulizia riporta dopo Applica.",
           },
           {

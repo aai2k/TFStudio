@@ -14,14 +14,13 @@
 //   • an optional accent highlight RING around the step's target element, with
 //     pointer-events:none so every click passes straight through to the app
 //
-// Each step may carry an action (open a tool, load a starter design, set a
-// layout) that fires ONCE when the step is first entered — re-visiting a step
-// via Back/Next never re-runs it (so designs aren't created twice). The renderer
-// supplies `onAction`; this component owns only step navigation + ring geometry.
+// Revisiting a step refocuses its tool. Starter designs, layouts and presets
+// are applied only once so Back and Next preserve the user's work.
 
 import { useTargetRect } from './useTargetRect.js';
 import { tablerIcon } from './ui/tablerIcons.js';
 import type en from '../constants/locales/en.js';
+import type { SavedLayer } from '../utils/io/newDesign.js';
 import type { CSSProperties } from 'react';
 declare const React: typeof import('react');
 type Colors = { border: string; accent: string; text: string; textDim: string; panel: string };
@@ -33,7 +32,7 @@ type Lesson = { key: string; title: string; steps: Step[] };
 type Action = Pick<Step, 'tool' | 'loadDesign' | 'layout' | 'prep'>;
 type Words = typeof en.tutorials.player;
 
-const { createElement: h, useState, useEffect, useRef, useCallback } = React;
+const { createElement: h, useState, useEffect, useEffectEvent, useRef, useCallback } = React;
 
 const PAD = 5;
 const PANEL_W = 350;
@@ -68,29 +67,23 @@ function gateHintFor(step: Step, base: string | undefined, designSig: string, de
     return null;
 }
 
-// Fire each step's action at most once per run (Back/Next won't re-trigger),
-// and snapshot the design signature for 'changed' gates at the same moment.
-// Returns the snapshots, by step index.
-function useStepActions(idx: number, steps: Step[], designSig: string, onAction?: (action: Action) => void) {
-    // Latest design signature and callback, readable inside the once-per-step effect.
-    const designSigRef = useRef(designSig);
-    useEffect(() => { designSigRef.current = designSig; });
-    const onActionRef = useRef(onAction);
-    useEffect(() => { onActionRef.current = onAction; });
-
-    const firedRef = useRef(new Set<number>());
-    const gateBaseRef = useRef<Record<number, string>>({});
-    useEffect(() => {
-        if (firedRef.current.has(idx)) return;
-        firedRef.current.add(idx);
-        const s = steps[idx];
-        if (!s) return;
-        if (s.gate && gateBaseRef.current[idx] === undefined) gateBaseRef.current[idx] = designSigRef.current;
-        if (s.tool || s.loadDesign || s.layout || s.prep) {
-            try { onActionRef.current?.({ tool: s.tool, loadDesign: s.loadDesign, layout: s.layout, prep: s.prep }); } catch (_) {}
+// Only the furthest step can still be blocked. Cleaner, for example, can
+// reduce the layer count below the minimum required by the earlier Needle step.
+function useStepActions(idx: number, step: Step, designSig: string, onAction?: (action: Action) => void) {
+    const furthest = useRef(-1);
+    const gateBase = useRef('');
+    const enter = useEffectEvent(() => {
+        const { tool, loadDesign, layout, prep } = step;
+        if (idx <= furthest.current) {
+            if (tool || loadDesign) onAction?.({ tool: tool || 'design-editor' });
+            return;
         }
-    }, [idx, steps]);
-    return gateBaseRef;
+        furthest.current = idx;
+        gateBase.current = designSig;
+        if (tool || loadDesign || layout || prep) onAction?.({ tool, loadDesign, layout, prep });
+    });
+    useEffect(() => { enter(); }, [idx]);
+    return { passed: idx < furthest.current, base: idx === furthest.current ? gateBase.current : undefined };
 }
 
 const secondaryButtonStyle = (c: Colors): CSSProperties => ({
@@ -122,9 +115,9 @@ function NextButton({ c, tt, gateHint, last, nextLesson, onNext, onNextLesson }:
 // `nextLesson` ({ key, title }) is the lesson after this one, or null after the
 // last; `onStartLesson(key)` starts it in place of this one.
 export function TutorialPlayer({
-    c, t, lesson, designSig = '', designLayers = 0, nextLesson = null,
+    c, t, lesson, frontLayers = [], nextLesson = null, hidden = false,
     onAction, onComplete, onClose, onStartLesson,
-}: { c: Colors; t: typeof en; lesson: Lesson; designSig?: string; designLayers?: number; nextLesson?: Lesson | null;
+}: { c: Colors; t: typeof en; lesson: Lesson; frontLayers?: SavedLayer[]; nextLesson?: Lesson | null; hidden?: boolean;
     onAction?: (action: Action) => void; onComplete?: (key: string) => void; onClose?: (completed: boolean) => void;
     onStartLesson?: (key: string) => void }) {
     const [idx, setIdx] = useState(0);
@@ -133,14 +126,16 @@ export function TutorialPlayer({
     const last = idx === steps.length - 1;
     const tt = t.tutorials.player;
 
-    const rect = useTargetRect(step.selector);
+    const rect = useTargetRect(hidden ? undefined : step.selector);
     // The panel's height as last drawn; before the first draw, a typical one.
     const panelRef = useRef<HTMLDivElement>(null);
     const panelSide = panelSideFor(step, rect, panelRef.current?.offsetHeight ?? 300);
-    const gateBaseRef = useStepActions(idx, steps, designSig, onAction);
+    // Refinement may move thickness between layers without changing their total.
+    const designSig = JSON.stringify(frontLayers.map(layer => layer.thickness));
+    const { passed, base } = useStepActions(idx, step, designSig, onAction);
 
     // ── Gate: block Next until the step's condition is met ─────────────────────
-    const gateHint = gateHintFor(step, gateBaseRef.current[idx], designSig, designLayers, tt);
+    const gateHint = passed ? null : gateHintFor(step, base, designSig, frontLayers.length, tt);
 
     const finish = useCallback(() => { onComplete?.(lesson.key); onClose?.(true); }, [lesson.key, onComplete, onClose]);
     const next = useCallback(() => { if (last) finish(); else setIdx(i => i + 1); }, [last, finish]);
@@ -150,7 +145,7 @@ export function TutorialPlayer({
     }, [lesson.key, nextLesson, onComplete, onStartLesson]);
     const back = useCallback(() => setIdx(i => Math.max(0, i - 1)), []);
 
-    return h('div', { style: { position: 'fixed', inset: 0, zIndex: 10002, pointerEvents: 'none' } },
+    return h('div', { hidden, style: { position: 'fixed', inset: 0, zIndex: 10002, pointerEvents: 'none' } },
         // Highlight ring (non-blocking). The big translucent box-shadow gives a
         // gentle focus glow WITHOUT dimming/blocking the rest of the screen.
         rect && h('div', {
@@ -218,18 +213,16 @@ export function TutorialPlayer({
             }, tt.upNext(nextLesson.title)),
 
             // Controls
-            h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 } },
+            h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'flex-end', marginTop: 16 } },
                 h('button', {
                     onClick: () => onClose?.(false),
-                    style: { padding: '7px 10px', border: 'none', background: 'transparent', color: c.textDim, fontSize: 12, cursor: 'pointer' },
+                    style: { marginRight: 'auto', padding: '7px 10px', border: 'none', background: 'transparent', color: c.textDim, fontSize: 12, cursor: 'pointer' },
                 }, tt.exit),
-                h('div', { style: { display: 'flex', gap: 8 } },
-                    idx > 0 && h('button', { onClick: back, style: secondaryButtonStyle(c) }, tt.back),
-                    h(NextButton, {
-                        c, tt, gateHint, last, nextLesson: onStartLesson ? nextLesson : null,
-                        onNext: next, onNextLesson: goToNextLesson,
-                    }),
-                ),
+                idx > 0 && h('button', { onClick: back, style: secondaryButtonStyle(c) }, tt.back),
+                h(NextButton, {
+                    c, tt, gateHint, last, nextLesson: onStartLesson ? nextLesson : null,
+                    onNext: next, onNextLesson: goToNextLesson,
+                }),
             ),
         ),
     );

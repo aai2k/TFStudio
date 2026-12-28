@@ -26,7 +26,7 @@ type Inputs = { addItem: () => void; addItemFromDesign: (design: SavedDesign, fo
     folders?: Folder[]; createTopFolder?: (name: string) => Promise<Folder | null>;
     openTool: (id: string, options?: { region: string; focusExisting: boolean }) => void;
     applyPreset: (name: string) => void; locale: string; t: Words };
-type TutorialState = Omit<Inputs, 'addItem' | 'locale' | 'folders'> & { folders: Folder[]; tutorials: Lesson[];
+type TutorialState = Omit<Inputs, 'addItem' | 'locale' | 'folders'> & { folders: Folder[]; tutorials: Lesson[]; activeKey?: string;
     setActiveTutorial: Dispatch<SetStateAction<Active | null>>; setShowTutorials: Dispatch<SetStateAction<boolean>> };
 type Host = Window & { electronAPI?: { openHelp?: (request: { anchor: string; locale: string }) => void } };
 const { useState, useEffect, useRef, useCallback } = React;
@@ -46,6 +46,11 @@ function loadTutorialsDone(): Set<string> {
 // the player. A starter design is named in the user's language. Closes the
 // browser; the active lesson renders on top.
 function startLessonIn(w: TutorialState, key: string) {
+    // The current player keeps its step, so keep its open tools as well.
+    if (key === w.activeKey) {
+        w.setShowTutorials(false);
+        return;
+    }
     const lesson = w.tutorials.find(l => l.key === key);
     const loc = w.t.tutorials?.lessons?.[key];
     if (!lesson || !loc) return;
@@ -131,7 +136,7 @@ export function useWelcomeAndTutorials({
 
     const w = useRef<TutorialState>({} as TutorialState);
     w.current = {
-        tutorials, t, applyPreset, openTool, addItemFromDesign, folders, createTopFolder,
+        tutorials, activeKey, t, applyPreset, openTool, addItemFromDesign, folders, createTopFolder,
         setActiveTutorial, setShowTutorials,
     };
 
