@@ -12,6 +12,18 @@ body {
     user-select: none;
 }
 
+/* The detached window stays under KWin's control during a title drag.
+   Show its outline over the workspace without covering the docking targets. */
+body.tf-dock-preview {
+    background: transparent !important;
+    outline: 1px solid var(--tf-accent);
+    outline-offset: -1px;
+}
+
+body.tf-dock-preview > * {
+    opacity: 0.2;
+}
+
 /* Allow native selection in editors and copyable output. */
 input, textarea, [contenteditable]:not([contenteditable="false"]),
 pre, code, .tf-copyable {

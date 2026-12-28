@@ -34,7 +34,11 @@ it('tracks the grab across differently scaled frames and uses the final frame on
     start();
     await vi.advanceTimersByTimeAsync(60);
     expect(over).toHaveBeenCalledWith({ x: 260, y: 112 });
-    expect(win.document.querySelector<HTMLElement>('[data-dockzone]')?.style.pointerEvents).toBe('none');
+    // Only the main window should paint targets. A copy carried by the
+    // moving window would slide between compositor position updates.
+    expect(document.querySelector('[data-dockzone]')).not.toBeNull();
+    expect(win.document.querySelector('[data-dockzone]')).toBeNull();
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(true);
     fireEvent.mouseMove(win, { buttons: 1 });
     expect(drop).not.toHaveBeenCalled();
     read.mockResolvedValue({ main, tool: { ...moved, x: 180 } });
@@ -42,8 +46,25 @@ it('tracks the grab across differently scaled frames and uses the final frame on
     fireEvent.mouseUp(win);
     await vi.advanceTimersByTimeAsync(100);
     expect(drop).toHaveBeenCalledExactlyOnceWith({ x: 300, y: 112 });
-    expect(win.document.querySelector('[data-dockzone]')).toBeNull();
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+});
+
+it('restores the tool outside the main window and when a drag is cancelled', async () => {
+    const { start, read, win, drop } = gesture();
+    const cancel = start();
+    const preview = () => win.document.body.classList.contains('tf-dock-preview');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(preview()).toBe(true);
+    read.mockResolvedValue({ main, tool: { ...moved, x: main.x + main.width } });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(preview()).toBe(false);
+    read.mockResolvedValue({ main, tool: moved });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(preview()).toBe(true);
+    cancel();
+    expect(preview()).toBe(false);
+    expect(drop).toHaveBeenCalledExactlyOnceWith(null);
 });
 
 it('keeps the original grab fraction when KWin restores a maximized tool during the drag', async () => {
@@ -63,10 +84,11 @@ it('removes both previews if the active tool or main window stops being visible'
     start();
     await vi.advanceTimersByTimeAsync(1);
     expect(over).toHaveBeenCalledOnce();
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(true);
     read.mockResolvedValue(null);
     await vi.advanceTimersByTimeAsync(25);
     expect(drop).toHaveBeenCalledExactlyOnceWith(null);
-    expect(win.document.querySelector('[data-dockzone]')).toBeNull();
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
 });
 
@@ -81,6 +103,7 @@ it('does not dock on a click, or poll when the compositor cannot report frames',
     start();
     await vi.advanceTimersByTimeAsync(75);
     expect(read).toHaveBeenCalledTimes(3);
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(false);
     expect(over).not.toHaveBeenCalled();
     expect(drop).not.toHaveBeenCalled();
 });
@@ -91,7 +114,7 @@ it('cancels the preview on focus loss and ignores a pending reply after unmount'
     await vi.advanceTimersByTimeAsync(1);
     fireEvent.blur(win);
     expect(drop).toHaveBeenCalledExactlyOnceWith(null);
-    expect(win.document.querySelector('[data-dockzone]')).toBeNull();
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(false);
     const cancel = start();
     cancel();
     await vi.advanceTimersByTimeAsync(100);

@@ -15,36 +15,6 @@ function placement({ main, tool }: DragGeometry, win: Window) {
         width: tool.width * sx, height: tool.height * sy,
     };
 }
-type Placement = NonNullable<ReturnType<typeof placement>>;
-
-// The moving window covers the target directly under the pointer. Paint the
-// covered part of each compass in the tool too. Hit testing stays in the main
-// document, including the single target over an empty workspace.
-function mirrorTargets(win: Window) {
-    const layer = win.document.createElement('div');
-    layer.setAttribute('aria-hidden', 'true');
-    layer.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;transform-origin:0 0;z-index:10000';
-    const copies = new Map<HTMLElement, HTMLElement>();
-    function paint({ x, y, width, height }: Placement) {
-        if (!layer.isConnected) win.document.body.appendChild(layer);
-        layer.style.transform = `scale(${win.innerWidth / width}, ${win.innerHeight / height}) translate(${-x}px, ${-y}px)`;
-        for (const zone of document.querySelectorAll<HTMLElement>('[data-dockzone]')) {
-            let copy = copies.get(zone);
-            if (!copy) {
-                copy = win.document.importNode(zone, true);
-                layer.appendChild(copy);
-                copies.set(zone, copy);
-            }
-            const rect = zone.getBoundingClientRect();
-            copy.style.cssText = zone.style.cssText;
-            Object.assign(copy.style, {
-                position: 'absolute', pointerEvents: 'none', transition: 'none',
-                left: `${rect.left}px`, top: `${rect.top}px`,
-            });
-        }
-    }
-    return { paint, remove: () => layer.remove() };
-}
 
 // KWin returns the pointer to WebKit with a mousemove and no buttons, often
 // without mouseup. A pause alone must never dock the tool.
@@ -69,7 +39,7 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
     // KWin keeps the relative grab point when a maximized or tiled tool restores.
     const grabX = grab.x / win.innerWidth;
     const grabY = grab.y / win.innerHeight;
-    const mirror = mirrorTargets(win);
+    const body = win.document.body;
     let timer: number | undefined;
     let active = true;
     let released = false;
@@ -80,7 +50,7 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
             active = false;
             window.clearTimeout(timer);
             unlisten();
-            mirror.remove();
+            body.classList.remove('tf-dock-preview');
             if (preview || point) drop(point);
         }
     }
@@ -96,7 +66,10 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
         if (point && pos) {
             preview = true;
             over(point);
-            mirror.paint(pos);
+            // A copy in the moving window trails the cursor between KWin
+            // replies. Reveal the real targets while the two windows overlap.
+            body.classList.toggle('tf-dock-preview', pos.x < window.innerWidth && pos.y < window.innerHeight
+                && pos.x + pos.width > 0 && pos.y + pos.height > 0);
         }
         timer = window.setTimeout(sample, 24);
     }

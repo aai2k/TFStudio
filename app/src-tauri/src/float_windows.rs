@@ -120,6 +120,15 @@ fn is_float(label: &str) -> bool {
     label.starts_with(FLOAT_PREFIX)
 }
 
+// Only torn-off tools need a transparent surface. A Measure panel also
+// starts with "float-" but has its own native background.
+pub fn transparent_tool(label: &str) -> bool {
+    label
+        .strip_prefix(FLOAT_PREFIX)
+        .is_some_and(|id| id.parse::<u32>().is_ok())
+        && native_window_drag()
+}
+
 /// Opens a torn-off window for a `window.open` of the main window, at the size and place the
 /// features string asks for. Measure uses a fragment on a blank page to identify its window.
 pub fn on_new_window(
@@ -132,13 +141,12 @@ pub fn on_new_window(
         let floats = app.state::<FloatWindows>();
         let label = floats.reserve();
         let wanted = features.position();
-        let built = WebviewWindowBuilder::new(
+        let builder = WebviewWindowBuilder::new(
             &app,
             &label,
             WebviewUrl::External("about:blank".parse().expect("a url")),
         )
         .window_features(features)
-        .background_color(crate::main_window::background(&app))
         .visible(false)
         .decorations(false)
         .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
@@ -149,9 +157,17 @@ pub fn on_new_window(
         .title("TFStudio")
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(&title);
-        })
-        .build();
-        match built {
+        });
+        // The page paints an opaque body at rest and reveals the stationary
+        // targets in the main window during a Wayland title drag.
+        let builder = if transparent_tool(&label) {
+            #[cfg(target_os = "linux")]
+            let builder = builder.transparent(true);
+            builder
+        } else {
+            builder.background_color(crate::main_window::background(&app))
+        };
+        match builder.build() {
             Ok(window) => {
                 configure_owner(&window);
                 if let Some(position) = wanted {
