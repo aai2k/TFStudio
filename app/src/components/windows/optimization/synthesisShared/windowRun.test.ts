@@ -58,6 +58,13 @@ function mount(useWindow: typeof windows[number]['useWindow']) {
     return { result, switchDesign, closeDesign, rerender, unmount, started, start, stop, send, unlisten, onDesignChange, onCheckpoint };
 }
 
+async function runningWindow(useWindow: typeof windows[number]['useWindow']) {
+    const run = mount(useWindow);
+    await act(async () => run.result.current.runOpt());
+    run.started();
+    return run;
+}
+
 it.each(windows)('$name accepts one Run and allows Stop before the solver starts', async ({ useWindow }) => {
     const { result, start, stop, started, unlisten, onCheckpoint, onDesignChange } = mount(useWindow);
     await act(async () => {
@@ -88,9 +95,7 @@ it.each(windows)('$name unlocks after rejection without opening a run block', as
 });
 
 it.each(windows)('$name stops on design switch without writing the old layers to the new design', async ({ useWindow }) => {
-    const { result, started, stop, switchDesign, onCheckpoint, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, stop, switchDesign, onCheckpoint, onDesignChange } = await runningWindow(useWindow);
     expect(onCheckpoint).toHaveBeenCalledOnce();
     switchDesign();
     expect(stop).toHaveBeenCalledWith(1);
@@ -128,9 +133,7 @@ function finishedEvent(name: string): backend.SynthesisEvent {
 }
 
 it.each(windows)('$name applies the final layers once and keeps them through a cancelled retry', async ({ name, useWindow }) => {
-    const { result, started, send, unlisten, onCheckpoint, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, send, unlisten, onCheckpoint, onDesignChange } = await runningWindow(useWindow);
     await act(async () => send(finishedEvent(name)));
     expect(unlisten).toHaveBeenCalledOnce();
     expect(result.current).toMatchObject({ running: false, optimizing: false, canReset: true, mf: 0.02 });
@@ -163,6 +166,22 @@ function acceptedEvent(name: string): backend.SynthesisEvent {
     return { kind: 'reported', run: 1, ...accepted, bestMerit: 0.08, bestOpticalMerit: 0.07, steps: 1 };
 }
 
+it.each(windows)('$name resumes after Stop with one checkpoint and the original Reset baseline', async ({ name, useWindow }) => {
+    const { result, send, start, started, onCheckpoint, onDesignChange } = await runningWindow(useWindow);
+    act(() => send(acceptedEvent(name)));
+    await act(async () => result.current.stopOpt());
+    start.mockResolvedValueOnce(2);
+    await act(async () => result.current.runOpt());
+    expect(start.mock.lastCall).toMatchObject([{ design: { frontLayers: [{ thickness: 83 }] } }]);
+    started(2);
+    await act(async () => send({ ...finishedEvent(name), run: 2 }));
+    expect(onDesignChange.mock.lastCall![1].frontLayers[0]!.thickness).toBe(88);
+    expect(onCheckpoint).toHaveBeenCalledOnce();
+    act(() => result.current.resetOpt());
+    expect(onDesignChange.mock.lastCall![1].frontLayers[0]!.thickness).toBe(101);
+    expect(result.current.canReset).toBe(false);
+});
+
 it.each(previews)('$name rolls back the latest preview on Stop even without an intervening render', async ({ useWindow }) => {
     const { result, started, send, onDesignChange } = mount(useWindow);
     const time = vi.spyOn(Date, 'now').mockReturnValue(1000);
@@ -178,9 +197,7 @@ it.each(previews)('$name rolls back the latest preview on Stop even without an i
 });
 
 it.each(previews)('$name rolls back only the outgoing preview when switching before a render', async ({ useWindow }) => {
-    const { result, started, send, switchDesign, onDesignChange, onCheckpoint } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, send, switchDesign, onDesignChange, onCheckpoint } = await runningWindow(useWindow);
     act(() => { send(candidate); switchDesign(); });
     expect(result.current.design.frontLayers[0]?.thickness).toBe(202);
     switchDesign();
@@ -192,9 +209,7 @@ it.each(previews)('$name rolls back only the outgoing preview when switching bef
 });
 
 it.each(previews)('$name keeps the last accepted stack on unmount', async ({ name, useWindow }) => {
-    const { result, started, send, unmount, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { send, unmount, onDesignChange } = await runningWindow(useWindow);
     act(() => {
         send(acceptedEvent(name));
         send(candidate);
@@ -205,9 +220,7 @@ it.each(previews)('$name keeps the last accepted stack on unmount', async ({ nam
 });
 
 it.each(windows)('$name leaves an accepted design alone when switching after a preview', async ({ name, useWindow }) => {
-    const { result, started, send, switchDesign, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, send, switchDesign, onDesignChange } = await runningWindow(useWindow);
     act(() => {
         send(candidate);
         send(acceptedEvent(name));
@@ -220,9 +233,7 @@ it.each(windows)('$name leaves an accepted design alone when switching after a p
 });
 
 it.each(previews)('$name cancels a preview after a notes edit and restores the accepted layers only', async ({ name, useWindow }) => {
-    const { result, started, send, rerender, stop, onCheckpoint, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, send, rerender, stop, onCheckpoint, onDesignChange } = await runningWindow(useWindow);
     act(() => {
         send(acceptedEvent(name));
         send(candidate);
@@ -238,9 +249,7 @@ it.each(previews)('$name cancels a preview after a notes edit and restores the a
 });
 
 it.each(previews)('$name rolls back after a no-op edit followed immediately by a switch', async ({ useWindow }) => {
-    const { result, started, send, switchDesign } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, send, switchDesign } = await runningWindow(useWindow);
     act(() => { send(candidate); result.current.updateDesign({}); switchDesign(); });
     expect(result.current.design.frontLayers[0]?.thickness).toBe(202);
     switchDesign();
@@ -248,9 +257,7 @@ it.each(previews)('$name rolls back after a no-op edit followed immediately by a
 });
 
 it.each(previews)('$name leaves edited and deleted designs alone on cleanup', async ({ useWindow }) => {
-    const { result, started, send, switchDesign, closeDesign, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, started, send, switchDesign, closeDesign, onDesignChange } = await runningWindow(useWindow);
     act(() => {
         send(candidate);
         result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
@@ -265,9 +272,7 @@ it.each(previews)('$name leaves edited and deleted designs alone on cleanup', as
 });
 
 it.each(previews)('$name drops the preview on worker failure without an undo entry', async ({ useWindow }) => {
-    const { result, started, send, onDesignChange, onCheckpoint } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, send, onDesignChange, onCheckpoint } = await runningWindow(useWindow);
     await act(async () => {
         send(candidate);
         send({ kind: 'finished', run: 1, completed: false, end: 'failed', merit: null, opticalMerit: null,
@@ -280,9 +285,7 @@ it.each(previews)('$name drops the preview on worker failure without an undo ent
 });
 
 it.each(windows)('$name stops after an editor change even while waiting for an event', async ({ useWindow }) => {
-    const { result, started, stop, rerender, onDesignChange } = mount(useWindow);
-    await act(async () => result.current.runOpt());
-    started();
+    const { result, stop, rerender, onDesignChange } = await runningWindow(useWindow);
     await act(async () => {
         result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
         rerender();
@@ -294,9 +297,7 @@ it.each(windows)('$name stops after an editor change even while waiting for an e
 
 for (const stage of ['candidate', 'accepted', 'finished']) {
     it.each(windows)('$name protects an edit from ' + stage + ' events before React renders', async ({ name, useWindow }) => {
-        const { result, started, send, onDesignChange } = mount(useWindow);
-        await act(async () => result.current.runOpt());
-        started();
+        const { result, send, onDesignChange } = await runningWindow(useWindow);
         await act(async () => {
             result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 50 }] });
             if (stage === 'candidate') send(candidate);

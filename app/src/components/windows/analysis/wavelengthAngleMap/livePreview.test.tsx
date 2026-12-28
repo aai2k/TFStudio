@@ -24,7 +24,13 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-function mapReplies() {
+function mapReplies({ showTable = false } = {}) {
+    vi.useFakeTimers();
+    const initial = makeDefaultDesign();
+    wavelengthAngleMapSession.write(initial, {
+        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
+        angleStart: 0, angleEnd: 45, angleStep: 45, showTable,
+    });
     const replies = new Map<number, (values: number[]) => void>();
     const writeText = vi.fn();
     const starts: number[] = [];
@@ -49,7 +55,7 @@ function mapReplies() {
     const finishLateReplies = () => act(async () => {
         replies.forEach(resolve => resolve([.01, .02, .03, .04]));
     });
-    return { answer, finishLateReplies, writeText, starts, stop };
+    return { initial, answer, finishLateReplies, writeText, starts, stop };
 }
 
 const sample = () => act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
@@ -65,13 +71,7 @@ function expectMap(grid: number[][], readOnly: boolean) {
 }
 
 it.each([false, true])('shows a slow live map and copies only the final grid, pre-run map %s', async hadMap => {
-    vi.useFakeTimers();
-    const { answer, finishLateReplies, writeText, starts, stop } = mapReplies();
-    const initial = makeDefaultDesign();
-    wavelengthAngleMapSession.write(initial, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45, showTable: true,
-    });
+    const { initial, answer, finishLateReplies, writeText, starts, stop } = mapReplies({ showTable: true });
     const show = (thickness: number, isOptimizing = true) => {
         const design = { ...initial, frontLayers: [{ id: 'film', material: 'builtin:SiO2', thickness }] };
         const value = { design, isOptimizing, liveUpdate: true, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>;
@@ -121,13 +121,7 @@ it.each([false, true])('shows a slow live map and copies only the final grid, pr
 });
 
 function liveMap() {
-    vi.useFakeTimers();
-    const backend = mapReplies();
-    const initial = makeDefaultDesign();
-    wavelengthAngleMapSession.write(initial, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45,
-    });
+    const { initial, ...backend } = mapReplies();
     let visible = true;
     const context = (thickness: number, revision = 0) => {
         const design = { ...initial, frontLayers: [{ id: 'film', material: 'builtin:SiO2', thickness }],

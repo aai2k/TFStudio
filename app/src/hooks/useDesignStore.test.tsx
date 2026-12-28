@@ -1,34 +1,16 @@
-import { act, cleanup, renderHook } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { act } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { stepWriteOptions } from '../components/ui/numberField.js';
 import { useThicknessStep } from '../components/windows/design/designEditor/useThicknessStep.js';
 import { useVariator } from '../components/windows/optimization/variator/useVariator.js';
-import { DesignProvider, useDesign } from '../state/DesignContext.js';
+import { useDesign } from '../state/DesignContext.js';
 import { useLiveDesign } from '../state/useLiveDesign.js';
-import { useDesignStore } from './useDesignStore.js';
+import { renderDesignHook } from '../test/renderDesignHook.js';
 
 vi.mock('../components/windows/analysis/useAnalysisEvaluation.js', () => ({ useAnalysisEvaluation: () => ({}) }));
 
-afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-});
-
 function openDesign<T>(useTool: () => T) {
-    vi.useFakeTimers();
-    let store!: ReturnType<typeof useDesignStore>;
-    function Workspace({ children }: { children: ReactNode }) {
-        store = useDesignStore();
-        return <DesignProvider designs={store.designs} activeDesignId={store.activeDesignId}
-            getDesignState={store.getDesignState} onDesignChange={store.handleDesignChange} editRevisions={store.editRevisions}
-            historyView={store.historyView} onCheckpoint={store.pushCheckpoint} onJumpToHistory={store.jumpToHistory}>
-            {children}
-        </DesignProvider>;
-    }
-    const { result } = renderHook(() => ({ ...useDesign(), tool: useTool() }), { wrapper: Workspace });
-    act(() => store.activateDesign({ id: 'A' }));
-    return { result, store, isDirty: () => !!store.dirtyDesigns.A };
+    return renderDesignHook(() => ({ ...useDesign(), tool: useTool() }));
 }
 
 it('marks each successful history move before the next render and only for the affected design', () => {

@@ -1,5 +1,5 @@
-type Baseline<L> = { frontLayers: L[]; backLayers: L[] };
-type Run<L> = { runNum: number; baseline: Baseline<L>; openedAt: number };
+export type Baseline<L> = { frontLayers: L[]; backLayers: L[] };
+export type Run<L> = { runNum: number; baseline: Baseline<L>; openedAt: number };
 type Row = { runNum?: number | null };
 
 /**

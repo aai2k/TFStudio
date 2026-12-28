@@ -35,34 +35,7 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-it('waits for the running map and skips superseded slider positions', async () => {
-    vi.useFakeTimers();
-    const design = makeDefaultDesign();
-    const view = (thickness: number) => {
-        const frontLayers = [{ id: 'a', material: 'builtin:SiO2', thickness }];
-        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, frontLayers }, preview: false });
-        return h(EFieldMap, { c, t: en });
-    };
-    let finish!: () => void;
-    const analysisEvaluate = vi.fn(async () => grid)
-        .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(grid); }));
-    vi.stubGlobal('electronAPI', { analysisEvaluate });
-    const { rerender } = render(view(80));
-    rerender(view(90));
-    await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
-    expect(analysisEvaluate).toHaveBeenCalledTimes(1);
-    await act(async () => finish());
-    rerender(view(100));
-    rerender(view(120));
-    expect(screen.getByText(en.wavelengthAngleMap.computingFirst)).toBeTruthy();
-    await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
-    expect(analysisEvaluate).toHaveBeenCalledTimes(2);
-    expect(analysisEvaluate).toHaveBeenLastCalledWith('fieldMap', expect.objectContaining({
-        design: expect.objectContaining({ frontLayers: [expect.objectContaining({ thickness: 120 })] }),
-    }));
-});
-
-it.each([true, false])('drops a queued grid when hidden (first grid finished: %s)', async firstFinished => {
+function pendingFieldMap() {
     vi.useFakeTimers();
     const design = makeDefaultDesign();
     const view = (thickness: number, visible = true) => {
@@ -74,11 +47,33 @@ it.each([true, false])('drops a queued grid when hidden (first grid finished: %s
     const analysisEvaluate = vi.fn(async () => grid)
         .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(grid); }));
     vi.stubGlobal('electronAPI', { analysisEvaluate });
+    return { view, analysisEvaluate, finish: () => act(async () => finish()) };
+}
+
+it('waits for the running map and skips superseded slider positions', async () => {
+    const { view, analysisEvaluate, finish } = pendingFieldMap();
+    const { rerender } = render(view(80));
+    rerender(view(90));
+    await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
+    expect(analysisEvaluate).toHaveBeenCalledTimes(1);
+    await finish();
+    rerender(view(100));
+    rerender(view(120));
+    expect(screen.getByText(en.wavelengthAngleMap.computingFirst)).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
+    expect(analysisEvaluate).toHaveBeenCalledTimes(2);
+    expect(analysisEvaluate).toHaveBeenLastCalledWith('fieldMap', expect.objectContaining({
+        design: expect.objectContaining({ frontLayers: [expect.objectContaining({ thickness: 120 })] }),
+    }));
+});
+
+it.each([true, false])('drops a queued grid when hidden (first grid finished: %s)', async firstFinished => {
+    const { view, analysisEvaluate, finish } = pendingFieldMap();
     const { rerender } = render(view(100));
-    if (firstFinished) await act(async () => finish());
+    if (firstFinished) await finish();
     rerender(view(110));
     rerender(view(120, false));
-    if (!firstFinished) await act(async () => finish());
+    if (!firstFinished) await finish();
     await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
     expect(analysisEvaluate).toHaveBeenCalledTimes(1);
     rerender(view(130));

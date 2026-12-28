@@ -1,28 +1,11 @@
-import { act, cleanup, renderHook } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterEach, expect, it, vi } from 'vitest';
-import { useDesignStore } from '../../../../hooks/useDesignStore.js';
-import { DesignProvider, useDesign } from '../../../../state/DesignContext.js';
+import { act } from '@testing-library/react';
+import { expect, it } from 'vitest';
+import { useDesign } from '../../../../state/DesignContext.js';
+import { renderDesignHook } from '../../../../test/renderDesignHook.js';
 import { acceptDesign, showCandidate } from './showAcceptedDesign.js';
 
-afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
-});
-
 function openPreview(renameBetween = false) {
-    vi.useFakeTimers();
-    let store!: ReturnType<typeof useDesignStore>;
-    function Workspace({ children }: { children: ReactNode }) {
-        store = useDesignStore();
-        return <DesignProvider designs={store.designs} activeDesignId={store.activeDesignId}
-            getDesignState={store.getDesignState} onDesignChange={store.handleDesignChange}
-            editRevisions={store.editRevisions} onCheckpoint={store.pushCheckpoint}>
-            {children}
-        </DesignProvider>;
-    }
-    const { result } = renderHook(useDesign, { wrapper: Workspace });
-    act(() => store.activateDesign({ id: 'A' }));
+    const { result, store } = renderDesignHook(useDesign);
     const { design, updateDesign, checkpoint } = result.current;
     const controller = new AbortController();
     const ctx = {

@@ -17,7 +17,26 @@ export type PreviewContext = {
     abortRef: { current: AbortController | null };
 };
 
+type LiveContext = PreviewContext & {
+    setMf: (value: number) => void;
+    setOmf: (value: number) => void;
+    setLayerCount: (value: number) => void;
+};
 type Stacks = { frontLayers?: SavedLayer[] | null; backLayers?: SavedLayer[] | null };
+
+type Live = Stacks & { layers?: SavedLayer[]; mf?: number | null; omf?: number | null };
+const LIVE_EVERY_MS = 90;
+
+export function showLive(ctx: LiveContext, live: Live, clock: { last: number }) {
+    const now = Date.now();
+    if (now - clock.last < LIVE_EVERY_MS) return;
+    clock.last = now;
+    if (live.mf != null) ctx.setMf(live.mf);
+    if (live.omf != null) ctx.setOmf(live.omf);
+    if (!live.frontLayers && !live.backLayers) return;
+    showCandidate(ctx, live);
+    if (live.layers) ctx.setLayerCount(live.layers.length);
+}
 
 function layerPatch({ frontLayers, backLayers }: Stacks) {
     const patch: Partial<SavedDesign> = {};

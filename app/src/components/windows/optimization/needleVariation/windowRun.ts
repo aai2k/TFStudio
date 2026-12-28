@@ -1,4 +1,4 @@
-import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
+import type { SavedDesign, SavedLayer } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
 import type { Row as SessionRow } from './needleActions.js';
 type Ref<T> = { current: T };
@@ -6,14 +6,10 @@ type Hooks = NonNullable<Parameters<typeof runNeedle>[3]>;
 type Progress = Parameters<NonNullable<Hooks['onProgress']>>[0];
 type Row = Parameters<NonNullable<Hooks['onGeneration']>>[0];
 type Generation = SessionRow & { id?: string; runNum?: number | null; tMs?: number };
-type Baseline = { frontLayers: SavedLayer[]; backLayers: SavedLayer[] };
-type Block = { runNum: number; baseline: Baseline; openedAt: number };
 type Result = Awaited<ReturnType<typeof runNeedle>>;
 type Settings = ReturnType<typeof settingsOf>;
-type Run = { curDes: SavedDesign; settings: Settings | null; started: boolean };
-type ShownLayers = { frontLayers?: SavedLayer[] | null; backLayers?: SavedLayer[] | null; layers?: SavedLayer[]; mf?: number | null; omf?: number | null };
 type Activity = NonNullable<Progress['activity']>;
-type Ctx = RunContext & PreviewContext & { gensRef: Ref<Generation[]>; runsRef: Ref<Block[]>; runOpenRef: Ref<boolean>; genCountRef: Ref<number>; designRef: Ref<SavedDesign>; savedDesignRef: Ref<Baseline | null>; maxLayersRef: Ref<number>; targetMFRef: Ref<number>; deltaNmRef: Ref<number>; dMinRef: Ref<number>; dlsIterRef: Ref<number>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; checkpointRef: Ref<(() => void) | null>; operandsRef: Ref<SavedMeritOperand[]>; t: typeof en; getPoolMaterials: (cats: Set<string>, excluded: Set<string>) => Parameters<typeof runNeedle>[2]['pool']; setCachedOptState: (id: string | null | undefined, state: { generations: Generation[]; runs: Block[]; savedDesign: Baseline | null; baseDesign: SavedDesign | null }) => void; setCanReset: (v: boolean) => void; setPhase: (v: string) => void; setMf: (v: number | null) => void; setMfBest: (v: number | null) => void; setOmf: (v: number | null) => void; setOmfBest: (v: number | null) => void; setLayerCount: (v: number) => void; setGenerations: (v: Generation[]) => void; setTopDesigns: (v: Generation[]) => void; setGeneration: (v: number) => void; stopOpt: (v: string) => void; reconcileBaseWithEdits: () => void };
+type Ctx = RunContext & PreviewContext & { gensRef: Ref<Generation[]>; maxLayersRef: Ref<number>; targetMFRef: Ref<number>; deltaNmRef: Ref<number>; dMinRef: Ref<number>; dlsIterRef: Ref<number>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; t: typeof en; getPoolMaterials: (cats: Set<string>, excluded: Set<string>) => Parameters<typeof runNeedle>[2]['pool']; setCachedOptState: (id: string | null | undefined, state: { generations: Generation[]; runs: Run<SavedLayer>[]; savedDesign: Baseline<SavedLayer> | null; baseDesign: SavedDesign | null }) => void; setPhase: (v: string) => void; setMf: (v: number | null) => void; setMfBest: (v: number | null) => void; setOmf: (v: number | null) => void; setOmfBest: (v: number | null) => void; setLayerCount: (v: number) => void; setGenerations: (v: Generation[]) => void; setTopDesigns: (v: Generation[]) => void; setGeneration: (v: number) => void };
 // Starts a Needle Automatic run for the Needle window and shows it. The
 // window's fields become the run's settings; what the run reports lands on the
 // readout, the live design, the generation history, Top Designs and the status
@@ -29,13 +25,9 @@ import {
     getSynthesisInnerEngine, getSynthesisCandMode, getNeedleSensMode, getSynthesisSmartSeed, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
 import { activeSide, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
-import { activeBaseline, activeRunNum, openRunBlock } from '../synthesisShared/runBlocks.js';
-import { reserveRun, type RunContext } from '../synthesisShared/startRun.js';
-import { acceptDesign, showCandidate, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
-
-// Live preview: a worker's in-flight design is shown at most this often, in ms.
-const LIVE_EVERY_MS = 90;
-
+import { activeRunNum, type Run, type Baseline } from '../synthesisShared/runBlocks.js';
+import { startRun, type RunContext, type WindowRun } from '../synthesisShared/startRun.js';
+import { acceptDesign, showCandidate, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
 
 const ACTIVITY_TEXT: Record<string, (tn: Ctx["t"]["needle"], a: Activity) => string> = {
     scanning:           (tn) => tn.status.scanning,
@@ -104,34 +96,6 @@ function cacheRun(ctx: Ctx) {
     });
 }
 
-// Open a run block for this press, unless one is still open from a Stop:
-// pausing to look at something and carrying on stays one run. The block
-// records the design the press started from, which is what Reset restores,
-// and takes one undo checkpoint for the whole synthesis run.
-function openBlock(ctx: Ctx, curDes: SavedDesign) {
-    if (ctx.runOpenRef.current) return;
-    ctx.checkpointRef.current && ctx.checkpointRef.current();
-    ctx.runsRef.current = openRunBlock(ctx.runsRef.current, ctx.designRef.current);
-    ctx.savedDesignRef.current = activeBaseline(ctx.runsRef.current);
-    ctx.baseDesignRef.current  = curDes;
-    // Generations are numbered within their run, so a new block starts at 1.
-    ctx.genCountRef.current = 0;
-    ctx.runOpenRef.current     = true;
-    ctx.setCanReset(true);
-}
-
-// A worker's in-flight design, at most every LIVE_EVERY_MS.
-function showLive(ctx: Ctx, live: ShownLayers, clock: { last: number }) {
-    const now = Date.now();
-    if (now - clock.last < LIVE_EVERY_MS) return;
-    clock.last = now;
-    if (live.mf != null) ctx.setMf(live.mf);
-    if (live.omf != null) ctx.setOmf(live.omf);
-    if (!live.frontLayers && !live.backLayers) return;
-    showCandidate(ctx, live);
-    if (live.layers) ctx.setLayerCount(live.layers.length);
-}
-
 function showProgress(ctx: Ctx, patch: Progress, clock: { last: number }) {
     const tn = ctx.t.needle;
     if ('phase' in patch) ctx.setPhase(patch.phase!);
@@ -185,61 +149,31 @@ function showWinner(ctx: Ctx, result: Result, curDes: SavedDesign) {
 // The run is over. One that ended on its own closes its run block, so the next
 // Run press opens a new one; a Stop leaves the block open (stopOpt). A run that
 // failed after it started stops the window with the reason.
-function endRun(ctx: Ctx, result: Result, run: Run) {
+function endRun(ctx: Ctx, result: Result, run: WindowRun, settings: Settings) {
     if (result.stopReason === 'stopped') return;
     const tn = ctx.t.needle;
     if (!result.completed) {
         const text = FAILURE_TEXT[result.stopReason]!(tn, result);
-        if (run.started) ctx.stopOpt(text!); else ctx.setStatusMsg(text!);
-        return;
+        return run.fail(text!);
     }
-    if (result.frontLayers || result.backLayers) showWinner(ctx, result, run.curDes);
+    if (result.frontLayers || result.backLayers) showWinner(ctx, result, run.design);
     cacheRun(ctx);
     ctx.runOpenRef.current = false;
-    ctx.setStatusMsg(END_TEXT[result.stopReason]!(tn, result, run.settings!));
+    ctx.setStatusMsg(END_TEXT[result.stopReason]!(tn, result, settings));
     ctx.setCanReset(true);
 }
 
-/**
- * Starts a run on the design on screen, or on the design a Stop left the run
- * at when nothing was edited since. Returns a promise that settles once the
- * run's end is shown. A run the window has let go of (ctx.activeRunRef no
- * longer holds it, after Stop, Reset, Best, Restore, a design switch or closing
- * the window) shows nothing more.
- */
 export function startWindowRun(ctx: Ctx) {
-    const pending = reserveRun(ctx, busy => ctx.setPhase(busy ? 'starting' : 'idle'));
-    if (!pending) return Promise.resolve();
-    const { signal, isCurrent, release } = pending;
-    ctx.reconcileBaseWithEdits();
-    const curDes = ctx.baseDesignRef.current || ctx.designRef.current;
-    const run: Run = { curDes, settings: null, started: false };
-    const clock = { last: 0 };
-    const hooks = {
-        signal,
-        onStart: () => {
-            if (!isCurrent()) return;
-            run.started = true;
-            openBlock(ctx, curDes);
-            ctx.runningRef.current = true;
-        },
-        onProgress: (patch: Progress) => { if (isCurrent()) showProgress(ctx, patch, clock); },
-        onGeneration: (row: Row) => { if (isCurrent()) recordRow(ctx, row); },
-    };
-    let promise;
-    try {
-        run.settings = settingsOf(ctx);
-        promise = runNeedle(curDes as Parameters<typeof runNeedle>[0], (ctx.operandsRef.current || []) as Parameters<typeof runNeedle>[1], run.settings, hooks);
-    } catch (err) {
-        promise = Promise.reject(err);
-    }
-    return promise
-        .then(result => { if (isCurrent()) endRun(ctx, result, run); })
-        .catch(err => {
-            console.error('[Needle] the run failed:', err);
-            if (!isCurrent()) return;
-            const text = String(err && (err as { message?: string }).message || err);
-            if (run.started) ctx.stopOpt(text!); else ctx.setStatusMsg(text!);
-        })
-        .finally(release);
+    return startRun(ctx, {
+        name: 'Needle',
+        setBusy: busy => ctx.setPhase(busy ? 'starting' : 'idle'),
+    }, run => {
+        const settings = settingsOf(ctx);
+        return runNeedle(run.design, run.operands, settings, {
+            signal: run.signal,
+            onStart: run.onStart,
+            onProgress: run.whenCurrent(patch => showProgress(ctx, patch, run.clock)),
+            onGeneration: run.whenCurrent(row => recordRow(ctx, row)),
+        }).then(run.whenCurrent(result => endRun(ctx, result, run, settings)));
+    });
 }

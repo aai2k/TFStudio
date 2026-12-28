@@ -19,9 +19,23 @@ vi.mock('../plotEngine/charts.js', () => ({
         h('output', null, result && JSON.stringify(result.z)),
 }));
 
+const grid = {
+    channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
+    angleStart: 0, angleEnd: 45, angleStep: 45,
+};
+
 function mapInTab(visible: boolean) {
     return h(WindowVisibilityProvider, { visible },
         h(WavelengthAngleMap, { c: getPalette('Charcoal'), t: en }));
+}
+
+function namedMap({ showTable = false } = {}) {
+    const design = makeDefaultDesign();
+    wavelengthAngleMapSession.write(design, { ...grid, showTable });
+    return (name: string, visible = true) => {
+        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, name }, preview: false });
+        return mapInTab(visible);
+    };
 }
 
 const settleMap = () => act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
@@ -40,10 +54,7 @@ it('finishes the active map while hidden and requests only the latest design on 
         design: { ...initial, frontLayers: [{ id: 'film', material: 'builtin:SiO2', thickness }] },
         preview: false,
     });
-    wavelengthAngleMapSession.write(initial, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45,
-    });
+    wavelengthAngleMapSession.write(initial, grid);
     let finish = () => {};
     const analysisEvaluate = vi.fn(async (operation: string, payload: { designs?: { frontLayers?: { thickness: number }[] }[] }) => {
         if (operation === 'plotPointsStop') return true;
@@ -86,15 +97,7 @@ it('finishes the active map while hidden and requests only the latest design on 
 
 it('drops a queued map when hidden and waits for the latest input on return', async () => {
     vi.useFakeTimers();
-    const design = makeDefaultDesign();
-    const view = (name: string, visible = true) => {
-        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, name }, preview: false });
-        return mapInTab(visible);
-    };
-    wavelengthAngleMapSession.write(design, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45,
-    });
+    const view = namedMap();
     const analysisEvaluate = vi.fn().mockResolvedValue({ values: Array.from({ length: 4 }, () => ({ R: 0.3 })) });
     vi.stubGlobal('electronAPI', { analysisEvaluate });
     const { rerender } = render(view('A'));
@@ -116,15 +119,7 @@ it('drops a queued map when hidden and waits for the latest input on return', as
 
 it('holds the previous map without exporting it during the delay or the next calculation', async () => {
     vi.useFakeTimers();
-    const design = makeDefaultDesign();
-    const show = (name: string) => {
-        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, name }, preview: false });
-        return mapInTab(true);
-    };
-    wavelengthAngleMapSession.write(design, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45, showTable: true,
-    });
+    const show = namedMap({ showTable: true });
     const replies: ((value: unknown) => void)[] = [];
     vi.stubGlobal('electronAPI', {
         analysisEvaluate: (operation: string) => operation === 'plotPointsRun'
@@ -159,10 +154,7 @@ it('waits until visible to calculate a map first mounted in a background tab', a
     vi.useFakeTimers();
     const design = makeDefaultDesign();
     vi.mocked(useLiveDesign).mockReturnValue({ design, preview: false });
-    wavelengthAngleMapSession.write(design, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45,
-    });
+    wavelengthAngleMapSession.write(design, grid);
     const analysisEvaluate = vi.fn().mockResolvedValue({ values: Array.from({ length: 4 }, () => ({ R: 0.3 })) });
     vi.stubGlobal('electronAPI', { analysisEvaluate });
 
@@ -184,10 +176,7 @@ it.each([
 ] as const)('draws the %s map even when the selected side is bare (%s, %s, %j)', async (side, surfaceMode, mfEvalMode, frontLayers) => {
     const design = { ...makeDefaultDesign(), surfaceMode, mfEvalMode, frontLayers: [...frontLayers] };
     vi.mocked(useLiveDesign).mockReturnValue({ design, preview: false });
-    wavelengthAngleMapSession.write(design, {
-        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
-        angleStart: 0, angleEnd: 45, angleStep: 45,
-    });
+    wavelengthAngleMapSession.write(design, grid);
     const values = [0.04, 0.041, 0.05, 0.051];
     const analysisEvaluate = vi.fn().mockResolvedValue({ values: values.map(R => ({ R })) });
     vi.stubGlobal('electronAPI', { analysisEvaluate });

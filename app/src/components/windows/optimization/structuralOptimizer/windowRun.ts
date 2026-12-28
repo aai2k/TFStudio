@@ -1,14 +1,14 @@
-import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
+import type { SavedDesign, SavedLayer } from '../../../../utils/io/newDesign.js';
 import type en from '../../../../constants/locales/en.js';
 type Ref<T> = { current: T };
 export type Row = { frontSnap?: SavedLayer[]; backSnap?: SavedLayer[]; layers?: SavedLayer[]; side?: string; mf: number; omf?: number | null; genNum: number; layerCount: number; tMs?: number; runNum?: number; [key: string]: unknown };
 export type Trend = { iter: number; cur: number | null; best: number | null; runNum?: number };
-export type Baseline = { frontLayers: SavedLayer[]; backLayers: SavedLayer[] };
-export type Block = { runNum: number; baseline: Baseline; openedAt: number };
+export type Block = Run<SavedLayer>;
+export type Baseline = Block['baseline'];
 export type Config = { maxIter: number; targetMF: number; T0: number; jitterPct: number; refineIter: number; dMin: number; addMaxNm: number; maxLayers: number; kinds: Set<string>; deepMode: boolean; deepMaxMin: number; seed: number | null };
 type Result = { completed: boolean; stopReason: string; mf: number | null; omf: number | null; frontLayers: SavedLayer[] | null; backLayers: SavedLayer[] | null; message?: string | null; stopMF?: number | null; patience?: number | null };
 type Progress = { activity?: { id: string; count?: number | null }; design?: Partial<SavedDesign>; seed?: number | null; iter?: number; temp?: number | null; accRate?: number | null; reheats?: number; mf?: number | null; mfBest?: number | null; omf?: number | null; omfBest?: number | null; layerCount?: number; trend?: Trend; redraw?: boolean; live?: { mf?: number | null; omf?: number | null } };
-export type Ctx = RunContext & { gensRef: Ref<Row[]>; trendRef: Ref<Trend[]>; runOpenRef: Ref<boolean>; genCountRef: Ref<number>; runsRef: Ref<Block[]>; cfgRef: Ref<Config>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; checkpointRef: Ref<(() => void) | null>; designRef: Ref<SavedDesign>; savedDesignRef: Ref<Baseline | null>; baseDesignRef: Ref<SavedDesign | null>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options: { transient: boolean }) => void>; operandsRef: Ref<SavedMeritOperand[]>; ts: typeof en['structural']; setCanReset: (v: boolean) => void; setSeed: (v: number | null) => void; setIter: (v: number) => void; setTemp: (v: number | null) => void; setAccRate: (v: number | null) => void; setReheats: (v: number) => void; setMf: (v: number | null) => void; setMfBest: (v: number | null) => void; setOmf: (v: number | null) => void; setOmfBest: (v: number | null) => void; setLayerCount: (v: number) => void; setTrend: (v: Trend[]) => void; setGenerations: (v: Row[]) => void; setTopDesigns: (v: Row[]) => void; setRunning: (v: boolean) => void; saveCache: () => void; stopOpt: (v: string) => void; reconcileBaseWithEdits: () => void };
+export type Ctx = RunContext & { gensRef: Ref<Row[]>; trendRef: Ref<Trend[]>; cfgRef: Ref<Config>; selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; updateDesignRef: Ref<(patch: Partial<SavedDesign>, options: { transient: boolean }) => void>; ts: typeof en['structural']; setSeed: (v: number | null) => void; setIter: (v: number) => void; setTemp: (v: number | null) => void; setAccRate: (v: number | null) => void; setReheats: (v: number) => void; setMf: (v: number | null) => void; setMfBest: (v: number | null) => void; setOmf: (v: number | null) => void; setOmfBest: (v: number | null) => void; setLayerCount: (v: number) => void; setTrend: (v: Trend[]) => void; setGenerations: (v: Row[]) => void; setTopDesigns: (v: Row[]) => void; setRunning: (v: boolean) => void; saveCache: () => void };
 // Starts a Structural run for the Structural Optimizer window and shows it.
 // The window's fields become the run's settings; what the run reports lands on
 // the readout, the design, the history, Top Designs, the trend and the status
@@ -24,8 +24,8 @@ import {
 } from '../../../../utils/synthesis/synthesisConfig.js';
 import { activeSide, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
 import { getPoolMaterials } from '../synthesisShared/catalogPool.js';
-import { activeBaseline, activeRunNum, openRunBlock } from '../synthesisShared/runBlocks.js';
-import { reserveRun, type RunContext } from '../synthesisShared/startRun.js';
+import { activeRunNum, type Run } from '../synthesisShared/runBlocks.js';
+import { startRun, type RunContext, type WindowRun } from '../synthesisShared/startRun.js';
 
 // Live readout: a refine's in-flight merit is shown at most this often, in ms.
 const LIVE_EVERY_MS = 100;
@@ -83,21 +83,6 @@ function settingsOf(ctx: Ctx, curDes: SavedDesign) {
         threads: getThreadCount(),
         history: historyOf(ctx),
     };
-}
-
-// Open a run block for this press unless one is still open from a Stop. The
-// block records the design the press started from, which is what Reset
-// restores (synthesisShared/runBlocks.js).
-function openBlock(ctx: Ctx, curDes: SavedDesign) {
-    if (ctx.runOpenRef.current) return;
-    ctx.checkpointRef.current?.();
-    ctx.runsRef.current = openRunBlock(ctx.runsRef.current, ctx.designRef.current);
-    ctx.savedDesignRef.current = activeBaseline(ctx.runsRef.current);
-    ctx.baseDesignRef.current = curDes;
-    // Generations are numbered within their run, so a new block starts at 1.
-    ctx.genCountRef.current = 0;
-    ctx.runOpenRef.current = true;
-    ctx.setCanReset(true);
 }
 
 // The values a report may carry, and the setter that shows each.
@@ -171,14 +156,13 @@ function showBest(ctx: Ctx, result: Result, curDes: SavedDesign) {
 // its run block, so the next Run press opens a new one; a Stop leaves the block
 // open (stopOpt). A run that failed after it started stops the window with the
 // reason.
-function endRun(ctx: Ctx, result: Result, run: { started: boolean }, curDes: SavedDesign) {
+function endRun(ctx: Ctx, result: Result, run: WindowRun) {
     if (result.stopReason === 'stopped') return;
     if (!result.completed) {
         const text = FAILURE_TEXT[result.stopReason]!(ctx.ts, result);
-        if (run.started) ctx.stopOpt(text!); else ctx.setStatusMsg(text!);
-        return;
+        return run.fail(text!);
     }
-    showBest(ctx, result, curDes);
+    showBest(ctx, result, run.design);
     ctx.saveCache();
     ctx.runOpenRef.current = false;
     ctx.setTemp(null);
@@ -186,48 +170,19 @@ function endRun(ctx: Ctx, result: Result, run: { started: boolean }, curDes: Sav
     ctx.setStatusMsg(END_TEXT[result.stopReason]!(ctx.ts, result));
 }
 
-/**
- * Starts a run on the design on screen, or, after a Stop with nothing edited
- * since, on the best design the stopped run reached. Returns a promise that
- * settles once the run's end is shown. A run the window has let go of (ctx.activeRunRef no
- * longer holds it, after Stop, Reset, Best, Restore, a design switch or closing
- * the window) shows nothing more.
- */
 export function startWindowRun(ctx: Ctx) {
     if (!ctx.designRef.current) return Promise.resolve();
-    const pending = reserveRun(ctx, ctx.setRunning);
-    if (!pending) return Promise.resolve();
-    const { signal, isCurrent, release } = pending;
-    ctx.reconcileBaseWithEdits();
-    const curDes = ctx.baseDesignRef.current || ctx.designRef.current;
-    const run = { started: false };
-    const clock = { last: 0 };
-    const hooks = {
-        signal,
-        onStart: () => {
-            if (!isCurrent()) return;
-            run.started = true;
-            openBlock(ctx, curDes);
-            ctx.runningRef.current = true;
-            ctx.setIter(0);
-            ctx.setReheats(0);
-        },
-        onProgress: (patch: Progress) => { if (isCurrent()) showProgress(ctx, patch, clock); },
-        onRow: (row: Record<string, unknown>) => { if (isCurrent()) recordRow(ctx, row as Row); },
-    };
-    let promise;
-    try {
-        promise = runStructural(curDes as Parameters<typeof runStructural>[0], (ctx.operandsRef.current || []) as Parameters<typeof runStructural>[1], settingsOf(ctx, curDes), hooks);
-    } catch (err) {
-        promise = Promise.reject(err);
-    }
-    return promise
-        .then(result => { if (isCurrent()) endRun(ctx, result, run, curDes); })
-        .catch(err => {
-            console.error('[Structural] the run failed:', err);
-            if (!isCurrent()) return;
-            const text = String(err && (err as { message?: string }).message || err);
-            if (run.started) ctx.stopOpt(text!); else ctx.setStatusMsg(text!);
-        })
-        .finally(release);
+    return startRun(ctx, {
+        name: 'Structural',
+        setBusy: ctx.setRunning,
+        onStart: () => { ctx.setIter(0); ctx.setReheats(0); },
+    }, run => {
+        const settings = settingsOf(ctx, run.design);
+        return runStructural(run.design, run.operands, settings, {
+            signal: run.signal,
+            onStart: run.onStart,
+            onProgress: run.whenCurrent(patch => showProgress(ctx, patch, run.clock)),
+            onRow: run.whenCurrent(row => recordRow(ctx, row as Row)),
+        }).then(run.whenCurrent(result => endRun(ctx, result, run)));
+    });
 }

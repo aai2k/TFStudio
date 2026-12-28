@@ -412,6 +412,14 @@ function editableRun(wrapper: React.ComponentType<{ children: ReactNode }> = Des
     return { result, unmount, ...nativeRefinement() };
 }
 
+async function refinementPreview(thickness: number, merit: number) {
+    const run = editableRun();
+    await act(async () => run.result.current.toolbar.onRun());
+    run.started();
+    run.progress(thickness, merit);
+    return run;
+}
+
 it.each(['target', 'thickness'])('starts once with the %s committed by F5 blur', async field => {
     const { result, start, stop, finish } = editableRun();
     render(createElement(NumberField, {
@@ -471,10 +479,7 @@ it('commits edits when forwarding F5 to another window without turning Stop into
 });
 
 it.each(['onStop', 'onBest'] as const)('rejects late Best after an external edit following %s', async action => {
-    const { result, started, progress, finish } = editableRun();
-    await act(async () => result.current.toolbar.onRun());
-    started();
-    progress(110, 0.1);
+    const { result, finish } = await refinementPreview(110, 0.1);
     act(() => result.current.toolbar[action]());
     act(() => result.current.ctx.updateLayer('front', 'a', { thickness: 202 }));
     await finish(113, false);
@@ -485,10 +490,7 @@ it.each(['onStop', 'onBest'] as const)('rejects late Best after an external edit
 });
 
 it('allows a late Best after applying the current Best without other edits', async () => {
-    const { result, started, progress, finish } = editableRun();
-    await act(async () => result.current.toolbar.onRun());
-    started();
-    progress(110, 0.1);
+    const { result, progress, finish } = await refinementPreview(110, 0.1);
     progress(120, 0.4);
     act(() => result.current.toolbar.onBest());
     await finish(113, false);
@@ -557,10 +559,7 @@ it('publishes only changed thicknesses, including a return to the original stack
 });
 
 it.each(['edit', 'stop'])('keeps Reset consistent when Refinement reopens after %s', async action => {
-    const { result, started, progress, finish, unmount } = editableRun();
-    await act(async () => result.current.toolbar.onRun());
-    started();
-    progress(110, 0.1);
+    const { result, finish, unmount } = await refinementPreview(110, 0.1);
     act(() => {
         if (action === 'stop') result.current.toolbar.onStop();
         else result.current.ctx.updateLayer('front', 'a', { thickness: 202 });
@@ -600,10 +599,7 @@ it('keeps the previous design’s Reset baseline on a switch to a different edit
 });
 
 it('publishes the final stack if another optimizer replaced the last preview', async () => {
-    const { result, started, progress, finish } = editableRun();
-    await act(async () => result.current.toolbar.onRun());
-    started();
-    progress(110, 0.1);
+    const { result, finish } = await refinementPreview(110, 0.1);
     act(() => result.current.ctx.updateDesign({
         frontLayers: [{ id: 'alternate', thickness: 83 }],
     }, { transient: true }));
@@ -620,9 +616,7 @@ it('ends refinement on a manual layer edit and never applies queued progress ove
     const { result } = renderHook(() => ({ ctx: useDesign(), toolbar: useRefinement({ t: en }) }), { wrapper: DesignProvider });
     const layers = (thickness: number) => ({ frontLayers: [{ id: 'a', thickness }], backLayers: [] });
     try {
-        act(() => result.current.ctx.updateDesign({ ...layers(100), meritOperands: [
-            { id: 'min', type: 'MNT', enabled: true, weight: 1, target: 5 },
-        ] }));
+        act(() => result.current.ctx.updateDesign(refinementDesign()));
         act(() => result.current.toolbar.onRun());
         const hooks = run.mock.lastCall![3]!;
         act(() => hooks.onProgress?.({ design: layers(110) }));
