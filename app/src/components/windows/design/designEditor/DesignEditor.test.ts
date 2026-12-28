@@ -18,7 +18,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-function switchingEditor() {
+function switchingEditor(thickness = 75) {
     const stack = (name: string, thickness: number) => ({
         ...makeDefaultDesign(name),
         frontLayers: [
@@ -27,7 +27,7 @@ function switchingEditor() {
             { id: 'c', material: 'builtin:SiO2', thickness: 150 },
         ],
     });
-    const a = stack('A', 75);
+    const a = stack('A', thickness);
     const b = stack('B', 95);
     const state = { designs: { [a.id]: a, [b.id]: b }, activeDesignId: a.id };
     const changed = vi.fn();
@@ -43,6 +43,26 @@ function switchingEditor() {
     };
     return { row, changed, refresh: () => rerender(draw()), switchToB: () => show(b), switchToA: () => show(a) };
 }
+
+it.each(['linux', 'win32', 'darwin'])('keeps physical thickness semibold on %s', platform => {
+    vi.stubGlobal('electronAPI', { platform });
+    const row = switchingEditor().row('b');
+    const [nm, ot] = row.querySelectorAll<HTMLElement>('.tf-layer-thickness');
+    expect(nm!.style.fontWeight).toBe('600');
+    expect(nm!.style.fontFamily.includes('Adwaita Sans')).toBe(platform === 'linux');
+    expect(ot!.style.fontWeight).toBe('400');
+});
+
+it('leaves room for the arrows without changing digit size on hover on Linux', () => {
+    vi.stubGlobal('electronAPI', { platform: 'linux' });
+    const row = switchingEditor(9999.99).row('b');
+    const nm = row.querySelector<HTMLElement>('.tf-layer-thickness')!;
+    const size = nm.style.fontSize;
+    fireEvent.mouseEnter(nm);
+    expect(nm.childElementCount).toBeGreaterThan(0);
+    expect(nm.style.fontSize).toBe(size);
+    expect(nm.textContent).toContain('9999.99');
+});
 
 it('skips unchanged layer cells on a parent render and a row selection', () => {
     const editor = switchingEditor();

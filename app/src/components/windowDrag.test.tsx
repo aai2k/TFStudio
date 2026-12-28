@@ -13,7 +13,17 @@ import menuIcon from '../../src-tauri/icons/32x32.png';
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
+});
+
+it.each(['linux', 'win32', 'darwin'])('keeps the design name semibold on %s', platform => {
+    vi.stubGlobal('electronAPI', { platform });
+    render(<TitleBar c={getPalette()} t={en} onToolAction={vi.fn()} onMenuAction={vi.fn()}
+        activeDesign={{ name: 'Test design' }} quickAccess={[]} isMaximized={false} isDirty={false} />);
+    const style = screen.getByTitle('Test design').parentElement!.style;
+    expect(style.fontWeight).toBe('600');
+    expect(style.fontFamily.includes('Adwaita Sans')).toBe(platform === 'linux');
 });
 
 it('keeps the unsaved marker independent of font and title length', () => {

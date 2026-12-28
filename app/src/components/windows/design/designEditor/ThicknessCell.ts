@@ -1,5 +1,6 @@
 import { nmToUnit, thicknessEntryToNm, thicknessText } from './units.js';
 import { LAYER_TABLE } from './layerTableLayout.js';
+import { desktopSemibold } from '../../../ui/ownerWindow.js';
 import { useWheelStep } from '../../../ui/wheelStep.js';
 import { SPIN_WIDTH, SpinArrows } from '../../../ui/SpinArrows.js';
 import type { ChangeEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
@@ -84,6 +85,10 @@ function cellBackground({ active, inRange, hover, locked, c }: { active: boolean
 function thicknessCellDisplay({ text, titleText, locked, primary, active, inRange, hover,
     startEdit, setHover, onActivate, displayRef, spin, c }: { text: string; titleText?: string; locked?: boolean; primary?: boolean; active: boolean; inRange: boolean; hover: boolean; startEdit: () => void; setHover: (value: boolean) => void; onActivate?: Activate; displayRef: RefObject<HTMLDivElement | null>; spin: ReactNode; c: Palette }) {
     const inset = LAYER_TABLE.numericTextInset;
+    const fontFamily = primary ? desktopSemibold() : undefined;
+    // Adwaita's tabular digits need 58 px for 99999.99. Keep them inside
+    // the 50 px text area and leave space for the arrows on 9999.99.
+    const compact = fontFamily && text.length >= 7;
     return h('div', {
         ref: displayRef,
         className: 'tf-layer-thickness',
@@ -94,7 +99,8 @@ function thicknessCellDisplay({ text, titleText, locked, primary, active, inRang
         title: `${text} — ${titleText}${locked ? ' (locked)' : ' — double-click to edit'}`,
         style: {
             color: locked ? c.textDim : c.text,
-            fontSize: primary ? 12 : 11,
+            fontFamily, fontSize: primary && !compact ? 12 : 11,
+            letterSpacing: compact ? '-0.5px' : undefined,
             fontWeight: primary ? 600 : 400,
             padding: spin ? `0 ${SPIN_WIDTH + 2}px 0 1px` : `0 ${inset}px`,
             cursor: locked ? 'default' : 'text',

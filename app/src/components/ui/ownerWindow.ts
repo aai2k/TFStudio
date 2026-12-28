@@ -17,10 +17,20 @@ export function ownerWindow(element: Element | null | undefined) {
     return element?.ownerDocument?.defaultView || window;
 }
 
+function linuxDesktop() {
+    const host = window as Window & { electronAPI?: { platform?: string } };
+    return host.electronAPI?.platform === 'linux';
+}
+
+/** Some GTK font configurations substitute a full bold face for weight 600.
+ * Adwaita Sans and the bundled Selawik both provide a real semibold. */
+export function desktopSemibold() {
+    return linuxDesktop() ? '"Adwaita Sans", Selawik, system-ui, sans-serif' : undefined;
+}
+
 /** Frameless GTK windows can touch the workspace with no visible edge. */
 export function desktopWindowBorder(color: string) {
-    const host = window as Window & { electronAPI?: { platform?: string } };
-    return host.electronAPI?.platform === 'linux' ? '1px solid ' + color : undefined;
+    return linuxDesktop() ? '1px solid ' + color : undefined;
 }
 
 /**

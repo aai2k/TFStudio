@@ -3,6 +3,7 @@
  * Replaces the default OS title bar with minimize, maximize, and close buttons
  */
 
+import { desktopSemibold } from './ui/ownerWindow.js';
 import { UpdateBadge } from './ui/UpdateBadge.js';
 import { useUpdate } from './ui/UpdateContext.js';
 import { QuickAccessBar } from './QuickAccessBar.js';
@@ -106,7 +107,7 @@ export function TitleBar({ c, activeDesign, isDirty, isMaximized, t, onToolActio
         style: { fontSize: '11px', fontWeight: '400', color: c.textDim, letterSpacing: '0.08em', textTransform: 'uppercase' }
       }, 'TFStudio'),
       activeDesign && React.createElement('div', {
-        style: { fontSize: '12px', lineHeight: '17px', fontWeight: '600', color: c.text, display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 4 }
+        style: { fontFamily: desktopSemibold(), fontSize: '12px', lineHeight: '17px', fontWeight: '600', color: c.text, display: 'flex', alignItems: 'center', maxWidth: '100%', gap: 4 }
       },
         React.createElement('span', { title: activeDesign.name, style: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 } }, activeDesign.name),
         isDirty && React.createElement('span', {
