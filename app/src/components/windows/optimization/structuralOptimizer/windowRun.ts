@@ -22,6 +22,7 @@ import { runStructural } from '../../../../utils/structural/runStructural.js';
 import {
     getSynthesisInnerEngine, getSynthesisSmartSeed, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
+import { scoredRow } from '../synthesisShared/showAcceptedDesign.js';
 import { activeSide, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
 import { getPoolMaterials } from '../synthesisShared/catalogPool.js';
 import { activeRunNum, type Run } from '../synthesisShared/runBlocks.js';
@@ -125,7 +126,7 @@ function showProgress(ctx: Ctx, patch: Progress, clock: { last: number }) {
 
 // A history row the run reports, with the readout that goes with it.
 function recordRow(ctx: Ctx, row: Row) {
-    ctx.gensRef.current = [...ctx.gensRef.current, { ...row, runNum: activeRunNum(ctx.runsRef.current) }];
+    ctx.gensRef.current = [...ctx.gensRef.current, scoredRow(ctx, row)];
     ctx.genCountRef.current = row.genNum;
     ctx.setGenerations(ctx.gensRef.current.slice());
     ctx.setTopDesigns(computePareto(ctx.gensRef.current));

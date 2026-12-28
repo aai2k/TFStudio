@@ -5,6 +5,7 @@ import * as backend from '../../../../backend/index.js';
 import en from '../../../../constants/locales/en.js';
 import { DesignProvider, makeDefaultDesign, useDesign } from '../../../../state/DesignContext.js';
 import { renderDesignHook } from '../../../../test/renderDesignHook.js';
+import { initCatalogs, notifyCatalogsChanged } from '../../../../utils/materials/catalogManager.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
 import { useGradualEvolution } from '../gradualEvolution/useGradualEvolution.js';
 import { useNeedleVariation } from '../needleVariation/useNeedleVariation.js';
@@ -350,3 +351,182 @@ for (const stage of ['candidate', 'accepted', 'finished']) {
         expect(result.current).toMatchObject({ running: false, optimizing: false });
     });
 }
+
+function historyEvent(name: string, number: number): backend.SynthesisEvent {
+    const layer = { id: 'film', material: 'MgF2', thicknessNm: 83, locked: false };
+    const frontLayers = number === 1 ? [layer] : [layer, { ...layer, id: 'high', material: 'TiO2', thicknessNm: 5 }];
+    const backLayers = [{ ...layer, id: 'back', thicknessNm: 40 }];
+    const row = {
+        frontLayers, backLayers, number, layerCount: frontLayers.length, side: 'front', inserted: 'MgF2',
+        merit: 0.08 / number, opticalMerit: 0.06 / number, dMerit: null, totalNm: 123,
+    };
+    if (name === 'Structural') return { kind: 'structuralRow', run: 1, row: {
+        ...row, generation: number, kind: 'add', layers: frontLayers, elapsedMs: 1, seed: 1,
+    } };
+    if (name === 'Needle') return { kind: 'generation', run: 1, generation: { ...row, closing: false, rescued: false } };
+    return { kind: 'row', run: 1, row: { ...row, id: number, kind: 'needle' }, replacesLast: false,
+        layerCount: frontLayers.length, bestMerit: row.merit, opticalMerit: row.opticalMerit };
+}
+
+async function restoreFirst({ name, useWindow }: typeof windows[number], changes: Partial<SavedDesign> = {}) {
+    const run = mount(useWindow);
+    const { result, rerender, started, send } = run;
+    act(() => {
+        result.current.updateDesign({ surfaceMode: 'both_independent', ...changes });
+        rerender();
+    });
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => {
+        send(historyEvent(name, 1));
+        send(historyEvent(name, 2));
+        result.current.stopOpt();
+    });
+    act(() => {
+        const tool = result.current;
+        if ('cycles' in tool) tool.handleRestore(tool.cycles[0]!);
+        else if ('iter' in tool) tool.handleRestore(tool.topDesigns[0]!);
+        else tool.handleRestore(tool.generations[0]!);
+        rerender();
+    });
+    return run;
+}
+
+it.each(windows)('$name restores the displayed row after switching away and back', async tool => {
+    const { result, switchDesign } = await restoreFirst(tool);
+    const current = tool.name === 'Structural' ? { layerCount: 1, omf: 0.06 } : { layerCount: 2, generation: 1 };
+    const shown = { ...current, mf: 0.08, mfBest: 0.04 };
+    expect(result.current).toMatchObject(shown);
+    switchDesign();
+    expect(result.current).toMatchObject({ mf: null, mfBest: null });
+    switchDesign();
+    expect(result.current).toMatchObject(shown);
+});
+
+it.each(windows)('$name clears the current score after an idle edit and keeps the best', async tool => {
+    const { result, switchDesign, rerender } = await restoreFirst(tool);
+    act(() => {
+        result.current.updateDesign({ backLayers: [{ material: 'MgF2', thickness: 41 }] });
+        rerender();
+    });
+    const edited = { mf: null, mfBest: 0.04, layerCount: tool.name === 'Structural' ? 1 : 2 };
+    expect(result.current).toMatchObject(edited);
+    switchDesign();
+    switchDesign();
+    expect(result.current).toMatchObject(edited);
+});
+
+it.each(windows)('$name rejects a historical score for changed targets on the same layers', async tool => {
+    const { result, switchDesign, rerender } = await restoreFirst(tool);
+    act(() => {
+        result.current.updateDesign({ meritOperands: [{ id: 'target', type: 'T', enabled: true }] });
+        rerender();
+    });
+    expect(result.current).toMatchObject({ mf: null, mfBest: 0.04 });
+    switchDesign();
+    switchDesign();
+    expect(result.current).toMatchObject({ mf: null, mfBest: 0.04 });
+});
+
+it.each(previews)('$name counts both independent sides of a candidate and restores the count on Stop', async ({ useWindow }) => {
+    const { result, rerender, send, started } = mount(useWindow);
+    act(() => {
+        result.current.updateDesign({ surfaceMode: 'both_independent', backLayers: [{ material: 'Ge', thickness: 41 }] });
+        rerender();
+    });
+    await act(async () => result.current.runOpt());
+    started();
+    act(() => send({ ...candidate, backLayers: [...candidate.frontLayers, ...candidate.frontLayers] }));
+    expect(result.current).toMatchObject({ mf: 0.1, layerCount: 3 });
+    act(() => result.current.stopOpt());
+    expect(result.current).toMatchObject({ mf: null, layerCount: 2 });
+});
+
+it.each(windows)('$name keeps the score when only the notes or name change', async tool => {
+    const { result, rerender, switchDesign } = await restoreFirst(tool);
+    act(() => {
+        result.current.updateDesign({ name: 'Glass', notes: 'For the next batch' });
+        rerender();
+    });
+    expect(result.current.mf).toBe(0.08);
+    switchDesign();
+    switchDesign();
+    expect(result.current.mf).toBe(0.08);
+});
+
+it.each(windows)('$name checks the glass behind a catalog ID before reusing a score', async tool => {
+    const install = (n: number) => initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user',
+        materials: { Glass: { id: 'Glass', name: 'Glass', formulaNum: -1, tabData: [[400, n, 0], [800, n, 0]] } } } });
+    try {
+        install(1.5);
+        const { result, switchDesign } = await restoreFirst(tool, { substrate: { material: 'lab:Glass', thickness: 1 } });
+        act(() => { install(1.5); notifyCatalogsChanged(); });
+        expect(result.current.mf).toBe(0.08);
+        act(() => { install(1.7); notifyCatalogsChanged(); });
+        expect(result.current).toMatchObject({ mf: null, mfBest: 0.04 });
+        switchDesign();
+        switchDesign();
+        expect(result.current.mf).toBeNull();
+        act(() => { install(1.5); notifyCatalogsChanged(); });
+        expect(result.current.mf).toBe(0.08);
+    } finally { initCatalogs({}); }
+});
+
+it.each(windows)('$name clears an idle score when another optimizer accepts a different stack', async tool => {
+    const { result, rerender } = await restoreFirst(tool);
+    const { frontLayers } = result.current.design;
+    act(() => {
+        result.current.updateDesign({ frontLayers: [{ ...frontLayers[0], thickness: 72 }] }, { transient: true });
+        rerender();
+    });
+    expect(result.current).toMatchObject({ mf: null, mfBest: 0.04 });
+    act(() => {
+        result.current.updateDesign({ frontLayers }, { transient: true });
+        rerender();
+    });
+    expect(result.current).toMatchObject({ mf: 0.08, mfBest: 0.04 });
+});
+
+it.each(windows)('$name matches identical stacks to the run with the current targets', async tool => {
+    const { result, rerender, start, started, send } = await restoreFirst(tool);
+    const original = result.current.design.meritOperands;
+    const setTargets = (meritOperands: SavedDesign['meritOperands']) => act(() => {
+        result.current.updateDesign({ meritOperands });
+        rerender();
+    });
+    setTargets([{ id: 'target', type: 'T', enabled: true }]);
+    start.mockResolvedValueOnce(2);
+    await act(async () => result.current.runOpt());
+    started(2);
+    act(() => result.current.stopOpt());
+    expect(result.current.mf).toBeNull();
+    start.mockResolvedValueOnce(3);
+    await act(async () => result.current.runOpt());
+    started(3);
+    const event = historyEvent(tool.name, 1);
+    if (event.kind === 'generation') event.generation.merit = 0.05;
+    if (event.kind === 'row' || event.kind === 'structuralRow') event.row.merit = 0.05;
+    act(() => {
+        send({ ...event, run: 3 });
+        result.current.stopOpt();
+    });
+    expect(result.current.mf).toBe(0.05);
+    setTargets(original);
+    expect(result.current.mf).toBe(0.08);
+});
+
+it.each(windows)('$name clears the completion message when an edit invalidates the score', async ({ name, useWindow }) => {
+    const { result, send, rerender } = await runningWindow(useWindow);
+    await act(async () => send(finishedEvent(name)));
+    expect(result.current.statusMsg).toBeTruthy();
+    act(() => {
+        result.current.updateDesign({ frontLayers: [{ material: 'Ge', thickness: 41 }] });
+        rerender();
+    });
+    expect(result.current).toMatchObject({ mf: null, statusMsg: '' });
+    act(() => {
+        result.current.resetOpt();
+        rerender();
+    });
+    expect(result.current.statusMsg).toBeTruthy();
+});

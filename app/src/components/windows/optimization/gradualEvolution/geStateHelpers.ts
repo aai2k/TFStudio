@@ -45,8 +45,8 @@ export function restoreOrClearForDesign(design: SavedDesign, ctx: RestoreCtx) {
         lastDesignId,
         cyclesRef, genCountRef, geStepsRef, savedDesignRef, baseDesignRef, baseRevRef,
         runsRef, runOpenRef, getDesignRevision,
-        setPhase, setStatusMsg, setCycles, setMf, setMfBest, setOmf, setOmfBest,
-        setGeneration, setGeSteps, setLayerCount, setCanReset,
+        setPhase, setStatusMsg, setCycles, setMfBest, setOmfBest,
+        setGeSteps, setLayerCount, setCanReset,
     } = ctx;
     const prevId = lastDesignId.current;
     const newId  = design?.id ?? null;
@@ -73,11 +73,8 @@ export function restoreOrClearForDesign(design: SavedDesign, ctx: RestoreCtx) {
         savedDesignRef.current = cached.savedDesign;
         baseDesignRef.current  = cached.baseDesign;
         setCycles(cy.slice());
-        setMf(lastCy?.mf ?? null);
         setMfBest(bestMF);
-        setOmf(lastCy?.omf ?? null);
         setOmfBest(minOmfOf(cy));
-        setGeneration(lastCy?.genNum ?? 0);
         setGeSteps(cached.geSteps ?? 0);
         setCanReset(!!cached.savedDesign);
     } else {
@@ -89,11 +86,8 @@ export function restoreOrClearForDesign(design: SavedDesign, ctx: RestoreCtx) {
         savedDesignRef.current = null;
         baseDesignRef.current  = null;
         setCycles([]);
-        setMf(null);
         setMfBest(null);
-        setOmf(null);
         setOmfBest(null);
-        setGeneration(0);
         setGeSteps(0);
         setCanReset(false);
     }

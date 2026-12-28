@@ -18,7 +18,7 @@ import { activeBaseline, undoRunBlock } from '../synthesisShared/runBlocks.js';
 import { getCached, setCached, clearCached } from './sessionState.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
 import { useStopOnEdit } from '../synthesisShared/startRun.js';
-import { showAcceptedDesign } from '../synthesisShared/showAcceptedDesign.js';
+import { showAcceptedDesign, useHistoryReadout } from '../synthesisShared/showAcceptedDesign.js';
 import { STRUCTURAL_DEFAULTS } from '../../../../utils/structural/settings.js';
 import { STRUCT_CATS_KEY, loadKinds, saveKinds } from './structuralSettings.js';
 import { startWindowRun } from './windowRun.js';
@@ -72,12 +72,8 @@ function applyCachedRun(ctx: SwitchCtx, cached: Cache) {
     ctx.setTopDesigns(computePareto(cached.generations));
     ctx.setTrend(trendRef.current.slice());
     ctx.setMfBest(bestMFv);
-    ctx.setMf(cached.generations.length ? cached.generations[cached.generations.length - 1]!.mf : null);
-    ctx.setOmf(cached.generations.length ? (cached.generations[cached.generations.length - 1]!.omf ?? null) : null);
     ctx.setOmfBest(minOmfOf(cached.generations));
-    ctx.setLayerCount(cached.generations.length
-        ? cached.generations[cached.generations.length - 1]!.layerCount
-        : (design?.[sideKeyFor(design as Parameters<typeof sideKeyFor>[0])] || []).length);
+    ctx.setLayerCount((design?.[sideKeyFor(design as Parameters<typeof sideKeyFor>[0])] || []).length);
     ctx.setCanReset(!!cached.savedDesign);
     // The cache keeps no iteration count, and the one on screen belongs to the
     // design switched away from.
@@ -96,9 +92,7 @@ function applyFreshRun(ctx: SwitchCtx) {
     ctx.setGenerations([]);
     ctx.setTopDesigns([]);
     ctx.setTrend([]);
-    ctx.setMf(null);
     ctx.setMfBest(null);
-    ctx.setOmf(null);
     ctx.setOmfBest(null);
     ctx.setIter(0);
     ctx.setLayerCount((design?.[sideKeyFor(design as Parameters<typeof sideKeyFor>[0])] || []).length);
@@ -237,6 +231,9 @@ export function useStructuralOptimizer({
             setLayerCount, setCanReset, setIter, setStatusMsg,
         });
     }, [design?.id]);
+    useHistoryReadout(design, getDesignRevision?.() ?? 0, {
+        running, baseDesignRef, statusMsg, setStatusMsg, rowsRef: gensRef, setMf, setOmf,
+    });
 
     useEffect(() => () => {
         teardownRun({ runningRef, activeRunRef, abortRef });

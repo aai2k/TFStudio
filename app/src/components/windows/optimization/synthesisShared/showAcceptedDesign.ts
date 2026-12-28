@@ -3,6 +3,9 @@
 // (baseDesignRef). A worker's in-flight candidate is only ever a transient
 // preview and is not kept.
 
+import { useEffect, useRef, type RefObject } from 'react';
+import { activeRunNum, type Run } from './runBlocks.js';
+import { embedDesignMaterials } from '../../../../utils/materials/designMaterials.js';
 import { optimizedLayerCount, type sideKeyFor } from './synthesisMath.js';
 import { historySnapshot } from '../../../../state/candidateLayers.js';
 import type { useDesign } from '../../../../state/DesignContext.js';
@@ -25,7 +28,7 @@ type LiveContext = PreviewContext & {
 };
 type Stacks = { frontLayers?: SavedLayer[] | null; backLayers?: SavedLayer[] | null };
 
-type Live = Stacks & { layers?: SavedLayer[]; mf?: number | null; omf?: number | null };
+type Live = Stacks & { mf?: number | null; omf?: number | null };
 const LIVE_EVERY_MS = 90;
 
 export function showLive(ctx: LiveContext, live: Live, clock: { last: number }) {
@@ -36,7 +39,7 @@ export function showLive(ctx: LiveContext, live: Live, clock: { last: number }) 
     if (live.omf != null) ctx.setOmf(live.omf);
     if (!live.frontLayers && !live.backLayers) return;
     showCandidate(ctx, live);
-    if (live.layers) ctx.setLayerCount(live.layers.length);
+    ctx.setLayerCount(optimizedLayerCount(ctx.designRef.current, live));
 }
 
 function layerPatch({ frontLayers, backLayers }: Stacks) {
@@ -71,9 +74,83 @@ const sameLayers = (a: Layer[] = [], b: Layer[] = []) =>
     a.length === b.length && a.every((layer, i) => layer.material === b[i]!.material && layer.thickness === b[i]!.thickness);
 
 // The last history row whose design is `frontLayers` with `backLayers`, or null.
-export function lastRowOf(rows: Row[], frontLayers: Layer[] | undefined, backLayers: Layer[] | undefined) {
-    return [...rows].reverse()
-        .find(row => sameLayers(row.frontSnap, frontLayers) && sameLayers(row.backSnap, backLayers)) || null;
+export function lastRowOf<T extends Row>(rows: T[], frontLayers: Layer[] | undefined,
+    backLayers: Layer[] | undefined, matches: (row: T) => boolean = () => true) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const row = rows[i]!;
+        if (sameLayers(row.frontSnap, frontLayers) && sameLayers(row.backSnap, backLayers) && matches(row)) return row;
+    }
+    return null;
+}
+
+type HistoryRow = Row & { genNum: number; inputs?: Record<string, unknown> };
+type History = { rowsRef: RefObject<HistoryRow[]> };
+
+// Keep the values used to score this row. The optimizer can insert materials
+// absent from the starting stack, and a catalog ID can later resolve to new n,k.
+function scoreInputs(design: Design | SavedDesign) {
+    const { frontLayers, backLayers, name, notes, ...inputs } = embedDesignMaterials(design);
+    return inputs;
+}
+
+export function scoredRow<T extends Row>({ designRef, runsRef }: {
+    designRef: RefObject<SavedDesign>; runsRef: RefObject<Run<SavedLayer>[]>;
+}, row: T) {
+    const inputs = scoreInputs({ ...designRef.current, frontLayers: row.frontSnap ?? [], backLayers: row.backSnap ?? [] });
+    return { ...row, inputs, runNum: activeRunNum(runsRef.current) };
+}
+
+function currentRow(rows: HistoryRow[], design: Design | SavedDesign) {
+    let inputs: Record<string, unknown> | undefined;
+    return lastRowOf(rows, design.frontLayers, design.backLayers, row =>
+        !!row.inputs && sameInputs(row.inputs, inputs ??= scoreInputs(design)));
+}
+
+function sameCoatings(base: SavedDesign | null, design: SavedDesign) {
+    return base && sameLayers(base.frontLayers, design.frontLayers) && sameLayers(base.backLayers, design.backLayers);
+}
+
+// A Restore changes the layers just like an edit. A historical score is valid
+// only if both stacks and the rest of the design still match that run.
+export function useHistoryReadout(design: SavedDesign, revision: number, {
+    running, baseDesignRef, rowsRef, setMf, setOmf, setGeneration, statusMsg, setStatusMsg,
+}: History & {
+    running: boolean;
+    baseDesignRef: RefObject<SavedDesign | null>;
+    setMf: (value: number | null) => void;
+    setOmf: (value: number | null) => void;
+    setGeneration?: (value: number) => void;
+    statusMsg: string;
+    setStatusMsg: (value: string) => void;
+}) {
+    const previousStatus = useRef(statusMsg);
+    const previous = useRef<{ id: string; revision: number } | null>(null);
+    useEffect(() => {
+        const prior = previous.current;
+        previous.current = { id: design.id, revision };
+        // A manual edit during a run cancels it in a layout effect. Leave
+        // that edit's readout to useStopOnEdit even after the run is gone.
+        if (running && prior?.id === design.id) return;
+        const transient = prior?.id === design.id && prior.revision === revision;
+        const accepted = historySnapshot(design);
+        const shown = currentRow(rowsRef.current, accepted);
+        // A final answer can supply its own merit without adding a row. A
+        // different optimizer can also replace the stacks without an edit.
+        if (transient && !shown && sameCoatings(baseDesignRef.current, accepted)
+            && !lastRowOf(rowsRef.current, accepted.frontLayers, accepted.backLayers)) return;
+        setMf(shown?.mf ?? null);
+        setOmf(shown?.omf ?? null);
+        setGeneration?.(shown?.genNum ?? 0);
+        // An edit invalidates the previous completion message. Reset writes
+        // a new status alongside its layers, which should stay visible.
+        if (!shown && statusMsg && statusMsg === previousStatus.current) setStatusMsg('');
+    }, [design, revision]);
+    useEffect(() => { previousStatus.current = statusMsg; }, [statusMsg]);
+}
+
+function sameInputs(a: Record<string, unknown>, b: Record<string, unknown>) {
+    return Object.keys(a).length === Object.keys(b).length &&
+        Object.keys(a).every(key => a[key] === b[key] || JSON.stringify(a[key]) === JSON.stringify(b[key]));
 }
 
 /**
@@ -83,13 +160,13 @@ export function lastRowOf(rows: Row[], frontLayers: Layer[] | undefined, backLay
  * OMF and layer count); with none, MF and OMF are empty and the layer count is
  * that of the design.
  */
-export function showAcceptedDesign({ baseDesignRef, rowsRef, setMf, setOmf, setLayerCount }: {
+export function showAcceptedDesign({ baseDesignRef, rowsRef, setMf, setOmf, setLayerCount }: History & {
     baseDesignRef: { current: Design | null };
-    rowsRef: { current: Row[] }; setMf: (value: number | null) => void; setOmf: (value: number | null) => void; setLayerCount: (value: number) => void;
+    setMf: (value: number | null) => void; setOmf: (value: number | null) => void; setLayerCount: (value: number) => void;
 }, countLayers: (design: Design) => number = optimizedLayerCount) {
     const base = baseDesignRef.current;
     if (!base) return;
-    const last = lastRowOf(rowsRef.current, base.frontLayers, base.backLayers);
+    const last = currentRow(rowsRef.current, base);
     setMf(last?.mf ?? null);
     setOmf(last?.omf ?? null);
     setLayerCount(last?.layerCount ?? countLayers(base));

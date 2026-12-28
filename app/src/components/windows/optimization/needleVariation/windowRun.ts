@@ -27,7 +27,7 @@ import {
 import { optimizedLayerCount, computePareto, minOmfOf } from '../synthesisShared/synthesisMath.js';
 import { activeRunNum, type Run, type Baseline } from '../synthesisShared/runBlocks.js';
 import { startRun, type RunContext, type WindowRun } from '../synthesisShared/startRun.js';
-import { acceptDesign, showCandidate, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
+import { acceptDesign, scoredRow, showCandidate, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
 
 const ACTIVITY_TEXT: Record<string, (tn: Ctx["t"]["needle"], a: Activity) => string> = {
     scanning:           (tn) => tn.status.scanning,
@@ -109,7 +109,7 @@ function showProgress(ctx: Ctx, patch: Progress, clock: { last: number }) {
 
 // A row the run reports joins the history and Top Designs.
 function addRow(ctx: Ctx, row: Row) {
-    const gen = { id: Math.random().toString(36).slice(2), ...row, runNum: activeRunNum(ctx.runsRef.current) } as Generation;
+    const gen = { id: Math.random().toString(36).slice(2), ...scoredRow(ctx, row) } as Generation;
     ctx.gensRef.current     = [...ctx.gensRef.current, gen];
     ctx.genCountRef.current = row.genNum;
     ctx.setGenerations(ctx.gensRef.current.slice());

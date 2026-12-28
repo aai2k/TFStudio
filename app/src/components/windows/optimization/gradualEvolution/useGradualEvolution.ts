@@ -34,7 +34,7 @@ import {
 } from './geStateHelpers.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
 import { useStopOnEdit } from '../synthesisShared/startRun.js';
-import { showAcceptedDesign } from '../synthesisShared/showAcceptedDesign.js';
+import { showAcceptedDesign, useHistoryReadout } from '../synthesisShared/showAcceptedDesign.js';
 import { synthesisMntFloor, deriveDMinDefault, loadDMinTrack, dMinTyped } from '../synthesisShared/minThickness.js';
 
 const { useState, useEffect, useRef, useCallback } = React;
@@ -145,6 +145,9 @@ function useGeRunState({ design, beginOptimization, endOptimization, getDesignRe
             setGeneration, setGeSteps, setLayerCount, setCanReset,
         });
     }, [design?.id]);
+    useHistoryReadout(design, getDesignRevision?.() ?? 0, {
+        running: phase !== 'idle', baseDesignRef, statusMsg, setStatusMsg, rowsRef: cyclesRef, setMf, setOmf, setGeneration,
+    });
 
     useEffect(() => {
         return () => teardownRun({ runningRef, activeRunRef, abortRef });

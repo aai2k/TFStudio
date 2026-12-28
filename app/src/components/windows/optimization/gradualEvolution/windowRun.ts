@@ -21,7 +21,7 @@ import {
     getSynthesisSeedMode, getSynthesisConsolidate, getSynthesisConsolidateTol, getThreadCount,
 } from '../../../../utils/synthesis/synthesisConfig.js';
 import { minOmfOf, optimizedLayerCount } from '../synthesisShared/synthesisMath.js';
-import { acceptDesign, lastRowOf, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
+import { acceptDesign, scoredRow, lastRowOf, showLive, type PreviewContext } from '../synthesisShared/showAcceptedDesign.js';
 import { activeRunNum } from '../synthesisShared/runBlocks.js';
 import { startRun, type RunContext, type WindowRun } from '../synthesisShared/startRun.js';
 import { bestRowOf, cacheRun } from './geStateHelpers.js';
@@ -109,7 +109,7 @@ function showProgress(ctx: Ctx, patch: Progress, clock: { last: number }) {
 // A history row the run reports, new or its last one refined further, with the
 // readout that goes with it.
 function recordRow(ctx: Ctx, row: HistoryRow, info: RowInfo) {
-    const gen = { ...row, runNum: activeRunNum(ctx.runsRef.current) };
+    const gen = scoredRow(ctx, row);
     const cycles = ctx.cyclesRef.current;
     if (info.replacesLast) {
         ctx.cyclesRef.current = [...cycles.slice(0, -1), gen];

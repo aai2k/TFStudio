@@ -35,7 +35,7 @@ import { setCachedOptState } from './sessionState.js';
 import { syncOnDesignSwitch } from './needleLifecycle.js';
 import { teardownRun } from '../synthesisShared/teardownRun.js';
 import { useStopOnEdit } from '../synthesisShared/startRun.js';
-import { showAcceptedDesign } from '../synthesisShared/showAcceptedDesign.js';
+import { showAcceptedDesign, useHistoryReadout } from '../synthesisShared/showAcceptedDesign.js';
 import { performReset, clearRunHistory, findBestGeneration, jumpToGeneration } from './needleActions.js';
 import { synthesisMntFloor, deriveDMinDefault, loadDMinTrack, dMinTyped } from '../synthesisShared/minThickness.js';
 
@@ -155,6 +155,9 @@ export function useNeedleVariation(t: typeof en) {
             setGeneration, setLayerCount, setCanReset, baseRevRef,
         }, design, getDesignRevision);
     }, [design?.id]);
+    useHistoryReadout(design, getDesignRevision?.() ?? 0, {
+        running: phase !== 'idle', baseDesignRef, statusMsg, setStatusMsg, rowsRef: gensRef, setMf, setOmf, setGeneration,
+    });
 
     // ── Unmount cleanup: stop any running optimization so no worker is orphaned ──
     useEffect(() => {

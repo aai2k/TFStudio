@@ -39,11 +39,8 @@ function applyCachedState(ctx: Ctx, cached: Cached) {
     ctx.runOpenRef.current     = false;
     ctx.setGenerations(gens.slice());
     ctx.setTopDesigns(computePareto(gens));
-    ctx.setMf(lastGen?.mf ?? null);
     ctx.setMfBest(bestMF);
-    ctx.setOmf(lastGen?.omf ?? null);
     ctx.setOmfBest(bestOMFv);
-    ctx.setGeneration(lastGen?.genNum ?? 0);
     ctx.setCanReset(!!cached.savedDesign);
 }
 
@@ -57,11 +54,8 @@ function clearOptState(ctx: Ctx) {
     ctx.baseDesignRef.current  = null;
     ctx.setGenerations([]);
     ctx.setTopDesigns([]);
-    ctx.setMf(null);
     ctx.setMfBest(null);
-    ctx.setOmf(null);
     ctx.setOmfBest(null);
-    ctx.setGeneration(0);
     ctx.setCanReset(false);
 }
 
