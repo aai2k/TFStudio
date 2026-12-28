@@ -40,8 +40,15 @@ function FloatingTool({ float, c, theme, t, locale, ribbonStyle, onCreateDesign,
     title: progress.nativeTitle,
     bounds,
     background: c.panel,
+    onBlocked: () => onDock(id, null),
     onClose: () => onClose(id),
-    onWindowReady: (win: Window) => floatWinsRef.current.set(id, win),
+    onWindowReady: (win: Window) => {
+      const windows = floatWinsRef.current;
+      windows.set(id, win);
+      return () => {
+        if (windows.get(id) === win) windows.delete(id);
+      };
+    },
     children: (win: Window | null) => h(FloatFrame, {
       c, t, locale, ribbonStyle, win, toolId, title, progress,
       helpAnchor: helpAnchorFor(toolId),

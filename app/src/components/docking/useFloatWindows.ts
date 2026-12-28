@@ -4,7 +4,7 @@
  * with, so docking it back is the same open copy of the tool.
  */
 
-import { makeGroup, addTab, removeTab, cleanup, findNode, findFirstGroup } from './treeUtils.js';
+import { makeGroup, addTab, removeTab, cleanup, findNode, findFirstGroup, groupForTab } from './treeUtils.js';
 import { releaseWindowCopy } from '../windows/windowSession.js';
 import { toClientPoint } from './PopoutWindow.js';
 import { clampToScreen } from './layoutStorage.js';
@@ -19,7 +19,7 @@ type Point = { x: number; y: number };
 type Zone = NonNullable<ReturnType<typeof zoneAt>>;
 type Props = { setTree: Dispatch<SetStateAction<Tree>>; placeTab: (tree: Tree, tab: DockTab, target: { groupId: string; zone: string }) => Tree;
   lastGroupRef: { current: string | null }; setDragActive: Dispatch<SetStateAction<boolean>>; setForcedZone: Dispatch<SetStateAction<Zone | null>> };
-const { useState, useRef, useCallback, useEffect } = React;
+const { useState, useRef, useCallback, useLayoutEffect } = React;
 
 // The float's live rectangle, read off its own window, or the one it was
 // created with while no window is open for it.
@@ -35,6 +35,7 @@ function liveBounds(float: DockFloat, win: Window | undefined): DockFloat {
 // freshly-opened tool would land in.
 function dockIntoTree(prev: Tree, tab: DockTab, lastGroupRef: Props['lastGroupRef']) {
   if (!prev) return makeGroup([tab]);
+  if (groupForTab(prev, tab.id)) return prev;
   const groupId = lastGroupRef.current && findNode(prev, lastGroupRef.current)
     ? lastGroupRef.current
     : findFirstGroup(prev)?.id;
@@ -56,7 +57,8 @@ export function useFloatWindows({ setTree, placeTab, lastGroupRef, setDragActive
   const [floats, setFloats] = useState<DockFloat[]>([]);   // torn-off tools, one OS window each
   const floatWinsRef = useRef(new Map<string, Window>());     // floatId → its OS window, for live bounds
   const floatsRef = useRef<DockFloat[]>([]);
-  useEffect(() => { floatsRef.current = floats; }, [floats]);
+  // A blocked popup redocks in its first effect, before parent effects run.
+  useLayoutEffect(() => { floatsRef.current = floats; }, [floats]);
 
   // The user can move and resize a float once it is open, so the rectangle we
   // save has to be read off the live window, not from where it was created.
@@ -82,7 +84,6 @@ export function useFloatWindows({ setTree, placeTab, lastGroupRef, setDragActive
   }, [setTree]);
 
   const closeFloat = useCallback((floatId: string) => {
-    floatWinsRef.current.delete(floatId);
     setFloats(prev => prev.filter(f => f.id !== floatId));
   }, []);
 

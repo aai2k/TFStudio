@@ -12,7 +12,7 @@ import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
 import { useWindowProgressTitle } from '../windows/windowProgress.js';
 import type { WindowProgressWords } from '../windows/windowProgress.js';
-import { WindowVisibilityProvider } from '../windows/windowVisibility.js';
+import { WindowVisibilityProvider, useWindowVisible } from '../windows/windowVisibility.js';
 
 export function TabIcon({ toolId, ribbonStyle, light, dim }: { toolId: string; ribbonStyle: string; light: boolean; dim?: boolean }) {
   const icon = toolIcon(toolId, ribbonStyle, light, 14);
@@ -399,11 +399,11 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
 function DockPanel({ tab, active, retained, renderContent }: {
   tab: Tab; active: boolean; retained: boolean; renderContent: Props['renderContent'];
 }) {
+  const visible = useWindowVisible(active);
   const [visited, setVisited] = useState(active);
   if (active && !visited) setVisited(true);
   if (!active && (!retained || !visited)) return null;
-  // A background plot still needs its size while a calculation updates it.
-  return h(WindowVisibilityProvider, { visible: active }, h('div', {
+  return h(WindowVisibilityProvider, { visible }, h('div', {
     inert: !active,
     'aria-hidden': !active,
     style: { position: 'absolute', inset: 0, overflow: 'hidden', visibility: active ? 'visible' : 'hidden', opacity: active ? 1 : 0 },

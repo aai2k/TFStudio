@@ -6,8 +6,6 @@ const window = vi.hoisted(() => ({
   minimize: vi.fn(),
   toggleMaximize: vi.fn(),
   close: vi.fn(),
-  isMaximized: vi.fn(),
-  onResized: vi.fn(),
 }));
 const listen = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/event", () => ({ listen }));
@@ -210,7 +208,6 @@ describe("the electronAPI bridge", () => {
       windowReady(): void;
       windowControl(action: string): void;
       moveWindow(move: { x?: number; y?: number; end?: boolean }): void;
-      onWindowMaximized(callback: () => void): void;
     };
     const child: { electronAPI?: Bridge } = {};
     const stranger: { electronAPI?: Bridge } = {};
@@ -218,8 +215,6 @@ describe("the electronAPI bridge", () => {
     global.window.open = vi.fn((_url, name) => (name === "tfstudio-float-7" ? child : stranger));
     installElectronApi();
     invoke.mockResolvedValue("float-4");
-    listen.mockResolvedValue(vi.fn());
-
     expect(global.window.open("", "other", "")).toBe(stranger);
     expect(stranger.electronAPI).toBeUndefined();
     expect(global.window.open("", "tfstudio-float-7", "width=600")).toBe(child);
@@ -228,20 +223,77 @@ describe("the electronAPI bridge", () => {
     child.electronAPI!.moveWindow({ x: 10, y: 20 });
     child.electronAPI!.moveWindow({ end: true });
     child.electronAPI!.moveWindow({ x: Number.NaN, y: 3 });
-    const heard = vi.fn();
-    child.electronAPI!.onWindowMaximized(heard);
-    await vi.waitFor(() => expect(listen).toHaveBeenCalledWith("float-window", expect.any(Function)));
-    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { label: "float-4", maximized: true } });
-    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { label: "float-5", maximized: true } });
-    (listen.mock.calls[0]![1] as (event: { payload: unknown }) => void)({ payload: { label: "float-4", maximized: false } });
-
+    await Promise.resolve();
     expect(invoke.mock.calls).toEqual([
       ["host_float_claim"],
       ["host_float_control", { label: "float-4", action: "show" }],
       ["host_float_control", { label: "float-4", action: "maximize" }],
       ["host_float_move", { label: "float-4", x: 10, y: 20 }],
     ]);
-    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  it("routes complete window states by label and cancels subscriptions before or after a claim", async () => {
+    const child: { electronAPI?: Pick<typeof electronApi, "onWindowState"> } = {};
+    globalThis.window.open = vi.fn(() => child as unknown as Window);
+    installElectronApi();
+    invoke.mockResolvedValue("float-4");
+    listen.mockResolvedValue(vi.fn());
+    globalThis.window.open("", "tfstudio-float-7");
+    const heard = vi.fn();
+    const stop = child.electronAPI!.onWindowState(heard);
+    const retired = vi.fn();
+    const stopBeforeClaim = child.electronAPI!.onWindowState(retired);
+    stopBeforeClaim();
+    await Promise.resolve();
+    const main = vi.fn();
+    const stopMain = electronApi.onWindowState(main);
+    const send = listen.mock.calls.find(([name]) => name === "float-window")![1];
+    send({ payload: { label: "main", maximized: true } });
+    send({ payload: { label: "main", minimized: false } });
+    send({ payload: { label: "main", maximized: true, minimized: false } });
+    send({ payload: { label: "float-4", maximized: true, minimized: false } });
+    send({ payload: { label: "float-5", maximized: false, minimized: true } });
+    send({ payload: { label: "float-4", availableHeight: 700 } });
+    send({ payload: { label: "float-4", maximized: false, minimized: true } });
+    expect(retired).not.toHaveBeenCalled();
+    stop();
+    stopMain();
+    send({ payload: { label: "main", maximized: false, minimized: true } });
+    send({ payload: { label: "float-4", maximized: false, minimized: false } });
+    expect(main.mock.calls).toEqual([[{ maximized: true, minimized: false }]]);
+    expect(heard.mock.calls).toEqual([
+      [{ maximized: true, minimized: false }],
+      [{ maximized: false, minimized: true }],
+    ]);
+  });
+
+  it("reads the initial state once and ignores a snapshot overtaken by a native change or disposal", async () => {
+    vi.resetModules();
+    listen.mockResolvedValue(vi.fn());
+    const { onMainWindowState } = await import("./floatWindows");
+    const initial = { maximized: true, minimized: false };
+    const next = { maximized: false, minimized: true };
+    const heard = vi.fn();
+    invoke.mockResolvedValue(initial);
+    const stop = onMainWindowState(heard);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith(initial));
+    expect(invoke).toHaveBeenCalledWith("host_window_state", { label: "main" });
+    stop();
+
+    const send = listen.mock.calls.find(([name]) => name === "float-window")![1];
+    let resolve!: (value: typeof initial) => void;
+    invoke.mockReturnValue(new Promise(done => { resolve = done; }));
+    const retired = vi.fn();
+    const release = onMainWindowState(heard);
+    const dispose = onMainWindowState(retired);
+    await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
+    dispose();
+    send({ payload: { label: "main", ...next } });
+    resolve(initial);
+    await Promise.resolve();
+    release();
+    expect(heard.mock.calls).toEqual([[initial], [next]]);
+    expect(retired).not.toHaveBeenCalled();
   });
 
   it("opens each Measure panel from its own plot without claiming the next torn-off window", async () => {

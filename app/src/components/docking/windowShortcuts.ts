@@ -95,9 +95,10 @@ export function useRefinementWindowShortcut(handle: (doc: Document) => void) {
     const view = host?.view ?? globalThis.window;
     const onF5 = useEffectEvent(handle);
     useEffect(() => {
-        if (!visible) return;
         const run = () => onF5(view.document);
-        if (!actions || copy == null) return watchF5(view, run);
+        if (!actions || copy == null) return visible ? watchF5(view, run) : undefined;
+        // The workspace selects active tabs and can dispatch from another
+        // window before the target reports that it has been restored.
         actions.set(copy, run);
         return () => { if (actions.get(copy) === run) actions.delete(copy); };
     }, [view, visible, actions, copy]);

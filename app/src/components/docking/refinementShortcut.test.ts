@@ -5,6 +5,7 @@ import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
 import { DesignProvider, makeDefaultDesign } from '../../state/DesignContext.js';
 import * as solver from '../../utils/refinement/runRefinement.js';
+import { WindowVisibilityProvider } from '../windows/windowVisibility.js';
 import { DockingLayout } from './DockingLayout.js';
 import { saveLayout } from './layoutStorage.js';
 import { makeGroup, makeSplit, newTabId, type DockNode } from './treeUtils.js';
@@ -14,7 +15,7 @@ const editor = () => ({ id: newTabId(), toolId: 'design-editor', title: en.windo
 const f5 = (target: HTMLElement | Window) => fireEvent.keyDown(target, { key: 'F5' });
 const limitIn = (root: HTMLElement) => within(root).getByRole('combobox', { name: en.refinement.maxIterations });
 
-function openRefinements(tree: DockNode, floats: ReturnType<typeof copy>[] = []) {
+function openRefinements(tree: DockNode, floats: ReturnType<typeof copy>[] = [], mainVisible = true) {
     vi.stubGlobal('electronAPI', { nativeWindows: true, analysisEvaluate: async () => null });
     saveLayout(tree, floats);
     const design = { ...makeDefaultDesign(), meritOperands: [{ id: 'min', type: 'MNT', enabled: true, weight: 1, target: 5 }] };
@@ -27,7 +28,8 @@ function openRefinements(tree: DockNode, floats: ReturnType<typeof copy>[] = [])
         }), { once: true }));
     });
     const view = render(h(DesignProvider, { ...state, getDesignState: () => state, onDesignChange: vi.fn() },
-        h(DockingLayout, { c: getPalette('Light'), t: en, locale: 'en', theme: 'Light', layoutRequest: { type: 'restore', ts: 1 } })));
+        h(WindowVisibilityProvider, { visible: mainVisible },
+            h(DockingLayout, { c: getPalette('Light'), t: en, locale: 'en', theme: 'Light', layoutRequest: { type: 'restore', ts: 1 } }))));
     return { view, run };
 }
 
@@ -132,9 +134,11 @@ it('uses the floating window for F5 and commits the limit field in its document'
     }
 });
 
-it('focuses and runs an existing floating Refinement from the main window', async () => {
+it('runs a floating Refinement from the main window and stops it after minimization', async () => {
     const { frame, win } = floatFrame();
     const focus = vi.spyOn(win, 'focus').mockImplementation(() => {});
+    const onWindowState = vi.fn();
+    Object.assign(win, { electronAPI: { onWindowState } });
     try {
         const { run, view } = openRefinements(makeGroup([editor()]), [copy()]);
         fireEvent.change(limitIn(win.document.body), { target: { value: '5' } });
@@ -142,17 +146,20 @@ it('focuses and runs an existing floating Refinement from the main window', asyn
         expect(focus).toHaveBeenCalledOnce();
         expect(within(view.container).queryByText(en.windowTitles.refinement)).toBeNull();
         expect(run.mock.calls.map(call => call[2].maxIter)).toEqual([5]);
+        act(() => onWindowState.mock.calls[0]![0]({ maximized: false, minimized: true }));
+        await act(async () => { expect(f5(window)).toBe(false); });
+        expect(run.mock.calls[0]![3]!.signal!.aborted).toBe(true);
     } finally {
         await act(async () => cleanup());
         frame.remove();
     }
 });
 
-it('opens and runs a docked Refinement from a different floating tool', async () => {
+it.each([true, false])('opens and runs a docked Refinement from a floating tool (main visible: %s)', async mainVisible => {
     const { frame, win } = floatFrame();
     const focus = vi.spyOn(window, 'focus').mockImplementation(() => {});
     try {
-        const { run, view } = openRefinements(makeGroup([editor()]), [editor()]);
+        const { run, view } = openRefinements(makeGroup([editor()]), [editor()], mainVisible);
         await act(async () => { expect(f5(win.document.body)).toBe(false); });
         expect(focus).toHaveBeenCalledOnce();
         expect(within(view.container).getByRole('button', { name: en.refinement.stop })).toBeTruthy();

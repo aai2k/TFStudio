@@ -18,13 +18,13 @@ import { desktopWindowBorder } from '../ui/ownerWindow.js';
 import { trackFloatDrag } from './floatDrag.js';
 import { followNativeDrag } from './waylandDrag.js';
 import { TabIcon, WindowTitle } from './TabGroup.js';
+import { useNativeWindowState, WindowVisibilityProvider } from '../windows/windowVisibility.js';
 
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
 declare const React: typeof import('react');
 type Point = { x: number; y: number };
 type FloatWindow = Window & { electronAPI?: { windowControl?: (action: string) => void;
-    onWindowMaximized?: (callback: () => void) => void; onWindowUnmaximized?: (callback: () => void) => void;
     startWindowDrag?: () => void;
     dragGeometry?: Parameters<typeof followNativeDrag>[2];
     moveWindow?: (move: Point | { end: true }) => void } };
@@ -68,8 +68,11 @@ function useTitleDrag(win: FloatWindow | null, dk: DockingWords, onDragOver?: (p
         if (e.button !== 0 || !win) return;
         e.preventDefault();
         const api = win.electronAPI;
-        if (!native) return trackFloatDrag(e, api?.moveWindow, onDragOver, onDrop);
         stopDrag.current?.();
+        if (!native) {
+            stopDrag.current = trackFloatDrag(e, api?.moveWindow, onDragOver, onDrop);
+            return;
+        }
         api?.startWindowDrag?.();
         if (api?.dragGeometry && onDragOver && onDrop) {
             stopDrag.current = followNativeDrag(win, { x: e.clientX, y: e.clientY }, api.dragGeometry, onDragOver, onDrop);
@@ -103,19 +106,11 @@ export function FloatFrame({
     onDrop?: (point: Point | null) => void; children?: ReactNode }) {
     const dk = (t && t.docking) || {};
     const ready = useToolViewport(win);
-    const [isMaximized, setIsMaximized] = useState(false);
+    const { maximized: isMaximized, minimized } = useNativeWindowState(win);
 
     // The child window's own bridge, not this document's: `window.electronAPI`
     // here belongs to the main window and would minimize the wrong thing.
     const control = (action: string) => { try { win?.electronAPI?.windowControl?.(action); } catch (_) {} };
-
-    useEffect(() => {
-        if (!win?.electronAPI) return;
-        try {
-            win.electronAPI.onWindowMaximized?.(() => setIsMaximized(true));
-            win.electronAPI.onWindowUnmaximized?.(() => setIsMaximized(false));
-        } catch (_) {}
-    }, [win]);
 
     const drag = useTitleDrag(win, dk, onDragOver, onDrop);
 
@@ -189,6 +184,6 @@ export function FloatFrame({
         h('div', {
             'data-tutorial-tool': toolId,
             style: { flex: 1, overflow: 'hidden', position: 'relative', backgroundColor: c.panel }
-        }, ready && children)
+        }, ready && h(WindowVisibilityProvider, { visible: !minimized }, children))
     );
 }

@@ -176,7 +176,7 @@ function usePopoutInput(container: HTMLDivElement | null) {
 
 type Props = {
     id: string; title: string; bounds?: { width?: number; height?: number; left?: number; top?: number } | null;
-    background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => void;
+    background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => () => void;
     openWindow?: (features: string) => ChildWindow | null; onBlocked?: () => void; visible?: boolean;
     children?: ReactNode | ((win: ChildWindow | null) => ReactNode);
 };
@@ -216,11 +216,12 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         mountPortal(win, visible !== undefined, node => {
             if (winRef.current === win) setContainer(node);
         });
-        onWindowReady?.(win);
+        const forgetWindow = onWindowReady?.(win);
 
         const close = linkWindowLifetime(win, onClose);
         return () => {
             palette.disconnect();
+            forgetWindow?.();
             close();
             winRef.current = null;
         };

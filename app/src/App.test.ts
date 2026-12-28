@@ -23,8 +23,7 @@ function installBridge() {
     getAppVersion: vi.fn().mockResolvedValue("0.1.0"),
     getDevAllowed: vi.fn().mockResolvedValue(false),
     windowControl: vi.fn(),
-    onWindowMaximized: vi.fn(),
-    onWindowUnmaximized: vi.fn(),
+    onWindowState: vi.fn(),
     loadSettings: answer({ settings: { theme: "Charcoal", locale: "en", ribbonStyle: "minimalist" } }),
     saveSettings: answer({}),
     loadPreferences: answer({ prefs: { analysis: {}, quickAccess: null, toolState: {} } }),
@@ -89,6 +88,25 @@ describe("the copied shell with a mocked backend", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Ribbon layout" }), { target: { value: "classic" } });
     expect(ribbon.getAttribute("data-layout")).toBe("classic");
     await waitFor(() => expect(bridge.saveSettings).toHaveBeenCalledWith({ ribbonLayout: "classic" }));
+  });
+
+  it("waits for the main window to be restored before starting a docked calculation", async () => {
+    const bridge = installBridge();
+    const stop = vi.fn();
+    bridge.onWindowState.mockReturnValue(stop);
+    const { unmount } = render((await import("react")).createElement(App));
+    await screen.findByText("Fixtures");
+    expect(bridge.onWindowState).toHaveBeenCalledOnce();
+    const report = bridge.onWindowState.mock.calls[0]![0];
+    act(() => report({ minimized: true, maximized: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Analysis" }));
+    fireEvent.click(document.querySelector('[data-tour="ribbon-button-antireflection-limit"]')!);
+    expect(bridge.analysisEvaluate).not.toHaveBeenCalled();
+    act(() => report({ minimized: false, maximized: false }));
+    await waitFor(() => expect(bridge.analysisEvaluate).toHaveBeenCalledWith("antireflectionLimit", expect.any(Object)));
+    expect(bridge.analysisEvaluate).toHaveBeenCalledOnce();
+    unmount();
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("opens both Miscellaneous analyses from the ribbon with no design open", async () => {

@@ -2,24 +2,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type WindowAction = "minimize" | "maximize" | "close";
+export type NativeWindowState = { maximized: boolean; minimized: boolean };
 type Frame = { x: number; y: number; width: number; height: number };
 export type DragGeometry = { main: Frame; tool: Frame | null };
 let nextMeasure = 0;
 
-/** Native changes to one torn-off tool or Measure panel. */
-type FloatEvent = { label: string; maximized?: boolean; closed?: boolean; availableHeight?: number };
+/** Native changes to the main window, a torn-off tool or a Measure panel. */
+type FloatEvent = Partial<NativeWindowState> & { label: string; closed?: boolean; availableHeight?: number };
 
 const floatListeners = new Map<string, Set<(event: FloatEvent) => void>>();
-let listeningToFloats = false;
+let listeningToFloats: Promise<() => void> | undefined;
 
-/** Calls `handler` for the events of the torn-off window `label`; returns what stops it. */
+/** Return a disposer for this window's events. */
 const onFloatEvent = (label: string, handler: (event: FloatEvent) => void): (() => void) => {
-  if (!listeningToFloats) {
-    listeningToFloats = true;
-    void listen<FloatEvent>("float-window", ({ payload }) => {
-      floatListeners.get(payload.label)?.forEach((each) => each(payload));
-    });
-  }
+  listeningToFloats ??= listen<FloatEvent>("float-window", ({ payload }) => {
+    floatListeners.get(payload.label)?.forEach((each) => each(payload));
+  });
   const set = floatListeners.get(label) ?? new Set();
   floatListeners.set(label, set);
   set.add(handler);
@@ -27,6 +25,30 @@ const onFloatEvent = (label: string, handler: (event: FloatEvent) => void): (() 
     if (set.delete(handler) && !set.size) floatListeners.delete(label);
   };
 };
+
+type StateListener = (state: NativeWindowState) => void;
+
+const watchWindowState = (label: string, callback: StateListener) => {
+  let awaitingInitial = true;
+  const stop = onFloatEvent(label, ({ maximized, minimized }) => {
+    if (typeof maximized === "boolean" && typeof minimized === "boolean") {
+      awaitingInitial = false;
+      callback({ maximized, minimized });
+    }
+  });
+  // Subscribe before reading the initial state. A newer event takes precedence.
+  void listeningToFloats?.then(async () => {
+    if (!awaitingInitial) return;
+    const state = await invoke<NativeWindowState | null>("host_window_state", { label });
+    if (awaitingInitial && state) callback(state);
+  }).catch(console.error);
+  return () => {
+    awaitingInitial = false;
+    stop();
+  };
+};
+
+export const onMainWindowState = (callback: StateListener) => watchWindowState("main", callback);
 
 /**
  * The bridge a torn-off window's own `window.electronAPI` is: the strip the tool draws in it
@@ -36,12 +58,6 @@ const floatBridge = (label: Promise<string | null>) => {
   const withLabel = (use: (label: string) => void): void => {
     void label.then((named) => named && use(named));
   };
-  const watch = (maximized: boolean, callback: () => void): void =>
-    withLabel((named) => {
-      onFloatEvent(named, (event) => {
-        if (event.maximized === maximized) callback();
-      });
-    });
   return {
     windowReady: (size?: { width: number; height: number }): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size })),
@@ -58,8 +74,18 @@ const floatBridge = (label: Promise<string | null>) => {
       if (move.end || !Number.isFinite(move.x) || !Number.isFinite(move.y)) return;
       withLabel((named) => void invoke("host_float_move", { label: named, x: move.x, y: move.y }));
     },
-    onWindowMaximized: (callback: () => void): void => watch(true, callback),
-    onWindowUnmaximized: (callback: () => void): void => watch(false, callback),
+    onWindowState: (callback: StateListener) => {
+      // The tool can dock again before the host returns its window label.
+      let active = true;
+      let stop: (() => void) | undefined;
+      withLabel((named) => {
+        if (active) stop = watchWindowState(named, callback);
+      });
+      return () => {
+        active = false;
+        stop?.();
+      };
+    },
   };
 };
 

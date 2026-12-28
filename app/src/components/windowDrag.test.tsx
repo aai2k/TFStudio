@@ -19,7 +19,7 @@ afterEach(() => {
 it('keeps the unsaved marker independent of font and title length', () => {
     const props = { c: getPalette(), t: en, onToolAction: vi.fn(), onMenuAction: vi.fn(),
         activeDesign: { name: 'Long design '.repeat(60).trim() }, quickAccess: [] };
-    const { rerender } = render(<TitleBar {...props} isDirty />);
+    const { rerender } = render(<TitleBar {...props} isMaximized={false} isDirty />);
     const marker = screen.getByRole('img', { name: en.explorer.unsavedChanges });
     expect(marker.textContent).toBe('');
     expect(marker.style.width).toBe('6px');
@@ -28,7 +28,7 @@ it('keeps the unsaved marker independent of font and title length', () => {
     const name = screen.getByTitle(props.activeDesign.name);
     expect(name.style.textOverflow).toBe('ellipsis');
     expect(name.parentElement?.style.lineHeight).toBe('17px');
-    rerender(<TitleBar {...props} isDirty={false} />);
+    rerender(<TitleBar {...props} isMaximized={false} isDirty={false} />);
     expect(screen.queryByLabelText(en.explorer.unsavedChanges)).toBeNull();
 });
 
@@ -36,7 +36,7 @@ it('gives the native host the title and empty ribbon space, keeping the overflow
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(26);
     const props = { c: getPalette(), t: en, onToolAction: vi.fn(), onMenuAction: vi.fn() };
     const { container } = render(<DesignProvider>
-        <TitleBar {...props} isDirty={false} activeDesign={{ name: 'Test design' }} quickAccess={['save', 'new-design']} />
+        <TitleBar {...props} isMaximized={false} isDirty={false} activeDesign={{ name: 'Test design' }} quickAccess={['save', 'new-design']} />
         <Toolbar {...props} />
     </DesignProvider>);
     const region = 'data-tauri-drag-region';

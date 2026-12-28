@@ -53,6 +53,7 @@ pub fn native_window_drag() -> bool {
 /// the blank tool pages checked by their new-window handlers.
 pub fn configure_owner(window: &tauri::WebviewWindow) {
     crate::window_shortcuts::reserve_app_keys(window);
+    report_window_state(window);
     #[cfg(target_os = "linux")]
     {
         use webkit2gtk::{SettingsExt, WebViewExt};
@@ -139,7 +140,6 @@ pub fn on_new_window(
                 if let Some(position) = wanted {
                     let _ = place_page_at(&window, position.x, position.y);
                 }
-                report_maximized(&app, &window, &label);
                 NewWindowResponse::Create { window }
             }
             Err(_) => {
@@ -150,24 +150,53 @@ pub fn on_new_window(
     }
 }
 
-/// Tells the main window whenever the torn-off window `label` becomes maximized or stops being,
-/// so the maximize button in the tool's strip can follow it.
-fn report_maximized(app: &AppHandle, window: &tauri::WebviewWindow, label: &str) {
-    let (app, label) = (app.clone(), label.to_string());
-    let maximized = AtomicBool::new(false);
+#[derive(serde::Serialize)]
+pub struct NativeWindowState {
+    maximized: bool,
+    minimized: bool,
+}
+
+/// A listener can attach after the first native state change.
+#[tauri::command]
+pub fn host_window_state(app: AppHandle, label: String) -> Option<NativeWindowState> {
+    if label != MAIN_LABEL && !is_float(&label) {
+        return None;
+    }
+    app.get_webview_window(&label).as_ref().map(window_state)
+}
+
+fn window_state(window: &tauri::WebviewWindow) -> NativeWindowState {
+    NativeWindowState {
+        maximized: window.is_maximized().unwrap_or(false),
+        minimized: window.is_minimized().unwrap_or(false),
+    }
+}
+
+/// Docked tools and popouts share a renderer, but each native window can be
+/// minimized independently. Send state changes only, not every resize step.
+fn report_window_state(window: &tauri::WebviewWindow) {
+    let app = window.app_handle().clone();
+    let label = window.label().to_string();
+    let was_maximized = AtomicBool::new(false);
+    let was_minimized = AtomicBool::new(false);
     window.on_window_event(move |event| {
-        if !matches!(event, WindowEvent::Resized(_)) {
+        if !matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
             return;
         }
-        let now = app
-            .get_webview_window(&label)
-            .and_then(|w| w.is_maximized().ok())
-            .unwrap_or(false);
-        if maximized.swap(now, Ordering::Relaxed) != now {
+        let Some(window) = app.get_webview_window(&label) else {
+            return;
+        };
+        let NativeWindowState {
+            maximized,
+            minimized,
+        } = window_state(&window);
+        let previous_max = was_maximized.swap(maximized, Ordering::Relaxed);
+        let previous_min = was_minimized.swap(minimized, Ordering::Relaxed);
+        if previous_max != maximized || previous_min != minimized {
             let _ = app.emit_to(
                 MAIN_LABEL,
                 "float-window",
-                json!({ "label": label, "maximized": now }),
+                json!({ "label": label, "maximized": maximized, "minimized": minimized }),
             );
         }
     });

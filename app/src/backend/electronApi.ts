@@ -9,7 +9,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { appInfo } from "./index";
-import { bridgeFloatWindows, openMeasureWindow, type WindowAction } from "./floatWindows.js";
+import { bridgeFloatWindows, onMainWindowState, openMeasureWindow, type WindowAction } from "./floatWindows.js";
 import { liveLinkApi } from "./liveLink.js";
 import { scriptConsoleApi } from "./scriptConsole.js";
 import type { HelpRequest } from "./help.js";
@@ -25,19 +25,6 @@ const windowControl = async (action: WindowAction): Promise<void> => {
   if (action === "minimize") await window.minimize();
   else if (action === "maximize") await window.toggleMaximize();
   else await window.close();
-};
-
-/** Calls `callback` whenever the window becomes maximized (`maximized`) or stops being. */
-const onWindowMaximizedChange = (maximized: boolean, callback: () => void): void => {
-  const window = getCurrentWindow();
-  let last: boolean | null = null;
-  void window.onResized(async () => {
-    const now = await window.isMaximized();
-    if (now !== last) {
-      last = now;
-      if (now === maximized) callback();
-    }
-  });
 };
 
 const hostPlatform = (): string => {
@@ -96,8 +83,7 @@ export const electronApi = {
   windowControl: (action: WindowAction): void => {
     void windowControl(action);
   },
-  onWindowMaximized: (callback: () => void): void => onWindowMaximizedChange(true, callback),
-  onWindowUnmaximized: (callback: () => void): void => onWindowMaximizedChange(false, callback),
+  onWindowState: onMainWindowState,
   openExternal: (url: string): void => {
     void invoke("host_open_external", { url });
   },

@@ -6,6 +6,7 @@
  * state and hands back what the shell draws and what the commands call.
  */
 
+import { useNativeWindowState, WindowVisibilityProvider } from './components/windows/windowVisibility.js';
 import { TitleBar } from './components/TitleBar.js';
 import { Toolbar } from './components/Toolbar.js';
 import { ProjectExplorer } from './components/panels/ProjectExplorer.js';
@@ -36,6 +37,7 @@ const { createElement: h, useState, useEffect, useRef } = React;
 
 export const App = () => {
     useNativeContextMenu(document);
+    const { maximized, minimized } = useNativeWindowState(window);
     const [inputDialog, setInputDialog] = useState<Parameters<typeof InputDialog>[0]['inputDialog']>(null);
     const {
         notices: messageNotifications, notify: setMessageNotification, dismiss: dismissMessage,
@@ -158,7 +160,7 @@ export const App = () => {
                 fontFamily: 'system-ui, -apple-system, sans-serif'
             }
         },
-            h(TitleBar,  { c, t, onMenuAction: handleMenuAction, activeDesign: activeDesign as Parameters<typeof TitleBar>[0]['activeDesign'], isDirty: isActiveDirty, onToolAction: handleToolAction, quickAccess: quickAccess as Parameters<typeof TitleBar>[0]['quickAccess'], onRefreshAll: refreshAll }),
+            h(TitleBar,  { c, t, isMaximized: maximized, onMenuAction: handleMenuAction, activeDesign: activeDesign as Parameters<typeof TitleBar>[0]['activeDesign'], isDirty: isActiveDirty, onToolAction: handleToolAction, quickAccess: quickAccess as Parameters<typeof TitleBar>[0]['quickAccess'], onRefreshAll: refreshAll }),
             h(Toolbar,   { c, t, onToolAction: handleToolAction, onMenuAction: handleMenuAction, devAllowed, ribbonStyle, ribbonLayout: settings.ribbonLayout, gamesUnlocked }),
             h('div', { style: { display: 'flex', flex: 1, overflow: 'hidden' } },
                 h(ProjectExplorer, {
@@ -193,6 +195,7 @@ export const App = () => {
                         workspace.openTool('design-editor', { focusExisting: true });
                     }
                 }),
+                h(WindowVisibilityProvider, { visible: !minimized },
                 h(AppShortcut.Provider, { value: onShortcut }, h(DockingLayout, {
                     c, theme, t, locale,
                     toolRequests:       workspace.toolRequests,
@@ -202,7 +205,7 @@ export const App = () => {
                     onCreateDesign:     project.createDesignFromWindow as unknown as Parameters<typeof DockingLayout>[0]['onCreateDesign'],
                     setInputDialog: setInputDialog as unknown as Parameters<typeof DockingLayout>[0]['setInputDialog'],
                     ribbonStyle
-                }))
+                })))
             ),
             h(SpectralMonitor, { c, t }),
             h(LiveBridgeHost, { c, t, store, project, notify: setMessageNotification, onReady: setLiveReady, available: liveAvailable }),

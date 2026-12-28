@@ -214,6 +214,7 @@ pub fn run() {
             commands::presets::host_codev_save_coating_file,
             commands::presets::host_coating_pack,
             float_windows::host_float_claim,
+            float_windows::host_window_state,
             #[cfg(target_os = "linux")]
             float_windows::kwin::host_float_drag_geometry,
             float_windows::host_float_control,

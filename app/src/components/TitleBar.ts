@@ -15,7 +15,7 @@ import type { electronApi } from '../backend/electronApi.js';
 declare const React: typeof import('react');
 type Settings = ReturnType<typeof useAppSettings>;
 type Colors = Settings['c'];
-type Host = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'onWindowMaximized' | 'onWindowUnmaximized' | 'windowControl'>> };
+type Host = Window & { electronAPI?: Partial<Pick<typeof electronApi, 'windowControl'>> };
 const host = window as Host;
 
 function QuickBtn({ title, c, onClick, icon }: { title?: string; c: Colors; onClick: () => void; icon: ReactNode }) {
@@ -35,24 +35,11 @@ function QuickBtn({ title, c, onClick, icon }: { title?: string; c: Colors; onCl
   }, icon);
 }
 
-export function TitleBar({ c, activeDesign, isDirty, t, onToolAction, onMenuAction, quickAccess, onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; t: Settings['t']; onToolAction: (id: string) => void; onMenuAction: (id: string) => void; quickAccess: string[]; onRefreshAll?: () => void }) {
+export function TitleBar({ c, activeDesign, isDirty, isMaximized, t, onToolAction, onMenuAction, quickAccess, onRefreshAll }: { c: Colors; activeDesign: { name: string } | null; isDirty: boolean; isMaximized: boolean; t: Settings['t']; onToolAction: (id: string) => void; onMenuAction: (id: string) => void; quickAccess: string[]; onRefreshAll?: () => void }) {
   // Which tools sit here is a preference; the shipped list stands until the user
   // changes it. An empty list is a choice and is left empty.
   const quickTools = Array.isArray(quickAccess) ? quickAccess : DEFAULT_QUICK_ACCESS;
   const update = useUpdate();
-  const [isMaximized, setIsMaximized] = React.useState(false);
-
-  React.useEffect(() => {
-    // Listen for maximize/unmaximize events from main process
-    if (host.electronAPI) {
-      if (host.electronAPI.onWindowMaximized) {
-        host.electronAPI.onWindowMaximized(() => setIsMaximized(true));
-      }
-      if (host.electronAPI.onWindowUnmaximized) {
-        host.electronAPI.onWindowUnmaximized(() => setIsMaximized(false));
-      }
-    }
-  }, []);
 
   const handleMinimize = () => {
     if (host.electronAPI && host.electronAPI.windowControl) host.electronAPI.windowControl('minimize');

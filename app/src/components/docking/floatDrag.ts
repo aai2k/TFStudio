@@ -7,8 +7,9 @@ type MoveWindow = (move: Point | { end: true }) => void;
 // targets in desktop coordinates. Read screenX/Y from each event because the
 // window's reported origin can lag behind its actual position during a move.
 export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindow?: MoveWindow,
-    onDragOver?: (point: Point) => void, onDrop?: (point: Point) => void) {
+    onDragOver?: (point: Point) => void, onDrop?: (point: Point | null) => void) {
     const doc = event.currentTarget.ownerDocument;
+    const view = doc.defaultView;
     const grab = { x: event.clientX, y: event.clientY };
     let moved = false;
 
@@ -22,13 +23,25 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindo
     }
 
     function onUp(e: MouseEvent) {
+        stop({ x: e.screenX, y: e.screenY });
+    }
+
+    function cancel() {
+        stop(null);
+    }
+
+    function stop(point: Point | null) {
         doc.removeEventListener('mousemove', onMove);
         doc.removeEventListener('mouseup', onUp);
+        view?.removeEventListener('blur', cancel);
         if (!moved) return;
+        moved = false;
         try { moveWindow?.({ end: true }); } catch {}
-        onDrop?.({ x: e.screenX, y: e.screenY });
+        onDrop?.(point);
     }
 
     doc.addEventListener('mousemove', onMove);
     doc.addEventListener('mouseup', onUp);
+    view?.addEventListener('blur', cancel);
+    return cancel;
 }

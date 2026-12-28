@@ -3,22 +3,47 @@ import { createElement as h } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
 import en from '../../constants/locales/en.js';
+import { useWindowVisible, WindowVisibilityProvider } from '../windows/windowVisibility.js';
 import { FloatFrame } from './FloatFrame.js';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+function Plot() {
+    return h('span', { 'data-visible': useWindowVisible() }, 'Plot');
+}
 
 function frame(nativeWindowDrag: boolean, platform = 'linux', viewport = {}) {
     vi.stubGlobal('electronAPI', { nativeWindowDrag, platform });
     const startWindowDrag = vi.fn();
     const moveWindow = vi.fn();
+    const onWindowState = vi.fn();
     const props = {
         c: getPalette('Light'), t: en, toolId: 'optical-eval', title: 'Optical Evaluation',
-        locale: 'en', win: { ...viewport, electronAPI: { startWindowDrag, moveWindow } } as unknown as Window,
+        locale: 'en', win: { ...viewport, electronAPI: { startWindowDrag, moveWindow, onWindowState } } as unknown as Window,
         onDock: vi.fn(), onClose: vi.fn(), onDragOver: vi.fn(), onDrop: vi.fn(),
     };
-    const { container } = render(h(FloatFrame, props, h('span', null, 'Plot')));
-    return { ...props, startWindowDrag, moveWindow, panel: container.firstElementChild as HTMLElement };
+    // A visible popup remains independent of a minimized main window.
+    const { container, unmount } = render(h(WindowVisibilityProvider, { visible: false }, h(FloatFrame, props, h(Plot))));
+    return { ...props, startWindowDrag, moveWindow, onWindowState, unmount, panel: container.firstElementChild as HTMLElement };
 }
+
+it('pauses the mounted plot only while minimized and tracks the restore icon independently', () => {
+    const { onWindowState } = frame(false, 'win32');
+    const plot = screen.getByText('Plot');
+    const maximize = screen.getByTitle(en.docking.maximize);
+    expect(onWindowState).toHaveBeenCalledOnce();
+    const report = onWindowState.mock.calls[0]![0];
+    act(() => report({ minimized: false, maximized: true }));
+    expect(plot.dataset.visible).toBe('true');
+    expect(maximize.querySelector('path')).not.toBeNull();
+    act(() => report({ minimized: true, maximized: true }));
+    expect(plot.dataset.visible).toBe('false');
+    act(() => report({ minimized: false, maximized: false }));
+    expect(screen.getByText('Plot')).toBe(plot);
+    expect(plot.dataset.visible).toBe('true');
+    expect(maximize.querySelector('path')).toBeNull();
+    expect(onWindowState).toHaveBeenCalledOnce();
+});
 
 it.each([true, false])('draws a complete Linux frame with compositor drag set to %s', native => {
     const { panel } = frame(native);
@@ -75,6 +100,21 @@ it('mounts a plot once the hidden popup receives its first real size and keeps i
     Object.assign(win, { innerWidth: 0, innerHeight: 0 });
     act(report);
     expect(screen.getByText('Plot')).toBe(plot);
+});
+
+it.each(['blur', 'unmount'])('clears a positionable window drag on %s without docking', reason => {
+    const { moveWindow, onDragOver, onDrop, unmount } = frame(false, 'win32');
+    fireEvent.mouseDown(screen.getByTitle(en.docking.dragToDock), { button: 0 });
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 50, clientY: 55 });
+    if (reason === 'blur') fireEvent.blur(window);
+    else unmount();
+    expect(onDrop.mock.calls).toEqual([[null]]);
+    if (reason === 'blur') unmount();
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 60, clientY: 75 });
+    fireEvent.mouseUp(document);
+    expect(moveWindow).toHaveBeenCalledTimes(2);
+    expect(onDragOver).toHaveBeenCalledOnce();
+    expect(onDrop).toHaveBeenCalledOnce();
 });
 
 it.each(['linux', 'win32', 'darwin'])('moves a positionable %s window and offers it to the layout on drop', platform => {

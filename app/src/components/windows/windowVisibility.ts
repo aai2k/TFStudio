@@ -1,7 +1,22 @@
 import type { Context, ReactNode } from 'react';
+import type { NativeWindowState } from '../../backend/floatWindows.js';
 
 declare const React: typeof import('react');
 let visibility: Context<boolean> | undefined;
+
+type NativeHost = Window & {
+    electronAPI?: { onWindowState?: (report: (state: NativeWindowState) => void) => () => void };
+};
+
+// WebView2 can keep document.visibilityState at "visible" while minimized.
+// Losing focus alone still leaves a tool visible beside the other windows.
+export function useNativeWindowState(win: Window | null) {
+    const [state, report] = React.useState<NativeWindowState>({ maximized: false, minimized: false });
+    React.useEffect(() => (win as NativeHost | null)?.electronAPI?.onWindowState?.(next => {
+        report(previous => previous.maximized === next.maximized && previous.minimized === next.minimized ? previous : next);
+    }), [win]);
+    return state;
+}
 
 function windowVisibility() {
     return visibility ??= React.createContext(true);
@@ -11,7 +26,7 @@ export function WindowVisibilityProvider({ visible, children }: { visible: boole
     return React.createElement(windowVisibility().Provider, { value: visible }, children);
 }
 
-/** Whether the window is selected in its group or floating on its own. */
-export function useWindowVisible() {
-    return React.useContext(windowVisibility());
+/** A tool must be selected in its group and its native window must be visible. */
+export function useWindowVisible(selected = true) {
+    return React.useContext(windowVisibility()) && selected;
 }
