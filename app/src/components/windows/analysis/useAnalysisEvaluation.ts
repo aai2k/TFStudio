@@ -4,6 +4,7 @@ import { hasEnvironments } from '../../../utils/environments/environments.js';
 import { evaluateSpecification } from '../../../utils/environments/environmentSpecification.js';
 import { sensitivityEnvironments } from '../../../utils/environments/environmentSensitivity.js';
 import { useReportWindowProgress } from '../windowProgress.js';
+import { evaluateMeritDisplay } from '../optimization/meritDisplay.js';
 import { toleranceSpecInputs } from './toleranceSpecInputs.js';
 import { computeCurveResults } from './plotEngine/curveRunner.js';
 import { useVisibleRequest } from './useVisibleRequest.js';
@@ -90,7 +91,9 @@ function runOnBackend(operation: string, payload: Payload | null): Promise<unkno
         };
         return computeCurveResults(curves, design, run);
     }
-    return run(operation, sent);
+    return operation === 'meritDisplay' && payload?.design
+        ? evaluateMeritDisplay(run, payload.design, sent)
+        : run(operation, sent);
 }
 
 // Returns the cleanup for the request, including cancellation for Pulse Analysis.

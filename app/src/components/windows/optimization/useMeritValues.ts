@@ -1,7 +1,8 @@
 import { meritUnderCone } from '../../../utils/environments/environments.js';
 import {
-    atDefaultSteps, provisionalRows, provisionalMerit, receivedDisplay,
+    provisionalRows, provisionalMerit, receivedDisplay,
 } from '../../../utils/physics/meritDisplay.js';
+import { defaultMeritRows } from './meritDisplay.js';
 import { useAnalysisEvaluation } from '../analysis/useAnalysisEvaluation.js';
 import type { SavedMeritOperand as Operand } from '../../../utils/io/newDesign.js';
 
@@ -141,7 +142,7 @@ export function useMeritValues<Values extends object, Response, Request extends 
     const marks = useMemo(() => provisionalRows(operands), [operands]);
     const mfMarked = useMemo(() => provisionalMerit(operands, marks), [operands, marks]);
     const rows = useMeritRows(design, operands);
-    const coarse = useMemo(() => atDefaultSteps(operands), [operands]);
+    const coarse = defaultMeritRows(operands);
 
     // The first reading: the rows at their default steps.
     const firstPayload = useMemo(
