@@ -407,9 +407,9 @@ function refinementRun(id: string) {
 }
 
 function editableRun(wrapper: React.ComponentType<{ children: ReactNode }> = DesignProvider) {
-    const { result } = renderHook(() => ({ ctx: useDesign(), toolbar: useRefinement({ t: en }) }), { wrapper });
+    const { result, unmount } = renderHook(() => ({ ctx: useDesign(), toolbar: useRefinement({ t: en }) }), { wrapper });
     act(() => result.current.ctx.updateDesign(refinementDesign()));
-    return { result, ...nativeRefinement() };
+    return { result, unmount, ...nativeRefinement() };
 }
 
 it.each(['target', 'thickness'])('starts once with the %s committed by F5 blur', async field => {
@@ -554,6 +554,49 @@ it('publishes only changed thicknesses, including a return to the original stack
     await run.finish(100, true);
     expect(run.updateDesign.mock.calls.map(([patch]) => patch.frontLayers[0]!.thickness)).toEqual([105, 100]);
     expect(run.result.current.mfBest).toBe(0.05);
+});
+
+it.each(['edit', 'stop'])('keeps Reset consistent when Refinement reopens after %s', async action => {
+    const { result, started, progress, finish, unmount } = editableRun();
+    await act(async () => result.current.toolbar.onRun());
+    started();
+    progress(110, 0.1);
+    act(() => {
+        if (action === 'stop') result.current.toolbar.onStop();
+        else result.current.ctx.updateLayer('front', 'a', { thickness: 202 });
+    });
+    await finish(113, false);
+    const { ctx, toolbar } = result.current;
+    expect(toolbar.canReset).toBe(action === 'stop');
+    unmount();
+    const reopened = renderHook(() => useRefinement({ t: en }), {
+        wrapper: ({ children }) => createElement(DesignContext.Provider, { value: ctx }, children),
+    });
+    expect(reopened.result.current.canReset).toBe(toolbar.canReset);
+});
+
+it('keeps the previous design’s Reset baseline on a switch to a different edit revision', async () => {
+    const native = nativeRefinement();
+    const first = { id: 'preserve-reset', ...refinementDesign() };
+    const other = { ...first, id: 'different-revision' };
+    let design = first;
+    const getDesignState = () => ({ designs: { [first.id]: first, [other.id]: other } });
+    const getDesignRevision = (id = design.id) => id === first.id ? 2 : 5;
+    const { result, rerender } = renderHook(() => useRefinement({ t: en }), {
+        wrapper: ({ children }) => createElement(DesignContext.Provider, {
+            value: { design, getDesignState, getDesignRevision, updateDesign: vi.fn(),
+                beginOptimization: vi.fn(), endOptimization: vi.fn() } as unknown as ContextType<typeof DesignContext>,
+        }, children),
+    });
+    await act(async () => result.current.onRun());
+    native.started();
+    design = other;
+    rerender();
+    await native.finish(110, false);
+    expect(result.current.canReset).toBe(false);
+    design = first;
+    rerender();
+    expect(result.current.canReset).toBe(true);
 });
 
 it('publishes the final stack if another optimizer replaced the last preview', async () => {

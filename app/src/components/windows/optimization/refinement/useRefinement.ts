@@ -60,7 +60,7 @@ function discardRun(env: Env) {
 }
 
 // ── Per-design Reset/history state (sessionState.js) ────────────────────────
-function commitBaselineTo(env: Env, sd: Stacks) {
+function commitBaselineTo(env: Env, sd: Stacks | null) {
     env.setters.setSavedDesign(sd);
     writeRefinement(env.refs.designRef.current?.id, { savedDesign: sd });
 }
@@ -237,6 +237,7 @@ function restoreHistoryEntry(env: Env, entry: HistoryEntry, updateDesign: Update
 // and clear the Reset baseline so the next Run re-checkpoints.
 function haltAndInvalidate(env: Env) {
     discardRun(env);
+    commitBaselineTo(env, null);
     env.setters.setCanReset(false);
     env.refs.baselineRef.current = false;
 }
@@ -490,8 +491,8 @@ export function useRefinement({ t }: { t: typeof en }) {
     // window ends the run just like an operand edit in this one.
     const revision = getDesignRevision?.();
     React.useLayoutEffect(() => {
-        if (runningRef.current) haltAndInvalidate(env);
-    }, [revision]);
+        if (runningRef.current && designRef.current.id === design.id) haltAndInvalidate(env);
+    }, [design.id, revision]);
 
     const buildCtx = useCallback(() => buildRunCtx(env, t, getDesignState), [t, getDesignRevision, getDesignState]); // eslint-disable-line react-hooks/exhaustive-deps
 
