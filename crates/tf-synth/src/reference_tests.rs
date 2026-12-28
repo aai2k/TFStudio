@@ -311,7 +311,7 @@ fn same_generation(g: &crate::needle::Generation, w: &GenerationRec) -> bool {
 }
 
 /// A needle run is the iteration of a refinement that stops on a gain of 1e-4 over six steps, and
-/// a refinement of the Newton or conjugate-gradient kind that two programs agree on to 1e-5 after
+/// a refinement of the Newton or conjugate-gradient kind that two programs agree on to 1e-3 after
 /// one insertion (`a_needle_put_in_and_refined...` below) parts by more after several: a needle of
 /// 1e-12 nm more or less sends the Rust run itself down another branch in two of the runs here.
 /// So the runs are held to the JavaScript's generation by generation where they agree and, where
@@ -356,9 +356,11 @@ fn needle_runs_follow_the_javascript_apps() {
                 (w.layer_count, &w.insert_mat, side_of(&w.side)),
                 "{at}: first generation"
             );
+            let expected = w.mf.unwrap();
             assert!(
-                miss(g.merit, w.mf.unwrap()) < 1e-3,
-                "{at}: first generation merit"
+                miss(g.merit, expected) < 1e-3,
+                "{at}: first generation merit {} against {expected}",
+                g.merit
             );
         }
         runs += 1;
@@ -421,6 +423,17 @@ fn gradual_evolution_runs_follow_the_javascript_apps() {
     );
     assert!(agreeing * 10 >= rows * 6 && same_end == runs && same_steps == runs);
 }
+
+/// Score a fixed recipe on the original grid so a scoring error is distinguishable
+/// from two refinements reaching different thicknesses.
+fn check_recipe_merit(rows: &[Operand], design: &Design, expected: f64, at: &str) {
+    let score = crate::grid::merit_of(rows, design).unwrap();
+    assert!(
+        miss(score, expected) < 1e-9,
+        "{at}: fixed recipe merit {score} against {expected}"
+    );
+}
+
 /// What a candidate refinement came to, against the JavaScript worker's: the thickness the needle
 /// went in at, the merit, whether the needle stayed a layer and the layers.
 #[test]
@@ -499,7 +512,14 @@ fn a_needle_put_in_and_refined_comes_to_what_the_javascript_worker_gets() {
                 ),
             ];
             for (name, want, refiner, iterations, extra) in pipelines {
+                let recorded = Design {
+                    front_layers: layers_of(&want.front),
+                    back_layers: layers_of(&want.back),
+                    ..design.clone()
+                };
+                check_recipe_merit(refiner.rows, &recorded, want.mf.unwrap(), &at);
                 let got = try_candidate(&refiner, &design, &candidate, iterations, extra).unwrap();
+                check_recipe_merit(refiner.rows, &got.scored.design, got.scored.merit, &at);
                 worst_needle = worst_needle.max(miss(got.needle_nm, want.d_opt.unwrap()));
                 let merit = miss(got.scored.merit, want.mf.unwrap());
                 worst_merit = worst_merit.max(merit);
