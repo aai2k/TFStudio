@@ -86,27 +86,20 @@ function thicknessCellDisplay({ text, titleText, locked, primary, active, inRang
     const inset = LAYER_TABLE.numericTextInset;
     return h('div', {
         ref: displayRef,
+        className: 'tf-layer-thickness',
         onClick: event => onActivate?.(event),
         onDoubleClick: () => startEdit(),
         onMouseEnter: () => setHover(true),
         onMouseLeave: () => setHover(false),
         title: `${text} — ${titleText}${locked ? ' (locked)' : ' — double-click to edit'}`,
         style: {
-            width: '100%', height: 22, lineHeight: '20px', boxSizing: 'border-box',
             color: locked ? c.textDim : c.text,
             fontSize: primary ? 12 : 11,
             fontWeight: primary ? 600 : 400,
-            textAlign: 'right', padding: spin ? `0 ${SPIN_WIDTH + 2}px 0 1px` : `0 ${inset}px`,
-            position: 'relative',
+            padding: spin ? `0 ${SPIN_WIDTH + 2}px 0 1px` : `0 ${inset}px`,
             cursor: locked ? 'default' : 'text',
-            borderRadius: 3,
-            border: `1px solid ${active ? c.accent : (hover && !locked ? c.border : 'transparent')}`,
+            borderColor: active ? c.accent : (hover && !locked ? c.border : 'transparent'),
             backgroundColor: cellBackground({ active, inRange, hover, locked, c }),
-            userSelect: 'none', fontVariantNumeric: 'tabular-nums',
-            transition: 'background-color 80ms, border-color 80ms',
-            // Never let a long value spill into neighbouring columns — clip to
-            // the fixed cell width; the full value is in the title tooltip.
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         }
     }, text, spin);
 }

@@ -163,10 +163,12 @@ export function useMaterialPickerOptions(value: string, t: typeof en, catalogsOn
     const resolvedId = value || 'builtin:Air';
     const { dotColor, label } = triggerAppearance(design, resolvedId);
     const inCatalog = resolveDesignMaterial(design, resolvedId).status === 'catalog';
-    const designIds = new Set(designMaterialIds(design));
+    // The incident medium already qualifies for the Design tab. Only a
+    // partial design needs a search through the other material references.
+    const hasDesignMaterials = !!design?.incidentMedium || designMaterialIds(design).length > 0;
     // Catalog filter tabs, resolved fresh so newly-scanned catalogs appear.
     const groups = [
-        ...(designIds.size > 0 ? [{ id: DESIGN_CATALOG_ID, label: mp.designCatalog }] : []),
+        ...(hasDesignMaterials ? [{ id: DESIGN_CATALOG_ID, label: mp.designCatalog }] : []),
         ...getCatalogs().map(cat => ({ id: cat.id, label: catalogLabel(cat) })),
     ];
 

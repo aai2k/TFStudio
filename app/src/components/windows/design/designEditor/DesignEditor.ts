@@ -18,7 +18,7 @@ import {
 } from './layerActions.js';
 import { LayerList } from './LayerList.js';
 import { StackGeometryPanel, settingsField } from './StackGeometryPanel.js';
-import { designEditorSession } from './sessionState.js';
+import { designEditorSession, useLayerTableSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
 import { useCurrentEnvironment } from '../environments/currentEnvironment.js';
 import { environmentMedia, environmentsOf } from '../../../../utils/environments/environments.js';
@@ -77,6 +77,7 @@ export function DesignEditor({ c, t }: { c: Palette; t: typeof en }) {
     const editorDesign = design as unknown as React.ComponentProps<typeof LayerList>['design'] & Parameters<typeof addLayerAtDisplayIndexAction>[0] & React.ComponentProps<typeof StackGeometryPanel>['design'];
     const missingMaterialIds = useUnresolvedMaterials(design);
     const [session, setSessionField] = useWindowSession(designEditorSession, design);
+    const table = useLayerTableSession(design.id);
     const activeSide = session.activeSide;
     const setActiveSide = (value: Side) => setSessionField('activeSide', value);
     // The layer list is the recipe in every environment; the media and the
@@ -162,6 +163,7 @@ export function DesignEditor({ c, t }: { c: Palette; t: typeof en }) {
         // ── Layer list (for active side) ──────────────────────────────────────
         h('div', { style: { flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' } },
             h(LayerList, {
+                key: table.key, table,
                 layers, side: activeSide, design: editorDesign, media: media as typeof editorDesign, updateDesign, missingMaterialIds: missingMaterialSet, c,
                 removeLayer: removeLayer as React.ComponentProps<typeof LayerList>['removeLayer'], updateLayer: updateLayer as React.ComponentProps<typeof LayerList>['updateLayer'],
                 addLayerAtDisplayIndex, removeLayerAt, duplicateLayerAt,

@@ -533,6 +533,83 @@ button:active {
     border-radius: 50%;
     background: currentColor;
 }
+
+/* The layer editor mounts the whole stack for native scrolling. Share the
+   repeated cell styles across rows, including the drag preview. */
+.tf-layer-row {
+    display: flex;
+    align-items: center;
+    padding: 2px 4px;
+    border-radius: 3px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.tf-layer-number {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    text-align: right;
+    font-size: 11px;
+}
+
+.tf-layer-grip {
+    width: 8px;
+    overflow: hidden;
+    cursor: grab;
+    touch-action: none;
+    color: var(--tf-textdim);
+    font-size: 10px;
+    letter-spacing: -2px;
+}
+
+.tf-layer-thickness {
+    position: relative;
+    width: 100%;
+    height: 22px;
+    line-height: 20px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: none;
+    transition: background-color 80ms, border-color 80ms;
+}
+
+.tf-layer-lock, .tf-layer-step {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 22px;
+    border: none;
+    border-radius: 3px;
+    background-color: transparent;
+    cursor: pointer;
+}
+
+.tf-layer-lock {
+    font-size: 13px;
+}
+
+.tf-layer-step {
+    flex: 1;
+    min-width: 0;
+    color: var(--tf-textdim);
+}
+
+.tf-layer-step:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.tf-layer-step:enabled:hover {
+    color: var(--tf-text);
+    background-color: var(--tf-hover);
+}
+
 html.tf-layer-dragging,
 html.tf-layer-dragging * {
   cursor: grabbing !important;

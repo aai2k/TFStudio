@@ -1,11 +1,12 @@
 import type { Dispatch, SetStateAction, PointerEvent as ReactPointerEvent, RefObject } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
+import { useRowEvent } from './useRowEvent.js';
 declare const React: typeof import('react');
 type Target = { id: string; position: 'before' | 'after' };
 type Visual = { element: HTMLElement; sourceRow: HTMLElement; sourceOpacity: string; offsetX: number; offsetY: number };
 type Drag = { ids: string[]; visual: Visual; startX: number; startY: number; lastX: number; lastY: number; active: boolean; target: Target | null; cleanup: (() => void) | null; scrollFrame: number };
 type Layer = { id: string };
-const { useCallback, useEffect, useRef, useState } = React;
+const { useLayoutEffect, useRef, useState } = React;
 
 const DRAG_THRESHOLD_PX = 4;
 // A row scrolled out of view cannot be pointed at. Holding the pointer near an
@@ -183,15 +184,15 @@ function beginRowDrag({ sourceRow, ids, event, c, scrollRef, drag, setDropIndica
  * as rows, with `selectRows(ids, focusId)`.
  */
 export function useLayerDrag({
-    displayedLayers, selectedIds, scrollRef,
+    designId, displayedLayers, selectedIds, scrollRef,
     reorderLayers, reversed, side, selectRows, c,
-}: { displayedLayers: Layer[]; selectedIds: Set<string>; scrollRef: RefObject<HTMLElement | null>; reorderLayers: (side: string, ids: string[], target: string, position: Target['position'], reversed: boolean) => boolean; reversed: boolean; side: string; selectRows: (ids: string[], focusId: string) => void; c: Palette }) {
+}: { designId: string; displayedLayers: Layer[]; selectedIds: Set<string>; scrollRef: RefObject<HTMLElement | null>; reorderLayers: (side: string, ids: string[], target: string, position: Target['position'], reversed: boolean) => boolean; reversed: boolean; side: string; selectRows: (ids: string[], focusId: string) => void; c: Palette }) {
     const dragRef = useRef<Drag | null>(null);
     const [dropIndicator, setDropIndicator] = useState<Target | null>(null);
 
-    useEffect(() => () => dragRef.current?.cleanup?.(), []);
+    useLayoutEffect(() => () => dragRef.current?.cleanup?.(), [designId, side]);
 
-    const onPointerDownDrag = useCallback((id: string, event: ReactPointerEvent<HTMLElement>) => {
+    const onPointerDownDrag = useRowEvent((id: string, event: ReactPointerEvent<HTMLElement>) => {
         if (event.button !== 0) return;
         event.preventDefault();
         event.stopPropagation();
@@ -208,7 +209,7 @@ export function useLayerDrag({
             if (reorderLayers(side, moved, target.id, target.position, reversed)) selectRows(moved, moved[moved.length - 1]!);
         };
         beginRowDrag({ sourceRow, ids, event, c, scrollRef, drag: dragRef, setDropIndicator, reorder });
-    }, [c, displayedLayers, reorderLayers, reversed, scrollRef, selectRows, selectedIds, side]);
+    });
 
     return { dropIndicator, onPointerDownDrag };
 }

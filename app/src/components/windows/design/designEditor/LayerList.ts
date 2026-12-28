@@ -2,7 +2,7 @@ import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import type { MouseEvent } from 'react';
 declare const React: typeof import('react');
-type Layer = Parameters<typeof useLayerSelection>[0]['layers'][number];
+type Layer = Parameters<typeof useLayerSelection>[0]['displayedLayers'][number];
 type Design = Parameters<typeof useLayerSelection>[0]['design'] & Parameters<typeof expandHerpinLayer>[0] & { substrate: { material: string }; incidentMedium: string; exitMedium: string };
 type Clip = ClipboardLayer[];
 type Menu = { x: number; y: number; targetId: string | null; targetIds: string[]; pasteLayers: Clip };
@@ -15,7 +15,7 @@ import { ownerWindow } from '../../../ui/ownerWindow.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { Btn } from './ui.js';
 import { MenuButton } from '../../analysis/chrome/controls.js';
-import { LayerRow } from './LayerRow.js';
+import { LayerRow, type LayerEdit } from './LayerRow.js';
 import { useLayerKeyboard } from './useLayerKeyboard.js';
 import { useLayerSelection } from './useLayerSelection.js';
 import { useCellClipboard } from './useCellClipboard.js';
@@ -29,6 +29,8 @@ import {
 } from './layerClipboard.js';
 import { useLayerDrag } from './useLayerDrag.js';
 import { useLayerStep } from './useLayerStep.js';
+import { useRowEvent } from './useRowEvent.js';
+import type { useLayerTableSession } from './sessionState.js';
 import { useLayerRowEdits } from './useLayerRowEdits.js';
 import { useThicknessStep } from './useThicknessStep.js';
 import { designMaterialName } from '../../../../utils/materials/designMaterials.js';
@@ -69,16 +71,13 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
     addLayerAtDisplayIndex, removeLayerAt, duplicateLayerAt,
     pasteLayersAtDisplayIndex, removeLayers, reorderLayers, moveLayersByStep,
     invertActiveSide, setAllLocked, copyToOther, onOpenReplaceMaterials,
-    refLambda, isOptimizing, t }: Props) {
+    refLambda, isOptimizing, t, table }: Props & { table: ReturnType<typeof useLayerTableSession> }) {
 
     const de = t.designEditor;
     const layerToolText = de.layerTools;
     const containerRef = useRef<HTMLDivElement>(null);
-    // The scrolling viewport inside the container, which drag auto-scroll moves.
-    const scrollRef = useRef<HTMLDivElement>(null);
-    const clipboardRef = useRef<Clip>([]);
-    const cellTextRef = useRef('');
-    const [editRequest, setEditRequest] = useState<{ rowId: string | null; unit: string | null; seed: string | null; token: number }>({ rowId: null, unit: null, seed: null, token: 0 });
+    const { clipboardRef, cellTextRef, scrollRef, setOwner } = table;
+    const [editRequest, setEditRequest] = useState<LayerEdit>({ rowId: null, unit: null, seed: null, token: 0 });
     const [contextMenu, setContextMenu] = useState<Menu | null>(null);
     const [toolDialog, setToolDialog] = useState<'selectionEdit' | 'quantize' | 'perturb' | 'herpin' | 'saveToLibrary' | null>(null);
     const [toolNotice, setToolNotice] = useState('');
@@ -90,15 +89,20 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
     // Front coating is displayed substrate-first (reversed) so layer 1 is the one
     // touching the substrate, matching the back coating convention.
     const reversed = side === 'front';
-    const displayedLayers = reversed ? [...layers].reverse() : layers;
+    const displayedLayers = useMemo(() => reversed ? [...layers].reverse() : layers, [layers, reversed]);
     const selection = useLayerSelection({
-        layers, displayedLayers, reversed, design, containerRef, reveal: scrollLayerIntoView,
+        displayedLayers, design, containerRef, reveal: scrollLayerIntoView,
     });
     const {
         selectedId, setSelectedId, selectedIds, selectOnly, selectRows,
         activeColumn, range, actionIds, rowsSelected, focusCell, selectAndFocus,
     } = selection;
     const selectedIdArray = useMemo(() => [...selectedIds], [selectedIds]);
+
+    const hasInteraction = !!(editRequest.rowId || toolDialog || contextMenu || (selectedId && !rowsSelected));
+    React.useLayoutEffect(() => {
+        if (hasInteraction) setOwner(design.id);
+    }, [hasInteraction, design.id, setOwner]);
 
     useEffect(() => {
         if (!toolNotice) return undefined;
@@ -117,7 +121,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         setEditRequest(current => ({ rowId, unit, seed, token: current.token + 1 }));
     }, []);
 
-    const navigateCell = useCallback((rowId: string, unit: string, direction: string) => {
+    const navigateCell = useRowEvent((rowId: string, unit: string, direction: string) => {
         const destination = nextThicknessCell(displayedLayers, rowId, unit, direction);
         if (!destination) {
             containerRef.current?.focus();
@@ -126,7 +130,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         focusCell(destination.rowId, destination.unit);
         requestCellEdit(destination.rowId, destination.unit);
         requestAnimationFrame(() => scrollLayerIntoView(containerRef.current, destination.rowId));
-    }, [displayedLayers, focusCell, requestCellEdit]);
+    });
     const finishCellEditing = useCallback(() => containerRef.current?.focus(), []);
 
     const selectedLayers = useCallback(() => {
@@ -187,11 +191,11 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
     });
 
     const { dropIndicator, onPointerDownDrag } = useLayerDrag({
-        displayedLayers, selectedIds, reorderLayers, reversed, side, selectRows, scrollRef, c,
+        designId: design.id, displayedLayers, selectedIds, reorderLayers, reversed, side, selectRows, scrollRef, c,
     });
 
     const onMoveStepRow = useLayerStep({
-        displayedLayers, selectedIds, selectOnly, moveLayersByStep,
+        designId: design.id, displayedLayers, selectedIds, selectOnly, moveLayersByStep,
         reversed, side, containerRef, reveal: scrollLayerIntoView,
     });
 
@@ -204,7 +208,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         setContextMenu(null);
         containerRef.current?.focus();
     }, []);
-    const openContextMenu = useCallback((event: MouseEvent<HTMLElement>, targetId: string | null = null) => {
+    const openContextMenu = useRowEvent((event: MouseEvent<HTMLElement>, targetId: string | null = null) => {
         event.preventDefault();
         event.stopPropagation();
         const x = event.clientX;
@@ -218,7 +222,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         readLayerClipboard(clipboardRef.current, ownerWindow(containerRef.current)).then(pasteLayers => {
             setContextMenu(current => current === menu ? { ...menu, pasteLayers } : current);
         });
-    }, [displayedLayers, selectOnly, selectedIds]);
+    });
 
     const insertFromContext = useCallback((below: boolean) => {
         const targetIndex = contextMenu?.targetId
@@ -266,17 +270,11 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         selectOnly(null);
     }, [removeLayer, selectOnly, side]);
 
-    // The whole row list, built once and memoized. Scrolling never re-runs this
-    // (it changes no state) — the browser scrolls the DOM natively with zero React
-    // work. It rebuilds only when the layers, selection, λ₀, theme or locale
-    // actually change; even then React.memo on LayerRow skips every row whose own
-    // props are unchanged (e.g. selection only re-renders the 2 affected rows).
-    // No virtualization: a coating is a static list while you scroll, so we mount
-    // it once rather than churning rows in/out of a viewport window.
+    // Keep every row mounted for native scrolling. Remembering the scroll
+    // offset changes no React state. LayerRow skips unchanged rows on selection.
     const catalogRevision = useCatalogRevision();
     const rowEls = useMemo(() => {
-        const dl = reversed ? [...layers].reverse() : layers;
-        return dl.map((layer, di) => h(LayerRow, {
+        return displayedLayers.map((layer, di) => h(LayerRow, {
             key: layer.id,
             layer, index: di,
             isSelected: rowsSelected && selectedIds.has(layer.id),
@@ -289,13 +287,11 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
             onRemove: onRemoveRow,
             onMoveStep: onMoveStepRow,
             canMoveUp: di > 0,
-            canMoveDown: di < dl.length - 1,
+            canMoveDown: di < displayedLayers.length - 1,
             isMaterialMissing: missingMaterialIds.has(layer.material),
             activeColumn: layer.id === selectedId ? activeColumn : null,
             rangeColumns: rangeColumnsForRow(range, di),
-            editRequestToken: editRequest.rowId === layer.id ? editRequest.token : 0,
-            editRequestUnit: editRequest.rowId === layer.id ? editRequest.unit : null,
-            editRequestSeed: editRequest.rowId === layer.id ? editRequest.seed : null,
+            edit: editRequest.rowId === layer.id ? editRequest : null,
             onActivateCell: focusCell,
             onNavigateCell: navigateCell,
             onFinishEditing: finishCellEditing,
@@ -306,7 +302,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
             dropPosition: dropIndicator?.id === layer.id ? dropIndicator.position : null,
             refLambda, designMaterials: design.materials, catalogRevision, t,
         }));
-    }, [layers, reversed, selectedId, selectedIds, rowsSelected, activeColumn, range, editRequest,
+    }, [displayedLayers, selectedId, selectedIds, rowsSelected, activeColumn, range, editRequest,
         dropIndicator, missingMaterialIds, refLambda, design.materials, catalogRevision, c, t,
         selectAndFocus, onMaterialChangeRow, onThicknessChangeRow, onThicknessStepRow,
         onLockToggleRow, onRemoveRow, onMoveStepRow,
@@ -423,6 +419,7 @@ export function LayerList({ layers, side, design, media = design, updateDesign, 
         // including when a native vertical scrollbar appears on a long stack.
         h('div', {
             ref: scrollRef,
+            onScroll: table.onScroll,
             onContextMenu: event => openContextMenu(event, null),
             style: {
                 flex: 1, overflow: 'auto',

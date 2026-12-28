@@ -6,13 +6,12 @@ type Cell = { id: string; column: string };
 type Ref<T> = { current: T };
 type Options = { extend?: boolean };
 type Ctx = { displayedLayers: Layer[]; selectedId: string | null; selectedIds: Set<string>; activeColumn: string; cellAnchor: Cell | null; anchorRef: Ref<string | null>; drag: Ref<{ moved: boolean } | null>; dragEnded: Ref<boolean>; containerRef: RefObject<HTMLElement | null>; reveal: (container: HTMLElement | null, id: string) => void; setSelectedIds: Dispatch<SetStateAction<Set<string>>>; setActiveColumn: Dispatch<SetStateAction<string>>; setCellAnchor: Dispatch<SetStateAction<Cell | null>>; setSelectedId: (value: string | null) => void };
-import { useWindowSession } from '../../windowSession.js';
-import { designEditorSession } from './sessionState.js';
-import { LAYER_THICKNESS_COLUMNS } from './layerTableLayout.js';
+import { useWindowCopy, useWindowSession } from '../../windowSession.js';
+import { designEditorSession, selectedLayerIds } from './sessionState.js';
 import { ROW_NUMBER, isCellColumn, layerCellRange, sidewaysColumn } from './layerCells.js';
 import { isTextControl } from '../../../ui/grid/gridKeys.js';
 
-const { useEffect, useMemo, useRef, useState } = React;
+const { useLayoutEffect, useMemo, useRef, useState } = React;
 
 /*
  * The handlers below take `ctx`: the table's rows in display order, the
@@ -208,40 +207,46 @@ function selectionHandlers(live: Ref<Ctx>) {
  *
  * `reveal(container, id)` scrolls a row into view.
  */
-export function useLayerSelection({ layers, displayedLayers, reversed, design, containerRef, reveal }: { layers: Layer[]; displayedLayers: Layer[]; reversed: boolean; design: SavedDesign; containerRef: RefObject<HTMLElement | null>; reveal: Ctx["reveal"] }) {
+export function useLayerSelection({ displayedLayers, design, containerRef, reveal }: { displayedLayers: Layer[]; design: SavedDesign; containerRef: RefObject<HTMLElement | null>; reveal: Ctx["reveal"] }) {
     const [session, setSessionField] = useWindowSession(designEditorSession, design);
-    const selectedId = session.selectedLayerId;
+    const copy = useWindowCopy();
+    const { selectedLayerId: selectedId, activeColumn } = session;
     const [selectedIds, setSelectedIds] = useState(() => new Set(selectedId ? [selectedId] : []));
-    const [activeColumn, setActiveColumn] = useState<string>(LAYER_THICKNESS_COLUMNS[0]!.unit);
     const [cellAnchor, setCellAnchor] = useState<Cell | null>(null);
     const anchorRef = useRef(selectedId || null);
     const drag = useRef<{ moved: boolean } | null>(null);
     const dragEnded = useRef(false);
 
-    useEffect(() => {
-        const validIds = new Set(layers.map(layer => layer.id));
-        setSelectedIds(current => {
-            const next = new Set([...current].filter(id => validIds.has(id)));
-            if (selectedId && validIds.has(selectedId) && !next.has(selectedId)) next.add(selectedId);
-            if (next.size === current.size && [...next].every(id => current.has(id))) return current;
-            return next;
-        });
-    }, [layers, selectedId]);
+    // Restore the focused layer before paint. A range and its anchor belong
+    // to the previous table, even when both designs contain the same IDs.
+    const previousDesign = useRef(design.id);
+    useLayoutEffect(() => {
+        const switched = previousDesign.current !== design.id;
+        previousDesign.current = design.id;
+        const focus = switched ? designEditorSession.peek(design, copy).selectedLayerId : selectedId;
+        if (switched) {
+            anchorRef.current = focus;
+            drag.current = null;
+            dragEnded.current = false;
+            setCellAnchor(null);
+        }
+        setSelectedIds(current => selectedLayerIds(current, displayedLayers, focus, switched));
+    }, [displayedLayers, selectedId, design.id, copy]);
 
     const live = useRef<Ctx>(null!);
     live.current = {
         displayedLayers, selectedId, selectedIds, activeColumn, cellAnchor, anchorRef, drag, dragEnded, containerRef, reveal,
-        setSelectedIds, setActiveColumn, setCellAnchor,
+        setSelectedIds, setCellAnchor,
+        setActiveColumn: value => setSessionField('activeColumn', value),
         setSelectedId: value => setSessionField('selectedLayerId', value),
     };
     const handlers = useMemo(() => selectionHandlers(live), []);
 
     const { range, actionIds } = useMemo(() => {
-        const shown = reversed ? [...layers].reverse() : layers;
-        const cells = layerCellRange(shown, cellAnchor, selectedId ? { id: selectedId, column: activeColumn } : null);
-        const spanned = cells && new Set(shown.slice(cells.rowStart, cells.rowEnd + 1).map(layer => layer.id));
+        const cells = layerCellRange(displayedLayers, cellAnchor, selectedId ? { id: selectedId, column: activeColumn } : null);
+        const spanned = cells && new Set(displayedLayers.slice(cells.rowStart, cells.rowEnd + 1).map(layer => layer.id));
         return { range: cells, actionIds: spanned || selectedIds };
-    }, [layers, reversed, cellAnchor, selectedId, activeColumn, selectedIds]);
+    }, [displayedLayers, cellAnchor, selectedId, activeColumn, selectedIds]);
 
     return {
         selectedId, selectedIds, activeColumn, range, actionIds,

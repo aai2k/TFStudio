@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement as h } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../../constants/colorPalettes.js';
@@ -7,13 +7,115 @@ import en from '../../../../constants/locales/en.js';
 import { DesignProvider } from '../../../../state/DesignContext.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
 import { DesignEditor } from './DesignEditor.js';
+import * as cells from './ThicknessCell.js';
 import { QuantizeDialog } from './LayerToolDialogs.js';
 import { designEditorSession } from './sessionState.js';
 
 afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     designEditorSession.reset();
     vi.unstubAllGlobals();
+});
+
+function switchingEditor() {
+    const stack = (name: string, thickness: number) => ({
+        ...makeDefaultDesign(name),
+        frontLayers: [
+            { id: 'a', material: 'builtin:SiO2', thickness: 100 },
+            { id: 'b', material: 'builtin:TiO2', thickness },
+            { id: 'c', material: 'builtin:SiO2', thickness: 150 },
+        ],
+    });
+    const a = stack('A', 75);
+    const b = stack('B', 95);
+    const state = { designs: { [a.id]: a, [b.id]: b }, activeDesignId: a.id };
+    const changed = vi.fn();
+    const c = getPalette();
+    const getDesignState = () => state;
+    const draw = () => h(DesignProvider, { ...state, onDesignChange: changed, getDesignState },
+        h(DesignEditor, { c, t: en }));
+    const { container, rerender } = render(draw());
+    const row = (id: string) => container.querySelector<HTMLElement>(`[data-layer-id="${id}"]`)!;
+    const show = (design: typeof a) => {
+        state.activeDesignId = design.id;
+        rerender(draw());
+    };
+    return { row, changed, refresh: () => rerender(draw()), switchToB: () => show(b), switchToA: () => show(a) };
+}
+
+it('skips unchanged layer cells on a parent render and a row selection', () => {
+    const editor = switchingEditor();
+    const display = vi.spyOn(cells, 'ThicknessCell');
+    editor.refresh();
+    expect(display).not.toHaveBeenCalled();
+    fireEvent.click(editor.row('b'));
+    expect(display).toHaveBeenCalled();
+    expect(display.mock.calls.every(([props]) => props.value_nm === 75)).toBe(true);
+});
+
+it('reuses untouched rows with matching layer IDs and displays the new values', () => {
+    const { row, switchToB } = switchingEditor();
+    const before = row('b');
+    switchToB();
+    expect(row('b')).toBe(before);
+    expect(before.textContent).toContain('95.00');
+});
+
+it('keeps a thickness draft out of a design with the same layer IDs', () => {
+    const { row, changed, switchToB } = switchingEditor();
+    fireEvent.doubleClick(screen.getByText('75.00'));
+    const input = row('b').querySelector('input')!;
+    fireEvent.change(input, { target: { value: '81' } });
+    switchToB();
+    expect(row('b').querySelector('input')).toBeNull();
+    expect(row('b').textContent).toContain('95.00');
+    expect(changed).not.toHaveBeenCalled();
+});
+
+it('moves the selected rows together and uses only the new design after a switch', () => {
+    const { row, changed, switchToB } = switchingEditor();
+    const moveDown = () => fireEvent.click(within(row('b')).getByRole('button', { name: en.designEditor.moveDownRow }));
+    fireEvent.click(row('c'));
+    fireEvent.click(row('b'), { shiftKey: true });
+    moveDown();
+    const order = () => changed.mock.lastCall![1].frontLayers.map((layer: { thickness: number }) => layer.thickness);
+    expect(order()).toEqual([75, 150, 100]);
+
+    switchToB();
+    moveDown();
+    expect(order()).toEqual([95, 100, 150]);
+});
+
+it('restores a whole-row selection when returning from another design', () => {
+    const { row, switchToB, switchToA } = switchingEditor();
+    fireEvent.click(row('b'));
+    const original = row('b');
+    const selected = original.style.backgroundColor;
+    expect(selected).not.toBe(row('a').style.backgroundColor);
+    switchToB();
+    expect(row('b')).toBe(original);
+    expect(row('b').style.backgroundColor).toBe(row('a').style.backgroundColor);
+    switchToA();
+    expect(row('b')).toBe(original);
+    expect(row('b').style.backgroundColor).toBe(selected);
+});
+
+it('keeps the scroll offset and copied cells across a design switch', async () => {
+    vi.stubGlobal('electronAPI', undefined);
+    const { row, changed, switchToB } = switchingEditor();
+    const viewport = () => row('b').parentElement!;
+    const select = () => fireEvent.click(row('b').querySelector('[data-tour="thickness"]')!);
+    const shortcut = (key: string) => fireEvent.keyDown(document.activeElement!, { key, ctrlKey: true });
+    fireEvent.scroll(viewport(), { target: { scrollTop: 26, scrollLeft: 8 } });
+    select();
+    shortcut('c');
+    switchToB();
+    expect(viewport().scrollTop).toBe(26);
+    expect(viewport().scrollLeft).toBe(8);
+    select();
+    await act(async () => { shortcut('v'); });
+    expect(changed.mock.lastCall![1].frontLayers[1].thickness).toBe(75);
 });
 
 it.each([false, true])('waits for both merit readings in the layer preview box (cone enabled: %s)', async enabled => {
