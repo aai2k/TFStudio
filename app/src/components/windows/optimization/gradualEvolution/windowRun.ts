@@ -2,7 +2,7 @@ import type { Progress, HistoryRow, RowInfo, Result } from '../../../../utils/gr
 import type { Cycle } from './sessionState.js';
 import type en from '../../../../constants/locales/en.js';
 type Ref<T> = { current: T };
-type Ctx = RunContext & PreviewContext & Parameters<typeof cacheRun>[0] & { selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; maxLayersRef: Ref<number>; maxGeCyclesRef: Ref<number>; targetMFRef: Ref<number>; dlsIterRef: Ref<number>; dMinRef: Ref<number>; deepSearchRef: Ref<boolean>; setPhase: (phase: string) => void; getPoolMaterials: (cats: Set<string>, excluded: Set<string>) => object[] };
+type Ctx = RunContext & PreviewContext & Parameters<typeof cacheRun>[0] & { selectedCatsRef: Ref<Set<string>>; excludedMatsRef: Ref<Set<string>>; maxLayersRef: Ref<number>; maxGeCyclesRef: Ref<number>; targetMFRef: Ref<number>; dlsIterRef: Ref<number>; dMinRef: Ref<number>; deepSearchRef: Ref<boolean>; setPhase: (phase: string) => void; getPoolMaterials: (cats: Set<string>, excluded: Set<string>) => { id: string }[] };
 type Locale = typeof en['gradualEvolution'];
 type Activity = NonNullable<Progress['activity']>;
 type Settings = ReturnType<typeof settingsOf>;
@@ -167,6 +167,7 @@ export function startWindowRun(ctx: Ctx) {
         onNewBlock: () => { ctx.geStepsRef.current = 0; ctx.setGeSteps(0); },
     }, run => {
         const settings = settingsOf(ctx);
+        run.captureMaterials(settings.pool);
         return runGradualEvolution(run.design, run.operands, settings, {
             signal: run.signal,
             onStart: run.onStart,

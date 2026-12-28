@@ -89,7 +89,7 @@ export function useNeedleVariation(t: typeof en) {
     const [topDesigns,  setTopDesigns]  = useState<Row[]>([]);
     const [mf,          setMf]          = useState<number | null>(null);
     const [mfBest,      setMfBest]      = useState<number | null>(null);
-    const [_omf,        setOmf]         = useState<number | null>(null);   // optical merit (display only)
+    const [omf,         setOmf]         = useState<number | null>(null);   // optical merit (display only)
     const [_omfBest,    setOmfBest]     = useState<number | null>(null);
     const [layerCount,  setLayerCount]  = useState(0);
     const [canReset,    setCanReset]    = useState(false);
@@ -155,8 +155,8 @@ export function useNeedleVariation(t: typeof en) {
             setGeneration, setLayerCount, setCanReset, baseRevRef,
         }, design, getDesignRevision);
     }, [design?.id]);
-    useHistoryReadout(design, getDesignRevision?.() ?? 0, {
-        running: phase !== 'idle', baseDesignRef, statusMsg, setStatusMsg, rowsRef: gensRef, setMf, setOmf, setGeneration,
+    const launchRef = useHistoryReadout(design, getDesignRevision?.() ?? 0, {
+        running: phase !== 'idle', baseDesignRef, mf, omf, statusMsg, setStatusMsg, rowsRef: gensRef, setMf, setOmf, setGeneration,
     });
 
     // ── Unmount cleanup: stop any running optimization so no worker is orphaned ──
@@ -200,7 +200,7 @@ export function useNeedleVariation(t: typeof en) {
     // Build the ctx bundle a run is shown through (refs + setters + a few
     // window helpers; windowRun.js).
     const buildEngineCtx = useCallback(() => ({
-        runningRef, activeRunRef, abortRef, baseDesignRef, savedDesignRef, designRef,
+        runningRef, activeRunRef, abortRef, baseDesignRef, savedDesignRef, designRef, launchRef,
         runsRef, runOpenRef,
         operandsRef, gensRef, genCountRef,
         maxLayersRef, deltaNmRef, dMinRef, dlsIterRef, targetMFRef,

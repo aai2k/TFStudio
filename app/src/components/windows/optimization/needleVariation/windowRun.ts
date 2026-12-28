@@ -167,6 +167,7 @@ export function startWindowRun(ctx: Ctx) {
         setBusy: busy => ctx.setPhase(busy ? 'starting' : 'idle'),
     }, run => {
         const settings = settingsOf(ctx);
+        run.captureMaterials(settings.pool);
         return runNeedle(run.design, run.operands, settings, {
             signal: run.signal,
             onStart: run.onStart,

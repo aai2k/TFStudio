@@ -3,13 +3,13 @@
 // (baseDesignRef). A worker's in-flight candidate is only ever a transient
 // preview and is not kept.
 
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { activeRunNum, type Run } from './runBlocks.js';
-import { embedDesignMaterials } from '../../../../utils/materials/designMaterials.js';
+import { embedDesignMaterials, savedMaterialIds } from '../../../../utils/materials/designMaterials.js';
 import { optimizedLayerCount, type sideKeyFor } from './synthesisMath.js';
 import { historySnapshot } from '../../../../state/candidateLayers.js';
-import type { useDesign } from '../../../../state/DesignContext.js';
-import type { SavedDesign, SavedLayer } from '../../../../utils/io/newDesign.js';
+import { useDesign } from '../../../../state/DesignContext.js';
+import type { SavedDesign, SavedLayer, SavedMaterial } from '../../../../utils/io/newDesign.js';
 type Layer = { material?: string; thickness?: number };
 type Design = { surfaceMode?: NonNullable<Parameters<typeof sideKeyFor>[0]>['surfaceMode']; frontLayers?: Layer[]; backLayers?: Layer[]; [key: string]: unknown };
 type Row = { frontSnap?: Layer[]; backSnap?: Layer[]; mf?: number | null; omf?: number | null; layerCount?: number | null };
@@ -86,43 +86,81 @@ export function lastRowOf<T extends Row>(rows: T[], frontLayers: Layer[] | undef
 type HistoryRow = Row & { genNum: number; inputs?: Record<string, unknown> };
 type History = { rowsRef: RefObject<HistoryRow[]> };
 
-// Keep the values used to score this row. The optimizer can insert materials
-// absent from the starting stack, and a catalog ID can later resolve to new n,k.
-function scoreInputs(design: Design | SavedDesign) {
-    const { frontLayers, backLayers, name, notes, ...inputs } = embedDesignMaterials(design);
-    return inputs;
+// The worker keeps the catalog it started with. Share those material records
+// across rows, retaining only the ones each design actually uses.
+function launchMaterials(launch: SavedDesign, { frontLayers, backLayers }: Stacks) {
+    const records: Record<string, SavedMaterial> = {};
+    for (const id of savedMaterialIds({ ...launch, frontLayers, backLayers })) {
+        const record = launch.materials?.[id];
+        if (record) records[id] = record;
+    }
+    return records;
 }
 
-export function scoredRow<T extends Row>({ designRef, runsRef }: {
-    designRef: RefObject<SavedDesign>; runsRef: RefObject<Run<SavedLayer>[]>;
+function scoreInputs(design: Design | SavedDesign) {
+    const { frontLayers, backLayers, name, notes, materials = {}, ...inputs } = design;
+    return { ...inputs, materials };
+}
+
+export function scoredRow<T extends Row>({ launchRef, runsRef }: {
+    launchRef: RefObject<SavedDesign | null>; runsRef: RefObject<Run<SavedLayer>[]>;
 }, row: T) {
-    const inputs = scoreInputs({ ...designRef.current, frontLayers: row.frontSnap ?? [], backLayers: row.backSnap ?? [] });
+    const launch = launchRef.current!;
+    const materials = launchMaterials(launch, { frontLayers: row.frontSnap ?? [], backLayers: row.backSnap ?? [] });
+    const inputs = scoreInputs({ ...launch, materials });
     return { ...row, inputs, runNum: activeRunNum(runsRef.current) };
 }
 
 function currentRow(rows: HistoryRow[], design: Design | SavedDesign) {
     let inputs: Record<string, unknown> | undefined;
     return lastRowOf(rows, design.frontLayers, design.backLayers, row =>
-        !!row.inputs && sameInputs(row.inputs, inputs ??= scoreInputs(design)));
+        !!row.inputs && sameInputs(row.inputs, inputs ??= scoreInputs(embedDesignMaterials(design))));
 }
 
 function sameCoatings(base: SavedDesign | null, design: SavedDesign) {
     return base && sameLayers(base.frontLayers, design.frontLayers) && sameLayers(base.backLayers, design.backLayers);
 }
 
-// A Restore changes the layers just like an edit. A historical score is valid
-// only if both stacks and the rest of the design still match that run.
-export function useHistoryReadout(design: SavedDesign, revision: number, {
-    running, baseDesignRef, rowsRef, setMf, setOmf, setGeneration, statusMsg, setStatusMsg,
-}: History & {
+type Readout = History & {
     running: boolean;
+    mf: number | null;
+    omf: number | null;
     baseDesignRef: RefObject<SavedDesign | null>;
     setMf: (value: number | null) => void;
     setOmf: (value: number | null) => void;
     setGeneration?: (value: number) => void;
     statusMsg: string;
     setStatusMsg: (value: string) => void;
-}) {
+};
+
+// Compare the active coating only after a catalog change. A final answer
+// can have a score and completion text without a history row.
+function useLaunchMaterials(design: SavedDesign, { running, baseDesignRef, mf, omf, setMf, setOmf, setStatusMsg }: Readout) {
+    const launchRef = useRef<SavedDesign | null>(null);
+    const { catalogRevision } = useDesign();
+    const idleCatalog = useRef(catalogRevision);
+    useLayoutEffect(() => {
+        const launch = launchRef.current;
+        const changed = idleCatalog.current !== catalogRevision;
+        if (!running) {
+            idleCatalog.current = catalogRevision;
+            launchRef.current = null;
+        }
+        if (!changed || !launch || launch.id !== design.id || (mf == null && omf == null)) return;
+        const displayed = running ? design : baseDesignRef.current ?? design;
+        if (sameInputs(launchMaterials(launch, displayed), embedDesignMaterials(displayed).materials ?? {})) return;
+        setMf(null);
+        setOmf(null);
+        if (!running) setStatusMsg('');
+    }, [catalogRevision, running, design, mf, omf]);
+    return launchRef;
+}
+
+// A Restore changes the layers just like an edit. A historical score is valid
+// only if both stacks and the rest of the design still match that run.
+export function useHistoryReadout(design: SavedDesign, revision: number, readout: Readout) {
+    const launchRef = useLaunchMaterials(design, readout);
+    const { running, baseDesignRef, rowsRef, setMf, setOmf, setGeneration, statusMsg, setStatusMsg } = readout;
     const previousStatus = useRef(statusMsg);
     const previous = useRef<{ id: string; revision: number } | null>(null);
     useEffect(() => {
@@ -146,6 +184,7 @@ export function useHistoryReadout(design: SavedDesign, revision: number, {
         if (!shown && statusMsg && statusMsg === previousStatus.current) setStatusMsg('');
     }, [design, revision]);
     useEffect(() => { previousStatus.current = statusMsg; }, [statusMsg]);
+    return launchRef;
 }
 
 function sameInputs(a: Record<string, unknown>, b: Record<string, unknown>) {

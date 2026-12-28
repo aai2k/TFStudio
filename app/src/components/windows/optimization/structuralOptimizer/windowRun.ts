@@ -179,6 +179,7 @@ export function startWindowRun(ctx: Ctx) {
         onStart: () => { ctx.setIter(0); ctx.setReheats(0); },
     }, run => {
         const settings = settingsOf(ctx, run.design);
+        run.captureMaterials(settings.pool);
         return runStructural(run.design, run.operands, settings, {
             signal: run.signal,
             onStart: run.onStart,

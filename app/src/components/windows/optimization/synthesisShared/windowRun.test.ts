@@ -352,8 +352,8 @@ for (const stage of ['candidate', 'accepted', 'finished']) {
     });
 }
 
-function historyEvent(name: string, number: number): backend.SynthesisEvent {
-    const layer = { id: 'film', material: 'MgF2', thicknessNm: 83, locked: false };
+function historyEvent(name: string, number: number, material = 'MgF2'): backend.SynthesisEvent {
+    const layer = { id: 'film', material, thicknessNm: 83, locked: false };
     const frontLayers = number === 1 ? [layer] : [layer, { ...layer, id: 'high', material: 'TiO2', thicknessNm: 5 }];
     const backLayers = [{ ...layer, id: 'back', thicknessNm: 40 }];
     const row = {
@@ -368,17 +368,20 @@ function historyEvent(name: string, number: number): backend.SynthesisEvent {
         layerCount: frontLayers.length, bestMerit: row.merit, opticalMerit: row.opticalMerit };
 }
 
-async function restoreFirst({ name, useWindow }: typeof windows[number], changes: Partial<SavedDesign> = {}) {
+async function restoreFirst({ name, useWindow }: typeof windows[number], changes: Partial<SavedDesign> = {},
+    { afterStart, material }: { afterStart?: () => void; material?: string } = {}) {
     const run = mount(useWindow);
     const { result, rerender, started, send } = run;
     act(() => {
+        if (material) result.current.handleToggleCat('lab');
         result.current.updateDesign({ surfaceMode: 'both_independent', ...changes });
         rerender();
     });
     await act(async () => result.current.runOpt());
     started();
+    if (afterStart) act(afterStart);
     act(() => {
-        send(historyEvent(name, 1));
+        send(historyEvent(name, 1, material));
         send(historyEvent(name, 2));
         result.current.stopOpt();
     });
@@ -454,21 +457,69 @@ it.each(windows)('$name keeps the score when only the notes or name change', asy
     expect(result.current.mf).toBe(0.08);
 });
 
+function installGlass(n: number, other = 1.8) {
+    const glass = (id: string, index: number) => ({ id, name: id, formulaNum: -1, tabData: [[400, index, 0], [800, index, 0]] });
+    initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user', materials: {
+        Glass: glass('Glass', n), Other: glass('Other', other),
+    } } });
+    notifyCatalogsChanged();
+}
+
 it.each(windows)('$name checks the glass behind a catalog ID before reusing a score', async tool => {
-    const install = (n: number) => initCatalogs({ lab: { id: 'lab', name: 'Lab', source: 'user',
-        materials: { Glass: { id: 'Glass', name: 'Glass', formulaNum: -1, tabData: [[400, n, 0], [800, n, 0]] } } } });
     try {
-        install(1.5);
+        installGlass(1.5);
         const { result, switchDesign } = await restoreFirst(tool, { substrate: { material: 'lab:Glass', thickness: 1 } });
-        act(() => { install(1.5); notifyCatalogsChanged(); });
+        act(() => installGlass(1.5));
         expect(result.current.mf).toBe(0.08);
-        act(() => { install(1.7); notifyCatalogsChanged(); });
+        act(() => installGlass(1.7));
         expect(result.current).toMatchObject({ mf: null, mfBest: 0.04 });
         switchDesign();
         switchDesign();
         expect(result.current.mf).toBeNull();
-        act(() => { install(1.5); notifyCatalogsChanged(); });
+        act(() => installGlass(1.5));
         expect(result.current.mf).toBe(0.08);
+    } finally { initCatalogs({}); }
+});
+
+for (const part of ['substrate', 'inserted film']) {
+    it.each(windows)('$name keeps the launch catalog for the ' + part + ' when glass changes during a run', async tool => {
+        try {
+            installGlass(1.5);
+            const substrate = part === 'substrate' ? { substrate: { material: 'lab:Glass', thickness: 1 } } : {};
+            const { result, switchDesign } = await restoreFirst(tool, substrate, {
+                material: part === 'inserted film' ? 'lab:Glass' : undefined,
+                afterStart: () => installGlass(1.7),
+            });
+            expect(result.current).toMatchObject({ mf: null, mfBest: 0.04 });
+            switchDesign();
+            switchDesign();
+            expect(result.current.mf).toBeNull();
+            act(() => installGlass(1.5, 1.9));
+            expect(result.current.mf).toBe(0.08);
+        } finally { initCatalogs({}); localStorage.clear(); }
+    });
+}
+
+it.each(windows)('$name suppresses stale live and final scores when the substrate changes during a run', async ({ name, useWindow }) => {
+    try {
+        installGlass(1.5);
+        const { result, send, started, rerender } = mount(useWindow);
+        act(() => {
+            result.current.updateDesign({ substrate: { material: 'lab:Glass', thickness: 1 } });
+            rerender();
+        });
+        await act(async () => result.current.runOpt());
+        started();
+        act(() => send(acceptedEvent(name)));
+        expect(result.current.mf).toBe(0.08);
+        act(() => installGlass(1.5, 1.9));
+        expect(result.current.mf).toBe(0.08);
+        act(() => installGlass(1.7));
+        expect(result.current.mf).toBeNull();
+        act(() => send(acceptedEvent(name)));
+        expect(result.current.mf).toBeNull();
+        await act(async () => send(finishedEvent(name)));
+        expect(result.current).toMatchObject({ running: false, mf: null, statusMsg: '' });
     } finally { initCatalogs({}); }
 });
 

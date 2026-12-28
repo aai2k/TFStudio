@@ -145,8 +145,8 @@ function useGeRunState({ design, beginOptimization, endOptimization, getDesignRe
             setGeneration, setGeSteps, setLayerCount, setCanReset,
         });
     }, [design?.id]);
-    useHistoryReadout(design, getDesignRevision?.() ?? 0, {
-        running: phase !== 'idle', baseDesignRef, statusMsg, setStatusMsg, rowsRef: cyclesRef, setMf, setOmf, setGeneration,
+    const launchRef = useHistoryReadout(design, getDesignRevision?.() ?? 0, {
+        running: phase !== 'idle', baseDesignRef, mf, omf, statusMsg, setStatusMsg, rowsRef: cyclesRef, setMf, setOmf, setGeneration,
     });
 
     useEffect(() => {
@@ -159,7 +159,7 @@ function useGeRunState({ design, beginOptimization, endOptimization, getDesignRe
         omf, setOmf, omfBest, setOmfBest, layerCount, setLayerCount,
         canReset, setCanReset, statusMsg, setStatusMsg,
         runningRef, activeRunRef, abortRef, baseDesignRef, savedDesignRef, baseRevRef,
-        operandsRef, designRef, genCountRef, geStepsRef, runsRef, runOpenRef,
+        operandsRef, designRef, genCountRef, geStepsRef, runsRef, runOpenRef, launchRef,
     };
 }
 
@@ -218,7 +218,7 @@ export function useGradualEvolution({ design, updateDesign, checkpoint, beginOpt
             runningRef: run.runningRef, activeRunRef: run.activeRunRef, abortRef: run.abortRef,
             baseDesignRef: run.baseDesignRef, savedDesignRef: run.savedDesignRef,
             baseRevRef: run.baseRevRef,
-            designRef: run.designRef, operandsRef: run.operandsRef, cyclesRef: run.cyclesRef,
+            designRef: run.designRef, operandsRef: run.operandsRef, cyclesRef: run.cyclesRef, launchRef: run.launchRef,
             genCountRef: run.genCountRef, geStepsRef: run.geStepsRef,
             runsRef: run.runsRef, runOpenRef: run.runOpenRef,
             updateDesign, updateDesignRef, checkpointRef,

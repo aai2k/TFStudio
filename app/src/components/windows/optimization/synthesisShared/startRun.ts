@@ -1,11 +1,13 @@
 import { useCallback, useLayoutEffect, type RefObject } from 'react';
 import { historySnapshot } from '../../../../state/candidateLayers.js';
+import { designWithPool } from '../../../../utils/synthesis/poolRequest.js';
 import type { SavedDesign, SavedLayer, SavedMeritOperand } from '../../../../utils/io/newDesign.js';
 import { activeBaseline, openRunBlock, type Baseline, type Run } from './runBlocks.js';
 import type { synthesisRows } from './synthesisMath.js';
 
 export type RunContext = {
     designRef: RefObject<SavedDesign>;
+    launchRef: RefObject<SavedDesign | null>;
     baseDesignRef: RefObject<SavedDesign | null>;
     operandsRef: RefObject<SavedMeritOperand[]>;
     checkpointRef: RefObject<(() => void) | null>;
@@ -103,6 +105,9 @@ function prepareRun(ctx: RunContext, pending: ReturnType<typeof reserveRun>, opt
     };
     return {
         design: design as SavedDesign & NonNullable<Parameters<typeof synthesisRows>[0]>,
+        captureMaterials(pool: { id: string }[]) {
+            ctx.launchRef.current = designWithPool(design, pool);
+        },
         operands: (ctx.operandsRef.current || []) as Parameters<typeof synthesisRows>[1],
         signal: pending.signal, whenCurrent: pending.whenCurrent, onStart, fail, clock: { last: 0 },
     };

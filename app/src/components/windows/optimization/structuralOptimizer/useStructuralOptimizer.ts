@@ -231,8 +231,8 @@ export function useStructuralOptimizer({
             setLayerCount, setCanReset, setIter, setStatusMsg,
         });
     }, [design?.id]);
-    useHistoryReadout(design, getDesignRevision?.() ?? 0, {
-        running, baseDesignRef, statusMsg, setStatusMsg, rowsRef: gensRef, setMf, setOmf,
+    const launchRef = useHistoryReadout(design, getDesignRevision?.() ?? 0, {
+        running, baseDesignRef, mf, omf, statusMsg, setStatusMsg, rowsRef: gensRef, setMf, setOmf,
     });
 
     useEffect(() => () => {
@@ -261,7 +261,7 @@ export function useStructuralOptimizer({
     const stopIfEdited = useStopOnEdit(getDesignRevision, baseRevRef, activeRunRef, stopOpt, { setMf, setOmf });
     const runOpt = useCallback(() => {
         startWindowRun({
-            cfgRef, runningRef, activeRunRef, abortRef, designRef, operandsRef,
+            cfgRef, runningRef, activeRunRef, abortRef, designRef, operandsRef, launchRef,
             savedDesignRef, baseDesignRef, gensRef, genCountRef, trendRef, runsRef, runOpenRef,
             updateDesignRef, checkpointRef, selectedCatsRef, excludedMatsRef,
             saveCache, stopOpt, stopIfEdited, reconcileBaseWithEdits, ts,
