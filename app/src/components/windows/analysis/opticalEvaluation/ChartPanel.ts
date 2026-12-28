@@ -64,7 +64,7 @@ export function ChartPanel(props: Props) {
     const measured = useMemo(() => open
         ? measuredBandCurves(design.measuredCurves, showTargets ? targets : null, yScale, fullBand, oe) : [],
         [open, design.measuredCurves, showTargets, targets, yScale, fullBand, oe]);
-    return h('div', { style: { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
+    return h('div', { style: { flex: 1, minHeight: 200, display: 'flex', flexDirection: 'column', overflow: 'hidden' } },
         h('div', { style: { flex: 1, minHeight: 0, position: 'relative', overflow: 'hidden' } },
             h(RetainedView, { pending: busy }, showPlot(props, materialBands) && h(SpectrumChart, {
                 data, designId: design.id, showCurves, targets, showTargets, c, theme,

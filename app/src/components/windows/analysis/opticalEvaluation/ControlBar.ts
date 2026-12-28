@@ -78,7 +78,7 @@ function ShowTargetsButton({ c, oe, editMode, showTargets, setShowTargets, hasTa
 export function ControlBar(props: Props) {
     const { c, t, oe, showCurves, toggleCurve, notices, yScale } = props;
     return h(ControlRow, {
-        c,
+        c, className: 'oe-controls',
         trailing: [
             h(MeasureButton, { key: 'measure', ...props }),
             h(ShowTargetsButton, { key: 'targets', ...props }),

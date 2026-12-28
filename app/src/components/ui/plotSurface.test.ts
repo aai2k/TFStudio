@@ -181,3 +181,21 @@ it('dismisses the tooltip when a retained chart is hidden', () => {
     unmount();
     expect(dispose).toHaveBeenCalledTimes(1);
 });
+
+it('previews a continuous resize and fits once before the next interaction', () => {
+    const { chart, resize, unmount } = resizeFixture(420);
+    const instance = chart.current!;
+    const resized = vi.spyOn(instance, 'resize');
+    const host = instance.getDom();
+    resize(420);
+    for (let w = 425; w <= 540; w += 5) resize(w);
+    expect(resized).not.toHaveBeenCalled();
+    host.dispatchEvent(new Event('pointerdown'));
+    expect(resized).toHaveBeenCalledOnce();
+    expect(instance.getWidth()).toBe(540);
+    resize(450);
+    host.ownerDocument.dispatchEvent(new Event('pointerup'));
+    expect(instance.getWidth()).toBe(450);
+    expect(resized).toHaveBeenCalledTimes(2);
+    unmount();
+});

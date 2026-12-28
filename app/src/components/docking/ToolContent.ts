@@ -6,6 +6,7 @@
  * for a torn-off window, adding the dialog hosts such a window needs.
  */
 
+import { toolMinimum } from './paneSize.js';
 import { WindowCopyProvider } from '../windows/windowSession.js';
 import { useDesign } from '../../state/DesignContext.js';
 import { ReplaceMaterialsDialog } from '../dialogs/ReplaceMaterialsDialog.js';
@@ -26,6 +27,7 @@ type Props = { toolId: string; copyId?: string | number | null; c: Palette; them
 const { createElement: h, useState } = React;
 
 // ── Tool content — registry-driven dispatch ───────────────────────────────────
+
 // Every window's component + prop contract lives in windowRegistry.js. The prop
 // contract is preserved exactly: each window gets { c, t }; entries flagged
 // `theme` also get `theme`; entries flagged `dialog` also get `setInputDialog`;
@@ -41,10 +43,14 @@ const { createElement: h, useState } = React;
 
 export function ToolContent({ toolId, copyId = null, c, theme, t, setInputDialog, onCreateDesign,
   hasActiveDesign = true, missingMaterialIds = [], onReplaceMaterials }: Props) {
-  // Every window, docked or torn off, is mounted here, so this is also where it
-  // is told which of its open copies it is. Its session store keys the controls
-  // on that, so two tabs of one tool hold two sets of them.
-  const asCopy = (body: ReactNode) => h(WindowCopyProvider, { copyId }, body);
+  // The host may be smaller than the tools in a restored layout. Keep the
+  // tab strip and drop targets fixed while the user scrolls the tool itself.
+  // Allow for both borders and the taller of the tab strip and float title.
+  const { width, height } = toolMinimum(toolId);
+  const surface = { width: '100%', height: '100%', minWidth: width - 2, minHeight: height - 34 };
+  const asCopy = (body: ReactNode) => h(WindowCopyProvider, { copyId },
+    h('div', { className: 'tf-tool-viewport' },
+      h('div', { style: surface }, body)));
   const entry = WINDOW_REGISTRY[toolId as keyof typeof WINDOW_REGISTRY];
   if (entry?.requiresDesign && !hasActiveDesign) {
     return asCopy(h(AnalysisWindow, { c },

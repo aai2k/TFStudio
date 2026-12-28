@@ -473,6 +473,8 @@ button:active {
 .tfs-spectrum-import-sidebar {
     display: flex;
     width: var(--tfs-import-panel-width, 380px);
+    /* A saved sidebar width must still leave space for the plot on a smaller screen. */
+    max-width: max(340px, 60%);
     min-width: 0;
     min-height: 0;
     flex-shrink: 0;
@@ -629,6 +631,57 @@ html.tf-layer-dragging * {
   cursor: grabbing !important;
   -webkit-user-select: none !important;
   user-select: none !important;
+}
+
+/* A divider can travel faster than its panes. Keep the plot beneath it
+   from handling mouse movement and showing a crosshair during the drag. */
+html:is(.tf-split-resizing-h, .tf-split-resizing-v)::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+}
+
+.tf-tool-viewport {
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+}
+
+/* Keep the spectrum and its toolbox at the same height as the pane narrows.
+   The icon buttons keep their names and tooltips in the compact layout. */
+[data-tutorial-tool="optical-eval"] .tf-tool-viewport {
+    container: spectrum / inline-size;
+}
+
+@container spectrum (max-width: 720px) {
+    .oe-controls > :last-child > button,
+    .oe-controls [data-tour="settings"] {
+        font-size: 0 !important;
+        gap: 0 !important;
+        justify-content: center;
+        padding-inline: 5px !important;
+    }
+}
+
+@container spectrum (max-width: 550px) {
+    .oe-controls {
+        padding-inline: 6px !important;
+        column-gap: 4px !important;
+    }
+
+    .oe-controls > [role="group"] {
+        padding-inline: 4px 2px !important;
+        gap: 1px !important;
+    }
+
+    .oe-controls > [role="group"] button {
+        padding-inline: 3px !important;
+    }
+
+    .oe-controls > :last-child {
+        gap: 3px !important;
+    }
 }
 
 /* While a docking divider is being dragged the pointer spends most of its time

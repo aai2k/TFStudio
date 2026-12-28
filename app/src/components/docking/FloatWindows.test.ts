@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { createElement as h, StrictMode, useState } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
@@ -21,18 +21,18 @@ const appearance = {
 };
 const tab = { id: 'tool-1', title: 'Optical Evaluation', toolId: 'optical-eval' };
 
-function openTool() {
+function openTool(width = 720) {
     const frame = document.createElement('iframe');
     document.body.appendChild(frame);
     const stop = vi.fn();
     const win = Object.assign(frame.contentWindow!, {
         close: () => frame.remove(),
-        electronAPI: { onWindowState: () => stop },
+        electronAPI: { onWindowState: () => stop, windowReady: vi.fn() },
     });
     vi.spyOn(window, 'open').mockReturnValue(win);
     const float = {
         ...tab,
-        bounds: { left: 10, top: 20, width: 720, height: 520 },
+        bounds: { left: 10, top: 20, width, height: 520 },
     };
     const windows = new Map<string, Window>();
     const draw = (floats: typeof float[]) => h(FloatWindows, {
@@ -42,6 +42,26 @@ function openTool() {
     const view = render(draw([float]));
     return { unmount: view.unmount, windows, win, stop, replaceLayout: () => view.rerender(draw([])) };
 }
+
+it('fits a tool torn out of a compressed pane back inside the work area', () => {
+    vi.stubGlobal('screen', { availWidth: 1200, availHeight: 800 });
+    const { result } = renderHook(() => useFloatWindows({
+        setTree: vi.fn(), placeTab: vi.fn(), lastGroupRef: { current: null }, setDragActive: vi.fn(), setForcedZone: vi.fn(),
+    }));
+    act(() => result.current.tearOff(tab, { x: 1190, y: 790 }, { width: 280, height: 190 }));
+    expect(result.current.floats[0]!.bounds).toEqual({ left: 780, top: 460, width: 420, height: 340 });
+});
+
+it('passes the plot minimum to its own window, limited by the work area', () => {
+    vi.stubGlobal('screen', { availWidth: 390, availHeight: 650 });
+    const request = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+    const { win } = openTool(390);
+    request.mock.calls[0]![0](0);
+    request.mock.calls[1]![0](16);
+    expect(win.electronAPI.windowReady).toHaveBeenCalledWith(
+        { width: 390, height: 520 }, { width: 390, height: 340 },
+    );
+});
 
 it.each(['mouseup', 'blur', 'released mouse'])('fades only the overlapping Windows tool until %s', exit => {
     vi.stubGlobal('electronAPI', { platform: 'win32' });

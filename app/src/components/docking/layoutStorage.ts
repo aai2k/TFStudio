@@ -6,6 +6,7 @@
 import {
   makeGroup, addTab, cleanup, findFirstGroup, newTabId, rekeyTree, removeTab, tabsIn,
 } from './treeUtils.js';
+import { toolMinimum } from './paneSize.js';
 import { TOOL_CONFIGS } from './windowRegistry.js';
 import type { DockNode, DockTab } from './treeUtils.js';
 
@@ -63,7 +64,7 @@ function restoreLayoutCopies(saved: SavedLayout, docked: readonly DockTab[], flo
             ...(id ? { popupId } : {}),
             toolId: f.toolId,
             title: f.title || TOOL_CONFIGS[f.toolId]?.title || f.toolId,
-            bounds: clampToScreen(f.bounds, typeof screen !== 'undefined' ? screen : null),
+            bounds: clampToScreen(f.bounds, typeof screen !== 'undefined' ? screen : null, f.toolId),
         };
     });
     return { tree, floats };
@@ -92,19 +93,29 @@ export function saveLayout(tree: DockNode | null | undefined, floats: readonly S
     } catch {}
 }
 
+// The opening rectangle and the native resize limit must both fit the screen.
+export function floatMinimum(toolId: string, area: AvailableScreen) {
+    const minimum = toolMinimum(toolId);
+    return {
+        width: Math.max(320, Math.min(minimum.width, area.availWidth || minimum.width)),
+        height: Math.max(240, Math.min(minimum.height, area.availHeight || minimum.height)),
+    };
+}
+
 // A window restored onto a monitor that is no longer attached would be
 // unreachable, so a rectangle that does not overlap the screen we can see is
 // pulled back onto it. The bounds are in CSS pixels, matching what
 // `window.open` takes.
-export function clampToScreen(bounds: Partial<WindowBounds> | null | undefined, screenInfo: AvailableScreen | null | undefined): WindowBounds {
+export function clampToScreen(bounds: Partial<WindowBounds> | null | undefined, screenInfo: AvailableScreen | null | undefined, toolId = ''): WindowBounds {
     const s = screenInfo || {};
     const availLeft = Number.isFinite(s.availLeft) ? s.availLeft! : 0;
     const availTop = Number.isFinite(s.availTop) ? s.availTop! : 0;
     const availWidth = s.availWidth || 1280;
     const availHeight = s.availHeight || 800;
 
-    const width = Math.max(320, Math.min(bounds?.width || 720, availWidth));
-    const height = Math.max(240, Math.min(bounds?.height || 520, availHeight));
+    const minimum = floatMinimum(toolId, s);
+    const width = Math.max(minimum.width, Math.min(bounds?.width || 720, availWidth));
+    const height = Math.max(minimum.height, Math.min(bounds?.height || 520, availHeight));
     const right = availLeft + availWidth;
     const bottom = availTop + availHeight;
 
@@ -115,8 +126,8 @@ export function clampToScreen(bounds: Partial<WindowBounds> | null | undefined, 
     // inside the available area is enough to bring back a window saved on a
     // monitor that is no longer attached, whichever side it was on.
     return {
-        left: Math.min(Math.max(left, availLeft), right - width),
-        top: Math.min(Math.max(top, availTop), bottom - height),
+        left: Math.max(availLeft, Math.min(left, right - width)),
+        top: Math.max(availTop, Math.min(top, bottom - height)),
         width, height,
     };
 }

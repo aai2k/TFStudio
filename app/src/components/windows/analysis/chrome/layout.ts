@@ -38,12 +38,12 @@ const { createElement: h } = React;
 
 const FONT = 'system-ui, -apple-system, sans-serif';
 
-/** Outermost element of a window: fills the dock and never scrolls itself. */
+/** Keep the controls reachable when several editor strips exceed the pane height. */
 export function AnalysisWindow({ c, row = false, children }: Content & { c: Colors; row?: boolean }) {
     return h('div', {
         style: {
             display: 'flex', flexDirection: row ? 'row' : 'column',
-            width: '100%', height: '100%', overflow: 'hidden',
+            width: '100%', height: '100%', overflow: 'auto',
             backgroundColor: c.bg, color: c.text,
             fontFamily: FONT, fontSize: 12,
         },
@@ -78,7 +78,7 @@ export function ControlRow({ c, children, trailing, footer = false, ...rest }: C
         trailing && h('div', {
             style: {
                 marginLeft: 'auto', display: 'flex', alignItems: 'center',
-                gap: 6, flexShrink: 0,
+                gap: 6, flexShrink: 0, flexWrap: 'wrap', maxWidth: '100%',
             },
         }, trailing),
     );
@@ -122,7 +122,7 @@ export function ProgressHairline({ c, progress }: { c: Colors; progress: { i: nu
 export function PlotArea({ children, relative = false }: Content & { relative?: boolean }) {
     return h('div', {
         style: {
-            flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden',
+            flex: 1, minHeight: 200, minWidth: 0, overflow: 'hidden',
             display: 'flex', flexDirection: 'column',
             position: relative ? 'relative' : undefined,
         },

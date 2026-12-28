@@ -99,10 +99,7 @@ impl FloatWindows {
 
     // A Measure panel also starts with "float-" but keeps its native background.
     pub fn transparent_tool(&self, label: &str) -> bool {
-        self.transparent_tools
-            && label
-                .strip_prefix(FLOAT_PREFIX)
-                .is_some_and(|id| id.parse::<u32>().is_ok())
+        self.transparent_tools && is_detached_tool(label)
     }
 
     #[cfg(target_os = "linux")]
@@ -142,6 +139,12 @@ impl FloatWindows {
 /// Whether `label` names a torn-off window.
 fn is_float(label: &str) -> bool {
     label.starts_with(FLOAT_PREFIX)
+}
+
+fn is_detached_tool(label: &str) -> bool {
+    label
+        .strip_prefix(FLOAT_PREFIX)
+        .is_some_and(|id| id.parse::<u32>().is_ok())
 }
 
 /// Opens a torn-off window for a `window.open` of the main window, at the size and place the
@@ -305,6 +308,19 @@ pub fn host_float_claim(floats: State<FloatWindows>) -> Option<String> {
     floats.claim()
 }
 
+// Measure sizes itself to the readout and has its own native limits.
+fn tool_minimum(
+    label: &str,
+    requested: tauri::LogicalSize<u32>,
+) -> Option<tauri::LogicalSize<f64>> {
+    is_detached_tool(label).then(|| {
+        tauri::LogicalSize::new(
+            f64::from(requested.width).max(MIN_WIDTH),
+            f64::from(requested.height).max(MIN_HEIGHT),
+        )
+    })
+}
+
 /// Shows, drags, minimizes, maximizes (or restores) or closes a torn-off window.
 #[tauri::command]
 pub fn host_float_control(
@@ -312,6 +328,7 @@ pub fn host_float_control(
     label: String,
     action: String,
     size: Option<tauri::LogicalSize<u32>>,
+    min_size: Option<tauri::LogicalSize<u32>>,
 ) -> Result<(), String> {
     if !is_float(&label) {
         return Err(format!("{label} is not a torn-off window."));
@@ -321,6 +338,9 @@ pub fn host_float_control(
     };
     match action.as_str() {
         "show" => {
+            if let Some(minimum) = min_size.and_then(|size| tool_minimum(&label, size)) {
+                let _ = window.set_min_size(Some(minimum));
+            }
             // WebKitGTK supplies no initial dimensions from window.open.
             if native_window_drag()
                 && let Some(size) = size
@@ -414,6 +434,16 @@ mod tests {
         assert_eq!(floats.claim(), Some(a));
         assert_eq!(floats.claim(), Some(b));
         assert_eq!(floats.claim(), None);
+    }
+
+    #[test]
+    fn detached_tool_minimum_preserves_native_limits_and_skips_measure() {
+        let requested = tauri::LogicalSize::new(420, 10);
+        let minimum = tool_minimum("float-3", requested).unwrap();
+        assert_eq!((minimum.width, minimum.height), (420.0, MIN_HEIGHT));
+        let narrow = tool_minimum("float-0", tauri::LogicalSize::new(10, 340)).unwrap();
+        assert_eq!((narrow.width, narrow.height), (MIN_WIDTH, 340.0));
+        assert!(tool_minimum("float-measure-3", requested).is_none());
     }
 
     #[test]

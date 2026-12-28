@@ -1,5 +1,6 @@
 import type { EChartsOption, EChartsType } from 'echarts';
-import { observeResize } from './observeResize.js';
+import { CHART_CONTROLS_LAYER } from './chartOptions.js';
+import { observeMapResize, scaleChart } from './mapResize.js';
 
 const inactivePlots = new WeakSet<HTMLElement>();
 const pendingDraws = new WeakMap<HTMLElement, () => void>();
@@ -54,17 +55,17 @@ export function fitPlot(element: HTMLElement, chart: EChartsType | null, onResiz
 
 /** A hidden tab keeps its layout size. Reconnect on reveal so the first
  * ResizeObserver notification fits the retained chart before paint. */
-export function observePlotResize(element: HTMLElement, visible: boolean, sync: () => void) {
+export function observePlotResize(element: HTMLElement, visible: boolean, sync: () => void,
+    chart: { current: EChartsType | null }, live: boolean) {
     if (!visible) {
         inactivePlots.add(element);
         return () => { inactivePlots.delete(element); };
     }
     inactivePlots.delete(element);
-    let active = true;
-    const observer = observeResize(element, () => { if (active) sync(); });
-    if (!observer) sync();
-    return () => {
-        active = false;
-        observer?.disconnect();
-    };
+    return observeMapResize(element, sync, () => {
+        // Editing handles and measurement bands use live pixel coordinates.
+        // A newly drawable surface must also replay its latest result now.
+        if (live || pendingDraws.has(element) || !chart.current) return false;
+        return scaleChart(chart.current, element, CHART_CONTROLS_LAYER);
+    });
 }

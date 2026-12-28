@@ -9,6 +9,8 @@ import type {
     TooltipComponentFormatterCallbackParams, ToolboxComponentOption, LegendComponentOption, SeriesOption,
 } from 'echarts';
 
+export const CHART_CONTROLS_LAYER = 1;
+
 type Palette = { background?: string; bg?: string; bgColor?: string; paper?: string; panel?: string;
     paperColor?: string; grid?: string; border?: string; gridColor?: string; text?: string;
     textColor?: string; accent?: string; accentColor?: string };
@@ -312,6 +314,7 @@ export function chartToolbox(fileName: string, {
     };
     return {
         show: true,
+        zlevel: CHART_CONTROLS_LAYER,
         right: 8,
         top: 6,
         itemSize: 11,
@@ -880,7 +883,7 @@ export function cartesianOption({
         && series.every(curve => curve.type === 'line' && curve.symbol === 'none');
     return {
         backgroundColor: palette.paper,
-        ...(plainLines && { axisPointer: { zlevel: 1, triggerEmphasis: false } }),
+        ...(plainLines && { axisPointer: { zlevel: CHART_CONTROLS_LAYER, triggerEmphasis: false } }),
         textStyle: { color: palette.text, fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: 11 },
         grid: grids,
         // Scientific X axes represent the computed domain. ECharts otherwise

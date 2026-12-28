@@ -117,12 +117,9 @@ export function DesignEditor({ c, t }: { c: Palette; t: typeof en }) {
     return h('div', {
         style: {
             display: 'flex', flexDirection: 'column', height: '100%',
-            // Floor the width so the panel can't be dragged down to nothing;
-            // the docking container scrolls if it's narrower than this.
-            minWidth: 340,
             backgroundColor: c.bg, color: c.text,
             fontFamily: 'system-ui, -apple-system, sans-serif', fontSize: 13,
-            overflow: 'hidden'
+            overflow: 'auto'
         }
     },
         // ── Side tabs ─────────────────────────────────────────────────────────
@@ -161,7 +158,7 @@ export function DesignEditor({ c, t }: { c: Palette; t: typeof en }) {
         ),
 
         // ── Layer list (for active side) ──────────────────────────────────────
-        h('div', { style: { flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' } },
+        h('div', { style: { flex: 1, minHeight: 160, overflow: 'hidden', display: 'flex', flexDirection: 'column' } },
             h(LayerList, {
                 key: table.key, table,
                 layers, side: activeSide, design: editorDesign, media: media as typeof editorDesign, updateDesign, missingMaterialIds: missingMaterialSet, c,

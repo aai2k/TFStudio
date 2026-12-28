@@ -30,12 +30,8 @@ function runtime() {
 //
 // Chart components rebuild their option on every render and have no dependency
 // array, which is deliberate: it keeps the drawing in step with the design
-// without every window having to enumerate what it depends on. The cost is that
-// dragging a docking splitter re-renders the tree on each mouse move, and
-// reapplying an option with `notMerge` discards and rebuilds the whole chart
-// model, which reads as a flicker. Comparing against what is already displayed
-// turns those renders into no-ops, leaving the ResizeObserver's `resize()` as
-// the only work a resize does.
+// without every window having to enumerate what it depends on. Comparing the
+// option with the last draw avoids rebuilding the chart on a layout change.
 //
 // Keyed by the instance, so a disposed chart drops its entry with it.
 const appliedOptions = new WeakMap<EChartsType, EChartsOption>();
@@ -354,13 +350,13 @@ export function useChartCleanup(divRef: ElementRef, chartRef: ChartRef) {
 
 /** Register before a drawing layout effect so a chart mounted in a hidden
  * tab can wait for its first reveal. Dispose the renderer on unmount. */
-export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResize?: (chart: EChartsType | null) => void) {
+export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResize?: (chart: EChartsType | null) => void, live = false) {
     const visible = useChartCleanup(divRef, chartRef);
     const resizeCallbackRef = useRef(onResize);
     React.useLayoutEffect(() => { resizeCallbackRef.current = onResize; });
     React.useLayoutEffect(() => {
         const element = divRef.current;
         if (!element) return undefined;
-        return observePlotResize(element, visible, () => resizeChart(element, chartRef, resizeCallbackRef.current));
-    }, [visible]);
+        return observePlotResize(element, visible, () => resizeChart(element, chartRef, resizeCallbackRef.current), chartRef, live);
+    }, [visible, live]);
 }

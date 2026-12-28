@@ -1,17 +1,17 @@
-import { resizeAdjacentSizes } from './treeUtils.js';
+import { DIVIDER_SIZE, resizeAdjacentSizes } from './paneSize.js';
 import { startDividerDrag } from '../ui/dividerDrag.js';
 import type { MouseEvent, ReactNode } from 'react';
 import type { DockSplit } from './treeUtils.js';
 
 declare const React: typeof import('react');
-type Props = { node: DockSplit; c: { border: string; accent: string }; onSizesChange: (sizes: number[]) => void; children: ReactNode };
+type PanelSplit = Pick<DockSplit, 'direction' | 'sizes'> & { children: { id: string }[] };
+type Props = { node: DockSplit | PanelSplit; minimumSizes?: number[]; c: { border: string; accent: string }; onSizesChange: (sizes: number[]) => void; children: ReactNode };
 
 const { createElement: h, Fragment } = React;
 
-const DIVIDER_SIZE = 5; // px
-const MIN_PANE_SIZE = 80; // px
+type Drag = Pick<Props, 'onSizesChange'> & { isH: boolean; minima: number[]; docked: boolean };
 
-function startResize(e: MouseEvent<HTMLElement>, dividerIdx: number, isH: boolean, onSizesChange: Props['onSizesChange']) {
+function startResize(e: MouseEvent<HTMLElement>, dividerIdx: number, { isH, minima, docked, onSizesChange }: Drag) {
   e.stopPropagation();
 
   const container = e.currentTarget.parentElement;
@@ -24,35 +24,42 @@ function startResize(e: MouseEvent<HTMLElement>, dividerIdx: number, isH: boolea
   const totalPx = lengths.reduce((sum, size) => sum + size, 0);
   if (totalPx <= 0) return;
   const startCoord = isH ? e.clientX : e.clientY;
-  const startSizes = lengths.map(length => length / totalPx * 100);
-  const minPercent = Math.min(100 / panes.length, Math.max(5, MIN_PANE_SIZE / totalPx * 100));
 
   // Update flex weights directly so plots receive their ResizeObserver events
   // during the drag. Unaffected panes retain their measured share.
-  let latestSizes = startSizes;
+  let latest = lengths[dividerIdx];
 
   startDividerDrag(e, {
     axis: isH ? 'h' : 'v',
+    commitOnRelease: docked,
     track: (move) => {
       const coord = isH ? move.clientX : move.clientY;
-      const deltaPct = ((coord - startCoord) / totalPx) * 100;
-      const next = resizeAdjacentSizes(startSizes, dividerIdx, deltaPct, minPercent);
+      const next = resizeAdjacentSizes(lengths, dividerIdx, coord - startCoord, minima);
       // Past a pane's minimum the clamp returns the same sizes however much
       // further the cursor travels, so there is nothing to move or re-render.
-      if (next.every((size, idx) => size === latestSizes[idx])) return null;
-      latestSizes = next;
-      panes.forEach((pane, i) => { pane.style.flexGrow = String(next[i]); });
-      return next;
+      if (next[dividerIdx] === latest) return null;
+      latest = next[dividerIdx];
+      const sizes = next.map(length => length / totalPx * 100);
+      panes.forEach((pane, i) => { pane.style.flexGrow = String(sizes[i]); });
+      return sizes;
     },
     commit: onSizesChange,
   });
 }
 
-export function SplitPane({ node, c, onSizesChange, children }: Props) {
+export function SplitPane({ node, c, onSizesChange, children, minimumSizes }: Props) {
   const isH = node.direction === 'h';
   const childArray = Array.isArray(children) ? children : [children];
   const count = node.children.length;
-  const minPaneSize = `min(${MIN_PANE_SIZE}px, calc((100% - ${(count - 1) * DIVIDER_SIZE}px) / ${count}))`;
+  // A chart and table inside one tool use compact dividers. Only the
+  // workspace supplies minimum sizes for a tree of docked windows.
+  const minima = minimumSizes ?? node.children.map(() => 80);
+  const drag = { isH, minima, docked: !!minimumSizes, onSizesChange };
+  const required = minima.reduce((sum, size) => sum + size, 0);
+  const dividers = (count - 1) * DIVIDER_SIZE;
+  // When the workspace cannot fit all the tools, give each the same
+  // fraction of its minimum, leaving every divider reachable.
+  const minimum = (size: number) => `min(${size}px, calc((100% - ${dividers}px) * ${size} / ${required}))`;
 
   return h('div', {
     style: {
@@ -71,7 +78,7 @@ export function SplitPane({ node, c, onSizesChange, children }: Props) {
       return h(Fragment, { key: child.id },
         h('div', {
           style: {
-            [isH ? 'minWidth' : 'minHeight']: minPaneSize,
+            [isH ? 'minWidth' : 'minHeight']: minimum(minima[idx]!),
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',
@@ -81,7 +88,7 @@ export function SplitPane({ node, c, onSizesChange, children }: Props) {
         }, childArray[idx]),
 
         idx < node.children.length - 1 && h('div', {
-          onMouseDown: (e) => startResize(e, idx, isH, onSizesChange),
+          onMouseDown: (e) => startResize(e, idx, drag),
           style: {
             [isH ? 'width' : 'height']: DIVIDER_SIZE,
             [isH ? 'minWidth' : 'minHeight']: DIVIDER_SIZE,

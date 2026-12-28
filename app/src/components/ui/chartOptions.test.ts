@@ -15,7 +15,8 @@ it.each(['Light', 'Charcoal'])('uses the %s plot palette for both crosshair line
 
 it('moves the crosshair without repainting plain curves and keeps visible points interactive', () => {
     const line = lineSeries({ data: [[0, 0], [1, 1]] });
-    const plot = cartesianOption({ series: [line] });
+    const plot = cartesianOption({ series: [line], fileName: 'spectrum' });
+    expect(plot.toolbox).toMatchObject({ right: 8, top: 6, zlevel: 1 });
     expect(plot.axisPointer).toMatchObject({ zlevel: 1, triggerEmphasis: false });
     expect(plot.tooltip).toMatchObject({ trigger: 'axis', axisPointer: { type: 'cross' } });
     const points = lineSeries({ symbol: 'circle', data: [[1, 1]] });

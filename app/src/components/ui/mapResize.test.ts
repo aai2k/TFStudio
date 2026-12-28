@@ -92,3 +92,28 @@ it.each(['pointerdown', 'wheel'])('restores hit testing before %s immediately af
     expect(paint).toHaveBeenCalledTimes(2);
     stop();
 });
+
+it('pins the toolbox to the right while scaling the plot and restores both on release', () => {
+    const host = document.createElement('div');
+    Object.defineProperties(host, { clientWidth: { value: 400 }, clientHeight: { value: 600 } });
+    const viewport = document.createElement('div');
+    const toolbox = document.createElement('canvas');
+    const plot = document.createElement('canvas');
+    const painter = {
+        getViewportRoot: () => viewport,
+        eachBuiltinLayer(callback: (layer: { dom: HTMLCanvasElement }, level: number) => void) {
+            callback({ dom: plot }, 0);
+            callback({ dom: toolbox }, 1);
+        },
+    };
+    const chart = { getWidth: () => 800, getHeight: () => 300, getZr: () => ({ painter }) } as unknown as EChartsType;
+    const reset = scaleChart(chart, host, 1);
+    expect(viewport.style.transform).toBe('scale(0.5, 2)');
+    expect(plot.style.transform).toBe('');
+    expect(toolbox.style.transformOrigin).toBe('100% 0px');
+    expect(toolbox.style.transform).toBe('scale(2, 0.5)');
+    reset?.();
+    expect(viewport.style.transform).toBe('');
+    expect(toolbox.style.transform).toBe('');
+    expect(toolbox.style.transformOrigin).toBe('');
+});

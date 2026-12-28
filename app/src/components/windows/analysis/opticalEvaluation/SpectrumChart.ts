@@ -52,7 +52,7 @@ function syncWavelengthRuling(chart: EChartsType, base: Option, afterRedraw: boo
     appliedRef.current = key;
 }
 
-function useSpectrumPlot(option: Option | null, yScale: Props['yScale']) {
+function useSpectrumPlot(option: Option | null, yScale: Props['yScale'], live: boolean) {
     const divRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<EChartsType | null>(null);
     const optionRef = useRef<Option | null>(null);
@@ -91,7 +91,7 @@ function useSpectrumPlot(option: Option | null, yScale: Props['yScale']) {
         zoomRulingRef.current = wanted?.interval ?? null;
     }, []);
 
-    useChartTeardown(divRef, chartRef);
+    useChartTeardown(divRef, chartRef, undefined, live);
     // Apply the spectrum before the browser can paint the new table cells.
     useLayoutEffect(() => {
         const chart = chartRef.current;
@@ -135,7 +135,7 @@ export function SpectrumChart(props: Props) {
         () => editMode ? buildEditableTargetGeometry(readableTargets(targets, yScale), lamRange) : [],
         [editMode, targets, yScale, lamRange],
     );
-    const { divRef, chartRef } = useSpectrumPlot(retained ? null : option, yScale);
+    const { divRef, chartRef } = useSpectrumPlot(retained ? null : option, yScale, editMode || !!props.onBand);
 
     if (typeof echarts === 'undefined') return h('div', {
         style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: c.textDim },

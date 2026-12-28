@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 
 export type WindowAction = "minimize" | "maximize" | "close";
 export type NativeWindowState = { maximized: boolean; minimized: boolean };
+type WindowSize = { width: number; height: number };
 type Frame = { x: number; y: number; width: number; height: number };
 export type DragGeometry = { main: Frame; tool: Frame | null };
 let nextMeasure = 0;
@@ -59,8 +60,8 @@ const floatBridge = (label: Promise<string | null>) => {
     void label.then((named) => named && use(named));
   };
   return {
-    windowReady: (size?: { width: number; height: number }): void =>
-      withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size })),
+    windowReady: (size?: WindowSize, minSize?: WindowSize): void =>
+      withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size, minSize })),
     windowControl: (action: WindowAction | "hide"): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action })),
     startWindowDrag: (): void =>

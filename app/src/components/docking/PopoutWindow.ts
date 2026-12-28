@@ -22,9 +22,10 @@ import { useNativeContextMenu } from '../ui/nativeContextMenu.js';
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
 declare const ReactDOM: typeof import('react-dom');
+type WindowSize = { width: number; height: number };
 type ChildWindow = Window & { electronAPI?: {
     windowControl?: (action: 'close' | 'hide') => void;
-    windowReady?: (size?: { width: number; height: number }) => void;
+    windowReady?: (size?: WindowSize, minSize?: WindowSize) => void;
     onNativeClose?: (callback: () => void) => () => void;
 } };
 const { createElement: h, useState, useEffect, useRef } = React;
@@ -120,7 +121,7 @@ function mountPortal(win: ChildWindow, controlled: boolean, mount: (node: HTMLDi
     else void Promise.all(pending).then(() => mount(node));
 }
 
-function revealWindow(container: HTMLDivElement | null, visible?: boolean, bounds?: Props['bounds']) {
+function revealWindow(container: HTMLDivElement | null, visible?: boolean, bounds?: Props['bounds'], minSize?: WindowSize) {
     const win = container?.ownerDocument.defaultView as ChildWindow | null | undefined;
     if (win?.closed || !win?.electronAPI?.windowReady) return;
     // Controlled tools size themselves during layout, before this parent effect.
@@ -132,9 +133,11 @@ function revealWindow(container: HTMLDivElement | null, visible?: boolean, bound
 
     // The opener's frame callbacks run even while the native popout is hidden.
     let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => win.electronAPI?.windowReady?.({
-            width: Math.round(bounds?.width || 720), height: Math.round(bounds?.height || 520),
-        }));
+        frame = requestAnimationFrame(() => {
+            const size = { width: Math.round(bounds?.width || 720), height: Math.round(bounds?.height || 520) };
+            if (minSize) win.electronAPI?.windowReady?.(size, minSize);
+            else win.electronAPI?.windowReady?.(size);
+        });
     });
     return () => cancelAnimationFrame(frame);
 }
@@ -176,12 +179,12 @@ function usePopoutInput(container: HTMLDivElement | null) {
 
 type Props = {
     id: string; title: string; bounds?: { width?: number; height?: number; left?: number; top?: number } | null;
-    background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => () => void;
+    minSize?: WindowSize; background?: string; onClose?: () => void; onWindowReady?: (win: ChildWindow) => () => void;
     openWindow?: (features: string) => ChildWindow | null; onBlocked?: () => void; visible?: boolean;
     children?: ReactNode | ((win: ChildWindow | null) => ReactNode);
 };
 
-export function PopoutWindow({ id, title, bounds, background, onClose, onWindowReady, openWindow, onBlocked, visible, children }: Props) {
+export function PopoutWindow({ id, title, bounds, minSize, background, onClose, onWindowReady, openWindow, onBlocked, visible, children }: Props) {
     const [container, setContainer] = useState<HTMLDivElement | null>(null);
     const winRef = useRef<ChildWindow | null>(null);
     const held = useAppHeld();
@@ -238,7 +241,7 @@ export function PopoutWindow({ id, title, bounds, background, onClose, onWindowR
         if (winRef.current) winRef.current.document.body.style.background = background || '#1e1e1e';
     }, [background]);
 
-    React.useLayoutEffect(() => revealWindow(container, visible, bounds), [container, visible]);
+    React.useLayoutEffect(() => revealWindow(container, visible, bounds, minSize), [container, visible]);
 
     if (!container || !view) return null;
     // `children` may be a function so the frame can reach the window it is

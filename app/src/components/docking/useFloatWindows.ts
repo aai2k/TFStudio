@@ -79,7 +79,7 @@ export function useFloatWindows({ setTree, placeTab, lastGroupRef, setDragActive
         top: screenPoint.y - 12,
         width: Math.round(sourceRect?.width || 720),
         height: Math.round(sourceRect?.height || 520),
-      }, typeof screen !== 'undefined' ? screen : null),
+      }, typeof screen !== 'undefined' ? screen : null, tab.toolId),
     }]);
   }, [setTree]);
 

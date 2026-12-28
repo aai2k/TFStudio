@@ -14,7 +14,7 @@ import { useWindowProgressTitle } from '../windows/windowProgress.js';
 
 import type { MutableRefObject } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
-import type { DockFloat } from './layoutStorage.js';
+import { floatMinimum, type DockFloat } from './layoutStorage.js';
 declare const React: typeof import('react');
 type Point = { x: number; y: number };
 type FrameProps = Parameters<typeof FloatFrame>[0];
@@ -44,6 +44,7 @@ function FloatingTool({ float, c, theme, t, locale, ribbonStyle, onCreateDesign,
     id: popupId,
     title: progress.nativeTitle,
     bounds,
+    minSize: floatMinimum(toolId, window.screen),
     background: c.panel,
     onBlocked: () => onDock(id, null),
     onClose: () => onClose(id),

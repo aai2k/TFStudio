@@ -205,7 +205,7 @@ describe("the electronAPI bridge", () => {
 
   it("gives a window opened for a torn-off tool a bridge that controls that window, and no other", async () => {
     type Bridge = {
-      windowReady(): void;
+      windowReady(size?: { width: number; height: number }, minSize?: { width: number; height: number }): void;
       windowControl(action: string): void;
       moveWindow(move: { x?: number; y?: number; end?: boolean }): void;
     };
@@ -218,7 +218,9 @@ describe("the electronAPI bridge", () => {
     expect(global.window.open("", "other", "")).toBe(stranger);
     expect(stranger.electronAPI).toBeUndefined();
     expect(global.window.open("", "tfstudio-float-7", "width=600")).toBe(child);
-    child.electronAPI!.windowReady();
+    const size = { width: 600, height: 500 };
+    const minSize = { width: 420, height: 340 };
+    child.electronAPI!.windowReady(size, minSize);
     child.electronAPI!.windowControl("maximize");
     child.electronAPI!.moveWindow({ x: 10, y: 20 });
     child.electronAPI!.moveWindow({ end: true });
@@ -226,7 +228,7 @@ describe("the electronAPI bridge", () => {
     await Promise.resolve();
     expect(invoke.mock.calls).toEqual([
       ["host_float_claim"],
-      ["host_float_control", { label: "float-4", action: "show" }],
+      ["host_float_control", { label: "float-4", action: "show", size, minSize }],
       ["host_float_control", { label: "float-4", action: "maximize" }],
       ["host_float_move", { label: "float-4", x: 10, y: 20 }],
     ]);

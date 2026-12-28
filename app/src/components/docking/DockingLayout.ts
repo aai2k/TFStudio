@@ -1,5 +1,6 @@
 import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import { setSizes, tabsIn, adoptTabIds } from './treeUtils.js';
+import { splitMinima } from './paneSize.js';
 import { SplitPane } from './SplitPane.js';
 import { TabGroup } from './TabGroup.js';
 import { useDesign } from '../../state/DesignContext.js';
@@ -55,7 +56,7 @@ export function renderNode(node: DockNode | null, ctx: Context): ReactElement | 
   if (node.type === 'split') {
     return h(SplitPane, {
       key:            node.id,
-      node, c: ctx.c,
+      node, c: ctx.c, minimumSizes: splitMinima(node),
       onSizesChange:  (newSizes: number[]) => ctx.setTree(prev => setSizes(prev, node.id, newSizes)),
       children: node.children.map(child => renderNode(child, ctx)),
     });

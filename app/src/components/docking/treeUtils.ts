@@ -105,19 +105,6 @@ export function setSizes(tree: Tree, nodeId: string, newSizes: number[]) {
   return walk(tree, n => n.id === nodeId && n.type === 'split' ? { ...n, sizes: newSizes } : n);
 }
 
-export function resizeAdjacentSizes(sizes: number[], dividerIdx: number, deltaPct: number, minSize = 5) {
-  const next = [...sizes];
-  const pairTotal = sizes[dividerIdx]! + sizes[dividerIdx + 1]!;
-  const effectiveMin = Math.min(minSize, pairTotal / 2);
-  const first = Math.max(
-    effectiveMin,
-    Math.min(pairTotal - effectiveMin, sizes[dividerIdx]! + deltaPct),
-  );
-  next[dividerIdx] = first;
-  next[dividerIdx + 1] = pairTotal - first;
-  return next;
-}
-
 export function addTab(tree: Tree, groupId: string, tab: DockTab) {
   return walk(tree, n => {
     if (n.id !== groupId || n.type !== 'tabs') return n;
