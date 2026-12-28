@@ -5,6 +5,7 @@
 import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useMaterialsLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { environmentTable } from '../chrome/environmentTable.js';
@@ -46,13 +47,13 @@ export function RefractiveIndexProfiler({ c, t }: { c: Palette; theme?: unknown;
     const table = shownTable(state, view, t);
     const rangeNotice = useMaterialsLambdaNotice(state.materials, state.lambda, t, state.setLambda);
     const csv = useCsvExport(
-        () => csvFromRows<Row>(table.columns, table.rows),
+        () => state.deferred ? null : csvFromRows<Row>(table.columns, table.rows),
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_index_profile.csv`,
     );
 
     return h(AnalysisWindow, { c },
         h(ProfilerControls, { c, t, rp, state, notices: [rangeNotice].filter(Boolean) }),
-        h(PlotArea, null,
+        h(RetainedView, { pending: state.deferred }, h(PlotArea, null,
             view.hasProfile
                 ? (view.isTotal
                     ? h(RITotalChart, {
@@ -64,10 +65,10 @@ export function RefractiveIndexProfiler({ c, t }: { c: Palette; theme?: unknown;
                         matColorMap: state.matColorMap, c, depthAxis: t.eField.xAxisTitle,
                     }))
                 : h(CenteredMessage, { c, message: rp.noLayers }),
-        ),
+        )),
         h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
-            c, label: dt.results, count: table.rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, count: table.rows.length, countLabel: dt.rowCount, pending: state.deferred,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: table.rows.length > 0, ...csv,

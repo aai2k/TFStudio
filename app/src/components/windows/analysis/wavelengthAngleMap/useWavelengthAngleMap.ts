@@ -1,6 +1,6 @@
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { runSurfaceSweep, type SurfaceResult } from '../plotEngine/surfaceRunner.js';
-import { useVisibleRequest } from '../useVisibleRequest.js';
+import { useDelayedRequest, useVisibleRequest } from '../useVisibleRequest.js';
 import { useWindowSession } from '../../windowSession.js';
 import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
@@ -34,28 +34,28 @@ export function useMapSweep(spec: SurfaceSpec, design: SavedDesign) {
     useReportWindowProgress(windowProgressOf(computing, progress));
     const requested = useMemo(() => ({ spec, design }), [spec, design]);
     const request = useVisibleRequest(requested);
+    const [submitted, submit] = useState<typeof request>(null);
+    useDelayedRequest(request === submitted ? null : request, SETTLE_MS, submit);
     const [answer, setAnswer] = useState<{ request: typeof requested; result: SurfaceResult } | null>(null);
 
     useEffect(() => {
-        if (!request) return undefined;
+        if (!request || request !== submitted) {
+            setComputing(false);
+            return;
+        }
         const controller = new AbortController();
-        const timer = setTimeout(() => {
-            setProgress(null);
-            setComputing(true);
-            void runSurfaceSweep({
-                surfaceSpec: request.spec,
-                design: request.design,
-                setSurfaceResult: result => setAnswer({ request, result }),
-                setComputing,
-                setProgress,
-                signal: controller.signal,
-            });
-        }, SETTLE_MS);
-        return () => {
-            clearTimeout(timer);
-            controller.abort();
-        };
-    }, [request]);
+        setProgress(null);
+        setComputing(true);
+        void runSurfaceSweep({
+            surfaceSpec: request.spec,
+            design: request.design,
+            setSurfaceResult: result => setAnswer({ request, result }),
+            setComputing,
+            setProgress,
+            signal: controller.signal,
+        });
+        return () => controller.abort();
+    }, [request, submitted]);
 
     // The old grid stops belonging to the controls before the debounce timer fires.
     const pending = request != null && answer?.request !== request;

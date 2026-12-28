@@ -5,6 +5,7 @@
 import { disposeChart, drawChart, useChartCleanup } from '../../../../ui/plotSurface.js';
 import { chartColors, tooltipContainer } from '../../../../ui/chartOptions.js';
 import { rasteriseHeatmap } from '../heatmapImage.js';
+import { useVisibleMemo } from '../../useVisibleRequest.js';
 import { colorScale } from './colorScales.js';
 import { observeSurface } from './surfaceResize.js';
 import { heatmapEdges, heatmapSample } from './heatmapAxes.js';
@@ -145,8 +146,9 @@ function surfaceOverlay(result: SurfaceResult | null, prompt: string | undefined
 }
 
 function useHeatmapImage(result: SurfaceResult | null, spec: SurfaceSpec, range: [number, number] | null) {
-    // Resizing changes the destination rectangle, never the source pixels.
-    return useMemo(() => {
+    // Keep an unchanged raster across tab switches. A grid that finishes
+    // in the background only needs pixels if it is still current on reveal.
+    return useVisibleMemo(() => {
         if (!result?.ok || spec.render !== 'heatmap') return null;
         return rasteriseHeatmap(result, colorScale(spec.colorscale),
             heatmapExtent(result, spec), heatmapScale(spec), range);
@@ -167,7 +169,7 @@ function useSurfaceChart({ result, spec, design, c, t }: Props) {
     // A new grid, or a different quantity, spans a different set of values, so
     // a band chosen against the old one would mean nothing against this one.
     useEffect(() => setRange(null), [result, spec.z, spec.render]);
-    useEffect(() => {
+    React.useLayoutEffect(() => {
         const element = divRef.current;
         if (!element || !visible) return;
         const { result, spec, design, c, image, range, t } = scene;

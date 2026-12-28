@@ -35,32 +35,19 @@ export function WorksheetChart({ rows, c, t, side, layersInView, chartRef: share
     const ownRef = useRef<EChartsType | null>(null);
     const chartRef = sharedRef || ownRef;
     const shapeRef = useRef<string | null>(null);
-    const staleRef = useRef(false);
-    const argsRef = useRef<Args | null>(null);
     const colors = useAnalysisColors('monitorWorksheet') as NonNullable<Args['colors']>;
-    argsRef.current = { rows, c, t, layersInView, colors };
+    useChartTeardown(divRef, chartRef);
     // Depends on the actual chart inputs: a render caused by anything else
     // must not rebuild and re-diff the option.
     useLayoutEffect(() => {
         const shape = `${side}:${rows.length}:${layersInView}`;
         const kept = shapeRef.current === shape ? currentWindow(chartRef.current) : null;
-        shapeRef.current = shape;
-        const chart = drawChart(divRef.current, chartRef,
-            buildWorksheetOption({ rows, c, t, layersInView, colors }));
-        // drawChart declines while the pane has no drawable room; remember
-        // that so the resize path below can retry once room comes back.
-        staleRef.current = !chart;
-        if (chart && kept) {
-            chart.dispatchAction({ type: 'dataZoom', dataZoomId: ZOOM_ID, ...kept });
-        }
+        drawChart(divRef.current, chartRef, buildWorksheetOption({ rows, c, t, layersInView, colors }), {
+            onDraw(chart) {
+                shapeRef.current = shape;
+                if (kept) chart.dispatchAction({ type: 'dataZoom', dataZoomId: ZOOM_ID, ...kept });
+            },
+        });
     }, [rows, side, layersInView, colors, c, t]);
-    // A declined draw is retried when the pane is opened back up: the
-    // ResizeObserver is the only signal that arrives without a render.
-    useChartTeardown(divRef, chartRef, () => {
-        if (!staleRef.current) return;
-        if (drawChart(divRef.current, chartRef, buildWorksheetOption(argsRef.current!))) {
-            staleRef.current = false;
-        }
-    });
     return h('div', { ref: divRef, style: { width: '100%', height: '100%' } });
 }

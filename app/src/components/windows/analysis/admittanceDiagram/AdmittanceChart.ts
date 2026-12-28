@@ -275,17 +275,14 @@ export function AdmittanceChart({ series, matColorMap, matName, c }: { series: P
         border: c.border || '#3a3a3a', text: c.text || '#cccccc',
     };
     const marks = useAnalysisColors('admittanceDiagram') as Parameters<typeof rememberDrawing>[1]['marks'];
-    useEffect(() => {
+    const redraw = () => {
         const chart = drawChart(divRef.current, chartRef,
             buildAdmittanceOption(series, matColorMap, matName, colors,
                 { marks, grid: squareGrid(divRef.current, plotMargin()) }));
         rememberDrawing(chart as unknown as Parameters<typeof rememberDrawing>[0], { series: series!, matColorMap: matColorMap as Record<string, string>, matName, marks: marks as Parameters<typeof rememberDrawing>[1]['marks'] });
         bindProgressiveZoom(chart as unknown as NavigationChart | null);
-    });
-    useChartTeardown(divRef, chartRef, () => {
-        drawChart(divRef.current, chartRef,
-            buildAdmittanceOption(series, matColorMap, matName, colors,
-                { marks, grid: squareGrid(divRef.current, plotMargin()) }));
-    });
+    };
+    useEffect(redraw);
+    useChartTeardown(divRef, chartRef, redraw);
     return h('div', { ref: divRef, style: { width: '100%', height: '100%', minHeight: 200 } });
 }

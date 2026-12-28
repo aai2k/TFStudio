@@ -7,39 +7,20 @@
  * avoids creating a canvas whose drawable area is empty.
  */
 
-import { observeResize } from './observeResize.js';
+import { cancelPlotDraw, deferPlotDraw, fitPlot, observePlotResize } from './plotResize.js';
+export { hasRoomToDraw, isDisplayed } from './plotResize.js';
 import { RetainedViewContext } from './RetainedView.js';
 import { useWindowVisible } from '../windows/windowVisibility.js';
 import type { EChartsInitOpts, EChartsOption, EChartsType, SetOptionOpts } from 'echarts';
 
 type ChartRef = { current: EChartsType | null };
 type ElementRef = { current: HTMLElement | null };
+type DrawOptions = EChartsInitOpts & { mergeSeriesOnly?: boolean; onDraw?: (chart: EChartsType) => void };
 type SeriesDataOption = { series?: { data?: unknown } | { data?: unknown }[] };
 type PictureOptions = NonNullable<Parameters<EChartsType['getDataURL']>[0]> & { width: number; height: number };
 
 declare const React: typeof import('react');
 const { useEffect, useRef } = React;
-
-function numericInset(value: unknown): number {
-    return Number.isFinite(value) ? value as number : 0;
-}
-
-/** Whether the element leaves any chart area once the grid insets come out. */
-export function hasRoomToDraw(element: HTMLElement | null | undefined, option: EChartsOption) {
-    if (!element) return false;
-    if (!Number.isFinite(element.clientWidth) || !Number.isFinite(element.clientHeight)) return true;
-    const grid = Array.isArray(option?.grid) ? option.grid[0] || {} : option?.grid || {};
-    const width = element.clientWidth - numericInset(grid.left) - numericInset(grid.right);
-    const height = element.clientHeight - numericInset(grid.top) - numericInset(grid.bottom);
-    return width > 10 && height > 10;
-}
-
-/** Whether the element is currently displayed by the docking layout. */
-export function isDisplayed(element: HTMLElement | null | undefined) {
-    if (!element) return false;
-    if (!Number.isFinite(element.offsetWidth) && !Number.isFinite(element.offsetHeight)) return true;
-    return !!(element.offsetWidth || element.offsetHeight);
-}
 
 function runtime() {
     return (globalThis as typeof globalThis & { echarts?: typeof import('echarts') }).echarts;
@@ -262,9 +243,11 @@ function trackReleaseInOwnDocument(chart: EChartsType, element: HTMLElement) {
  * internals. Options are replaced atomically so removed series/axes never linger.
  */
 export function drawChart(element: HTMLElement | null | undefined, chartRef: ChartRef, option: EChartsOption,
-    { mergeSeriesOnly, ...initOptions }: EChartsInitOpts & { mergeSeriesOnly?: boolean } = {}) {
+    options: DrawOptions = {}) {
     const api = runtime();
-    if (!element || !api || !option || !hasRoomToDraw(element, option)) return null;
+    if (!element || !api || !option) return null;
+    if (deferPlotDraw(element, option, () => drawChart(element, chartRef, option, options))) return null;
+    const { mergeSeriesOnly, onDraw, ...initOptions } = options;
     // ECharts sizes its canvas in whole pixels. A host of fractional height,
     // which a docked window gets at some window sizes, leaves a strip of the
     // host under the canvas, and through a transparent host the window behind
@@ -288,9 +271,15 @@ export function drawChart(element: HTMLElement | null | undefined, chartRef: Cha
         bindCrosshair(chart);
         trackReleaseInOwnDocument(chart, element);
     }
+    applyOption(chart, option, mergeSeriesOnly);
+    onDraw?.(chart);
+    return chart;
+}
+
+function applyOption(chart: EChartsType, option: EChartsOption, mergeSeriesOnly?: boolean) {
     const previous = appliedOptions.get(chart);
     if (previous !== undefined && worthComparing(option)
-        && sameOption(previous, option)) return chart;
+        && sameOption(previous, option)) return;
     let settings: SetOptionOpts = { notMerge: true, lazyUpdate: false };
     let update = option;
     if (mergeableUpdate(previous, option)) {
@@ -306,7 +295,6 @@ export function drawChart(element: HTMLElement | null | undefined, chartRef: Cha
     if (settings.notMerge) disarmRectangleZoom(chart);
     chart.setOption(update, settings);
     appliedOptions.set(chart, option);
-    return chart;
 }
 
 /** Create/update a chart when the caller does not retain an instance ref. */
@@ -316,11 +304,9 @@ export function setChartOption(element: HTMLElement | null | undefined, option: 
     return drawChart(element, holder, option, initOptions);
 }
 
-/** Resize only a visible, initialized surface. */
-export function resizeChart(element: HTMLElement | null | undefined, chartRef?: ChartRef) {
-    if (!element || !isDisplayed(element)) return;
-    const chart = chartRef?.current || chartForElement(element);
-    if (chart && !chart.isDisposed?.()) chart.resize();
+/** Fit a visible chart or retry a draw that had no room. */
+export function resizeChart(element: HTMLElement | null | undefined, chartRef?: ChartRef, onResize?: (chart: EChartsType | null) => void) {
+    if (element) fitPlot(element, chartRef?.current || chartForElement(element), onResize);
 }
 
 /**
@@ -340,6 +326,7 @@ export function drawPicture(option: EChartsOption, { width, height, ...image }: 
 
 /** Dispose a chart owned by an imperative (non-React) caller. */
 export function disposeChart(element: HTMLElement | null | undefined, chartRef?: ChartRef) {
+    if (element) cancelPlotDraw(element);
     const chart = chartRef?.current || chartForElement(element);
     if (chart && !chart.isDisposed?.()) chart.dispose();
     if (chartRef) chartRef.current = null;
@@ -365,21 +352,15 @@ export function useChartCleanup(divRef: ElementRef, chartRef: ChartRef) {
     return visible;
 }
 
-/** Observe non-React size changes and dispose the renderer on unmount. */
+/** Register before a drawing layout effect so a chart mounted in a hidden
+ * tab can wait for its first reveal. Dispose the renderer on unmount. */
 export function useChartTeardown(divRef: ElementRef, chartRef: ChartRef, onResize?: (chart: EChartsType | null) => void) {
-    useChartCleanup(divRef, chartRef);
+    const visible = useChartCleanup(divRef, chartRef);
     const resizeCallbackRef = useRef(onResize);
-    resizeCallbackRef.current = onResize;
-    useEffect(() => {
+    React.useLayoutEffect(() => { resizeCallbackRef.current = onResize; });
+    React.useLayoutEffect(() => {
         const element = divRef.current;
         if (!element) return undefined;
-        const observer = observeResize(element, () => {
-            // ResizeObserver runs after layout and before paint. Resizing here
-            // keeps the canvas in lockstep with the docking pane; deferring to
-            // requestAnimationFrame exposes one frame of empty background.
-            resizeChart(element, chartRef);
-            resizeCallbackRef.current?.(chartRef.current);
-        });
-        return () => observer?.disconnect();
-    }, []);
+        return observePlotResize(element, visible, () => resizeChart(element, chartRef, resizeCallbackRef.current));
+    }, [visible]);
 }

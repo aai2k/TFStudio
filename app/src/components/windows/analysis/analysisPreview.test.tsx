@@ -1,4 +1,5 @@
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import * as echarts from 'echarts';
 import type { ContextType, PropsWithChildren } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../../constants/colorPalettes.js';
@@ -6,6 +7,7 @@ import en from '../../../constants/locales/en.js';
 import { DesignContext, DesignProvider, makeDefaultDesign, useDesign } from '../../../state/DesignContext.js';
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../state/useLiveDesign.js';
 import { initCatalogs } from '../../../utils/materials/catalogManager.js';
+import * as deviations from '../../../utils/physics/systematicDeviations.js';
 import { WindowVisibilityProvider } from '../windowVisibility.js';
 import { AdmittanceDiagram } from './admittanceDiagram/AdmittanceDiagram.js';
 import { AntireflectionLimit } from './antireflectionLimit/AntireflectionLimit.js';
@@ -13,6 +15,7 @@ import { ColorEvaluation } from './colorEvaluation/ColorEvaluation.js';
 import { EFieldEvaluation } from './eFieldEvaluation/EFieldEvaluation.js';
 import { EllipsometryEvaluation } from './ellipsometryEvaluation/EllipsometryEvaluation.js';
 import { Inhomogeneities } from './inhomogeneities/Inhomogeneities.js';
+import * as interlayers from './inhomogeneities/model.js';
 import { inhomogeneityDesignSession } from './inhomogeneities/sessionState.js';
 import { useInhomogeneities } from './inhomogeneities/useInhomogeneities.js';
 import { IntegralValues } from './integralValues/IntegralValues.js';
@@ -22,6 +25,7 @@ import * as thickness from './layerThicknesses/thicknessModel.js';
 import * as profile from './refractiveIndexProfiler/profileModel.js';
 import { RefractiveIndexProfiler } from './refractiveIndexProfiler/RefractiveIndexProfiler.js';
 import { RoughnessScattering } from './roughnessScattering/RoughnessScattering.js';
+import * as scattering from './roughnessScattering/model.js';
 import { roughnessDesignSession } from './roughnessScattering/sessionState.js';
 import { useRoughnessScattering } from './roughnessScattering/useRoughnessScattering.js';
 import { StressAnalysis } from './stressAnalysis/StressAnalysis.js';
@@ -153,21 +157,143 @@ it('holds the right design across switches and visibility changes with Auto-upda
     expect(run.mock.lastCall?.[1]).toMatchObject({ design: { id: 'b', frontLayers: layers(120) } });
 });
 
-it('skips local calculations while hidden and resumes on the latest stack', () => {
+it.each([false, true])('skips local calculations while hidden and resumes on the latest stack (optimizing %s)', optimizing => {
     vi.useFakeTimers();
     const rows = vi.spyOn(thickness, 'computeThicknessRows');
-    const show = (d: number, visible: boolean) => <DesignContext.Provider value={frame(d, true)}>
-        <WindowVisibilityProvider visible={visible}><LayerThicknesses {...props} /></WindowVisibilityProvider>
+    const index = vi.spyOn(profile, 'computeProfileForSide');
+    const show = (d: number, visible: boolean) => <DesignContext.Provider value={frame(d, true, optimizing)}>
+        <WindowVisibilityProvider visible={visible}>
+            <LayerThicknesses {...props} />
+            <RefractiveIndexProfiler {...props} />
+        </WindowVisibilityProvider>
     </DesignContext.Provider>;
     const { rerender } = render(show(100, true));
     rerender(show(110, false));
     rerender(show(120, false));
     act(() => vi.advanceTimersByTime(OPTIMIZATION_PREVIEW_MS));
     expect(rows).toHaveBeenCalledTimes(1);
+    expect(index).toHaveBeenCalledTimes(1);
     rerender(show(130, true));
     expect(rows).toHaveBeenCalledTimes(2);
+    expect(index).toHaveBeenCalledTimes(2);
     expect(rows.mock.lastCall?.[0]?.frontLayers).toMatchObject(layers(130));
+    expect(index.mock.lastCall?.[0]?.frontLayers).toMatchObject(layers(130));
 });
+
+it.each([LayerThicknesses, RefractiveIndexProfiler].map(Window => ({ Window })))(
+    'keeps the $Window.name chart zoom while a hidden design is renamed', ({ Window }) => {
+        initCatalogs({});
+        vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+        vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+        vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(480);
+        const init = vi.fn((host: HTMLElement) => echarts.init(host, null, { renderer: 'svg', width: 800, height: 480 }));
+        vi.stubGlobal('echarts', { ...echarts, init });
+        const original = frame(100, false, false)!;
+        const layer = original.design.frontLayers[0]!;
+        original.design.frontLayers = Array.from({ length: 10 }, (_, i) => ({ ...layer, id: String(i) }));
+        const renamed = { ...original, design: { ...original.design, name: 'Renamed' } };
+        const show = (value: typeof original, visible: boolean) => <DesignContext.Provider value={value}>
+            <WindowVisibilityProvider visible={visible}><Window {...props} /></WindowVisibilityProvider>
+        </DesignContext.Provider>;
+        const { rerender } = render(show(original, true));
+        const button = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+        expect(button.disabled).toBe(false);
+        const chart = init.mock.results[0]!.value as echarts.EChartsType;
+        const left = () => chart.convertFromPixel({ xAxisIndex: 0 }, 100);
+        const initial = left();
+        chart.dispatchAction({ type: 'dataZoom', start: 20, end: 70 });
+        const zoomed = left();
+        expect(zoomed).not.toEqual(initial);
+        rerender(show(original, false));
+        rerender(show(renamed, false));
+        expect(button.disabled).toBe(true);
+        expect(chart.isDisposed()).toBeFalsy();
+        rerender(show(renamed, true));
+        expect(init).toHaveBeenCalledOnce();
+        expect(left()).toEqual(zoomed);
+        expect(button.disabled).toBe(false);
+    });
+
+it('prepares only the latest tolerance requests when a hidden design changes', () => {
+    const run = backend();
+    const rough = vi.spyOn(scattering, 'roughnessRequest');
+    const inh = vi.spyOn(interlayers, 'inhomogeneityRequest');
+    const dev = vi.spyOn(deviations, 'deviatedSpectraRequest');
+    let active = frame(100, false, false);
+    let visible = true;
+    const wrapper = ({ children }: PropsWithChildren) => <DesignContext.Provider value={active}>
+        <WindowVisibilityProvider visible={visible}>{children}</WindowVisibilityProvider>
+    </DesignContext.Provider>;
+    const { rerender } = renderHook(() => ({
+        rough: useRoughnessScattering(en.roughnessScattering),
+        inh: useInhomogeneities(en.inhomogeneities),
+        dev: useSystematicDeviations(),
+    }), { wrapper });
+    const counts = () => [rough, inh, dev, run].map(spy => spy.mock.calls.length);
+    expect(counts()).toEqual([1, 1, 2, 4]);
+    visible = false;
+    rerender();
+    visible = true;
+    rerender();
+    expect(counts()).toEqual([1, 1, 2, 4]);
+    visible = false;
+    for (const d of [110, 120, 130]) {
+        active = frame(d, false, false);
+        rerender();
+    }
+    expect(counts()).toEqual([1, 1, 2, 4]);
+    visible = true;
+    rerender();
+    expect(counts()).toEqual([2, 2, 4, 8]);
+    for (const [, payload] of run.mock.calls.slice(4)) {
+        expect(payload).toMatchObject({ designs: expect.arrayContaining([expect.objectContaining({ frontLayers: layers(130) })]) });
+    }
+});
+
+it.each([Inhomogeneities, RoughnessScattering, SystematicDeviations].map(Window => ({ Window })))(
+    'retains the $Window.name table read-only across hidden edits until all replies arrive', async ({ Window }) => {
+        initCatalogs({});
+        const replies: ((lambda: number) => void)[] = [];
+        vi.stubGlobal('electronAPI', {
+            analysisEvaluate: (_: string, { designs }: { designs: unknown[] }) => new Promise(resolve => {
+                replies.push(lambda => resolve(designs.map(() => ({
+                    lambda: [lambda], series: [{ R: [.2], T: [.8], A: [0], Rs: [.2], Rp: [.2], Ts: [.8], Tp: [.8] }],
+                }))));
+            }),
+        });
+        const reply = (lambda: number) => act(async () => { replies.shift()!(lambda); });
+        const show = (value: ReturnType<typeof frame>, visible: boolean) => <DesignContext.Provider value={value}>
+            <WindowVisibilityProvider visible={visible}><Window {...props} /></WindowVisibilityProvider>
+        </DesignContext.Provider>;
+        const first = frame(100, false, false);
+        const last = frame(130, false, false);
+        const { rerender } = render(show(first, true));
+        const count = Window === SystematicDeviations ? 2 : 1;
+        expect(replies).toHaveLength(count);
+        for (let i = 0; i < count; i++) await reply(550);
+        const button = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+        const section = button.closest('section')!;
+        fireEvent.click(section.querySelector('button[aria-expanded]')!);
+        const rows = () => section.querySelector('tbody.tf-copyable')!;
+        expect(rows().textContent).toContain('550');
+        expect(button.disabled).toBe(false);
+        rerender(show(first, false));
+        rerender(show(last, false));
+        expect(replies).toHaveLength(0);
+        expect(button.disabled).toBe(true);
+        rerender(show(last, true));
+        expect(replies).toHaveLength(count);
+        for (let i = 0; i < count; i++) {
+            expect(button.disabled).toBe(true);
+            expect(rows().textContent).toContain('550');
+            expect(rows().closest('[inert]')).toBeTruthy();
+            await reply(600);
+        }
+        expect(replies).toHaveLength(0);
+        expect(rows().textContent).toContain('600');
+        expect(rows().closest('[inert]')).toBeNull();
+        expect(button.disabled).toBe(false);
+    });
 
 it('applies a manual edit in the first render after a held preview', () => {
     const readings: number[] = [];

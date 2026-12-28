@@ -1,5 +1,6 @@
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { useVisibleMemo } from '../useVisibleRequest.js';
 import { buildMatColorMap, computeProfileForSide, computeTotalRegions } from './profileModel.js';
 import { offeredSides, resolveAvailableSide } from '../availableSide.js';
 import { profilerSession } from './sessionState.js';
@@ -54,11 +55,11 @@ export function useProfilerState(design: SavedDesign | null | undefined, rp: typ
     }, [availableSide, side]);
 
     const total = side === 'total';
-    const shown = useMemo(() => environmentProfiles(views, side, lambda, rp), [views, side, lambda, rp]);
-    const profile = total ? null : (shown[0] as ProfileSet).profile;
-    const regions = total ? (shown[0] as RegionSet).regions : NO_REGIONS;
+    const shown = useVisibleMemo(() => environmentProfiles(views, side, lambda, rp), [views, side, lambda, rp]);
+    const profile = shown?.[0]?.profile ?? null;
+    const regions = shown?.[0]?.regions ?? NO_REGIONS;
     const sets = useMemo(
-        () => (every ? shown.filter(set => (total ? set.regions!.length : set.profile)) : null),
+        () => (every && shown ? shown.filter(set => (total ? set.regions!.length : set.profile)) : null),
         [every, shown, total],
     );
     const matColorMap = useMemo(() => {
@@ -70,7 +71,7 @@ export function useProfilerState(design: SavedDesign | null | undefined, rp: typ
 
     return {
         lambda, quantity, side, showTable, profile, regions, sets, matColorMap, sideOffered,
-        environment, materials,
+        environment, materials, deferred: shown === null,
         setLambda: (value: number | null) => setField('lambda', value as number),
         setQuantity: (value: string) => setField('quantity', value),
         setShowTable: (value: SetStateAction<boolean>) => setField('showTable', value),

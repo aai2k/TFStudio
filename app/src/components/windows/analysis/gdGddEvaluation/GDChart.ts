@@ -37,13 +37,13 @@ export function GDChart(props: Props) {
         () => props.editMode ? buildEditableGdGddTargetGeometry(targets, props.lamRange) : [],
         [editMode, targets, lamRange],
     );
+    useChartTeardown(divRef, chartRef);
     useLayoutEffect(() => {
         if (data) drawChart(divRef.current, chartRef, buildGDChartOption({
             data, sets, meta, referenceLambda: refLambda, showReference: showRef,
             targets, yRange, yInterval, colors, curveColors, xLabel, editMode, editTool, materialBands,
         }));
     });
-    useChartTeardown(divRef, chartRef);
     return h('div', { style: { position: 'relative', width: '100%', height: '100%', overflow: 'hidden' } },
         h('div', { ref: divRef, style: { position: 'absolute', inset: 0 } }),
         // A click places a target at one wavelength: the pointwise operands

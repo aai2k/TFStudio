@@ -91,19 +91,23 @@ function useSpectrumPlot(option: Option | null, yScale: Props['yScale']) {
         zoomRulingRef.current = wanted?.interval ?? null;
     }, []);
 
+    useChartTeardown(divRef, chartRef);
     // Apply the spectrum before the browser can paint the new table cells.
     useLayoutEffect(() => {
         const chart = chartRef.current;
         if (!option || (chart && optionRef.current === option)) return;
-        const drawn = drawChart(divRef.current, chartRef, option, { mergeSeriesOnly: true });
-        if (drawn) optionRef.current = option;
-        if (drawn && zoomListenerRef.current !== drawn) {
-            drawn.on('datazoom', () => syncZoomRuling(false));
-            zoomListenerRef.current = drawn;
-        }
-        syncZoomRuling(true);
+        drawChart(divRef.current, chartRef, option, {
+            mergeSeriesOnly: true,
+            onDraw(drawn) {
+                optionRef.current = option;
+                if (zoomListenerRef.current !== drawn) {
+                    drawn.on('datazoom', () => syncZoomRuling(false));
+                    zoomListenerRef.current = drawn;
+                }
+                syncZoomRuling(true);
+            },
+        });
     });
-    useChartTeardown(divRef, chartRef);
     return { divRef, chartRef };
 }
 

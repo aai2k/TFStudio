@@ -25,12 +25,12 @@ const visiblePlot: PreviewPlotSpec = { aoi: 0, polarization: 'avg', bands: [] };
 function SpectrumPlot({ spectrum, spec, c, t }: Theme & { spectrum: Spectrum; spec: PreviewPlotSpec }) {
     const element = useRef<HTMLDivElement>(null);
     const chart = useRef<EChartsType>(null);
+    useChartTeardown(element, chart);
     useLayoutEffect(() => {
         const plot = buildPreviewOption(spectrum, spec, c, t.coatingLibrary, t.spectralAxis.lambdaShort);
         // A body-level HTML tooltip sits behind a native modal dialog.
         drawChart(element.current, chart, { ...plot, animation: false, tooltip: { ...plot.tooltip, renderMode: 'richText' } });
     }, [spectrum, spec, c, t]);
-    useChartTeardown(element, chart);
     return <div ref={element} className="coating-stack-preview-plot" role="img" aria-label={t.coatingLibrary.previewHeading}/>;
 }
 

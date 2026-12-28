@@ -68,7 +68,7 @@ export function PFunctionPlot({ materials, boundaries, bands, totalZ, selected, 
             marker.itemStyle!.borderWidth = 2.5;
             series.push(marker);
         }
-        const chart = drawChart(divRef.current, chartRef, cartesianOption({
+        drawChart(divRef.current, chartRef, cartesianOption({
             colors: c,
             grid: { left: 56, right: 8, top: 6, bottom: 72 },
             tooltip: {
@@ -88,14 +88,13 @@ export function PFunctionPlot({ materials, boundaries, bands, totalZ, selected, 
             xAxis: valueAxis({ name: `${tn.depthAxis} z (${units.nm})`, color: c.text, gridColor: c.border, min: 0, max: totalZ || 1, nameGap: 24 }),
             yAxis: valueAxis({ name: `∂MF/∂d  (${tn.pAxisNote})`, color: c.text, gridColor: c.border, scale: true, nameGap: 42 }),
             series,
-        }));
-        if (chart) {
+        }), { onDraw(chart) {
             chart.off('click');
             chart.on('click', params => {
                 const candidate = (params?.data as { candidate?: Candidate } | undefined)?.candidate;
                 if (candidate) pickRef.current?.(candidate);
             });
-        }
+        } });
     });
     useChartTeardown(divRef, chartRef);
     return h('div', { ref: divRef, style: { width: '100%', height: '100%' } });

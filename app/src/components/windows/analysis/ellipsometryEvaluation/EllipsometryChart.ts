@@ -126,9 +126,9 @@ export function EllipsometryChart({ data, sets, c, xLabel, spectral, show = { ps
         background: c.bg || '#1e1e1e', paper: c.panel || '#252526',
         grid: c.border || '#3a3a3a', text: c.text || '#cccccc',
     };
+    useChartTeardown(divRef, chartRef);
     useLayoutEffect(() => {
         if (data) drawChart(divRef.current, chartRef, buildEllipsometryOption(data, colors, xLabel, { curve, show, overlays, spectral, names, sets }));
     });
-    useChartTeardown(divRef, chartRef);
     return h('div', { ref: divRef, style: { width: '100%', height: '100%' } });
 }

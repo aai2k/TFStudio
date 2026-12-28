@@ -5,6 +5,7 @@ import { getPalette } from '../../../../constants/colorPalettes.js';
 import en from '../../../../constants/locales/en.js';
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { makeDefaultDesign } from '../../../../utils/io/newDesign.js';
+import { WindowVisibilityProvider } from '../../windowVisibility.js';
 import { plottedCurves } from '../eFieldEvaluation/profileViewModel.js';
 import { buildSurfaceOption } from '../plotEngine/charts/surfaceOption.js';
 import { surfaceView } from '../plotEngine/charts/surfaceView.js';
@@ -59,6 +60,36 @@ it('waits for the running map and skips superseded slider positions', async () =
     expect(analysisEvaluate).toHaveBeenLastCalledWith('fieldMap', expect.objectContaining({
         design: expect.objectContaining({ frontLayers: [expect.objectContaining({ thickness: 120 })] }),
     }));
+});
+
+it.each([true, false])('drops a queued grid when hidden (first grid finished: %s)', async firstFinished => {
+    vi.useFakeTimers();
+    const design = makeDefaultDesign();
+    const view = (thickness: number, visible = true) => {
+        const frontLayers = [{ id: 'a', material: 'builtin:SiO2', thickness }];
+        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, frontLayers }, preview: false });
+        return h(WindowVisibilityProvider, { visible }, h(EFieldMap, { c, t: en }));
+    };
+    let finish!: () => void;
+    const analysisEvaluate = vi.fn(async () => grid)
+        .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(grid); }));
+    vi.stubGlobal('electronAPI', { analysisEvaluate });
+    const { rerender } = render(view(100));
+    if (firstFinished) await act(async () => finish());
+    rerender(view(110));
+    rerender(view(120, false));
+    if (!firstFinished) await act(async () => finish());
+    await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
+    expect(analysisEvaluate).toHaveBeenCalledTimes(1);
+    rerender(view(130));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+    expect(button.disabled).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(OPTIMIZATION_PREVIEW_MS));
+    expect(analysisEvaluate).toHaveBeenCalledTimes(2);
+    expect(analysisEvaluate).toHaveBeenLastCalledWith('fieldMap', expect.objectContaining({
+        design: expect.objectContaining({ frontLayers: [expect.objectContaining({ thickness: 130 })] }),
+    }));
+    expect(button.disabled).toBe(false);
 });
 
 it.each(['amplitude', 'fractionSquared', 'absoluteSquared'])('maps each wavelength like Electric Field in %s', quantity => {

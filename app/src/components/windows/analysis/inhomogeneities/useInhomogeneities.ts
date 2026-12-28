@@ -5,6 +5,7 @@ import {
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { designInterfaces } from '../designInterfaces.js';
 import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
+import { usePreparedRequest, useVisibleMemo } from '../useVisibleRequest.js';
 import {
     activeDesignSides, buildSpecificationInputs, inhomogeneityRequest, inhomogeneitySpectraOf, NEW_INTERLAYER,
 } from './model.js';
@@ -82,11 +83,12 @@ export function useInhomogeneities(ih: typeof en.inhomogeneities) {
 
     // Both spectra come from the backend, averaged over the cone of incidence the
     // design is lit by, as Optical Evaluation's own.
-    const request = useMemo(() => inhomogeneityRequest({ design: shown, params, inh, evalMode }), [shown, params, inh, evalMode]);
-    const evaluated = useCurrentEvaluation<SpectrumAnswer>(!!request, 'opticalSpectra', request);
+    const { value: request, deferred } = usePreparedRequest(
+        () => inhomogeneityRequest({ design: shown, params, inh, evalMode }), [shown, params, inh, evalMode]);
+    const evaluated = useCurrentEvaluation<SpectrumAnswer>(!!request && !deferred, 'opticalSpectra', request);
     const { baseline, perturbed } = useMemo(() => inhomogeneitySpectraOf(evaluated.data), [evaluated.data]);
-    const error = request ? evaluated.error : null;
-    const specInputs = useMemo(() => computeSpecificationState(design, inh), [design, inh]);
+    const error = request && !deferred ? evaluated.error : null;
+    const specInputs = useVisibleMemo(() => computeSpecificationState(design, inh), [design, inh]);
 
     const findInterlayer = useCallback((side: Side, afterIndex: number) =>
         (inh[keyFor(side)] || []).find(interlayer => interlayer.afterIndex === afterIndex), [inh]);
@@ -109,7 +111,7 @@ export function useInhomogeneities(ih: typeof en.inhomogeneities) {
         aoi, setAoi: (value: number) => setViewField('aoi', value),
         showEditor, setShowEditor: (value: SetStateAction<boolean>) => setViewField('showEditor', value),
         showTable, setShowTable: (value: SetStateAction<boolean>) => setViewField('showTable', value),
-        error, pending: evaluated.pending, activeSides, hasBack, interfaces, baseline, perturbed, specInputs,
+        error, pending: deferred || evaluated.pending, activeSides, hasBack, interfaces, baseline, perturbed, specInputs,
         findInterlayer, upsertInterlayer, removeInterlayer, clearAll,
     };
 }

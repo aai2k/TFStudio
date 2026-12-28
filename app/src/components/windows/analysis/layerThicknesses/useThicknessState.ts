@@ -1,6 +1,7 @@
 import { buildMatColorMap, computeThicknessRows } from './thicknessModel.ts';
 import { offeredSides, resolveAvailableSide } from '../availableSide.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
+import { useVisibleMemo } from '../useVisibleRequest.js';
 import { thicknessSession } from './sessionState.ts';
 import { useWindowSession } from '../../windowSession.ts';
 import type { Design } from './thicknessModel.ts';
@@ -29,10 +30,11 @@ export function useThicknessState(design: Design) {
     // the layer list's layers, so the sides offered are the design's.
     const environment = useEnvironmentChoice(design as NonNullable<Design>);
     const shown = environment.views[0]!.design;
-    const rows = useMemo(
+    const calculated = useVisibleMemo(
         () => computeThicknessRows(shown, side, lambda),
         [shown, side, lambda],
     );
+    const rows = calculated ?? [];
     const matColorMap = useMemo(
         () => (rows.length ? buildMatColorMap(shown, rows) : {}),
         [shown, rows],
@@ -40,7 +42,7 @@ export function useThicknessState(design: Design) {
 
     return {
         lambda, units, side, showTable, rows, matColorMap, sideOffered: offeredSides(design),
-        environment, shownDesign: shown,
+        environment, shownDesign: shown, deferred: calculated === null,
         setLambda: (value: number) => setField('lambda', value),
         setUnits: (value: string) => setField('units', value),
         setShowTable: (value: ReactTypes.SetStateAction<boolean>) => setField('showTable', value),

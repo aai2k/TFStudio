@@ -22,6 +22,7 @@ export function scaleChart(chart: EChartsType | null, host: HTMLElement) {
  * preview can fill each intermediate box without clearing the canvas. */
 export function observeMapResize(host: HTMLElement, paint: () => void, preview?: () => (() => void) | undefined) {
     const doc = host.ownerDocument;
+    let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let reset: (() => void) | undefined;
     let width = 0, height = 0;
@@ -49,12 +50,13 @@ export function observeMapResize(host: HTMLElement, paint: () => void, preview?:
         timer = setTimeout(finish, RESIZE_PAUSE_MS);
     };
     measure();
-    const observer = observeResize(host, measure);
+    const observer = observeResize(host, () => { if (active) measure(); });
     doc.addEventListener('pointerup', finish, true);
     // Clicks and zooms after a native resize need the final hit boxes.
     host.addEventListener('pointerdown', finish, true);
     host.addEventListener('wheel', finish, { capture: true, passive: true });
     return () => {
+        active = false;
         observer?.disconnect();
         doc.removeEventListener('pointerup', finish, true);
         host.removeEventListener('pointerdown', finish, true);

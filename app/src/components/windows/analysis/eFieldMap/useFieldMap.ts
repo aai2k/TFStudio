@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { registryKeys, sessionDefaults } from '../../../../constants/analysisDefaults.js';
 import { OPTIMIZATION_PREVIEW_MS, useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { rangeMaterials } from '../../../../utils/materials/materialRange.js';
@@ -8,7 +8,7 @@ import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { incidentAmplitudeVpm, plotValue } from '../eFieldEvaluation/yScale.js';
 import type { SurfaceResult } from '../plotEngine/surfaceRunner.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
-import { useVisibleRequest } from '../useVisibleRequest.js';
+import { useDelayedRequest, useVisibleRequest } from '../useVisibleRequest.js';
 
 type Session = {
     lambdaStart: number; lambdaEnd: number; lambdaStep: number; theta: number;
@@ -50,11 +50,7 @@ function useFieldGrid<Request extends object>(payload: Request) {
     const answer = useAnalysisEvaluation<FieldGrid | GridError, Request | null>(
         submitted != null, 'fieldMap', submitted);
     const running = submitted != null && answer.payload !== submitted;
-    useEffect(() => {
-        if (running || !latest || latest === submitted) return;
-        const timer = setTimeout(() => submit(latest), OPTIMIZATION_PREVIEW_MS / 2);
-        return () => clearTimeout(timer);
-    }, [running, latest, submitted]);
+    useDelayedRequest(running || latest === submitted ? null : latest, OPTIMIZATION_PREVIEW_MS / 2, submit);
     return answer;
 }
 

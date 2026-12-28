@@ -4,6 +4,7 @@ import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentC
 import { designInterfaces } from '../designInterfaces.js';
 import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
 import { useRetainedResult } from '../useRetainedResult.js';
+import { usePreparedRequest } from '../useVisibleRequest.js';
 import { getRoughnessContext, roughnessRequest, roughnessResultOf } from './model.js';
 import { roughnessDesignSession, roughnessViewSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
@@ -16,16 +17,16 @@ type RoughnessUpdate = Roughness | ((current: Roughness) => Roughness);
 
 const { useMemo, useCallback } = React;
 
-function useRoughnessPlot(built: ReturnType<typeof roughnessRequest>, environmentKey: string, oblique: boolean) {
+function useRoughnessPlot(built: ReturnType<typeof roughnessRequest>, deferred: boolean, environmentKey: string, oblique: boolean) {
     const request = built?.request ?? null;
     const evaluated = useAnalysisEvaluation<Parameters<typeof roughnessResultOf>[0], typeof request>(!!built, 'opticalSpectra', request);
-    const current = !!request && evaluated.payload === request;
+    const current = !deferred && !!request && evaluated.payload === request;
     const answer = current ? evaluated.data : null;
     const calc = useMemo(() => answer && built ? roughnessResultOf(answer, built.meta).data : null,
         [answer, built]);
     // The short-range model needs an additional spectrum for extrapolation.
     const viewKey = JSON.stringify([environmentKey, built?.meta.short]);
-    const pending = !!request && !current;
+    const pending = deferred || (!!request && !current);
     const plotted = useRetainedResult(viewKey, { calc, oblique }, pending);
     return { ...plotted, current, pending, error: current ? evaluated.error : null };
 }
@@ -62,10 +63,10 @@ export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
     const labels = useMemo(() => designInterfaces(shown, rs), [shown, rs]);
     // The spectra come from the backend, averaged over the cone of incidence the design is lit
     // by, as Optical Evaluation's own.
-    const built = useMemo(
+    const { value: built, deferred } = usePreparedRequest(
         () => roughnessRequest({ design: shown as SavedDesign, params, rough, evalMode }),
         [shown, params, rough, evalMode]);
-    const plot = useRoughnessPlot(built, environmentViewKey(false, environment.views), aoi > 0 || coneActive);
+    const plot = useRoughnessPlot(built, deferred, environmentViewKey(false, environment.views), aoi > 0 || coneActive);
 
     const setMode = useCallback((mode: string) => setRough(current => ({ ...current, mode })), [setRough]);
     const setUniformSigma = useCallback((value: number | null) => {

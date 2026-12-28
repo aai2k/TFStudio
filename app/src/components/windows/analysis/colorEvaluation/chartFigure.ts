@@ -485,8 +485,8 @@ export function ChromaticityChart(props: Options & { editor: Editor }) {
       grid: aspect => squareGrid(divRef.current, MARGIN, aspect),
     }));
   };
-  useLayoutEffect(redraw);
   useChartTeardown(divRef, chartRef, redraw);
+  useLayoutEffect(redraw);
   if (typeof echarts === 'undefined') return h('div', {
     style: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: c.textDim },
   }, 'ECharts not loaded');

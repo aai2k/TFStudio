@@ -21,11 +21,11 @@ export function EFieldChart({ profileData, sets, pol, matColorMap, c, ef, displa
         accentColor: c.accent || '#007acc',
     };
 
+    useChartTeardown(divRef, chartRef);
     useLayoutEffect(() => {
         drawChart(divRef.current, chartRef,
             efieldOption(profileData, pol, matColorMap, colors, { curve, tr: ef, display, sets }));
     });
 
-    useChartTeardown(divRef, chartRef);
     return h('div', { ref: divRef, style: { width: '100%', height: '100%' } });
 }

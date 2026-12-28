@@ -84,6 +84,36 @@ it('finishes the active map while hidden and requests only the latest design on 
     expect(screen.getByText('[[0.16,0.16],[0.16,0.16]]')).toBeTruthy();
 });
 
+it('drops a queued map when hidden and waits for the latest input on return', async () => {
+    vi.useFakeTimers();
+    const design = makeDefaultDesign();
+    const view = (name: string, visible = true) => {
+        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, name }, preview: false });
+        return mapInTab(visible);
+    };
+    wavelengthAngleMapSession.write(design, {
+        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
+        angleStart: 0, angleEnd: 45, angleStep: 45,
+    });
+    const analysisEvaluate = vi.fn().mockResolvedValue({ values: Array.from({ length: 4 }, () => ({ R: 0.3 })) });
+    vi.stubGlobal('electronAPI', { analysisEvaluate });
+    const { rerender } = render(view('A'));
+    await settleMap();
+    rerender(view('B'));
+    rerender(view('C', false));
+    await settleMap();
+    expect(analysisEvaluate).toHaveBeenCalledTimes(1);
+    rerender(view('D'));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+    expect(button.disabled).toBe(true);
+    await settleMap();
+    expect(analysisEvaluate).toHaveBeenCalledTimes(2);
+    expect(analysisEvaluate).toHaveBeenLastCalledWith('plotPointsRun', expect.objectContaining({
+        designs: [expect.objectContaining({ name: 'D' })],
+    }));
+    expect(button.disabled).toBe(false);
+});
+
 it('holds the previous map without exporting it during the delay or the next calculation', async () => {
     vi.useFakeTimers();
     const design = makeDefaultDesign();

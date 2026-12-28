@@ -8,6 +8,7 @@
 import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useMaterialLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../chrome/layout.js';
@@ -39,24 +40,24 @@ export function LayerThicknesses({ c, t }: { c: Palette; theme?: unknown; t: Tra
     const rangeNotice = useMaterialLambdaNotice(state.shownDesign, state.lambda, t, state.setLambda, state.side);
     const columns = tableColumns(lt);
     const csv = useCsvExport(
-        () => csvFromRows(columns, state.rows),
+        () => state.deferred ? null : csvFromRows(columns, state.rows),
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_layer_thicknesses.csv`,
     );
 
     const axis = AXIS_BY_UNIT[state.units] || AXIS_BY_UNIT.nm!;
     return h(AnalysisWindow, { c },
         h(ThicknessControls, { c, t, lt, state, notices: [rangeNotice].filter(Boolean) }),
-        h(PlotArea, null,
+        h(RetainedView, { pending: state.deferred }, h(PlotArea, null,
             state.rows.length
                 ? h(ThicknessChart, {
                     rows: state.rows, unit: state.units, matColorMap: state.matColorMap,
                     c, xTitle: lt.axisLayer, yTitle: axis.title(lt), valueSuffix: axis.suffix(t.units),
                 })
                 : h(CenteredMessage, { c, message: lt.noLayers }),
-        ),
+        )),
         h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
-            c, label: dt.results, count: state.rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, count: state.rows.length, countLabel: dt.rowCount, pending: state.deferred,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: state.rows.length > 0, ...csv,

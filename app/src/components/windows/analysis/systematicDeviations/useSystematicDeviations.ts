@@ -19,6 +19,7 @@ import { useReportWindowProgress, windowProgressOf } from '../../windowProgress.
 import { useAfterRefreshAll } from '../../../../state/refreshAll.js';
 import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { useRetainedResult } from '../useRetainedResult.js';
+import { usePreparedRequest, useVisibleMemo } from '../useVisibleRequest.js';
 import { BASE_ENVIRONMENT, hasEnvironments } from '../../../../utils/environments/environments.js';
 import { staleSweepPatch, sweepForDesign, sweepParamKind } from './model.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -50,13 +51,14 @@ function spectrumRequest(design: SavedDesign, params: Params, deviation: Deviati
 
 // The spectrum the backend gives for a request of spectrumRequest, and why there
 // is none: the reason the request could not be made, or that the backend failed.
-function useDeviatedSpectrum(built: { request: Request | null; error: unknown }) {
-    const evaluated = useAnalysisEvaluation<OpticalAnswer>(!!built.request, 'opticalSpectra', built.request);
-    const current = built.request && evaluated.payload === built.request;
+function useDeviatedSpectrum({ value: built, deferred }: { value: ReturnType<typeof spectrumRequest> | null; deferred: boolean }) {
+    const request = built?.request ?? null;
+    const evaluated = useAnalysisEvaluation<OpticalAnswer>(!!request, 'opticalSpectra', request);
+    const current = !deferred && request && evaluated.payload === request;
     return {
-        pending: !!built.request && !current,
+        pending: deferred || (!!request && !current),
         s: current && evaluated.data ? deviatedSpectrumOf(evaluated.data) as Spectrum | null : null,
-        error: built.error || (current && evaluated.error ? new Error(evaluated.error) : null),
+        error: deferred ? null : built?.error || (current && evaluated.error ? new Error(evaluated.error) : null),
     };
 }
 
@@ -177,12 +179,12 @@ export function useSystematicDeviations() {
     const params = useMemo(() => ({
         lambdaStart, lambdaEnd, lambdaStep, theta: aoi, polarization: pol,
     }), [lambdaStart, lambdaEnd, lambdaStep, aoi, pol]);
-    const specDev = useMemo(() => specDesign(design, dev), [design, dev]);
-    const baselineRequest = useMemo(
+    const specDev = useVisibleMemo(() => specDesign(design, dev), [design, dev]);
+    const baselineRequest = usePreparedRequest(
         () => spectrumRequest(design, params, emptyDeviation(), evalMode, envId),
         [design, params, evalMode, envId]
     );
-    const deviatedRequest = useMemo(
+    const deviatedRequest = usePreparedRequest(
         () => spectrumRequest(design, params, dev, evalMode, envId),
         [design, params, dev, evalMode, envId]
     );

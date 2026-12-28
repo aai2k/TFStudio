@@ -44,16 +44,15 @@ export function CurveChart({ table, backdrops, labels, dragOn, onDragPoint, yRan
     });
     const geometry = useMemo(() => (dragOn ? pointGeometry(table) : []), [dragOn, table]);
     const report = useAxisEndsReport(onAxisEnds);
-    useEffect(() => {
-        const chart = drawChart(divRef.current, chartRef, option);
-        if (!chart) return;
+    const onDraw = (chart: EChartsType) => {
         // A zoom moves the axis without a redraw.
         if (zoomWatched.current !== chart) {
             chart.on('datazoom', () => report.current(chart));
             zoomWatched.current = chart;
         }
         report.current(chart);
-    });
+    };
+    useEffect(() => { drawChart(divRef.current, chartRef, option, { onDraw }); });
     useChartTeardown(divRef, chartRef);
     return h('div', { style: { position: 'relative', width: '100%', height: '100%', minHeight: 160, overflow: 'hidden' } },
         h('div', { ref: divRef, style: { position: 'absolute', inset: 0 } }),
