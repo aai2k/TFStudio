@@ -18,6 +18,7 @@
  *              'point'  a drawing is a point where the pointer is released
  */
 
+import { useWindowVisible } from '../windows/windowVisibility.js';
 import { observeResize } from './observeResize.js';
 import { RetainedViewContext } from './RetainedView.js';
 import {
@@ -36,60 +37,62 @@ type Props = { chartRef: ChartRef; geometry?: Item[]; enabled?: boolean; tool?: 
 type Context = Props & { chartRef: ChartRef; svgRef: SvgRef; dragRef: RefObject<ActiveDrag | null>; previewRef: RefObject<Item | null>; showPreview: (value: Item | null) => void };
 const asChart = (chart: EChartsType | null) => chart as unknown as Chart;
 
-const { createElement: h, useCallback, useEffect, useRef, useState } = React;
+const { createElement: h, useEffect, useRef, useState } = React;
+const EMPTY_GEOMETRY: Item[] = [];
 
 function eventPixel(event: Pointer, svg: SVGSVGElement | null): Point {
     const rect = svg!.getBoundingClientRect();
     return [event.clientX - rect.left, event.clientY - rect.top];
 }
 
-/**
- * The items in pixels, kept in step with the chart: after every redraw and
- * zoom of the chart and every resize of the overlay.
- */
-function useProjectedItems(chartRef: ChartRef, svgRef: SvgRef, geometry: Item[]) {
-    const frameRef = useRef(0);
-    const [view, setView] = useState<{ width: number; height: number; items: Projected[] }>({ width: 1, height: 1, items: [] });
-    const refresh = useCallback(() => {
-        const chart = chartRef.current;
+// A narrow plot creates its chart on resize. Check after both the plot
+// and overlay have received their resize notifications.
+function observeTargetPlot(chartRef: ChartRef, svgRef: SvgRef, project: (chart: EChartsType, element: SVGSVGElement) => void) {
+    let chart: EChartsType | null = null;
+    let frame: number | null = null;
+    let cancelled = false;
+    function scheduleRefresh() {
+        if (!cancelled && frame === null) frame = requestAnimationFrame(refresh);
+    }
+    function detach() {
+        if (chart && !chart.isDisposed?.()) {
+            chart.off('datazoom', scheduleRefresh);
+            chart.off('finished', scheduleRefresh);
+        }
+    }
+    function refresh() {
+        frame = null;
+        const next = chartRef.current;
         const element = svgRef.current;
-        if (!chart || chart.isDisposed?.() || !element) return;
-        const rect = element.getBoundingClientRect();
-        const items = projectGeometry(asChart(chart), geometry, rect.width);
-        setView({ width: Math.max(1, rect.width), height: Math.max(1, rect.height), items });
-    }, [chartRef, svgRef, geometry]);
-
-    useEffect(() => {
-        let chart: EChartsType | null = null;
-        let observer: { disconnect: () => void } | null = null;
-        let cancelled = false;
-        const scheduleRefresh = () => {
-            if (frameRef.current) cancelAnimationFrame(frameRef.current);
-            frameRef.current = requestAnimationFrame(() => { frameRef.current = 0; refresh(); });
-        };
-        const attach = () => {
-            if (cancelled) return;
-            chart = chartRef.current;
-            if (!chart || chart.isDisposed?.()) {
-                frameRef.current = requestAnimationFrame(attach);
-                return;
-            }
+        if (!next || next.isDisposed?.() || !element) return;
+        if (next !== chart) {
+            detach();
+            chart = next;
             chart.on('datazoom', scheduleRefresh);
             chart.on('finished', scheduleRefresh);
-            observer = observeResize(svgRef.current, scheduleRefresh);
-            scheduleRefresh();
-        };
-        attach();
-        return () => {
-            cancelled = true;
-            if (frameRef.current) cancelAnimationFrame(frameRef.current);
-            observer?.disconnect();
-            if (chart && !chart.isDisposed?.()) {
-                chart.off('datazoom', scheduleRefresh);
-                chart.off('finished', scheduleRefresh);
-            }
-        };
-    }, [refresh]);
+        }
+        project(next, element);
+    }
+    const observer = observeResize(svgRef.current, scheduleRefresh);
+    scheduleRefresh();
+    return () => {
+        cancelled = true;
+        if (frame !== null) cancelAnimationFrame(frame);
+        observer?.disconnect();
+        detach();
+    };
+}
+
+/** Project the items after each redraw, zoom or resize. */
+function useProjectedItems(chartRef: ChartRef, svgRef: SvgRef, geometry: Item[]) {
+    const [view, setView] = useState<{ width: number; height: number; items: Projected[] }>({ width: 1, height: 1, items: [] });
+    useEffect(() => {
+        return observeTargetPlot(chartRef, svgRef, (chart, element) => {
+            const rect = element.getBoundingClientRect();
+            const items = projectGeometry(asChart(chart), geometry, rect.width);
+            setView({ width: Math.max(1, rect.width), height: Math.max(1, rect.height), items });
+        });
+    }, [chartRef, svgRef, geometry]);
     return view;
 }
 
@@ -266,7 +269,7 @@ function previewElement(chart: EChartsType | null, preview: Item | null, drawCol
 
 function ActiveTargetEditorOverlay(props: Props) {
     const {
-        chartRef, geometry = [], enabled = false, tool = 'draw', drawColor = '#ef5350', handleFill = '#1e1e1e',
+        chartRef, geometry = EMPTY_GEOMETRY, enabled = false, tool = 'draw', drawColor = '#ef5350', handleFill = '#1e1e1e',
     } = props;
     const svgRef = useRef<SVGSVGElement>(null);
     const [focused, setFocused] = useState<Item['opId']>(null);
@@ -315,5 +318,6 @@ function ActiveTargetEditorOverlay(props: Props) {
 export function TargetEditorOverlay(props: Props) {
     // Drop any captured pointer along with the design that owned the drag.
     const retained = React.useContext(RetainedViewContext);
-    return props.enabled && !retained ? h(ActiveTargetEditorOverlay, props) : null;
+    const visible = useWindowVisible();
+    return props.enabled && visible && !retained ? h(ActiveTargetEditorOverlay, props) : null;
 }
