@@ -13,8 +13,8 @@
 
 use serde_json::json;
 use std::collections::{HashMap, VecDeque};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::webview::{NewWindowFeatures, NewWindowResponse};
 use tauri::{
     AppHandle, Emitter, Manager, State, Url, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
@@ -73,12 +73,29 @@ pub fn configure_owner(window: &tauri::WebviewWindow) {
 pub struct FloatWindows {
     #[cfg(target_os = "linux")]
     drag: Mutex<Option<kwin::Drag>>,
+    #[cfg(target_os = "linux")]
+    suspended: Mutex<std::collections::HashSet<String>>,
     next: AtomicU32,
     unclaimed: Mutex<VecDeque<String>>,
     measure_owners: Mutex<HashMap<String, String>>,
 }
 
 impl FloatWindows {
+    #[cfg(target_os = "linux")]
+    fn visibility(&self, label: &str, state: gtk::gdk::VisibilityState) {
+        let mut hidden = self.suspended.lock().unwrap();
+        if state == gtk::gdk::VisibilityState::FullyObscured {
+            hidden.insert(label.to_owned());
+        } else {
+            hidden.remove(label);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn suspended(&self, label: &str) -> bool {
+        self.suspended.lock().unwrap().contains(label)
+    }
+
     /// A label for the next window, kept until the renderer claims it.
     fn reserve(&self) -> String {
         let label = format!(
@@ -166,9 +183,12 @@ pub fn host_window_state(app: AppHandle, label: String) -> Option<NativeWindowSt
 }
 
 fn window_state(window: &tauri::WebviewWindow) -> NativeWindowState {
+    let minimized = window.is_minimized().unwrap_or(false);
+    #[cfg(target_os = "linux")]
+    let minimized = minimized || window.state::<FloatWindows>().suspended(window.label());
     NativeWindowState {
         maximized: window.is_maximized().unwrap_or(false),
-        minimized: window.is_minimized().unwrap_or(false),
+        minimized,
     }
 }
 
@@ -179,10 +199,7 @@ fn report_window_state(window: &tauri::WebviewWindow) {
     let label = window.label().to_string();
     let was_maximized = AtomicBool::new(false);
     let was_minimized = AtomicBool::new(false);
-    window.on_window_event(move |event| {
-        if !matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
-            return;
-        }
+    let report = Arc::new(move || {
         let Some(window) = app.get_webview_window(&label) else {
             return;
         };
@@ -199,6 +216,46 @@ fn report_window_state(window: &tauri::WebviewWindow) {
                 json!({ "label": label, "maximized": maximized, "minimized": minimized }),
             );
         }
+    });
+    #[cfg(target_os = "linux")]
+    if native_window_drag() {
+        observe_visibility(window, report.clone());
+    }
+    window.on_window_event(move |event| {
+        if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
+            report();
+        }
+    });
+}
+
+// On Wayland, minimizing an unfocused window can leave GTK's ICONIFIED bit
+// clear. GTK 3 reports compositor suspension through visibility events instead.
+#[cfg(target_os = "linux")]
+fn observe_visibility(window: &tauri::WebviewWindow, report: Arc<impl Fn() + 'static>) {
+    use gtk::gdk::{EventMask, EventVisibility};
+    use gtk::prelude::{WidgetExt, WidgetExtManual};
+
+    let Ok(widget) = window.gtk_window() else {
+        return;
+    };
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    widget.add_events(EventMask::VISIBILITY_NOTIFY_MASK);
+    widget.connect_event_after(move |_, event| {
+        if let Some(change) = event.downcast_ref::<EventVisibility>() {
+            app.state::<FloatWindows>()
+                .visibility(&label, change.state());
+            report();
+        }
+    });
+    let app = window.app_handle().clone();
+    let label = window.label().to_owned();
+    widget.connect_destroy(move |_| {
+        app.state::<FloatWindows>()
+            .suspended
+            .lock()
+            .unwrap()
+            .remove(&label);
     });
 }
 
@@ -290,6 +347,24 @@ fn place_page_at(window: &tauri::WebviewWindow, x: f64, y: f64) -> tauri::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn wayland_visibility_changes_only_pause_the_fully_hidden_window() {
+        use gtk::gdk::VisibilityState::{FullyObscured, Partial, Unobscured};
+
+        let windows = FloatWindows::default();
+        let plot = windows.reserve();
+        windows.visibility(&plot, FullyObscured);
+        assert!(windows.suspended(&plot));
+        assert!(!windows.suspended(MAIN_LABEL));
+        windows.visibility(MAIN_LABEL, FullyObscured);
+        windows.visibility(&plot, Partial);
+        assert!(!windows.suspended(&plot));
+        assert!(windows.suspended(MAIN_LABEL));
+        windows.visibility(MAIN_LABEL, Unobscured);
+        assert!(!windows.suspended(MAIN_LABEL));
+    }
 
     #[test]
     fn labels_are_handed_out_in_the_order_the_windows_were_opened() {
