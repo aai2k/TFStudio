@@ -4183,8 +4183,9 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tmmcore"
-version = "0.2.1"
-source = "git+https://github.com/aai2k/tmmcore.git?rev=5205bde969bf4c4a0aa8dc178ad353c0c47d3126#5205bde969bf4c4a0aa8dc178ad353c0c47d3126"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "687ff21b402e5864cffb1ce2b4ce5bedce674a59824e636e3594939805892321"
 dependencies = [
  "libm",
  "num-complex",
