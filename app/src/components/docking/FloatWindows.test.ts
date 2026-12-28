@@ -13,6 +13,7 @@ vi.mock('./windowRegistry.js', () => ({ helpAnchorFor: () => null }));
 afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
 });
 
 const appearance = {
@@ -41,6 +42,33 @@ function openTool() {
     const view = render(draw([float]));
     return { unmount: view.unmount, windows, win, stop, replaceLayout: () => view.rerender(draw([])) };
 }
+
+it.each(['mouseup', 'blur', 'released mouse'])('fades only the overlapping Windows tool until %s', exit => {
+    vi.stubGlobal('electronAPI', { platform: 'win32' });
+    vi.stubGlobal('screenX', -800);
+    vi.stubGlobal('screenY', 120);
+    const { win } = openTool();
+    Object.assign(win, { innerWidth: 400, innerHeight: 300 });
+    const doc = win.document;
+    const strip = doc.querySelector<HTMLElement>(`[title="${en.docking.dragToDock}"]`)!;
+    const faded = () => doc.body.classList.contains('tf-dock-preview');
+    const move = (screenX: number) => fireEvent.mouseMove(doc, { buttons: 1, clientX: 60, screenX, screenY: 210 });
+    fireEvent.mouseDown(strip, { button: 0, clientX: 20, clientY: 10 });
+    fireEvent.mouseMove(doc, { buttons: 1, clientX: 22, clientY: 10, screenX: -600, screenY: 210 });
+    expect(faded()).toBe(false);
+    // The title grip is outside the workspace but the tool still overlaps it.
+    move(-1000);
+    expect(faded()).toBe(true);
+    expect(document.body.classList.contains('tf-dock-preview')).toBe(false);
+    move(-1180);
+    expect(faded()).toBe(false);
+    move(-650);
+    expect(faded()).toBe(true);
+    if (exit === 'blur') fireEvent.blur(win);
+    else if (exit === 'mouseup') fireEvent.mouseUp(doc);
+    else fireEvent.mouseMove(doc, { buttons: 0 });
+    expect(faded()).toBe(false);
+});
 
 it('drops the native window reference when a layout replaces the floating tools', () => {
     const { windows, win, replaceLayout } = openTool();

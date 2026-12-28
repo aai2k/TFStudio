@@ -8,6 +8,7 @@ import { setWindowProgress, useReportWindowProgress, useWindowProgressTitle, typ
 import { WindowCopyProvider } from '../windows/windowSession.js';
 import { useWindowVisible } from '../windows/windowVisibility.js';
 import { TabGroup } from './TabGroup.js';
+import { useTabDrag } from './useTabDrag.js';
 import { makeGroup } from './treeUtils.js';
 
 const gd = { id: 'tab-progress-gd', toolId: 'gd-gdd', title: en.windowTitles['gd-gdd'] };
@@ -135,6 +136,10 @@ it('prevents a tab press selecting text without skipping field blur or the drag 
     const tab = screen.getByTitle(gd.title);
     expect(fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 })).toBe(false);
     expect(onBlur).toHaveBeenCalledOnce();
+    fireEvent.blur(window);
+    fireEvent.mouseMove(document, { clientX: 80, clientY: 10 });
+    expect(onTabDragStart).not.toHaveBeenCalled();
+    fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 });
     fireEvent.mouseMove(document, { clientX: 23, clientY: 10 });
     expect(onTabDragStart).not.toHaveBeenCalled();
     fireEvent.mouseMove(document, { clientX: 35, clientY: 10 });
@@ -210,6 +215,38 @@ it('keeps progress visible in the overflow menu until the tabs fit again', () =>
     act(() => remeasure());
     expect(screen.queryByTitle(en.docking.allTabs)).toBeNull();
     expect(screen.getAllByText(gd.title)).toHaveLength(1);
+});
+
+it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a tab drag and restores the plot on %s', exit => {
+    const node = makeGroup([gd]);
+    const c = getPalette('Light');
+    const setTree = vi.fn(), tearOff = vi.fn();
+    function Layout() {
+        const [dragActive, setDragActive] = useState(false);
+        const [dragSrcGroupId, setDragSrcGroupId] = useState<string | null>(null);
+        const drag = useTabDrag({ c, t: en, setTree, tearOff, setDragActive, setDragSrcGroupId });
+        return h(TabGroup, {
+            c, t: en, locale: 'en', node, dragActive, dragSrcGroupId, dropTargetRef: drag.dropTargetRef,
+            onTabClick: vi.fn(), onTabClose: vi.fn(), onTabDragStart: drag.handleTabDragStart,
+            runsInBackground: () => false, renderContent: () => h('canvas'),
+        });
+    }
+    const { container } = render(h(Layout));
+    const plot = container.querySelector('canvas')!;
+    fireEvent.mouseDown(screen.getByTitle(gd.title), { button: 0 });
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 40 });
+    const center = container.querySelector<HTMLElement>('[data-dockzone="center"]')!;
+    const overlay = center.parentElement!.parentElement!;
+    expect(overlay).toHaveStyle({ position: 'absolute', pointerEvents: 'auto' });
+    fireEvent.mouseEnter(center);
+    if (exit === 'blur') fireEvent.blur(window);
+    if (exit === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
+    if (exit === 'lost release') fireEvent.mouseMove(document, { buttons: 0 });
+    fireEvent.mouseUp(document);
+    expect(container.querySelector('[data-dockzone]')).toBeNull();
+    expect(container.querySelector('canvas')).toBe(plot);
+    expect(setTree).toHaveBeenCalledTimes(exit === 'drop' ? 1 : 0);
+    expect(tearOff).not.toHaveBeenCalled();
 });
 
 it('keeps a detached window’s last pointer event out of the next tab drag', () => {

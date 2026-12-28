@@ -1,4 +1,5 @@
 import type { DragGeometry } from '../../backend/floatWindows.ts';
+import { updateDockPreview } from './floatDrag.js';
 import { toScreenPoint } from './PopoutWindow.js';
 
 type Point = { x: number; y: number };
@@ -50,7 +51,7 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
             active = false;
             window.clearTimeout(timer);
             unlisten();
-            body.classList.remove('tf-dock-preview');
+            updateDockPreview(body, null);
             if (preview || point) drop(point);
         }
     }
@@ -66,10 +67,7 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
         if (point && pos) {
             preview = true;
             over(point);
-            // A copy in the moving window trails the cursor between KWin
-            // replies. Reveal the real targets while the two windows overlap.
-            body.classList.toggle('tf-dock-preview', pos.x < window.innerWidth && pos.y < window.innerHeight
-                && pos.x + pos.width > 0 && pos.y + pos.height > 0);
+            updateDockPreview(body, pos);
         }
         timer = window.setTimeout(sample, 24);
     }

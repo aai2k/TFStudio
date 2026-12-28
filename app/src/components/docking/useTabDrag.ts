@@ -18,7 +18,6 @@ declare const React: typeof import('react');
 type Tree = DockNode | null;
 type Insert = { groupId: string; insertIdx: number };
 type Target = { groupId: string; zone: string };
-type Drag = { tabId: string; fromGroupId: string; tab: DockTab; sourceRect?: DOMRect };
 const { useRef, useCallback, useEffect, useState } = React;
 
 // A native window drag can return the pointer to a compass just before it
@@ -73,23 +72,20 @@ function dropOnTarget(prev: Tree, tabId: string, fromGroupId: string, target: Ta
 
 export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGroupId }: { c: Palette; t: { windowTitles?: Record<string, string> }; setTree: Dispatch<SetStateAction<Tree>>; tearOff: (tab: DockTab, point: { x: number; y: number }, rect?: DOMRect) => void; setDragActive: Dispatch<SetStateAction<boolean>>; setDragSrcGroupId: Dispatch<SetStateAction<string | null>> }) {
   const dropTargetRef  = useRef<Target | null>(null);  // { groupId, zone }
-  const dragDataRef    = useRef<Drag | null>(null);  // { tabId, fromGroupId, tab }
-  const dragInsertRef  = useRef<Insert | null>(null);  // { groupId, insertIdx } — same-group tab reorder
-  const ghostRef       = useRef<ReturnType<typeof startDragPreview> | null>(null);  // live drag preview, between down and up
+  const dragInsertRef = useRef<Insert | null>(null);
+  const cancelRef = useRef<(() => void) | null>(null);
 
   const handleTabDragStart = useCallback((e: MouseEvent, tab: DockTab, fromGroupId: string) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    cancelRef.current?.();
 
     const sourceRect = document
       .querySelector(`[data-dockgroup-root="${fromGroupId}"]`)
       ?.getBoundingClientRect();
 
-    dragDataRef.current   = { tabId: tab.id, fromGroupId, tab, sourceRect };
-    dragInsertRef.current = null;
     setDragSrcGroupId(fromGroupId);
-
-    ghostRef.current = startDragPreview({
+    const ghost = startDragPreview({
       c,
       title: (t && t.windowTitles && t.windowTitles[tab.toolId]) || tab.title,
       sourceRect,
@@ -99,22 +95,21 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
 
     setDragActive(true);
 
-    const onMove = (e: MouseEvent) => {
-      if (ghostRef.current) ghostRef.current.move(e.clientX, e.clientY);
-    };
+    const listeners = new AbortController();
+    function finish() {
+      listeners.abort();
+      ghost.end();
+      cancelRef.current = null;
+      dropTargetRef.current = null;
+      dragInsertRef.current = null;
+      setDragSrcGroupId(null);
+      setDragActive(false);
+    }
 
-    const onUp = (ue: MouseEvent) => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-
-      if (ghostRef.current) {
-        ghostRef.current.end();
-        ghostRef.current = null;
-      }
-
+    function onUp(ue: MouseEvent) {
       const target = dropTargetRef.current;
       const insert = dragInsertRef.current;
-      const { tabId, fromGroupId, tab: draggedTab, sourceRect } = dragDataRef.current!;
+      finish();
 
       // Let go anywhere that is not a drop target and the tool leaves the layout
       // for a window of its own: over the explorer, over the ribbon, or off the
@@ -129,32 +124,30 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
         // tab has already left the tree, so the tool would vanish with it. In
         // the browser a drop on nothing leaves the tab where it was.
         if (hasNativeWindows()) {
-          tearOff(draggedTab, toScreenPoint(window, ue?.clientX ?? 0, ue?.clientY ?? 0), sourceRect);
+          tearOff(tab, toScreenPoint(window, ue.clientX, ue.clientY), sourceRect);
         }
       } else if (insert && insert.groupId === fromGroupId) {
-        setTree(prev => reorderWithinGroup(prev, tabId, fromGroupId, insert));
+        setTree(prev => reorderWithinGroup(prev, tab.id, fromGroupId, insert));
       } else if (target) {
-        setTree(prev => dropOnTarget(prev, tabId, fromGroupId, target) as Tree);
+        setTree(prev => dropOnTarget(prev, tab.id, fromGroupId, target) as Tree);
       }
+    }
 
-      dragDataRef.current   = null;
-      dropTargetRef.current = null;
-      dragInsertRef.current = null;
-      setDragSrcGroupId(null);
-      setDragActive(false);
-    };
-
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-    // `t` is used for the ghost label — include it so a locale switch isn't stale
+    // Losing the release must also remove the layer covering the plots.
+    cancelRef.current = finish;
+    const { signal } = listeners;
+    document.addEventListener('mousemove', e => {
+      if (!(e.buttons & 1)) finish();
+      else ghost.move(e.clientX, e.clientY);
+    }, { signal });
+    document.addEventListener('mouseup', onUp, { signal });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') finish();
+    }, { signal });
+    window.addEventListener('blur', finish, { signal });
   }, [c, t, tearOff, setTree, setDragActive, setDragSrcGroupId]);
 
-  // The preview outlives this component if the layout goes away mid-drag, and
-  // it is an always-on-top window: it would sit over everything with nothing
-  // left to dismiss it.
-  useEffect(() => () => {
-    if (ghostRef.current) { ghostRef.current.end(); ghostRef.current = null; }
-  }, []);
+  useEffect(() => () => cancelRef.current?.(), []);
 
   return { dropTargetRef, dragInsertRef, handleTabDragStart };
 }

@@ -12,8 +12,7 @@ body {
     user-select: none;
 }
 
-/* The detached window stays under KWin's control during a title drag.
-   Show its outline over the workspace without covering the docking targets. */
+/* Reveal the stationary docking targets through the moving tool. */
 body.tf-dock-preview {
     background: transparent !important;
     outline: 1px solid var(--tf-accent);

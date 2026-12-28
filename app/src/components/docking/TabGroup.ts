@@ -325,7 +325,9 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
           : hovZone;
         const lit = ZONES.find(z => z.id === litZone);
         return h('div', {
-          style: { position: 'absolute', inset: 0, zIndex: 200, pointerEvents: 'none' }
+          // Intercept tab drags between buttons so the plot underneath
+          // cannot show a tooltip or crosshair over the preview.
+          style: { position: 'absolute', inset: 0, zIndex: 200, pointerEvents: 'auto' }
         },
           // Where the tool would land, shaded behind the compass.
           lit && h('div', {
@@ -426,17 +428,21 @@ function DockTab({ tab, idx, isActive, c, ribbonStyle, displayTitle, words, show
         onDragStart(me);
       }
     };
-    const onUp = () => cleanup();
     const cleanup = () => {
       document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
+      document.removeEventListener('mouseup', cleanup);
+      window.removeEventListener('blur', cleanup);
       pendingDragRef.current = null;
     };
 
+    pendingDragRef.current?.();
     pendingDragRef.current = cleanup;
     document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
+    document.addEventListener('mouseup', cleanup);
+    window.addEventListener('blur', cleanup);
   };
+
+  useEffect(() => () => pendingDragRef.current?.(), []);
 
   const insertLine = (showInsertBefore || showInsertAfter) ? h('div', {
     style: {

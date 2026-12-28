@@ -126,7 +126,7 @@ pub fn transparent_tool(label: &str) -> bool {
     label
         .strip_prefix(FLOAT_PREFIX)
         .is_some_and(|id| id.parse::<u32>().is_ok())
-        && native_window_drag()
+        && (cfg!(windows) || native_window_drag())
 }
 
 /// Opens a torn-off window for a `window.open` of the main window, at the size and place the
@@ -159,9 +159,9 @@ pub fn on_new_window(
             let _ = window.set_title(&title);
         });
         // The page paints an opaque body at rest and reveals the stationary
-        // targets in the main window during a Wayland title drag.
+        // targets in the main window during a title drag.
         let builder = if transparent_tool(&label) {
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", windows))]
             let builder = builder.transparent(true);
             builder
         } else {
@@ -380,6 +380,14 @@ mod tests {
         assert!(windows.suspended(MAIN_LABEL));
         windows.visibility(MAIN_LABEL, Unobscured);
         assert!(!windows.suspended(MAIN_LABEL));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_detached_tools_get_a_transparent_surface() {
+        assert!(transparent_tool(&FloatWindows::default().reserve()));
+        assert!(!transparent_tool("float-measure-3"));
+        assert!(!transparent_tool(MAIN_LABEL));
     }
 
     #[test]
