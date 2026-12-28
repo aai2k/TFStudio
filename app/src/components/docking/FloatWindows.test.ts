@@ -36,7 +36,7 @@ function openTool() {
     };
     const windows = new Map<string, Window>();
     const draw = (floats: typeof float[]) => h(FloatWindows, {
-        ...appearance, floats, floatWinsRef: { current: windows },
+        ...appearance, onPreview: vi.fn(), tree: null, lastGroupRef: { current: null }, floats, floatWinsRef: { current: windows },
         onDock: vi.fn(), onClose: vi.fn(), onDragOver: vi.fn(), onDrop: vi.fn(),
     });
     const view = render(draw([float]));
@@ -94,7 +94,7 @@ it('returns the original tab to the layout if the host denies its window', () =>
         return h('div', null,
             h('button', { onClick: () => tearOff(tab, { x: 30, y: 40 }) }, 'Detach'),
             h('output', null, tabsIn(tree).map(t => t.id).join(',')),
-            h(FloatWindows, { ...appearance, floats, floatWinsRef, onDock: dockFloat, onClose, onDragOver: vi.fn(), onDrop: vi.fn() }));
+            h(FloatWindows, { ...appearance, onPreview: vi.fn(), tree, lastGroupRef: { current: null }, floats, floatWinsRef, onDock: dockFloat, onClose, onDragOver: vi.fn(), onDrop: vi.fn() }));
     }
     const view = render(h(StrictMode, null, h(Layout)));
     fireEvent.click(view.getByText('Detach'));

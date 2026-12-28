@@ -1462,6 +1462,10 @@ const locale: LocaleShape<typeof en> = {
     minimize: '最小化',
     maximize: '最大化',
     dock: '停靠回布局',
+    placement: {
+      choose: '选择停靠位置', pane: '目标窗格', center: '作为选项卡',
+      left: '左侧', right: '右侧', top: '上方', bottom: '下方',
+    },
     dragToDock: '拖到主窗口以停靠',
     dragToMove: '拖动可移动窗口。若出现停靠目标，可在目标上松开鼠标，也可点击“停靠回布局”。',
     dropHere: '松开以停靠',

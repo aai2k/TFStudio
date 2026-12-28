@@ -1140,6 +1140,10 @@ export default {
     minimize: 'Minimize',
     maximize: 'Maximize',
     dock: 'Dock back into the layout',
+    placement: {
+      choose: 'Choose docking position', pane: 'Target pane', center: 'As a tab',
+      left: 'On the left', right: 'On the right', top: 'Above', bottom: 'Below',
+    },
     dragToDock: 'Drag onto the main window to dock',
     dragToMove: 'Drag to move. Drop on a target if shown, or click Dock to return to the layout.',
     dropHere: 'Drop to dock',

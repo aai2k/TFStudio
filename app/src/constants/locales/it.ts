@@ -1465,6 +1465,10 @@ const locale: LocaleShape<typeof en> = {
     minimize: 'Riduci a icona',
     maximize: 'Ingrandisci',
     dock: 'Riaggancia nel layout',
+    placement: {
+      choose: 'Scegli dove agganciare', pane: 'Riquadro di destinazione', center: 'Come scheda',
+      left: 'A sinistra', right: 'A destra', top: 'Sopra', bottom: 'Sotto',
+    },
     dragToDock: 'Trascina sulla finestra principale per agganciare',
     dragToMove: 'Trascina per spostare la finestra. Rilasciala su una zona di aggancio se appare, oppure fai clic su Riaggancia nel layout.',
     dropHere: 'Rilascia per agganciare',

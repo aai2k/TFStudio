@@ -1,0 +1,71 @@
+.tf-dock-menu {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+}
+
+.tf-dock-menu button {
+    display: grid;
+    place-items: center;
+    border: 0;
+    background: transparent;
+    color: var(--tf-textdim);
+    cursor: pointer;
+}
+
+.tf-dock-menu button:hover { background: var(--tf-hover); }
+.tf-dock-menu button:focus-visible { outline: 1px solid var(--tf-accent); outline-offset: -2px; }
+
+.tf-dock-arrow { width: 21px; }
+.tf-dock-arrow::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    height: 14px;
+    width: 1px;
+    background: var(--tf-border);
+}
+
+.tf-dock-arrow[aria-expanded="true"] { background: var(--tf-selected); }
+.tf-dock-arrow[aria-expanded="true"] .tf-caret { background-color: var(--tf-accent); }
+
+.tf-dock-menu .tf-menu {
+    position: absolute;
+    z-index: 10000;
+    top: calc(100% + 4px);
+    left: 50%;
+    translate: -50% 0;
+    padding: 6px;
+}
+
+.tf-dock-compass {
+    display: grid;
+    grid-template-columns: repeat(3, 32px);
+    grid-template-rows: repeat(3, 32px);
+    grid-template-areas: ". top ." "left center right" ". bottom .";
+    gap: 3px;
+}
+
+.tf-dock-compass button {
+    background: var(--tf-bg);
+    border: 1px solid var(--tf-border);
+    border-radius: 5px;
+}
+
+.tf-dock-compass button:hover, .tf-dock-compass button:focus-visible {
+    color: var(--tf-accent);
+    background: var(--tf-selected);
+    border-color: var(--tf-accent);
+}
+
+.tf-dock-panes {
+    height: 44px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--tf-border);
+    margin-bottom: 6px;
+}
+
+.tf-dock-panes, .tf-dock-panes div { display: flex; gap: 3px; }
+.tf-dock-panes div { flex: 1 1 0; min-width: 0; min-height: 0; }
+.tf-dock-panes button { flex: 1; background: var(--tf-bg); border: 1px solid var(--tf-borderstrong); border-radius: 3px; }
+.tf-dock-panes button[aria-pressed="true"] { background: var(--tf-selected); border-color: var(--tf-accent); }

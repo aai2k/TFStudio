@@ -63,6 +63,19 @@ const ZONES = [
     preview: { top: 0, bottom: 0, right: 0, width: '50%' } },
 ];
 
+// A menu choice can preview a split without starting a drag or intercepting clicks.
+function placementPreview(id: string | null, c: Palette) {
+  const zone = ZONES.find(z => z.id === id);
+  return zone && h('div', {
+    style: {
+      position: 'absolute', ...zone.preview, zIndex: 200,
+      backgroundColor: c.accent + '33',
+      border: `1px solid ${c.accent}`,
+      boxSizing: 'border-box', pointerEvents: 'none',
+    }
+  });
+}
+
 type Zone = { groupId: string; zone: string };
 type ChromeWords = WindowProgressWords & { close: string; help: string };
 type Props = { node: DockGroup; c: Palette; dragActive: boolean; dragSrcGroupId?: string | null;
@@ -74,6 +87,7 @@ type Props = { node: DockGroup; c: Palette; dragActive: boolean; dragSrcGroupId?
   t: { docking?: { allTabs?: string; close?: string }; windowTitles?: Record<string, string>; windowChrome: ChromeWords }; ribbonStyle?: string };
 export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone, onTabClick, onTabClose, onTabDragStart, onGroupFocus, renderContent, runsInBackground, helpAnchorFor, locale, t, ribbonStyle = ribbonDefaults.style }: Props) {
   const { hovZone, handleZoneEnter, handleZoneLeave } = useTabDropTarget(node.id, dragSrcGroupId, dropTargetRef);
+  const litZone = forcedZone?.groupId === node.id ? forcedZone.zone : hovZone;
   const [insertAtIdx, setInsertAtIdx] = useState(-1);  // insertion cursor for same-group reorder
   const [overflowing, setOverflowing] = useState(false);  // tabs exceed the strip width
   const [menuOpen,    setMenuOpen]    = useState(false);   // overflow tab-list dropdown
@@ -319,26 +333,12 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
       // coming from a torn-off window has no pointer in this document, so the
       // layout hit-tests the buttons by screen position and names the winner in
       // `forcedZone` instead. `data-dockzone` is what that hit test reads.
-      dragActive && (() => {
-        const litZone = (forcedZone && forcedZone.groupId === node.id)
-          ? forcedZone.zone
-          : hovZone;
-        const lit = ZONES.find(z => z.id === litZone);
-        return h('div', {
+      placementPreview(litZone, c),
+      dragActive && h('div', {
           // Intercept tab drags between buttons so the plot underneath
           // cannot show a tooltip or crosshair over the preview.
           style: { position: 'absolute', inset: 0, zIndex: 200, pointerEvents: 'auto' }
         },
-          // Where the tool would land, shaded behind the compass.
-          lit && h('div', {
-            style: {
-              position: 'absolute', ...lit.preview,
-              backgroundColor: c.accent + '33',
-              border: `1px solid ${c.accent}`,
-              boxSizing: 'border-box', pointerEvents: 'none',
-            }
-          }),
-
           h('div', {
             style: {
               position: 'absolute', left: '50%', top: '50%',
@@ -379,8 +379,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
               );
             })
           )
-        );
-      })()
+        )
     )
   );
 }

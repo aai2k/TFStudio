@@ -10,6 +10,7 @@ import { helpAnchorFor, runsInBackground } from './windowRegistry.js';
 import { releaseWindowCopy } from '../windows/windowSession.js';
 import { ToolContent } from './ToolContent.js';
 import { EmptyDropTarget, EmptyWorkspace } from './EmptyStates.js';
+import type { DockPlacement } from './DockMenu.js';
 import { FloatWindows } from './FloatWindows.js';
 import { LAYOUT_PRESETS, makePresetTree } from './layoutPresets.js';
 import { saveLayout, loadSavedLayout } from './layoutStorage.js';
@@ -99,6 +100,7 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
   const [dragActive, setDragActive]   = useState(false);
   const [dragSrcGroupId, setDragSrcGroupId] = useState<string | null>(null);
   const [forcedZone, setForcedZone]   = useState<{ groupId: string | null; zone: string | null } | null>(null); // zone lit by a drag from a float
+  const [dockPreview, setDockPreview] = useState<DockPlacement | null>(null);
   const [replaceMaterialsOpen, setReplaceMaterialsOpen] = useState(false);
   const openCopies = useRef(new Set<string>());
 
@@ -176,7 +178,7 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
   // save one object and cost a dependency list that has to stay in step with it.
   const nodeCtx: Context = {
     c, theme, t, locale, ribbonStyle, setTree, setInputDialog, onCreateDesign,
-    dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone,
+    dragActive, dragSrcGroupId, dragInsertRef, dropTargetRef, forcedZone: dragActive ? forcedZone : dockPreview,
     handleTabClick, handleTabClose, handleTabDragStart, handleGroupFocus,
     hasActiveDesign, missingMaterialIds,
     onReplaceMaterials: () => setReplaceMaterialsOpen(true),
@@ -208,8 +210,8 @@ export function DockingLayout({ c, theme, toolRequests, onWindowListChange, layo
 
     h(FloatWindows, {
       floats, c, theme, t, locale, ribbonStyle, onCreateDesign, missingMaterialIds,
-      floatWinsRef,
-      onDock: dockFloat,
+      floatWinsRef, tree, lastGroupRef,
+      onDock: dockFloat, onPreview: setDockPreview,
       onClose: closeFloatWindow,
       onDragOver: handleFloatDragOver,
       onDrop: handleFloatDrop,

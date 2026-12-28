@@ -274,3 +274,21 @@ it('keeps a detached window’s last pointer event out of the next tab drag', ()
     view.rerender(draw(true, 'another-group'));
     expect(top()).toHaveStyle({ backgroundColor: c.panel });
 });
+
+it('shades the menu destination without intercepting the plot or showing drag targets', () => {
+    const node = makeGroup([gd]);
+    const draw = (groupId: string) => h(TabGroup, {
+        c: getPalette('Light'), t: en, locale: 'en', node, dragActive: false,
+        forcedZone: { groupId, zone: 'right' },
+        onTabClick: vi.fn(), onTabClose: vi.fn(), onTabDragStart: vi.fn(),
+        runsInBackground: () => false, renderContent: () => h('canvas'),
+    });
+    const view = render(draw(node.id));
+    const plot = view.container.querySelector('canvas')!;
+    const shade = plot.parentElement!.nextElementSibling;
+    expect(shade).toHaveStyle({ right: '0px', width: '50%', pointerEvents: 'none' });
+    expect(view.container.querySelector('[data-dockzone]')).toBeNull();
+    view.rerender(draw('another-pane'));
+    expect(view.container.querySelector('canvas')).toBe(plot);
+    expect(shade).not.toBeInTheDocument();
+});

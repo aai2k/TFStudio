@@ -32,7 +32,7 @@ type DockingWords = { dragToMove?: string; dragToDock?: string; dock?: string; m
 type Words = { docking?: DockingWords; windowChrome: { help: string } };
 const { createElement: h, useState, useEffect } = React;
 
-const CtrlBtn = ({ c, title, danger, onClick, children }: { c: Palette; title: string; danger?: boolean; onClick: () => void; children?: ReactNode }) => {
+const CtrlBtn = ({ c, title, width = 40, danger, onClick, children }: { c: Palette; title: string; width?: number; danger?: boolean; onClick: () => void; children?: ReactNode }) => {
     const [hov, setHov] = useState(false);
     return h('button', {
         onClick, title,
@@ -41,7 +41,7 @@ const CtrlBtn = ({ c, title, danger, onClick, children }: { c: Palette; title: s
         onMouseLeave: () => setHov(false),
         style: {
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 40, height: '100%', flexShrink: 0,
+            width, height: '100%', flexShrink: 0,
             border: 'none', padding: 0, outline: 'none', cursor: 'pointer',
             backgroundColor: hov ? (danger ? '#e81123' : c.hover) : 'transparent',
             color: hov && danger ? '#ffffff' : c.text,
@@ -100,9 +100,9 @@ function useToolViewport(win: FloatWindow | null) {
 
 export function FloatFrame({
     c, t, toolId, title, progress, locale, ribbonStyle = ribbonDefaults.style, win,
-    helpAnchor, onDock, onClose, onDragOver, onDrop, children,
+    helpAnchor, onDock, dockMenu, onClose, onDragOver, onDrop, children,
 }: { c: Palette; t: Words; toolId: string; title: string; progress?: { short: string; description: string }; locale: string; ribbonStyle?: string; win: FloatWindow | null;
-    helpAnchor?: string | null; onDock: () => void; onClose: () => void; onDragOver?: (point: Point) => void;
+    helpAnchor?: string | null; onDock: () => void; dockMenu?: ReactNode; onClose: () => void; onDragOver?: (point: Point) => void;
     onDrop?: (point: Point | null) => void; children?: ReactNode }) {
     const dk = (t && t.docking) || {};
     const ready = useToolViewport(win);
@@ -162,11 +162,12 @@ export function FloatFrame({
                 h(HelpButton, { c, anchor: helpAnchor, locale, size: 18, title: t.windowChrome.help })
             ),
 
-            h(CtrlBtn, { c, title: dk.dock || 'Dock back into the layout', onClick: onDock },
+            h(CtrlBtn, { c, width: dockMenu ? 30 : 40, title: dk.dock || 'Dock back into the layout', onClick: onDock },
                 h('svg', { width: 12, height: 12, viewBox: '0 0 12 12', fill: 'none' },
                     h('rect', { x: 0.75, y: 1.75, width: 10.5, height: 8.5, rx: 1, stroke: 'currentColor', strokeWidth: 1 }),
                     h('path', { d: 'M0.75 4.5h10.5M6 4.5v5.75', stroke: 'currentColor', strokeWidth: 1 }))),
 
+            dockMenu,
             h(CtrlBtn, { c, title: dk.minimize || 'Minimize', onClick: () => control('minimize') },
                 glyph('M1 5.5h9')),
 
