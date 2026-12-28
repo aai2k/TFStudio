@@ -1,4 +1,5 @@
 import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { designMaterialLookup } from '../../../../utils/materials/designMaterials.js';
 import { MaterialHasNoIndexError } from '../../../../utils/materials/materialIndexAt.js';
 import {
@@ -132,7 +133,8 @@ async function evaluateSweep({ copyId, design, params, sweep, evalMode, envId }:
 }
 
 export function useSystematicDeviations() {
-    const { design } = useDesign();
+    const { design: current } = useDesign();
+    const { design } = useLiveDesign();
     const copyId = useWindowCopy();
     const [session, setField, patch] = useWindowSession(systematicDeviationsSession, design);
     const {
@@ -194,8 +196,8 @@ export function useSystematicDeviations() {
         { baseline: baselineM.s, deviated: deviatedM.s }, pending && !computeError);
 
     const runSweep = useCallback(() => {
-        void evaluateSweep({ copyId, design, params, sweep, evalMode, envId });
-    }, [copyId, design, params, sweep, evalMode, envId]);
+        void evaluateSweep({ copyId, design: current, params, sweep, evalMode, envId });
+    }, [copyId, current, params, sweep, evalMode, envId]);
 
     // A sweep that has been run is run again after Refresh all, against the
     // files just read.
@@ -203,14 +205,14 @@ export function useSystematicDeviations() {
         if (sweepResult && !sweepRunning) runSweep();
     });
 
-    const resetDeviation = useCallback(() => setDev(emptyDeviation()), []);
+    const resetDeviation = useCallback(() => setDev(emptyDeviation()), [setDev]);
     const updateGlobal = useCallback((field: keyof Omit<Deviation, 'perMaterial'>, value: number | string | null) => {
         setDev(previous => {
             const next: Deviation = cloneDeviation(previous);
             (next as Record<string, unknown>)[field] = value;
             return next;
         });
-    }, []);
+    }, [setDev]);
     const updateMat = useCallback((id: string, field: keyof Deviation['perMaterial'][string], value: number | string | null) => {
         setDev(previous => {
             const next: Deviation = cloneDeviation(previous);
@@ -221,7 +223,7 @@ export function useSystematicDeviations() {
             (next.perMaterial[id] as Record<string, unknown>)[field] = value;
             return next;
         });
-    }, []);
+    }, [setDev]);
 
     return {
         design, dev, mode, channel, showBaseline,

@@ -7,7 +7,8 @@
 import { EvalModeBadge } from '../../../SurfaceModeBar.js';
 import { SpecVerdict } from '../../../SpecVerdict.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
-import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
+import { csvFromRows, PendingResultCount, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
+import { useExportAvailability } from '../../../ui/useExportMenuState.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../chrome/layout.js';
 import { provisionalMark } from '../../optimization/provisionalMark.js';
@@ -32,8 +33,11 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
         provisional: state.provisional, tip: t.meritFunctionEditor.provisionalTip,
     });
     const rows = sensitivityRows(orderedRows, state.frontCount, design);
+    // The first ranking can use a coarser step than the merit operands request.
+    const { enabled: canCopy } = useExportAvailability(rows.length > 0 && !error && !state.failed,
+        state.busy || state.provisional);
     const csv = useCsvExport(
-        () => state.busy ? null : csvFromRows(columns, rows),
+        () => canCopy ? csvFromRows(columns, rows) : null,
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_sensitivity.csv`,
     );
 
@@ -63,7 +67,7 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
                 }),
                 h(ExportMenu, {
                     key: 'export', drop: 'down',
-                    c, enabled: rows.length > 0 && !note && !state.busy, ...csv,
+                    c, enabled: canCopy, ...csv,
                     labels: {
                         export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,
                         copied: dt.csvCopied, saved: dt.csvSaved,
@@ -74,7 +78,8 @@ export function LayerSensitivity({ c, t }: { c: Palette; t: typeof en }) {
         h(PlotArea, null,
             note
                 ? h(CenteredMessage, { c, message: note })
-                : h(ResultsGrid<TableRow>, { columns, rows, c, fill: true }),
+                : h(PendingResultCount.Provider, { value: canCopy ? null : rows.length },
+                    h(ResultsGrid<TableRow>, { columns, rows, c, fill: true })),
         ),
         h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {

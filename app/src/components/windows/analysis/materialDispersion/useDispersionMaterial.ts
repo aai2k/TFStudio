@@ -8,7 +8,7 @@ export type DispersionSpectrum = { lambda: number[]; values: DispersionValue[]; 
 
 import { embedDesignMaterials, resolveDesignMaterial } from '../../../../utils/materials/designMaterials.js';
 import { useCatalogRevision } from '../../../../utils/materials/useCatalogRevision.js';
-import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
 
 const { useMemo } = React;
 
@@ -35,7 +35,7 @@ export function useDispersionMaterial(design: Design, materialId: string): { mat
 
 /**
  * The dispersion of a slab `thicknessMm` thick of `material` (the one `materialId` names, which
- * `useDispersionMaterial` resolved) from `start` to `end` nm, from the backend; null without a
+ * `useDispersionMaterial` resolved) from `start` to `end` nm. Its data is null without a
  * material and while it computes. The backend reads the material from a design that carries it,
  * the open design's own copy of it first, as it is resolved here.
  */
@@ -48,6 +48,5 @@ export function useDispersionSpectrum(design: Design, materialId: string, materi
         }),
         materialId, start, end, thicknessMm,
     }), [design?.materials, materialId, start, end, thicknessMm, material]);
-    const { data } = useAnalysisEvaluation<DispersionSpectrum>(Boolean(material), 'materialDispersion', payload);
-    return material ? data : null;
+    return useCurrentEvaluation<DispersionSpectrum>(Boolean(material), 'materialDispersion', payload);
 }

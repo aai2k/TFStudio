@@ -1,4 +1,4 @@
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { resolveColor } from '../../../../utils/materials/catalogManager.js';
 import { designMaterialLookup } from '../../../../utils/materials/designMaterials.js';
 import { useMeritValues, MERIT_ONLY } from '../../optimization/useMeritValues.js';
@@ -72,7 +72,7 @@ export function useSensitivityRanking(design: SavedDesign | null, operands: Save
 }
 
 export function useLayerSensitivity() {
-    const { design, isOptimizing } = useDesign();
+    const { design, preview } = useLiveDesign();
     const [session, setField] = useWindowSession(layerSensitivitySession, design);
     const { mode, relPct, absDeltaNm, includeLocked, scale, showChart } = session;
     const setMode = (value: string) => setField('mode', value);
@@ -89,7 +89,7 @@ export function useLayerSensitivity() {
     const options = useMemo(
         () => ({ mode, relPct, absDeltaNm, includeLocked, ...(env ? { env } : {}) }),
         [mode, relPct, absDeltaNm, includeLocked, env]);
-    const ranking = useSensitivityRanking(sensHasLayers ? design : null, operands, options, isOptimizing);
+    const ranking = useSensitivityRanking(sensHasLayers ? design : null, operands, options, preview);
     const pending = ranking.busy || !!ranking.awaitingFirst;
     const viewKey = useMemo(() => ({ design, env }), [design, env]);
     const displayed = useRetainedResult(viewKey, pending ? NO_ROWS : ranking, pending);

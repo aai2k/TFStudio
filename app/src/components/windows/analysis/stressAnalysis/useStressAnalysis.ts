@@ -1,5 +1,6 @@
 import { useCatalogRevision } from '../../../../utils/materials/useCatalogRevision.js';
 import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { BASE_ENVIRONMENT, environmentById, environmentDesign } from '../../../../utils/environments/environments.js';
 import { temperatureChange } from '../../../../utils/environments/environmentTemperature.js';
 import { toSignificantFigures } from '../../../../utils/math/significantFigures.js';
@@ -15,7 +16,7 @@ import type { SetStateAction } from 'react';
 declare const React: typeof import('react');
 type Design = SavedDesign & { stress?: { temperatureC?: number | null; depositionTemperatureC?: number | null }; substrate?: { material: string; thickness: number; diameterMm?: number | null } };
 
-const { useMemo, useRef } = React;
+const { useMemo } = React;
 
 const NONE_HELD = Object.freeze({ temperatureC: false, thicknessMm: false });
 
@@ -57,7 +58,8 @@ const fieldValue = (value: number | null | undefined, held: boolean) => (value =
  * be edited while it is shown; the others are the design's own.
  */
 export function useStressAnalysis() {
-    const { design, updateDesign } = useDesign() as { design: Design; updateDesign: (changes: object) => void };
+    const { design: current, updateDesign } = useDesign() as { design: Design; updateDesign: (changes: object) => void };
+    const { design } = useLiveDesign();
     const [view, setViewField] = useWindowSession(stressViewSession, design);
     const environment = useEnvironmentChoice(design);
     const { id, mode: evalMode, label } = environment.views[0]!;
@@ -71,28 +73,23 @@ export function useStressAnalysis() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [shown, evalMode, catalogRevision],
     );
-    const evaluated = useAnalysisEvaluation<StressView>(true, 'stressAnalysis', request);
-    // The last answer stays up while the next is worked out, so an edit does not blank the table.
-    const lastAnswer = useRef<StressView | null>(null);
-    if (evaluated.data) lastAnswer.current = evaluated.data;
-    else if (evaluated.error) lastAnswer.current = null;
-    const answer = lastAnswer.current;
+    const { data: answer, payload } = useAnalysisEvaluation<StressView, typeof request>(true, 'stressAnalysis', request);
     const result = useMemo(
-        () => (answer ? { ...answer, matColorMap: colorMapOf(shown, answer.rows) } : null),
-        [answer, shown],
+        () => (answer ? { ...answer, matColorMap: colorMapOf(payload?.design, answer.rows) } : null),
+        [answer, payload],
     );
 
     const setTemperature = (key: string, value: number | null) => updateDesign({
-        stress: stressBlockWith(design?.stress, { [key]: value }),
+        stress: stressBlockWith(current?.stress, { [key]: value }),
     });
     const setSubstrate = (key: string, value: number | null) => updateDesign({
-        substrate: { ...(design?.substrate || {}), [key]: value },
+        substrate: { ...(current?.substrate || {}), [key]: value },
     });
 
     const held = heldFields(design, id, shown);
 
     return {
-        design, evalMode, result, environment,
+        design, evalMode, result, pending: payload !== request, environment,
         held, heldBy: label,
         showWhole: view.showWhole,
         setShowWhole: (value: SetStateAction<boolean>) => setViewField('showWhole', value),

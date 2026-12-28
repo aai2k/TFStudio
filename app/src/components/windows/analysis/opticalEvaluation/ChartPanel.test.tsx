@@ -6,10 +6,12 @@ import en from '../../../../constants/locales/en.js';
 import { getPalette } from '../../../../constants/colorPalettes.js';
 import { AnalysisSettingsProvider } from '../../../../state/AnalysisSettingsContext.js';
 import { DesignContext, makeDefaultDesign } from '../../../../state/DesignContext.js';
+import { OPTIMIZATION_PREVIEW_MS } from '../../../../state/useLiveDesign.js';
 import { WindowCopyProvider } from '../../windowSession.js';
 import { drawChart } from '../../../ui/plotSurface.js';
 import { ChartPanel } from './ChartPanel.js';
 import { OpticalEvaluation } from './OpticalEvaluation.js';
+import { environmentChoiceSession } from '../chrome/environmentChoice.js';
 import { ControlRow } from '../chrome/layout.js';
 import { CurveToggleGroup } from '../chrome/controls.js';
 
@@ -26,8 +28,47 @@ function Plot({ editMode = false }) {
 
 afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.clearAllMocks();
     vi.unstubAllGlobals();
+});
+
+it.each([true, false])('redraws only for a new spectrum or edited targets with live updates %s', async liveUpdate => {
+    vi.useFakeTimers();
+    vi.stubGlobal('echarts', {});
+    const replies: ((value: unknown) => void)[] = [];
+    vi.stubGlobal('electronAPI', { analysisEvaluate: () => new Promise(resolve => replies.push(resolve)) });
+    const base = { ...makeDefaultDesign(), environments: [{ id: 'base' }, { id: 'wet', name: 'Wet' }] };
+    environmentChoiceSession.write(base, { choice: 'all' }, 'oe-preview');
+    const targets = [{ id: 'target', type: 'R', enabled: true, lambdaStart: 550, target: 0.1 }];
+    const plot = (thickness: number, meritOperands = targets) => {
+        const design = { ...base, meritOperands, frontLayers: [{ id: 'film', material: 'builtin:SiO2', thickness }] };
+        const value = { design, isOptimizing: true, liveUpdate, evalMode: 'front' } as unknown as ContextType<typeof DesignContext>;
+        return <DesignContext.Provider value={value}>
+            <WindowCopyProvider copyId="oe-preview"><OpticalEvaluation c={getPalette()} t={en}/></WindowCopyProvider>
+        </DesignContext.Provider>;
+    };
+    const answer = (index: number, R: number[]) => act(async () => {
+        replies[index]!(base.environments.map(() => ({ lambda: [400, 800], series: [{ theta: 0, R }] })));
+    });
+    const option = () => vi.mocked(drawChart).mock.lastCall![2];
+    const view = render(plot(100));
+    await answer(0, [.2, .3]);
+    const first = option();
+    for (let thickness = 101; thickness <= 105; thickness++) view.rerender(plot(thickness));
+    expect(replies).toHaveLength(1);
+    expect(option()).toBe(first);
+    act(() => vi.advanceTimersByTime(OPTIMIZATION_PREVIEW_MS));
+    expect(replies).toHaveLength(liveUpdate ? 2 : 1);
+    expect(option()).toBe(first);
+    if (liveUpdate) {
+        await answer(1, [.8, .9]);
+        expect(option().series).toContainEqual(expect.objectContaining({ data: [[400, 80], [800, 90]] }));
+    }
+    view.rerender(plot(105, [{ ...targets[0]!, target: 0.4 }]));
+    expect(option().series).toContainEqual(expect.objectContaining({
+        data: [expect.objectContaining({ operandId: 'target', value: [550, 40] })],
+    }));
 });
 
 it('keeps the curve labels unselectable in WebKit while the switches still work', () => {

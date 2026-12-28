@@ -8,6 +8,7 @@
  */
 
 import { useMaterialRangeNotice } from '../../../materials/MaterialRangeNotice.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { MapResults } from '../plotEngine/MapResults.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, PlotArea } from '../chrome/layout.js';
@@ -40,15 +41,15 @@ export function WavelengthAngleMap({ c, t }: { c: Colors; t: Translation }) {
         h(MapControls, { c, t, wam, state, notices: [rangeNotice].filter(Boolean) }),
         h(PlotArea, null,
             // Start the waiting message's delay after the sweep's debounce.
-            (state.result || state.computing) && h(SurfaceChart, {
+            h(RetainedView, { pending: state.pending }, (state.computing || state.result) && h(SurfaceChart, {
                 key: state.render,
                 result: state.result, spec: state.spec, design, c, t,
                 prompt: wam.computingFirst,
-            }),
+            })),
         ),
         h(BadgeRow, { c, t, design, environment: state.environment, cone: true }),
         h(MapResults, {
-            c, t, design, result: state.result, fileSuffix: 'angle_map',
+            c, t, design, result: state.result, pending: state.pending, fileSuffix: 'angle_map',
             titles: { x: wam.colLambda, y: wam.colAngle },
             open: state.showTable, setOpen: value => state.set('showTable', value),
         }),

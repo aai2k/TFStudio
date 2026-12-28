@@ -1,7 +1,8 @@
 import { useDesign } from './DesignContext.js';
+import { useWindowVisible } from '../components/windows/windowVisibility.js';
 
 declare const React: typeof import('react');
-const { useEffect, useRef, useState } = React;
+const { useEffect, useMemo, useRef, useState } = React;
 
 // Redraw interval for live previews while an optimizer run is in progress.
 // Optical Evaluation has used this cadence since live preview was introduced;
@@ -26,26 +27,35 @@ export const OPTIMIZATION_PREVIEW_MS = 250;
  * stops. Nothing here affects ordinary edits, which always show immediately.
  */
 export function useLiveDesign(intervalMs = OPTIMIZATION_PREVIEW_MS) {
-    const { design, isOptimizing, liveUpdate } = useDesign();
-    const latest = useRef(design);
-    latest.current = design;
-    // The frame taken during the current run, or null outside a run. Until the
-    // run's first frame lands the design itself is the one the run starts from.
-    const [sampled, setSampled] = useState<typeof design | null>(null);
+    const { design, isOptimizing, liveUpdate, getDesignRevision } = useDesign();
+    const visible = useWindowVisible();
+    const preview = isOptimizing && liveUpdate;
+    const sampling = preview && visible;
+    // User edits advance the revision. Transient optimizer updates leave it alone.
+    const revision = getDesignRevision?.();
+    const key = useMemo(() => ({ id: design.id, revision }), [design.id, revision]);
+    const frame = useMemo(() => ({ design, key, sampling }), [design, key, sampling]);
+    const latest = useRef(frame);
+    latest.current = frame;
+    const [sampled, setSampled] = useState<typeof frame | null>(null);
 
     useEffect(() => {
         if (!isOptimizing) {
             setSampled(null);
             return undefined;
         }
-        // One frame at the start, then either keep sampling or hold that frame
-        // for the rest of the run.
-        setSampled(latest.current);
-        if (!liveUpdate) return undefined;
+        // A hidden window needs no timer. On return it should evaluate the
+        // latest frame only when Auto-update is on.
+        const next = latest.current;
+        setSampled(previous => preview && !sampling && previous?.key === key
+            ? { ...previous, sampling: false } : next);
+        if (!sampling) return undefined;
         const timer = setInterval(() => setSampled(latest.current), intervalMs);
         return () => clearInterval(timer);
-    }, [isOptimizing, liveUpdate, intervalMs]);
+    }, [isOptimizing, preview, sampling, intervalMs, key]);
 
-    const following = isOptimizing && liveUpdate;
-    return { design: isOptimizing && sampled ? sampled : design, preview: following };
+    // Never present a frame from another design or a previous manual edit,
+    // even on the first render before the effect takes its initial sample.
+    const current = sampled?.key === key && (!sampling || sampled.sampling);
+    return { design: isOptimizing && current ? sampled.design : design, preview };
 }

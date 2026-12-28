@@ -1,4 +1,4 @@
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { emptyRoughness, cloneRoughness } from '../../../../utils/physics/scattering.js';
 import { environmentViewKey, useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { designInterfaces } from '../designInterfaces.js';
@@ -32,7 +32,7 @@ function useRoughnessPlot(built: ReturnType<typeof roughnessRequest>, environmen
 
 // `rs` is t.roughnessScattering, which names a medium the design leaves unset.
 export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     // The environment the spectra are computed in, Current or one the
     // droplist names, on what it is scored on and under its own cone. The
     // roughness is one list for every environment, each at an interface of the
@@ -67,13 +67,13 @@ export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
         [shown, params, rough, evalMode]);
     const plot = useRoughnessPlot(built, environmentViewKey(false, environment.views), aoi > 0 || coneActive);
 
-    const setMode = useCallback((mode: string) => setRough(current => ({ ...current, mode })), []);
+    const setMode = useCallback((mode: string) => setRough(current => ({ ...current, mode })), [setRough]);
     const setUniformSigma = useCallback((value: number | null) => {
         setRough(current => ({ ...current, sigma: Math.max(0, value as number) }));
-    }, []);
+    }, [setRough]);
     const setUniformRange = useCallback((range: string) => {
         setRough(current => ({ ...current, range }));
-    }, []);
+    }, [setRough]);
     // An interface edited for the first time starts the list at the uniform
     // values, which is what the editor showed for every interface until then.
     const setInterfaceValue = useCallback((key: 'sigmas' | 'backSigmas' | 'ranges' | 'backRanges', fill: 'sigma' | 'range', index: number, value: number | string) => {
@@ -83,14 +83,14 @@ export function useRoughnessScattering(rs: typeof en.roughnessScattering) {
             list[index] = value as never;
             return { ...current, mode: 'perInterface', [key]: list };
         });
-    }, []);
+    }, [setRough]);
     const setInterfaceSigma = useCallback((side: string, index: number, value: number | null) => {
         setInterfaceValue(side === 'back' ? 'backSigmas' : 'sigmas', 'sigma', index, Math.max(0, value as number));
     }, [setInterfaceValue]);
     const setInterfaceRange = useCallback((side: string, index: number, range: string) => {
         setInterfaceValue(side === 'back' ? 'backRanges' : 'ranges', 'range', index, range);
     }, [setInterfaceValue]);
-    const clearAll = useCallback(() => setRough(emptyRoughness()), []);
+    const clearAll = useCallback(() => setRough(emptyRoughness()), [setRough]);
 
     return {
         design, evalMode, rough, labels, ...context, environment, shownDesign: shown,

@@ -34,7 +34,10 @@ const STRIP_EDGES = 2 * STRIP_PAD + STRIP_BORDER;
 
 // The type size of the results tables, and gaps kept small, so a line of eight
 // values fits a window docked at half the screen.
-export function AngleLines({ reports, exposure, ce, units, c, colors }: { reports: Line[]; exposure: string; ce: typeof en.colorEval; units: typeof en.units; c: Palette; colors: Record<string, string> }) {
+export function AngleLines({ reports, exposure, ce, units, c, colors, canCopy }: {
+    reports: Line[]; exposure: string; ce: typeof en.colorEval; units: typeof en.units;
+    c: Palette; colors: Record<string, string>; canCopy: boolean;
+}) {
     const cell: CSSProperties = { padding: `${CELL_PAD}px 0`, whiteSpace: 'nowrap', verticalAlign: 'middle' };
     const name = { ...cell, color: c.textDim, paddingRight: 4 };
     const value: CSSProperties = { ...cell, color: c.text, textAlign: 'right', paddingRight: 11 };
@@ -50,7 +53,7 @@ export function AngleLines({ reports, exposure, ce, units, c, colors }: { report
         },
     },
         h('table', { style: { borderCollapse: 'collapse', fontSize: 11, fontVariantNumeric: 'tabular-nums' } },
-            h('tbody', { className: 'tf-copyable' }, reports.map(({ theta, report, env }, index) => h('tr', { key: index },
+            h('tbody', { className: 'tf-copyable', inert: !canCopy }, reports.map(({ theta, report, env }, index) => h('tr', { key: index },
                 // Under All, the environment of the line, in its colour on the diagram.
                 env && h('td', {
                     style: { ...cell, paddingRight: 12, fontWeight: 600, color: environmentColor(colors, env.number) },

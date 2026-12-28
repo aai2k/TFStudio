@@ -5,9 +5,10 @@
  * Reference: Macleod, Thin-Film Optical Filters, chapter 3.
  */
 
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useMaterialsLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../chrome/layout.js';
@@ -41,7 +42,7 @@ function plotBody({ state, ad, c, theme, t }: { state: ReturnType<typeof useAdmi
 export function AdmittanceDiagram({ c, theme, t }: { c: Palette; theme: string; t: typeof en }) {
     const ad = t.admittance;
     const dt = t.dataTable;
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const state = useAdmittanceDiagram(design);
     const columns = tableColumns(t, state.environment.every);
     const rangeNotice = useMaterialsLambdaNotice(state.materials, state.lambda, t, state.setLambda);
@@ -52,10 +53,10 @@ export function AdmittanceDiagram({ c, theme, t }: { c: Palette; theme: string; 
 
     return h(AnalysisWindow, { c },
         h(AdmittanceControls, { c, t, state, notices: [rangeNotice].filter(Boolean) }),
-        h(PlotArea, null, plotBody({ state, ad, c, theme, t })),
+        h(PlotArea, null, h(RetainedView, { pending: state.pending }, plotBody({ state, ad, c, theme, t }))),
         h(BadgeRow, { c, t, design, environment: state.environment, evalBadge: false }),
         h(ResultsSection, {
-            c, label: dt.results, count: state.tableRows.length, countLabel: dt.rowCount,
+            c, label: dt.results, pending: state.pending, count: state.tableRows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: state.tableRows.length > 0, ...csv,

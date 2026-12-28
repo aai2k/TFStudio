@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { designMaterialLookup } from '../../../../utils/materials/designMaterials.js';
 import { matName } from '../../simulation/wizardShared.js';
 import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
@@ -42,7 +42,7 @@ function bars(rows: Row[], t: typeof en, c: Palette) {
 }
 
 export function TurningSensitivity({ c, t }: { c: Palette; t: typeof en }) {
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const [state, set] = useWindowSession(session, design);
     const offered = offeredSides(design);
     const side = resolveAvailableSide(state.side, offered.front, offered.back);

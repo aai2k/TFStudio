@@ -7,7 +7,7 @@
  * environment that is on and draws each environment's curve in its colour.
  */
 
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
 import { weightingText } from '../../../../utils/physics/integralValues/builtinWeightings.js';
 import { useMaterialsRangeNotice } from '../../../materials/MaterialRangeNotice.js';
@@ -70,7 +70,7 @@ function chartTitle(selected: Model['selected'], tr: typeof en.integralValues.we
 export function IntegralValues({ c, theme, t }: { c: Palette; theme?: string; t: typeof en }) {
     const iv = t.integralValues;
     const dt = t.dataTable;
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const model = useIntegralValues(design);
     const colors = useAnalysisColors('integralValues');
     const columns = exportColumns(t, model.sets);

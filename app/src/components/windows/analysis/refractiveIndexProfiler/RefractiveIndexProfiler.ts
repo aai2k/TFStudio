@@ -2,7 +2,7 @@
  * Structural n(z) and k(z) step profiles sampled at one wavelength.
  */
 
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useMaterialsLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
@@ -40,7 +40,7 @@ function shownTable(state: State, view: ReturnType<typeof buildProfileViewModel>
 export function RefractiveIndexProfiler({ c, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const rp = t.riProfile;
     const dt = t.dataTable;
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const state = useProfilerState(design, rp);
     const view = buildProfileViewModel(state.side, state.profile, state.regions, t.units);
     const table = shownTable(state, view, t);

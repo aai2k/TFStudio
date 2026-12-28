@@ -2,6 +2,7 @@ import { createElement as h, type ContextType } from 'react';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ExportMenu, useCsvExport } from './ExportMenu.js';
+import { ResultsGrid, ResultsSection } from './ResultsSection.js';
 import { getPalette } from '../../constants/colorPalettes.js';
 import { DesignContext } from '../../state/DesignContext.js';
 import { ExportBar } from '../windows/information/report/ExportBar.js';
@@ -42,6 +43,32 @@ it.each(['analysis', 'report'])('keeps %s export disabled between live optimizer
     fireEvent.click(button);
     fireEvent.click(screen.getByRole('button', { name: kind === 'report' ? 'Save HTML' : 'Copy CSV' }));
     expect(run).toHaveBeenCalledTimes(1);
+});
+
+it('blocks copying retained rows after optimization until the final answer arrives', () => {
+    const c = getPalette();
+    const results = (isOptimizing: boolean, pending: boolean) => h(DesignContext.Provider, {
+        value: { isOptimizing } as ContextType<typeof DesignContext>,
+    }, h(ResultsSection, {
+        c, label: 'Results', open: true, setOpen: vi.fn(), count: 1, pending,
+        actions: h(ExportMenu, { c, enabled: true, copied: false, saved: false,
+            labels: { export: 'Export', copied: 'Copied', saved: 'Saved', copyCsv: 'Copy CSV' } }),
+    }, h(ResultsGrid<{ x: number }>, { c, columns: [{ key: 'x', label: 'X' }], rows: [{ x: 1 }] })));
+    const { rerender } = render(results(false, false));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Export' });
+    const body = screen.getByRole('table').querySelector('tbody')!;
+    const opacity = button.style.opacity;
+    fireEvent.click(button);
+    rerender(results(false, true));
+    expect(button.disabled).toBe(true);
+    expect(button.style.opacity).toBe(opacity);
+    expect(screen.queryByText('Copy CSV')).toBeNull();
+    expect(body.hasAttribute('inert')).toBe(true);
+    rerender(results(true, false));
+    expect(body.hasAttribute('inert')).toBe(true);
+    rerender(results(false, false));
+    expect(button.disabled).toBe(false);
+    expect(body.hasAttribute('inert')).toBe(false);
 });
 
 it.each([

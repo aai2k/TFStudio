@@ -37,16 +37,19 @@ function usePlotLabels(plotted: ReturnType<typeof requestForMaterials> | null | 
 
 export function TiltedAdmittances({ c, t }: { c: Palette; t: typeof en; theme?: unknown }) {
     const design = useContext(DesignContext)?.design ?? null;
+    // The provider includes embedded and Herpin definitions. Layer thicknesses
+    // do not enter a material's tilted admittance.
+    const records = design?.materials;
     const [state, set, patch] = useWindowSession(tiltedAdmittancesSession, design);
     const { material, comparison, compare, incidentMedium, start, end, step, angle, normalization, component } = state;
     const revision = useCatalogRevision();
     const ids = useMemo(() => compare && comparison !== material ? [material, comparison] : [material],
         [compare, material, comparison]);
-    const selected = useMemo(() => selectedMaterials(design, incidentMedium, ids), [design, incidentMedium, ids, revision]);
+    const selected = useMemo(() => selectedMaterials({ materials: records }, incidentMedium, ids), [records, incidentMedium, ids, revision]);
     const missing = selected.find(entry => entry.status === 'missing');
-    const payload = useMemo(() => requestForMaterials(design, {
+    const payload = useMemo(() => requestForMaterials(records, {
         materials: ids, incidentMedium, from: start, to: end, step, angle, normalization,
-    }), [design, ids, incidentMedium, start, end, step, angle, normalization, revision]);
+    }), [records, ids, incidentMedium, start, end, step, angle, normalization, revision]);
     const text = t.tiltedAdmittances;
     let message: string | null = null;
     if (missing) message = t.materialResolution.pickedMissing(missing.id);

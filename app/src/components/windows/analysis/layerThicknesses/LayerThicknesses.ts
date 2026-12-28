@@ -5,7 +5,7 @@
  * the layers are listed in.
  */
 
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useMaterialLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
@@ -34,7 +34,7 @@ const AXIS_BY_UNIT: Record<string, { title: (lt: Translation['layerThicknesses']
 export function LayerThicknesses({ c, t }: { c: Palette; theme?: unknown; t: Translation }) {
     const lt = t.layerThicknesses;
     const dt = t.dataTable;
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const state = useThicknessState(design);
     const rangeNotice = useMaterialLambdaNotice(state.shownDesign, state.lambda, t, state.setLambda, state.side);
     const columns = tableColumns(lt);

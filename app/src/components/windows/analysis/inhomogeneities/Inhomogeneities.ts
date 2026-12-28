@@ -8,6 +8,7 @@ import { totalInterlayerThickness } from '../../../../utils/physics/inhomogeneit
 import { useMaterialRangeNotice } from '../../../materials/MaterialRangeNotice.js';
 import { SpecVerdict } from '../../../SpecVerdict.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { BadgeRow } from '../chrome/badgeRow.js';
 import { AnalysisWindow, CenteredMessage, PlotArea } from '../chrome/layout.js';
@@ -74,10 +75,10 @@ export function Inhomogeneities({ c, t }: { c: Colors; theme?: unknown; t: typeo
     return h(AnalysisWindow, { c },
         h(InhomogeneityControls, { c, t, ih, state, notices: buildNotices({ state, t, rangeNotice }) }),
         h(PlotArea, null,
-            h(OverlayChart, {
+            h(RetainedView, { pending: state.pending }, h(OverlayChart, {
                 baseline: state.baseline, perturbed: state.perturbed,
                 showCurves: state.showCurves, c, t,
-            }),
+            })),
         ),
         h(BadgeRow, { c, t, design, environment: state.environment, cone: true }),
         h(ResultsSection, {
@@ -87,7 +88,7 @@ export function Inhomogeneities({ c, t }: { c: Colors; theme?: unknown; t: typeo
             actions: h(InhomogeneityEditorActions, { c, ih, state }),
         }, h(InhomogeneityEditor, { c, ih, state })),
         h(ResultsSection, {
-            c, label: dt.results, count: rows.length, countLabel: dt.rowCount,
+            c, label: dt.results, pending: state.pending, count: rows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
                 ((design?.qualifiers?.length ?? 0) > 0 && state.specInputs) && h(Verdict, {

@@ -1,7 +1,7 @@
 import { buildTableColumns } from './model.js';
 import { formatYCell } from './yScale.js';
 import { useAnalysisColors } from '../../../../state/AnalysisSettingsContext.js';
-import { RESULT_ROW_HEIGHT } from '../../../ui/ResultsSection.js';
+import { PendingResultCount, RESULT_ROW_HEIGHT } from '../../../ui/ResultsSection.js';
 import { useSteadyColumns, useVirtualRows, virtualBody } from '../../../ui/virtualRows.js';
 import {
     SPECTRAL_UNITS, fromNm, spectralDecimals, spectralSymbol,
@@ -23,6 +23,7 @@ const { createElement: h } = React;
 export function DataTable({ data, showCurves, yScale, spectralUnit, units, c, oe }: TableProps) {
     const unit = SPECTRAL_UNITS[spectralUnit as SpectralUnitId] ? spectralUnit as SpectralUnitId : 'nm';
     const curveColors = useAnalysisColors('opticalEvaluation');
+    const pending = React.useContext(PendingResultCount) !== null;
     const columns: Column[] = buildTableColumns(data, showCurves, curveColors, yScale, oe.curveLabels);
     const view = useVirtualRows(data.lambda.length, RESULT_ROW_HEIGHT);
     const heading = oe.spectralColumn(spectralSymbol(unit), units[unit]);
@@ -70,7 +71,7 @@ export function DataTable({ data, showCurves, yScale, spectralUnit, units, c, oe
                     )
                 )
             ),
-            h('tbody', { className: 'tf-copyable' }, body)
+            h('tbody', { className: 'tf-copyable', inert: pending }, body)
         )
     );
 }

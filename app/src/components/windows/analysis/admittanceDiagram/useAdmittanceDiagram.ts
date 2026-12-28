@@ -7,7 +7,7 @@ import { buildAdmittanceTableRows, buildMaterialNames } from './tableModel.js';
 import { offeredSides, resolveAvailableSide } from '../availableSide.js';
 import { admittanceSession } from './sessionState.js';
 import { useWindowSession } from '../../windowSession.js';
-import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
 
 import type { SetStateAction } from 'react';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
@@ -85,8 +85,7 @@ export function useAdmittanceDiagram(design: SavedDesign) {
         () => ({ lambda_nm: lambda, theta_deg: theta, pol, side, view }),
         [lambda, theta, pol, side, view]);
     const payload = useMemo(() => ({ designs: views.map(one => one.design), conditions }), [views, conditions]);
-    const { data: result, error } = useAnalysisEvaluation(hasData, 'admittanceLoci', payload);
-    const answers = result as (Locus[] | null)[] | null;
+    const { data: answers, pending, error } = useCurrentEvaluation<(Locus[] | null)[]>(hasData, 'admittanceLoci', payload);
     const sets = useMemo(() => (hasData && answers ? environmentLoci(views, every, answers) : null),
         [hasData, answers, views, every]);
 
@@ -100,6 +99,6 @@ export function useAdmittanceDiagram(design: SavedDesign) {
         view, setView: (value: string) => setField('view', value),
         showTable: session.showTable, setShowTable: (value: SetStateAction<boolean>) => setField('showTable', value),
         environment, materials,
-        hasData, series, error, matColorMap, matName, tableRows,
+        hasData, series, pending, error: hasData ? error : null, matColorMap, matName, tableRows,
     };
 }

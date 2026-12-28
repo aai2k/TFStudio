@@ -146,7 +146,7 @@ export function useAnalysisEvaluation<Data = unknown, Request extends object | n
 
 // Use when an answer belongs to exactly one request. A RetainedView may still
 // display the previous result, but calculations and CSV always read this one.
-export function useCurrentEvaluation<Data>(active: boolean, operation: string, payload: object) {
+export function useCurrentEvaluation<Data>(active: boolean, operation: string, payload: object | null) {
     const answer = useAnalysisEvaluation<Data>(active, operation, payload);
     const pending = active && answer.payload !== payload;
     return { ...answer, pending, data: active && !pending ? answer.data : null };

@@ -14,7 +14,7 @@ type Props = Omit<ChartProps, 'designId' | 'overlays' | 'materialBands' | 'spect
     measure: boolean; setMeasure: (on: boolean) => void; spectrumViews: { number: number; design: SavedDesign }[];
     design: { id?: string | number | null; measuredCurves?: ChartProps['overlays'] };
     rangeMaterials: Parameters<typeof useMaterialBands>[0]; showMaterialBands: boolean; lamRange: { min: number; max: number };
-    error?: string | null; busy?: boolean; showEmpty?: boolean; oe: typeof en.opticalEval; t: typeof en };
+    error?: string | null; busy?: boolean; pending?: boolean; showEmpty?: boolean; oe: typeof en.opticalEval; t: typeof en };
 
 const { createElement: h, useMemo } = React;
 const firstCurve: BandChoice = { curve: '', mark: { level: 0.5 } };
@@ -100,6 +100,7 @@ export function ChartPanel(props: Props) {
                 }
             }, oe.noFrontLayers),
             h(BandReadout, { c, curves: [...calculated, ...measured], band, limits: fullBand, open, ready, spectralUnit,
+                spectrumPending: !!props.pending,
                 t, choice, onChoice: setChoice, onMark: setMarked, onBand: setBand, close: () => props.setMeasure(false) }),
         ),
     );

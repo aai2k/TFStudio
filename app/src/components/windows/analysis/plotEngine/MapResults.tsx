@@ -10,11 +10,11 @@ type Row = { x: number; y: number; z: number };
 type Props = {
     c: Palette; t: typeof en; design: { name?: string }; result: SurfaceResult | null;
     titles: { x: string; y: string; z?: string }; fileSuffix: string;
-    open: boolean; setOpen: Dispatch<SetStateAction<boolean>>;
+    open: boolean; setOpen: Dispatch<SetStateAction<boolean>>; pending?: boolean;
 };
 
 /** Create a row per grid point only when the table or an export needs them. */
-export function MapResults({ c, t, design, result, titles, fileSuffix, open, setOpen }: Props) {
+export function MapResults({ c, t, design, result, titles, fileSuffix, open, setOpen, pending }: Props) {
     const dt = t.dataTable;
     const columns = (surfaceColumns(t, result) as ResultsColumn<Row>[]).map(column => ({
         ...column, label: titles[column.key as keyof Row] ?? column.label,
@@ -25,7 +25,7 @@ export function MapResults({ c, t, design, result, titles, fileSuffix, open, set
         () => csvFromRows(columns, rows ?? surfaceRows(result) as Row[]),
         () => `${(design.name || 'design').replace(/[^\w.-]+/g, '_')}_${fileSuffix}.csv`,
     );
-    return <ResultsSection c={c} label={dt.results} count={count} countLabel={dt.rowCount}
+    return <ResultsSection c={c} label={dt.results} count={count} countLabel={dt.rowCount} pending={pending}
         open={open} setOpen={setOpen} actions={
             <ExportMenu c={c} enabled={count > 0} {...csv} labels={{
                 export: dt.export, copyCsv: dt.copyCsv, saveCsv: dt.saveCsv,

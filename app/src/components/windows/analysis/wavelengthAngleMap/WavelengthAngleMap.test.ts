@@ -84,6 +84,47 @@ it('finishes the active map while hidden and requests only the latest design on 
     expect(screen.getByText('[[0.16,0.16],[0.16,0.16]]')).toBeTruthy();
 });
 
+it('holds the previous map without exporting it during the delay or the next calculation', async () => {
+    vi.useFakeTimers();
+    const design = makeDefaultDesign();
+    const show = (name: string) => {
+        vi.mocked(useLiveDesign).mockReturnValue({ design: { ...design, name }, preview: false });
+        return mapInTab(true);
+    };
+    wavelengthAngleMapSession.write(design, {
+        channel: 'R', lambdaStart: 500, lambdaEnd: 550, lambdaStep: 50,
+        angleStart: 0, angleEnd: 45, angleStep: 45, showTable: true,
+    });
+    const replies: ((value: unknown) => void)[] = [];
+    vi.stubGlobal('electronAPI', {
+        analysisEvaluate: (operation: string) => operation === 'plotPointsRun'
+            ? new Promise(resolve => replies.push(resolve)) : Promise.resolve(true),
+    });
+    const answer = (index: number, R: number) => act(async () => {
+        replies[index]!({ values: Array.from({ length: 4 }, () => ({ R })) });
+    });
+    const { rerender } = render(show('A'));
+    await settleMap();
+    await answer(0, .1);
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: en.dataTable.export });
+    const table = screen.getByRole('table');
+    expect(button.disabled).toBe(false);
+    rerender(show('B'));
+    expect(button.disabled).toBe(true);
+    expect(table.closest('[inert]')).toBeTruthy();
+    await settleMap();
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText('[[0.1,0.1],[0.1,0.1]]').closest('[inert]')).toBeTruthy();
+    rerender(show('C'));
+    await settleMap();
+    await answer(1, .2);
+    expect(button.disabled).toBe(true);
+    await answer(2, .3);
+    expect(screen.getByText('[[0.3,0.3],[0.3,0.3]]').closest('[inert]')).toBeNull();
+    expect(button.disabled).toBe(false);
+    expect(screen.getByRole('table')).toBe(table);
+});
+
 it('waits until visible to calculate a map first mounted in a background tab', async () => {
     vi.useFakeTimers();
     const design = makeDefaultDesign();

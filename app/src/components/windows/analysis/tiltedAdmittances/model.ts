@@ -1,6 +1,5 @@
 import type en from '../../../../constants/locales/en.js';
 import type { SavedDesign } from '../../../../utils/io/newDesign.js';
-import { withHerpinRecords } from '../../../../utils/materials/designMaterials.js';
 import { formatChartReadout } from '../../../ui/chartOptions.js';
 import type { ResultsColumn } from '../../../ui/ResultsSection.js';
 import type { Session } from './sessionState.js';
@@ -13,7 +12,7 @@ type RequestSettings = Pick<Session, 'incidentMedium' | 'step' | 'angle' | 'norm
     materials: string[]; from: number; to: number;
 };
 
-export function requestForMaterials(design: SavedDesign | null, settings: RequestSettings) {
+export function requestForMaterials(records: SavedDesign['materials'], settings: RequestSettings) {
     const { materials, incidentMedium } = settings;
     // Material references on this carrier retain selected catalog and embedded definitions
     // when the analysis transport serializes them. No coating stack is evaluated.
@@ -24,7 +23,7 @@ export function requestForMaterials(design: SavedDesign | null, settings: Reques
             substrate: { material: materials[0]!, thickness: 1 },
             frontLayers: materials.slice(1).map(material => ({ material, thickness: 0 })),
             backLayers: [],
-            materials: withHerpinRecords(design)?.materials,
+            materials: records,
         },
     };
 }

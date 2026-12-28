@@ -1,6 +1,7 @@
 import type { Palette } from '../../../../constants/colorPalettes.js';
 import type en from '../../../../constants/locales/en.js';
 import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { environmentDesign } from '../../../../utils/environments/environments.js';
 import { useCurrentEnvironment } from '../../design/environments/currentEnvironment.js';
 import { formatChartReadout } from '../../../ui/chartOptions.js';
@@ -22,7 +23,8 @@ function inputError(input: { from: number; to: number; n0: number; nL: number; n
 }
 
 function useComparisonDesign() {
-    const { design, hasActiveDesign } = useDesign();
+    const { hasActiveDesign } = useDesign();
+    const { design } = useLiveDesign();
     const { id } = useCurrentEnvironment(design);
     return useMemo(() => hasActiveDesign ? environmentDesign(design, id) : null, [design, hasActiveDesign, id]);
 }

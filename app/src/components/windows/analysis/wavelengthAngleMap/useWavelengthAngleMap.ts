@@ -29,12 +29,12 @@ const SETTLE_MS = Math.round(OPTIMIZATION_PREVIEW_MS * 0.6);
  * backend. A new sweep supersedes the one in flight: its answer is dropped.
  */
 export function useMapSweep(spec: SurfaceSpec, design: SavedDesign) {
-    const [result, setResult] = useState<SurfaceResult | null>(null);
     const [computing, setComputing] = useState(false);
     const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
     useReportWindowProgress(windowProgressOf(computing, progress));
     const requested = useMemo(() => ({ spec, design }), [spec, design]);
     const request = useVisibleRequest(requested);
+    const [answer, setAnswer] = useState<{ request: typeof requested; result: SurfaceResult } | null>(null);
 
     useEffect(() => {
         if (!request) return undefined;
@@ -45,7 +45,7 @@ export function useMapSweep(spec: SurfaceSpec, design: SavedDesign) {
             void runSurfaceSweep({
                 surfaceSpec: request.spec,
                 design: request.design,
-                setSurfaceResult: setResult,
+                setSurfaceResult: result => setAnswer({ request, result }),
                 setComputing,
                 setProgress,
                 signal: controller.signal,
@@ -57,7 +57,9 @@ export function useMapSweep(spec: SurfaceSpec, design: SavedDesign) {
         };
     }, [request]);
 
-    return { result, computing, progress };
+    // The old grid stops belonging to the controls before the debounce timer fires.
+    const pending = request != null && answer?.request !== request;
+    return { result: pending ? null : answer?.result ?? null, pending, computing, progress };
 }
 export function useWavelengthAngleMap() {
     // The design as the other analysis windows see it: sampled while a run is

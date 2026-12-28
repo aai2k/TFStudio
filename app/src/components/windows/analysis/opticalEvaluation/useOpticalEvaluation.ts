@@ -59,12 +59,14 @@ function useSpectrumEvaluation({ environment, params }: { environment: Environme
     const result = useAnalysisEvaluation<Spectrum[], typeof payload>(true, 'opticalSpectra', payload);
     const compatible = result.payload?.viewKey === viewKey;
     const spectra = compatible && result.data?.length === views.length ? result.data : null;
-    const data = useMemo(() => shownSpectrum(spectra, every, views), [spectra, every, views]);
+    // The labels and order in viewKey still describe the plotted curves
+    // while the same environments are computing a new stack.
+    const data = useMemo(() => shownSpectrum(spectra, every, views), [spectra, viewKey]);
     // Measure uses the designs that produced the plot while a newer request is pending.
     const plottedDesigns = spectra ? result.payload?.designs : null;
     const spectrumViews = useMemo(() => plottedDesigns
         ? views.map(({ number }, index) => ({ number, design: plottedDesigns[index]! }))
-        : [], [plottedDesigns, views]);
+        : [], [plottedDesigns, viewKey]);
     const exportData = result.payload === payload ? data : null;
     // Keep the wavelength axis, measurement limits and target angles on the grid
     // that produced the displayed curves until the replacement spectrum arrives.
@@ -171,9 +173,17 @@ function designSummary(design: SavedDesign, views: Environment['views'], data: S
     };
 }
 
-// What the window draws beside the spectra for the environments it shows: the
-// merit rows on the plot, and the materials the range notice and the range
-// bands read, each material once.
+// Thickness changes leave the range bands alone. A new material definition
+// can change the covered wavelengths even when the material ID is unchanged.
+function useRangeMaterials(views: Environment['views']) {
+    const materials = useMemo(() => views.flatMap(view => rangeMaterials(view.design)), [views]);
+    const previous = React.useRef(materials);
+    const same = previous.current.length === materials.length && previous.current.every(
+        (entry, i) => entry.id === materials[i]!.id && entry.material === materials[i]!.material);
+    if (!same) previous.current = materials;
+    return previous.current;
+}
+
 function useEnvironmentShown(design: SavedDesign, environment: Environment) {
     const { every, views } = environment;
     const targets = useMemo(() => {
@@ -181,9 +191,8 @@ function useEnvironmentShown(design: SavedDesign, environment: Environment) {
         const meritOperands = design.meritOperands?.map((row, i) =>
             row.type === 'MCURVE' ? { ...row, meritRow: i + 1 } : row);
         return rowsShown<SavedDesign>({ ...design, meritOperands }, every, views);
-    }, [design, every, views]);
-    const materials = useMemo(() => views.flatMap(view => rangeMaterials(view.design)), [views]);
-    return { targets, rangeMaterials: materials };
+    }, [design.meritOperands, design.environments, every, views[0]?.id]);
+    return { targets, rangeMaterials: useRangeMaterials(views) };
 }
 
 export function useOpticalEvaluation() {

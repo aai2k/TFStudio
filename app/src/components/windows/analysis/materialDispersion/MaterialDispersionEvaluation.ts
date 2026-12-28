@@ -17,6 +17,7 @@ type ViewProps = { state: State; c: Colors; t: typeof en; notices: Notice[] };
 
 import { MaterialPicker } from '../../../ui/MaterialPicker.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
+import { RetainedView } from '../../../ui/RetainedView.js';
 import { csvFromRows, ResultsGrid, ResultsSection } from '../../../ui/ResultsSection.js';
 import { ChoiceGroup, NumInput, RangeField } from '../chrome/controls.js';
 import { AnalysisWindow, CenteredMessage, ControlRow, PlotArea } from '../chrome/layout.js';
@@ -186,7 +187,7 @@ export function MaterialDispersionEvaluation({ c, t }: { c: Colors; t: typeof en
     } = session as Session;
     const curve = useAnalysisColors('materialDispersion');
     const { material, missing } = useDispersionMaterial(design, materialId);
-    const spectrum = useDispersionSpectrum(design, materialId, material, start, end, thicknessMm);
+    const { data: spectrum, pending } = useDispersionSpectrum(design, materialId, material, start, end, thicknessMm);
     const quantityMeta = QUANTITIES[quantity];
     const plotData = plotModel(spectrum, quantity, quantityMeta);
     const table = materialDispersionTable(
@@ -226,7 +227,7 @@ export function MaterialDispersionEvaluation({ c, t }: { c: Colors; t: typeof en
     // plot; the window says so rather than leaving the plot empty.
     return h(AnalysisWindow, { c },
         h(Controls, { state, c, t, notices }),
-        h(PlotArea, null, missing
+        h(PlotArea, null, h(RetainedView, { pending }, missing
             ? h(CenteredMessage, { c, message: t.materialResolution.pickedMissing(materialId) })
             : plotData && h(GDChart, {
                 data: plotData,
@@ -239,9 +240,9 @@ export function MaterialDispersionEvaluation({ c, t }: { c: Colors; t: typeof en
                     dp: quantityMeta.digits,
                 },
                 showRef: false, c,
-            })),
+            }))),
         h(ResultsSection, {
-            c, label: t.dataTable.results, count: table.rows.length,
+            c, label: t.dataTable.results, pending, count: table.rows.length,
             countLabel: t.dataTable.rowCount,
             open: showTable, setOpen: value => setField('showTable', value),
             actions: h(ExportMenu, {

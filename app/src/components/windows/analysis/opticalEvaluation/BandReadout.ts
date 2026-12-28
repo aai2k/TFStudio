@@ -1,5 +1,6 @@
 import { ActionButton } from '../chrome/controls.js';
 import { useCsvExport } from '../../../ui/ExportMenu.js';
+import { useExportAvailability } from '../../../ui/useExportMenuState.js';
 import { tablerIcon } from '../../../ui/tablerIcons.js';
 import { useBandMeasurement } from './useBandMeasurement.js';
 import { DEFAULT_CROSSING_FLAG } from '../../../../utils/synthesis/qualifiers.js';
@@ -17,15 +18,15 @@ const { createElement: h, useId, useLayoutEffect, useState } = React;
 export type BandChoice = { curve: string; mark: SelectedMark };
 type Props = {
     c: Palette; curves: BandCurve[]; choice: BandChoice; onChoice: (choice: BandChoice) => void;
-    band: WavelengthBand; limits: WavelengthBand; open: boolean; ready: boolean; spectralUnit: string;
+    band: WavelengthBand; limits: WavelengthBand; open: boolean; ready: boolean; spectrumPending: boolean; spectralUnit: string;
     t: typeof en; onMark: (mark: BandMark | null) => void;
     onBand: (band: WavelengthBand) => void; close: () => void;
 };
 const pageSize = 25;
 
-function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
+function ExtremumList({ rows, t, onPick, c, spectralUnit, stale, spectrumPending }: {
     rows: Extremum[]; t: typeof en; onPick: (nm: number) => void; c: Palette; spectralUnit: SpectralUnitId;
-    stale: boolean;
+    stale: boolean; spectrumPending: boolean;
 }) {
     const words = t.opticalEval.measurement;
     const [page, setPage] = useState(0);
@@ -34,13 +35,14 @@ function ExtremumList({ rows, t, onPick, c, spectralUnit, stale }: {
     const label = (peak: boolean) => peak ? t.statusMonitors.peak : t.statusMonitors.notch;
     const header = [words.feature, t.spectralAxis[spectralUnit], words.value + ' (%)'];
     const list = React.useRef<HTMLDetailsElement>(null);
+    const { enabled } = useExportAvailability(!stale, spectrumPending);
     const copy = useCsvExport(() => [header, ...rows.map(row =>
         [label(row.peak), fromNm(row.nm, spectralUnit), row.value * 100])].map(row => row.join('\t')).join('\n'), () => '', list);
     return h('details', { className: 'oe-band-extrema', ref: list },
         h('summary', { title: words.extremaTip }, words.extrema + ' (' + rows.length + ')'),
         !rows.length ? words.noExtrema : h(React.Fragment, null,
             h('div', { className: 'oe-band-extrema-actions' },
-                h(ActionButton, { c, onClick: copy.copyCSV, disabled: stale, label: copy.copied ? t.opticalEval.csvCopied : words.copy }),
+                h(ActionButton, { c, onClick: copy.copyCSV, disabled: !enabled, label: copy.copied ? t.opticalEval.csvCopied : words.copy }),
                 pages > 1 && h('div', { className: 'oe-band-page-nav' },
                     h(ActionButton, { c, title: words.previousPage, disabled: current === 0,
                         onClick: () => setPage(current - 1) }, tablerIcon('chevron-left', 12)),
@@ -105,7 +107,7 @@ function BandMetrics({ result, metrics, t, spectralUnit }: {
         }));
 }
 
-export function BandReadout({ c, curves, choice, onChoice, band, limits, open, ready, spectralUnit, t, onMark, onBand, close }: Props) {
+export function BandReadout({ c, curves, choice, onChoice, band, limits, open, ready, spectrumPending, spectralUnit, t, onMark, onBand, close }: Props) {
     const words = t.opticalEval.measurement;
     const curveId = useId();
     const [settings, setSettings] = useState(false);
@@ -163,7 +165,7 @@ export function BandReadout({ c, curves, choice, onChoice, band, limits, open, r
             h(BandMetrics, { result, metrics, t, spectralUnit: displayUnit }),
             h(CrossingTable, { rows: result?.levels, levels, basis, absolute, quantity: curve?.[0], spectralUnit, chosen: crossing?.level,
                 onPick: row => select({ level: row.level }), words, stale }),
-            items && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }), stale })));
+            items && h(ExtremumList, { rows: items, t, c, spectralUnit: displayUnit, onPick: nm => select({ nm }), stale, spectrumPending })));
 }
 
 function measurementStatus(words: typeof en.opticalEval.measurement, reply: ReturnType<typeof useBandMeasurement>['reply'],

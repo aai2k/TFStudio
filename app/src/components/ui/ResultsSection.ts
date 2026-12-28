@@ -1,4 +1,5 @@
 import type { CSSProperties, Dispatch, ReactNode, SetStateAction } from 'react';
+import { useExportAvailability } from './useExportMenuState.js';
 import { spacerRow, useSteadyColumns, useVirtualRows, virtualBody } from './virtualRows.js';
 import { RetainedView } from './RetainedView.js';
 
@@ -50,7 +51,9 @@ export function ResultsSection({ label, count, countLabel, summary, open, setOpe
     }, [count, pending]);
     const shown = pending && !count ? settled.current ?? count : count;
     const detail = summary != null ? summary : countLabel?.(shown);
-    const pendingCount = pending ? shown ?? 0 : null;
+    // A completed preview can be read while optimizing, but cannot be copied as a final result.
+    const { enabled: canCopy } = useExportAvailability(!pending);
+    const pendingCount = canCopy ? null : shown ?? 0;
     return h('section', {
         'aria-busy': pending || undefined,
         style: { flexShrink: 0, borderTop: `1px solid ${c.border}`, backgroundColor: c.bg },

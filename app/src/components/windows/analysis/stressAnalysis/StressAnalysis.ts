@@ -39,7 +39,7 @@ export function StressAnalysis({ c, t }: { c: Colors; t: Translation; theme?: st
     const columns = filmColumns(sa, bothSides);
     const rows = result ? filmRows(result.rows, sa) : [];
     const csv = useCsvExport(
-        () => csvFromRows(columns, rows),
+        () => state.pending ? null : csvFromRows(columns, rows),
         () => `${(design?.name || 'design').replace(/[^\w.-]+/g, '_')}_stress.csv`,
     );
 
@@ -57,13 +57,13 @@ export function StressAnalysis({ c, t }: { c: Colors; t: Translation; theme?: st
         ),
         h(BadgeRow, { c, t, design, environment: state.environment }),
         h(ResultsSection, {
-            c, label: sa.wholePart, summary: sa.wholePartSummary,
+            c, label: sa.wholePart, pending: state.pending, summary: sa.wholePartSummary,
             open: state.showWhole, setOpen: state.setShowWhole,
         }, h(ResultsGrid<ReturnType<typeof wholeRows>[number]>, {
             columns: wholeColumns(sa), rows: wholeRows(result!.whole, sa, t.units), c, height: 130,
         })),
         h(ResultsSection, {
-            c, label: sa.perFilm, count: rows.length, countLabel: dt.rowCount,
+            c, label: sa.perFilm, pending: state.pending, count: rows.length, countLabel: dt.rowCount,
             open: state.showTable, setOpen: state.setShowTable,
             actions: h(ExportMenu, {
                 c, enabled: rows.length > 0, ...csv,

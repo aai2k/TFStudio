@@ -49,8 +49,8 @@ function placeMenu(menu: HTMLElement, trigger: HTMLElement, preferDown: boolean)
 export function ExportMenu({
     c, labels, enabled: ready, copied, copyCSV, saved, saveCSV, drop = 'up', items = null, failed = null,
 }: ExportMenuProps) {
-    const { enabled, optimizing, open, setOpen } = useExportMenuState(ready);
     const pending = React.useContext(PendingResultCount) !== null;
+    const { enabled, optimizing, open, setOpen } = useExportMenuState(ready, pending);
     const dimmed = optimizing || (!ready && !pending);
     const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
     useDismiss(open, (_, reason) => {

@@ -9,7 +9,7 @@
  * between them.
  */
 
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import { useMaterialsLambdaNotice } from '../../../materials/MaterialRangeNotice.js';
 import { ExportMenu, useCsvExport } from '../../../ui/ExportMenu.js';
 import { RetainedView } from '../../../ui/RetainedView.js';
@@ -44,7 +44,7 @@ function shownTable(state: ReturnType<typeof useEFieldState>, ef: typeof en.eFie
 export function EFieldEvaluation({ c, t }: { c: Palette; theme?: string; t: typeof en }) {
     const ef = t.eField;
     const dt = t.dataTable;
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const state = useEFieldState(design);
     const table = (shownTable(state, ef, t) || EMPTY_TABLE) as Table;
     const rangeNotice = useMaterialsLambdaNotice(state.materials, state.lambda, t, state.setLambda);

@@ -7,7 +7,7 @@
  */
 
 import { environmentColor } from '../../../../constants/analysisDefaults.js';
-import { RESULT_ROW_HEIGHT, ResultsGrid } from '../../../ui/ResultsSection.js';
+import { PendingResultCount, RESULT_ROW_HEIGHT, ResultsGrid } from '../../../ui/ResultsSection.js';
 import { TabBtn } from '../../../ui/tabBtn.js';
 import { SelectField } from '../chrome/controls.js';
 import { formatTheta } from '../opticalEvaluation/model.js';
@@ -92,9 +92,10 @@ function PatchView({ reports, state, ce, c, colors }: Base & { reports: ReportEn
 // its value, and what the value is over both. The pairs keep a common least
 // width, so the short ones line up from row to row.
 function SpaceList({ rows, c }: { rows: SpaceRow[]; c: Palette }) {
+    const pending = React.useContext(PendingResultCount) !== null;
     return h('div', { style: { height: BODY_HEIGHT, overflowY: 'auto', backgroundColor: c.bg } },
         h('table', { style: { width: '100%', borderCollapse: 'collapse', fontSize: 11 } },
-            h('tbody', { className: 'tf-copyable' }, rows.map((row, index) => h('tr', {
+            h('tbody', { className: 'tf-copyable', inert: pending }, rows.map((row, index) => h('tr', {
                 key: row.id,
                 style: { height: RESULT_ROW_HEIGHT, backgroundColor: index % 2 === 0 ? 'transparent' : c.panel + '55' },
             },

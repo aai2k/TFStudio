@@ -1,10 +1,10 @@
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import {
     cloneInhomogeneity, emptyInhomogeneity,
 } from '../../../../utils/physics/inhomogeneity.js';
 import { useEnvironmentChoice } from '../chrome/environmentChoice.js';
 import { designInterfaces } from '../designInterfaces.js';
-import { useAnalysisEvaluation } from '../useAnalysisEvaluation.js';
+import { useCurrentEvaluation } from '../useAnalysisEvaluation.js';
 import {
     activeDesignSides, buildSpecificationInputs, inhomogeneityRequest, inhomogeneitySpectraOf, NEW_INTERLAYER,
 } from './model.js';
@@ -50,7 +50,7 @@ function removeInhomogeneity(previous: Inhomogeneity, side: Side, afterIndex: nu
 
 // `ih` is t.inhomogeneities, for the names of the interfaces.
 export function useInhomogeneities(ih: typeof en.inhomogeneities) {
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     // The environment the spectra are computed in, Current or one the
     // droplist names, on what it is scored on and under its own cone. The
     // interlayers are one list for every environment, each at an interface of
@@ -83,20 +83,20 @@ export function useInhomogeneities(ih: typeof en.inhomogeneities) {
     // Both spectra come from the backend, averaged over the cone of incidence the
     // design is lit by, as Optical Evaluation's own.
     const request = useMemo(() => inhomogeneityRequest({ design: shown, params, inh, evalMode }), [shown, params, inh, evalMode]);
-    const evaluated = useAnalysisEvaluation<SpectrumAnswer>(!!request, 'opticalSpectra', request);
+    const evaluated = useCurrentEvaluation<SpectrumAnswer>(!!request, 'opticalSpectra', request);
     const { baseline, perturbed } = useMemo(() => inhomogeneitySpectraOf(evaluated.data), [evaluated.data]);
-    const error = evaluated.error;
+    const error = request ? evaluated.error : null;
     const specInputs = useMemo(() => computeSpecificationState(design, inh), [design, inh]);
 
     const findInterlayer = useCallback((side: Side, afterIndex: number) =>
         (inh[keyFor(side)] || []).find(interlayer => interlayer.afterIndex === afterIndex), [inh]);
     const upsertInterlayer = useCallback((side: Side, afterIndex: number, patch: Partial<Interlayer>) => {
         setInh(previous => upsertInhomogeneity(previous, side, afterIndex, patch));
-    }, []);
+    }, [setInh]);
     const removeInterlayer = useCallback((side: Side, afterIndex: number) => {
         setInh(previous => removeInhomogeneity(previous, side, afterIndex));
-    }, []);
-    const clearAll = useCallback(() => setInh(emptyInhomogeneity()), []);
+    }, [setInh]);
+    const clearAll = useCallback(() => setInh(emptyInhomogeneity()), [setInh]);
 
     return {
         design, evalMode, inh, environment, shownDesign: shown,
@@ -109,7 +109,7 @@ export function useInhomogeneities(ih: typeof en.inhomogeneities) {
         aoi, setAoi: (value: number) => setViewField('aoi', value),
         showEditor, setShowEditor: (value: SetStateAction<boolean>) => setViewField('showEditor', value),
         showTable, setShowTable: (value: SetStateAction<boolean>) => setViewField('showTable', value),
-        error, activeSides, hasBack, interfaces, baseline, perturbed, specInputs,
+        error, pending: evaluated.pending, activeSides, hasBack, interfaces, baseline, perturbed, specInputs,
         findInterlayer, upsertInterlayer, removeInterlayer, clearAll,
     };
 }

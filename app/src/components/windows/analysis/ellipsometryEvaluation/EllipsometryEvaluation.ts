@@ -8,7 +8,7 @@
  * (useEllipsometryEvaluation.js).
  */
 
-import { useDesign } from '../../../../state/DesignContext.js';
+import { useLiveDesign } from '../../../../state/useLiveDesign.js';
 import {
     useMaterialsLambdaNotice, useMaterialsRangeNotice,
 } from '../../../materials/MaterialRangeNotice.js';
@@ -30,7 +30,7 @@ const { createElement: h, useCallback } = React;
 export function EllipsometryEvaluation({ c, t }: { c: Palette; theme?: unknown; t: typeof en }) {
     const text = t.ellipsometry;
     const dt = t.dataTable;
-    const { design } = useDesign();
+    const { design } = useLiveDesign();
     const state = useEllipsometryEvaluation(design);
     const curveColors = useAnalysisColors('ellipsometryEvaluation');
     const table = buildEllipsometryTable(state.mode, state.data, {
