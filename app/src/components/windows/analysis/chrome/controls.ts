@@ -89,6 +89,8 @@ export function valueOptions<T extends string | number>(values: readonly T[], la
     return values.map(value => ({ id: value, label: label ? label(value) : value }));
 }
 
+export const SELECT_FIELD_HEIGHT = 24;
+
 /**
  * Dropdown for a list too long to spend a row on as buttons. The chosen label
  * stays on one line and is cut off when the box is narrower (styles.css), so
@@ -102,7 +104,7 @@ export function SelectField({ value, onChange, options, c, width, title, ariaLab
         value, 'aria-label': ariaLabel, title: title ?? (typeof chosen === 'string' ? chosen : undefined), disabled,
         onChange: (event: ChangeEvent<HTMLSelectElement>) => onChange(event.target.value),
         style: {
-            height: 24, width, backgroundColor: c.field, color: c.text,
+            height: SELECT_FIELD_HEIGHT, width, backgroundColor: c.field, color: c.text,
             border: `1px solid ${c.border}`, borderRadius: 3,
             fontSize: 11, padding: '0 5px', outline: 'none',
             fontFamily: FONT, cursor: disabled ? 'default' : 'pointer',

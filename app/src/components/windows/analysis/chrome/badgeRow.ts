@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ConeBadge, EvalModeBadge, coneText, evalModeWord } from '../../../SurfaceModeBar.js';
+import { SELECT_FIELD_HEIGHT } from './controls.js';
 import { EnvironmentSelect } from './environmentChoice.js';
 
 const { createElement: h } = React;
@@ -44,9 +45,8 @@ function badgeDesigns(design: unknown, environment: Environment | undefined, t: 
 export function BadgeRow({ c, t, design, environment, cone = false, evalBadge = true }: Props) {
     if (!evalBadge && !environment?.shown) return null;
     const shown = badgeDesigns(design, environment, t);
-    // No border above it and the chart's paper colour, so the row reads as the
-    // foot of the plot; the badges are a little shorter than elsewhere so the
-    // row takes as little of the plot's height as it can.
+    // Reserve the dropdown's height beside the badges so switching designs
+    // keeps the plot and the badge centres in place.
     const style = { padding: '1px 8px' };
     return h('div', {
         style: {
@@ -57,7 +57,7 @@ export function BadgeRow({ c, t, design, environment, cone = false, evalBadge = 
         },
     },
         environment && h(EnvironmentSelect, { c, t, environment }),
-        h('div', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 } },
+        (evalBadge || cone) && h('div', { style: { marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, minHeight: SELECT_FIELD_HEIGHT } },
             evalBadge && h(EvalModeBadge, { design: shown.evalOf as Parameters<typeof evalModeWord>[0], detail: shown.evalDetail, c, t, style }),
             cone && h(ConeBadge, { design: shown.coneOf as Parameters<typeof coneText>[0], detail: shown.coneDetail, c, t, style }),
         ),
