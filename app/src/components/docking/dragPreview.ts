@@ -80,20 +80,18 @@ function overPane(target: EventTarget | null) {
 // frame edge, which is precisely where a tear-off is aimed. The browser build
 // has no windows to give it and no desktop to drop it on, so there it stays an
 // element and the viewport is the whole world anyway.
-export function startDragPreview({ c, title, sourceRect, clientX, clientY }: { c: Colors; title: string; sourceRect?: Rect | null; clientX: number; clientY: number }) {
+export function startDragPreview({ c, title, sourceRect, isActive, clientX, clientY }: { c: Colors; title: string; sourceRect?: Rect | null; isActive: boolean; clientX: number; clientY: number }) {
     const { width, height } = previewSize(sourceRect);
     const bridge = typeof window !== 'undefined' && (window as Window & { electronAPI?: { dragGhost?: Ghost } }).electronAPI && (window as Window & { electronAPI?: { dragGhost?: Ghost } }).electronAPI!.dragGhost;
 
     if (bridge) {
         bridge.show({
             ...toScreenPoint(window, clientX, clientY), width, height, title,
-            // Where the pane sits in the page, so the preview can be given a
-            // picture of it and carry the window's contents rather than a blank
-            // box with its name on it.
-            pane: sourceRect && {
+            // Only the active tab owns the pixels visible in this pane.
+            pane: isActive && sourceRect ? {
                 x: sourceRect.left, y: sourceRect.top,
                 width: sourceRect.width, height: sourceRect.height,
-            },
+            } : undefined,
             panel: c.panel, bg: c.bg, border: c.border,
             accent: c.accent, text: c.text, textDim: c.textDim,
         });

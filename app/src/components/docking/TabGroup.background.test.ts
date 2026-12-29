@@ -142,6 +142,10 @@ it('prevents a tab press selecting text without skipping field blur or the drag 
     fireEvent.mouseMove(document, { clientX: 80, clientY: 10 });
     expect(onTabDragStart).not.toHaveBeenCalled();
     fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 });
+    expect(fireEvent.keyDown(tab, { key: 'Escape' })).toBe(false);
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 80, clientY: 10 });
+    expect(onTabDragStart).not.toHaveBeenCalled();
+    fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 });
     fireEvent.mouseMove(document, { clientX: 23, clientY: 10 });
     expect(onTabDragStart).not.toHaveBeenCalled();
     fireEvent.mouseMove(document, { clientX: 35, clientY: 10 });
@@ -219,10 +223,9 @@ it('keeps progress visible in the overflow menu until the tabs fit again', () =>
     expect(screen.getAllByText(gd.title)).toHaveLength(1);
 });
 
-it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a tab drag and restores the plot on %s', exit => {
+function renderDragLayout(node = makeGroup([gd])) {
     const dragGhost = { show: vi.fn(), move: vi.fn(), hide: vi.fn() };
-    vi.stubGlobal('electronAPI', { platform: 'win32', dragGhost });
-    const node = makeGroup([gd]);
+    vi.stubGlobal('electronAPI', { platform: 'win32', nativeWindows: true, dragGhost });
     const c = getPalette('Light');
     const setTree = vi.fn(), tearOff = vi.fn();
     function Layout() {
@@ -236,6 +239,32 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
         });
     }
     const { container } = render(h(Layout));
+    return { container, dragGhost, setTree, tearOff };
+}
+
+it('previews only the active tab’s contents and keeps the pane size for either tab', () => {
+    const { container, dragGhost, tearOff } = renderDragLayout(makeGroup([gd, editor]));
+    const rect = new DOMRect(10, 20, 600, 300);
+    container.querySelector('[data-dockgroup-root]')!.getBoundingClientRect = () => rect;
+    const start = (title: string) => {
+        fireEvent.mouseDown(screen.getByTitle(title), { button: 0 });
+        fireEvent.mouseMove(document, { buttons: 1, clientX: 40 });
+    };
+    start(gd.title);
+    expect(dragGhost.show).toHaveBeenLastCalledWith(expect.objectContaining({
+        title: gd.title, width: 340, height: 170, pane: { x: 10, y: 20, width: 600, height: 300 },
+    }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    start(editor.title);
+    expect(dragGhost.show).toHaveBeenLastCalledWith(expect.objectContaining({
+        title: editor.title, width: 340, height: 170, pane: undefined,
+    }));
+    fireEvent.mouseUp(document);
+    expect(tearOff).toHaveBeenCalledExactlyOnceWith(editor, expect.anything(), rect);
+});
+
+it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a tab drag and restores the plot on %s', exit => {
+    const { container, dragGhost, setTree, tearOff } = renderDragLayout();
     const plot = container.querySelector('canvas')!;
     fireEvent.mouseDown(screen.getByTitle(gd.title), { button: 0 });
     fireEvent.mouseMove(document, { buttons: 1, clientX: 40 });
@@ -248,7 +277,12 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
     expect(dragGhost.move).toHaveBeenLastCalledWith(expect.objectContaining({ overPane: false }));
     fireEvent.mouseEnter(center);
     if (exit === 'blur') fireEvent.blur(window);
-    if (exit === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
+    if (exit === 'Escape') {
+        const onKeyDown = vi.fn();
+        plot.addEventListener('keydown', onKeyDown);
+        expect(fireEvent.keyDown(plot, { key: 'Escape' })).toBe(false);
+        expect(onKeyDown).not.toHaveBeenCalled();
+    }
     if (exit === 'lost release') fireEvent.mouseMove(document, { buttons: 0 });
     fireEvent.mouseUp(document);
     expect(container.querySelector('[data-dockzone]')).toBeNull();

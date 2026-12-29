@@ -34,6 +34,10 @@ const hostPlatform = (): string => {
   return "linux";
 };
 
+// A reload can leave the native preview alive. Start each page's drag IDs
+// at its time origin in microseconds so a fresh page can replace the old drag.
+let nextDrag = Math.floor(performance.timeOrigin * 1000);
+
 export const electronApi = {
   clipboard: { readText, writeText },
   setLiveBridge: liveLinkApi.listen,
@@ -71,15 +75,17 @@ export const electronApi = {
    */
   get dragGhost() {
     if (this.nativeWindowDrag) return undefined;
+    let drag: number;
     return {
       show: (opts: unknown): void => {
-        void invoke("host_drag_ghost_show", { opts });
+        drag = ++nextDrag;
+        void invoke("host_drag_ghost_show", { drag, opts });
       },
       move: (point: { x: number; y: number; overPane: boolean }): void => {
-        void invoke("host_drag_ghost_move", point);
+        void invoke("host_drag_ghost_move", { drag, ...point });
       },
       hide: (): void => {
-        void invoke("host_drag_ghost_hide");
+        void invoke("host_drag_ghost_hide", { drag });
       },
     };
   },

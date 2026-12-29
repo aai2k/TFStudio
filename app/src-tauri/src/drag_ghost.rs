@@ -21,6 +21,9 @@ use tauri::{
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS;
 
+#[cfg(windows)]
+mod thumbnail;
+
 /// The label of the preview window.
 pub const GHOST_LABEL: &str = "ghost";
 /// Where the cursor holds the preview, from its top-left corner: the offset a torn-off window
@@ -33,6 +36,7 @@ const MAX_W: f64 = 340.0;
 const MIN_H: f64 = 130.0;
 const MAX_H: f64 = 250.0;
 /// The height of the strip with the tool's name, border included, in CSS pixels.
+#[cfg(windows)]
 const STRIP_HEIGHT: f64 = 25.0;
 /// The preview's bounds in logical desktop pixels and whether it covers docking controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -44,7 +48,7 @@ struct Placement {
     over_pane: bool,
 }
 
-/// The current drag and the position the cursor last reached while its picture was loading.
+/// The shared preview belongs to the most recent drag.
 #[derive(Default)]
 pub struct DragGhost(Mutex<DragState>);
 
@@ -52,6 +56,8 @@ pub struct DragGhost(Mutex<DragState>);
 struct DragState {
     placement: Option<Placement>,
     generation: u64,
+    #[cfg(windows)]
+    thumbnail: Option<thumbnail::Thumbnail>,
 }
 
 /// A colour from the renderer's theme, which is written into a stylesheet: anything that is not
@@ -101,93 +107,7 @@ fn text<'a>(opts: &'a Value, name: &str) -> Option<&'a str> {
     opts.get(name).and_then(Value::as_str)
 }
 
-/// `bytes` as base64.
-fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, b)| n | (u32::from(*b) << (16 - 8 * i)));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(DIGITS[(n >> (18 - 6 * i) & 63) as usize]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
-}
-
-/// A picture of the main window shown through the body of the preview, so that what follows the
-/// cursor is the tool's own contents and not an empty box with its name on it.
-#[derive(Clone, Debug, PartialEq)]
-struct Picture {
-    /// The picture as a PNG data URL.
-    data_url: String,
-    /// Where the whole picture sits in the body, and how large it is drawn, in CSS pixels: the
-    /// body shows the part of it the tool's pane covered.
-    left: f64,
-    top: f64,
-    width: f64,
-    height: f64,
-}
-
-/// The width and height in pixels of a PNG, read from its header.
-fn png_size(png: &[u8]) -> Option<(f64, f64)> {
-    if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" || &png[12..16] != b"IHDR" {
-        return None;
-    }
-    let read = |at: usize| {
-        f64::from(u32::from_be_bytes([
-            png[at],
-            png[at + 1],
-            png[at + 2],
-            png[at + 3],
-        ]))
-    };
-    Some((read(16), read(20)))
-}
-
-impl Picture {
-    /// The picture of a window shown in a preview of `width` by `height` CSS pixels, of the part
-    /// of it that the pane `pane` (`x`, `y`, `width`, `height`, in CSS pixels of the window) covered.
-    /// `scale` is the window's device pixels per CSS pixel.
-    fn of(png: &[u8], pane: &Value, scale: f64, width: f64, height: f64) -> Option<Picture> {
-        let (picture_width, picture_height) = png_size(png)?;
-        let field = |name: &str| {
-            pane.get(name)
-                .and_then(Value::as_f64)
-                .filter(|v| v.is_finite())
-        };
-        let (x, y, pane_width, pane_height) =
-            (field("x")?, field("y")?, field("width")?, field("height")?);
-        if pane_width <= 0.0 || pane_height <= 0.0 {
-            return None;
-        }
-        // The body inside the preview's border and under its strip.
-        let (body_width, body_height) = (width - 2.0, height - 2.0 - STRIP_HEIGHT);
-        let (kx, ky) = (
-            body_width / (pane_width * scale),
-            body_height / (pane_height * scale),
-        );
-        Some(Picture {
-            data_url: format!("data:image/png;base64,{}", base64(png)),
-            left: -x * scale * kx,
-            top: -y * scale * ky,
-            width: picture_width * kx,
-            height: picture_height * ky,
-        })
-    }
-}
-
-/// The preview's document: a strip with the tool's name and the window buttons over a body, in
-/// the theme's colours and opaque. A translucent preview over the desktop reads as a glitch, and
-/// over a bright background it looks cut off at the main window's edge, the thing this window
-/// exists to stop.
-fn document_for(opts: &Value, picture: Option<&Picture>) -> String {
+fn document_for(opts: &Value) -> String {
     let panel = safe_color(text(opts, "panel"), "#252526");
     let bg = safe_color(text(opts, "bg"), "#1e1e1e");
     let border = safe_color(text(opts, "border"), "#3a3a3a");
@@ -195,12 +115,6 @@ fn document_for(opts: &Value, picture: Option<&Picture>) -> String {
     let ink = safe_color(text(opts, "text"), "#cccccc");
     let dim = safe_color(text(opts, "textDim"), "#9a9a9a");
     let title = escape_html(text(opts, "title").unwrap_or(""));
-    let image = picture.map_or(String::new(), |p| {
-        format!(
-            "<img src=\"{}\" style=\"position:absolute;left:{}px;top:{}px;width:{}px;height:{}px\">",
-            p.data_url, p.left, p.top, p.width, p.height
-        )
-    });
     format!(
         "<!doctype html><meta charset=\"utf-8\"><style>\n\
 html,body{{margin:0;height:100%;overflow:hidden;cursor:default;\n  \
@@ -211,10 +125,8 @@ display:flex;flex-direction:column}}\n\
 border-bottom:1px solid {border};color:{ink};font-size:11px}}\n\
 .name{{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}\n\
 .buttons{{color:{dim};font-size:10px;letter-spacing:2px}}\n\
-.body{{flex:1;background:{panel};position:relative;overflow:hidden}}\n\
-img{{display:block;max-width:none}}\n\
 </style><div class=\"strip\"><span class=\"name\">{title}</span>\n\
-<span class=\"buttons\">&#8211; &#9633; &#215;</span></div><div class=\"body\">{image}</div>"
+<span class=\"buttons\">&#8211; &#9633; &#215;</span></div>"
     )
 }
 
@@ -230,16 +142,26 @@ impl DragGhost {
         }
     }
 
-    fn current(&self, generation: u64) -> Option<Placement> {
-        let state = self.0.lock().expect("preview place");
-        state.placement.filter(|_| state.generation == generation)
-    }
-
-    fn request(&self, placement: Option<Placement>) -> u64 {
+    // A quick Escape can reach the host before show. Retain the cancelled ID so
+    // delayed commands cannot bring it back or affect the next drag.
+    fn request(&self, drag: u64, placement: Option<Placement>) -> bool {
         let mut state = self.0.lock().expect("preview place");
+        if drag < state.generation || (drag == state.generation && placement.is_some()) {
+            return false;
+        }
+        state.generation = drag;
         state.placement = placement;
-        state.generation += 1;
-        state.generation
+        #[cfg(windows)]
+        {
+            state.thumbnail = None;
+        }
+        true
+    }
+}
+
+impl DragState {
+    fn current(&self, drag: u64) -> Option<Placement> {
+        self.placement.filter(|_| self.generation == drag)
     }
 }
 
@@ -353,6 +275,21 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .background_color(crate::main_window::background(app))
     .build()?;
     make_click_through(&window)?;
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        window.on_window_event(move |event| {
+            if let tauri::WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
+                let ghost = app.state::<DragGhost>();
+                let state = ghost.0.lock().expect("preview place");
+                if let Some(rect) = state.placement
+                    && let Some(thumbnail) = &state.thumbnail
+                {
+                    thumbnail.rescale(rect, *scale_factor);
+                }
+            }
+        });
+    }
     Ok(window)
 }
 
@@ -388,161 +325,85 @@ pub fn prepare(app: &AppHandle) {
     }
 }
 
-/// A picture of the main window as it is, as a PNG, or none where it cannot be taken. Any
-/// failure here costs the picture, not the drag.
-#[cfg(windows)]
-fn capture_main(app: &AppHandle) -> Option<Vec<u8>> {
-    use webview2_com::CapturePreviewCompletedHandler;
-    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG;
-    use windows::Win32::System::Com::{STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
-    use windows::Win32::UI::Shell::SHCreateMemStream;
-
-    let main = app.get_webview_window(crate::float_windows::MAIN_LABEL)?;
-    let (sender, receiver) = std::sync::mpsc::channel();
-    main.with_webview(move |webview| {
-        let taken = (|| {
-            // SAFETY: the calls are made on the thread that owns the webview, which is where
-            // `with_webview` runs them, on a webview and a stream that outlive them.
-            unsafe {
-                let core = webview.controller().CoreWebView2().ok()?;
-                let stream = SHCreateMemStream(None)?;
-                let target = stream.clone();
-                CapturePreviewCompletedHandler::wait_for_async_operation(
-                    Box::new(move |handler| {
-                        core.CapturePreview(
-                            COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
-                            &target,
-                            &handler,
-                        )
-                        .map_err(webview2_com::Error::WindowsError)
-                    }),
-                    Box::new(|result| result),
-                )
-                .ok()?;
-                stream.Seek(0, STREAM_SEEK_SET, None).ok()?;
-                let mut stat = STATSTG::default();
-                stream.Stat(&mut stat, STATFLAG_NONAME).ok()?;
-                let mut bytes = vec![0u8; usize::try_from(stat.cbSize).ok()?];
-                let mut read = 0u32;
-                stream
-                    .Read(
-                        bytes.as_mut_ptr().cast(),
-                        u32::try_from(bytes.len()).ok()?,
-                        Some(&mut read),
-                    )
-                    .ok()
-                    .ok()?;
-                bytes.truncate(read as usize);
-                Some(bytes)
-            }
-        })();
-        let _ = sender.send(taken);
-    })
-    .ok()?;
-    receiver
-        .recv_timeout(std::time::Duration::from_secs(2))
-        .ok()
-        .flatten()
+// Keep presentation, movement and dismissal together on the UI thread. Only the
+// window prepared at startup is safe to use during a tear-off (see prepare).
+fn with_preview(app: AppHandle, action: impl FnOnce(&WebviewWindow, &DragGhost) + Send + 'static) {
+    if let Some(window) = app.get_webview_window(GHOST_LABEL) {
+        let _ = app.run_on_main_thread(move || action(&window, &window.state::<DragGhost>()));
+    }
 }
 
-#[cfg(not(windows))]
-fn capture_main(_app: &AppHandle) -> Option<Vec<u8>> {
-    None
-}
-
-/// Shows the preview at the cursor: `opts` holds the cursor's place on the desktop (`x`, `y`), the
-/// preview's size, the tool's `title`, where the tool's pane is in the main window (`pane`) and
-/// the theme's colours.
 #[tauri::command]
-pub fn host_drag_ghost_show(app: AppHandle, opts: Value) {
-    let ghost = app.state::<DragGhost>();
+pub fn host_drag_ghost_show(app: AppHandle, drag: u64, opts: Value) {
     let width = clamp_size(opts.get("width"), MIN_W, MAX_W, 240.0);
     let height = clamp_size(opts.get("height"), MIN_H, MAX_H, 170.0);
     let x = clamp_size(opts.get("x"), -1e6, 1e6, 0.0);
     let y = clamp_size(opts.get("y"), -1e6, 1e6, 0.0);
     let rect = DragGhost::placement(x, y, width, height, false);
-    // Reserve the drag before queuing the capture. A quick release can predate the worker.
-    let mine = ghost.request(Some(rect));
-    tauri::async_runtime::spawn_blocking(move || prepare_preview(app, opts, mine));
-}
-
-fn prepare_preview(app: AppHandle, opts: Value, mine: u64) -> tauri::Result<()> {
-    let ghost = app.state::<DragGhost>();
-    let Some(rect) = ghost.current(mine) else {
-        return Ok(());
-    };
-    // The picture is taken before the preview is shown, so the preview is never in its own shot.
-    let picture = opts.get("pane").and_then(|pane| {
-        let scale = app
-            .get_webview_window(crate::float_windows::MAIN_LABEL)?
-            .scale_factor()
-            .ok()?;
-        Picture::of(&capture_main(&app)?, pane, scale, rect.width, rect.height)
-    });
-    if ghost.current(mine).is_none() {
-        return Ok(());
-    }
-    let window = match app.get_webview_window(GHOST_LABEL) {
-        Some(window) => window,
-        None => build(&app)?,
-    };
-    // The prebuilt about:blank document is ready for eval even when it sends no load event.
-    let page = serde_json::to_string(&document_for(&opts, picture.as_ref()))?;
+    let page = serde_json::to_string(&document_for(&opts)).expect("preview HTML");
     let script = format!("document.open();document.write({page});document.close();");
     let [r, g, b] =
         parse_hex_color(safe_color(text(&opts, "panel"), "#252526")).unwrap_or([0x25, 0x25, 0x26]);
-    app.run_on_main_thread(move || {
-        // A release or a second drag can arrive while the UI thread is busy.
-        let Some(rect) = window.state::<DragGhost>().current(mine) else {
+    with_preview(app, move |window, ghost| {
+        if !ghost.request(drag, Some(rect)) || window.eval(script).is_err() {
+            return;
+        }
+        place(window, rect);
+        let _ = window.set_background_color(Some(Color(r, g, b, 255)));
+        #[cfg(windows)]
+        let thumbnail = opts
+            .get("pane")
+            .and_then(|pane| thumbnail::Thumbnail::new(window, pane, rect));
+        #[cfg(windows)]
+        {
+            let mut state = ghost.0.lock().expect("preview place");
+            if state.current(drag).is_none() {
+                return;
+            }
+            state.thumbnail = thumbnail;
+        }
+        let current = ghost.0.lock().expect("preview place").current(drag);
+        if current.is_some() {
+            set_visibility(window, current);
+        }
+    });
+}
+
+/// State the whole rectangle on each move so a change of display scale
+/// cannot compound rounding errors.
+#[tauri::command]
+pub fn host_drag_ghost_move(app: AppHandle, drag: u64, x: f64, y: f64, over_pane: bool) {
+    with_preview(app, move |window, ghost| {
+        let mut held = ghost.0.lock().expect("preview place");
+        let Some(rect) = held.current(drag) else {
             return;
         };
-        if window.eval(script).is_ok() {
-            place(&window, rect);
-            let _ = window.set_background_color(Some(Color(r, g, b, 255)));
-            set_visibility(&window, Some(rect));
+        let x = clamp_size(Some(&Value::from(x)), -1e6, 1e6, rect.x + HELD_X);
+        let y = clamp_size(Some(&Value::from(y)), -1e6, 1e6, rect.y + HELD_Y);
+        let moved = DragGhost::placement(x, y, rect.width, rect.height, over_pane);
+        held.placement = Some(moved);
+        drop(held);
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if rect.over_pane != over_pane {
+            set_preview_opacity(window, over_pane);
         }
-    })
+        #[cfg(windows)]
+        if rect.over_pane != over_pane
+            && let Ok(hwnd) = window.hwnd()
+        {
+            set_opacity(hwnd, over_pane);
+        }
+        place(window, moved);
+    });
 }
 
-/// Moves the preview with the cursor, now at (`x`, `y`) on the desktop. The whole rectangle is
-/// stated each time: a window moved across displays of different scale is rescaled on each step,
-/// and a preview positioned move by move would creep larger the further it is dragged.
 #[tauri::command]
-pub fn host_drag_ghost_move(app: AppHandle, x: f64, y: f64, over_pane: bool) {
-    let ghost = app.state::<DragGhost>();
-    let Some(window) = app.get_webview_window(GHOST_LABEL) else {
-        return;
-    };
-    let mut held = ghost.0.lock().expect("preview place");
-    let Some(rect) = held.placement else {
-        return;
-    };
-    let x = clamp_size(Some(&Value::from(x)), -1e6, 1e6, rect.x + HELD_X);
-    let y = clamp_size(Some(&Value::from(y)), -1e6, 1e6, rect.y + HELD_Y);
-    let moved = DragGhost::placement(x, y, rect.width, rect.height, over_pane);
-    held.placement = Some(moved);
-    drop(held);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    if rect.over_pane != over_pane {
-        set_preview_opacity(&window, over_pane);
-    }
-    #[cfg(windows)]
-    if rect.over_pane != over_pane
-        && let Ok(hwnd) = window.hwnd()
-    {
-        set_opacity(hwnd, over_pane);
-    }
-    place(&window, moved);
-}
-
-/// Hides the preview: the drag is over.
-#[tauri::command]
-pub fn host_drag_ghost_hide(app: AppHandle) {
-    let ghost = app.state::<DragGhost>();
-    ghost.request(None);
-    if let Some(window) = app.get_webview_window(GHOST_LABEL) {
-        set_visibility(&window, None);
-    }
+pub fn host_drag_ghost_hide(app: AppHandle, drag: u64) {
+    with_preview(app, move |window, ghost| {
+        if ghost.request(drag, None) {
+            set_visibility(window, None);
+        }
+    });
 }
 
 #[cfg(test)]
@@ -551,15 +412,20 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_late_picture_cannot_reopen_or_replace_a_preview() {
+    fn cancelled_drags_cannot_reopen_or_replace_the_preview() {
         let ghost = DragGhost::default();
         let rect = DragGhost::placement(100.0, 200.0, 240.0, 170.0, false);
-        let first = ghost.request(Some(rect));
-        ghost.request(None);
-        assert_eq!(ghost.current(first), None);
-        let next = ghost.request(Some(rect));
-        assert_eq!(ghost.current(first), None);
-        assert_eq!(ghost.current(next), Some(rect));
+        assert!(ghost.request(1, None));
+        assert!(!ghost.request(1, Some(rect)));
+        assert!(ghost.request(2, Some(rect)));
+        assert!(ghost.request(2, None));
+        assert_eq!(ghost.0.lock().unwrap().current(2), None);
+        assert!(ghost.request(3, Some(rect)));
+        assert!(!ghost.request(2, None));
+        assert!(!ghost.request(2, Some(rect)));
+        let state = ghost.0.lock().unwrap();
+        assert_eq!(state.current(2), None);
+        assert_eq!(state.current(3), Some(rect));
     }
 
     #[cfg(windows)]
@@ -577,14 +443,6 @@ mod tests {
         }
     }
 
-    /// A PNG header of `width` by `height` and nothing after it.
-    fn png_header(width: u32, height: u32) -> Vec<u8> {
-        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
-        png.extend(width.to_be_bytes());
-        png.extend(height.to_be_bytes());
-        png
-    }
-
     #[test]
     fn only_a_plain_hex_colour_reaches_the_stylesheet() {
         assert_eq!(safe_color(Some("#0a84ff"), "#000"), "#0a84ff");
@@ -598,82 +456,10 @@ mod tests {
 
     #[test]
     fn a_name_cannot_write_markup() {
-        let html = document_for(
-            &json!({ "title": "<b>\"Optical\" & 'Evaluation'</b>" }),
-            None,
-        );
+        let html = document_for(&json!({ "title": "<b>\"Optical\" & 'Evaluation'</b>" }));
         assert!(html.contains("&lt;b&gt;&quot;Optical&quot; &amp; &#39;Evaluation&#39;&lt;/b&gt;"));
         assert!(!html.contains("<b>"));
         assert!(!html.contains("<img"));
-    }
-
-    #[test]
-    fn bytes_are_written_in_base64() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
-        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
-    }
-
-    #[test]
-    fn a_png_gives_its_size_from_its_header_and_nothing_else_does() {
-        assert_eq!(png_size(&png_header(1750, 1080)), Some((1750.0, 1080.0)));
-        assert_eq!(png_size(b"not a picture at all, not at all"), None);
-        assert_eq!(png_size(&png_header(1, 1)[..20]), None);
-    }
-
-    #[test]
-    fn the_picture_shows_the_part_of_the_window_the_pane_covered() {
-        // A window of 1400 by 860 CSS pixels at 125 %, a pane of 400 by 500 at (300, 100), a
-        // preview of 200 by 227: its body is 198 by 200 inside the border and under the strip.
-        let png = png_header(1750, 1075);
-        let pane = json!({ "x": 300, "y": 100, "width": 400, "height": 500 });
-        let picture = Picture::of(&png, &pane, 1.25, 200.0, 227.0).expect("a picture");
-        let (kx, ky) = (198.0 / 500.0, 200.0 / 625.0);
-        assert!(
-            (picture.width - 1750.0 * kx).abs() < 1e-9
-                && (picture.height - 1075.0 * ky).abs() < 1e-9
-        );
-        // The pane's corner, at (375, 125) picture pixels, lands on the body's corner.
-        assert!(
-            (picture.left + 375.0 * kx).abs() < 1e-9 && (picture.top + 125.0 * ky).abs() < 1e-9
-        );
-        assert!(
-            picture
-                .data_url
-                .starts_with("data:image/png;base64,iVBORw0KGgo")
-        );
-        assert!(
-            document_for(&json!({}), Some(&picture)).contains("<img src=\"data:image/png;base64,")
-        );
-    }
-
-    #[test]
-    fn no_pane_or_an_empty_one_gives_no_picture() {
-        let png = png_header(100, 100);
-        assert!(Picture::of(&png, &json!({}), 1.0, 200.0, 130.0).is_none());
-        assert!(
-            Picture::of(
-                &png,
-                &json!({ "x": 0, "y": 0, "width": 0, "height": 50 }),
-                1.0,
-                200.0,
-                130.0
-            )
-            .is_none()
-        );
-        assert!(
-            Picture::of(
-                b"junk",
-                &json!({ "x": 0, "y": 0, "width": 10, "height": 50 }),
-                1.0,
-                200.0,
-                130.0
-            )
-            .is_none()
-        );
     }
 
     #[test]

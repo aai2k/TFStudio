@@ -20,6 +20,17 @@ type Insert = { groupId: string; insertIdx: number };
 type Target = { groupId: string; zone: string };
 const { useRef, useCallback, useEffect, useState } = React;
 
+// Escape also cancels a held tab before it crosses the drag threshold.
+export function listenForTabDragCancel(cancel: () => void, signal: AbortSignal) {
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    cancel();
+  }, { signal, capture: true });
+  window.addEventListener('blur', cancel, { signal });
+}
+
 // A native window drag can return the pointer to a compass just before it
 // disappears. Only a tab drag owns this target. Detached windows use forcedZone.
 export function useTabDropTarget(groupId: string, source: string | null | undefined, target?: MutableRefObject<Target | null>) {
@@ -80,15 +91,15 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
     e.preventDefault();
     cancelRef.current?.();
 
-    const sourceRect = document
-      .querySelector(`[data-dockgroup-root="${fromGroupId}"]`)
-      ?.getBoundingClientRect();
+    const source = document.querySelector<HTMLElement>(`[data-dockgroup-root="${fromGroupId}"]`);
+    const sourceRect = source?.getBoundingClientRect();
 
     setDragSrcGroupId(fromGroupId);
     const ghost = startDragPreview({
       c,
       title: (t && t.windowTitles && t.windowTitles[tab.toolId]) || tab.title,
       sourceRect,
+      isActive: source?.dataset.activeTabId === tab.id,
       clientX: e.clientX,
       clientY: e.clientY,
     });
@@ -143,10 +154,7 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
       else ghost.move(e);
     }, { signal });
     document.addEventListener('mouseup', onUp, { signal });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') finish();
-    }, { signal });
-    window.addEventListener('blur', finish, { signal });
+    listenForTabDragCancel(finish, signal);
   }, [c, t, tearOff, setTree, setDragActive, setDragSrcGroupId]);
 
   useEffect(() => () => cancelRef.current?.(), []);

@@ -7,7 +7,7 @@ const { createElement: h, useState, useRef, useCallback, useEffect } = React;
 import { HelpButton } from '../ui/HelpButton.js';
 import { toolIcon } from '../ribbonIcons.js';
 import { iconColorForTool } from '../Toolbar.js';
-import { useTabDropTarget } from './useTabDrag.js';
+import { listenForTabDragCancel, useTabDropTarget } from './useTabDrag.js';
 import { attachTabWheelScroll } from './tabWheel.js';
 import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
@@ -191,6 +191,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
     // Measured when a tab is torn off, so the drag preview is the shape of the
     // window being dragged rather than a generic box.
     'data-dockgroup-root': node.id,
+    'data-active-tab-id': activeTab?.id,
     style: {
       display: 'flex', flexDirection: 'column',
       width: '100%', height: '100%',
@@ -421,6 +422,8 @@ function DockTab({ tab, idx, isActive, c, ribbonStyle, displayTitle, words, show
     const active = e.currentTarget.ownerDocument.activeElement;
     if (active instanceof HTMLElement) active.blur();
     const startX = e.clientX, startY = e.clientY;
+    const listeners = new AbortController();
+    const { signal } = listeners;
 
     const onMove = (me: MouseEvent) => {
       if (Math.hypot(me.clientX - startX, me.clientY - startY) > 5) {
@@ -429,17 +432,15 @@ function DockTab({ tab, idx, isActive, c, ribbonStyle, displayTitle, words, show
       }
     };
     const cleanup = () => {
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', cleanup);
-      window.removeEventListener('blur', cleanup);
+      listeners.abort();
       pendingDragRef.current = null;
     };
 
     pendingDragRef.current?.();
     pendingDragRef.current = cleanup;
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', cleanup);
-    window.addEventListener('blur', cleanup);
+    document.addEventListener('mousemove', onMove, { signal });
+    document.addEventListener('mouseup', cleanup, { signal });
+    listenForTabDragCancel(cleanup, signal);
   };
 
   useEffect(() => () => pendingDragRef.current?.(), []);
