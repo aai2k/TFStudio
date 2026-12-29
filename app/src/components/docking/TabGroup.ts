@@ -7,7 +7,7 @@ const { createElement: h, useState, useRef, useCallback, useEffect } = React;
 import { HelpButton } from '../ui/HelpButton.js';
 import { toolIcon } from '../ribbonIcons.js';
 import { iconColorForTool } from '../Toolbar.js';
-import { listenForTabDragCancel, useTabDropTarget } from './useTabDrag.js';
+import { trackTabDrag, useTabDropTarget } from './useTabDrag.js';
 import { attachTabWheelScroll } from './tabWheel.js';
 import { observeResize } from '../ui/observeResize.js';
 import { tablerIcon } from '../ui/tablerIcons.js';
@@ -438,9 +438,8 @@ function DockTab({ tab, idx, isActive, c, ribbonStyle, displayTitle, words, show
 
     pendingDragRef.current?.();
     pendingDragRef.current = cleanup;
-    document.addEventListener('mousemove', onMove, { signal });
     document.addEventListener('mouseup', cleanup, { signal });
-    listenForTabDragCancel(cleanup, signal);
+    trackTabDrag(onMove, cleanup, signal);
   };
 
   useEffect(() => () => pendingDragRef.current?.(), []);

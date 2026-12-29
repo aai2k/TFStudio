@@ -20,8 +20,12 @@ type Insert = { groupId: string; insertIdx: number };
 type Target = { groupId: string; zone: string };
 const { useRef, useCallback, useEffect, useState } = React;
 
-// Escape also cancels a held tab before it crosses the drag threshold.
-export function listenForTabDragCancel(cancel: () => void, signal: AbortSignal) {
+// A lost release, Escape or blur also cancels a held tab before it crosses the drag threshold.
+export function trackTabDrag(onMove: (e: MouseEvent) => void, cancel: () => void, signal: AbortSignal) {
+  document.addEventListener('mousemove', e => {
+    if (e.buttons & 1) onMove(e);
+    else cancel();
+  }, { signal });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
@@ -149,12 +153,8 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
     // Losing the release must also remove the layer covering the plots.
     cancelRef.current = finish;
     const { signal } = listeners;
-    document.addEventListener('mousemove', e => {
-      if (!(e.buttons & 1)) finish();
-      else ghost.move(e);
-    }, { signal });
     document.addEventListener('mouseup', onUp, { signal });
-    listenForTabDragCancel(finish, signal);
+    trackTabDrag(ghost.move, finish, signal);
   }, [c, t, tearOff, setTree, setDragActive, setDragSrcGroupId]);
 
   useEffect(() => () => cancelRef.current?.(), []);

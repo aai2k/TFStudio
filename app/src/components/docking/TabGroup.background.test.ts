@@ -139,16 +139,20 @@ it('prevents a tab press selecting text without skipping field blur or the drag 
     expect(fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 })).toBe(false);
     expect(onBlur).toHaveBeenCalledOnce();
     fireEvent.blur(window);
-    fireEvent.mouseMove(document, { clientX: 80, clientY: 10 });
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 80, clientY: 10 });
     expect(onTabDragStart).not.toHaveBeenCalled();
     fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 });
     expect(fireEvent.keyDown(tab, { key: 'Escape' })).toBe(false);
     fireEvent.mouseMove(document, { buttons: 1, clientX: 80, clientY: 10 });
     expect(onTabDragStart).not.toHaveBeenCalled();
     fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 });
-    fireEvent.mouseMove(document, { clientX: 23, clientY: 10 });
+    // The mouseup never reached this document. A later hover must not start a drag.
+    fireEvent.mouseMove(document, { buttons: 0, clientX: 80, clientY: 10 });
     expect(onTabDragStart).not.toHaveBeenCalled();
-    fireEvent.mouseMove(document, { clientX: 35, clientY: 10 });
+    fireEvent.mouseDown(tab, { button: 0, clientX: 20, clientY: 10 });
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 23, clientY: 10 });
+    expect(onTabDragStart).not.toHaveBeenCalled();
+    fireEvent.mouseMove(document, { buttons: 1, clientX: 35, clientY: 10 });
     expect(onTabDragStart).toHaveBeenCalledOnce();
 });
 
