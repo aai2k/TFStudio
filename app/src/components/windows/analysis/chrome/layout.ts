@@ -41,18 +41,23 @@ const FONT = 'system-ui, -apple-system, sans-serif';
 
 // Count the space the full row needs, including labels already hidden. This
 // keeps each label's breakpoint the same in both directions during a drag.
-function fitActions(row: HTMLElement, labels: HTMLElement[]) {
+function fitActions(row: HTMLElement, end: HTMLElement, labels: HTMLElement[]) {
     const style = row.ownerDocument.defaultView!.getComputedStyle(row);
-    const items = Array.from(row.children);
-    const gaps = (items.length - 1) * (parseFloat(style.columnGap || style.gap) || 0);
-    let remaining = row.getBoundingClientRect().width - parseFloat(style.paddingLeft)
-        - parseFloat(style.paddingRight) - gaps;
-    for (const item of items) remaining -= item.getBoundingClientRect().width;
+    const gap = parseFloat(style.columnGap || style.gap) || 0;
+    const available = row.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    let leading = 0;
+    for (const item of row.children) if (item !== end) leading += item.getBoundingClientRect().width + gap;
+    let full = end.getBoundingClientRect().width;
     const widths = labels.map(label => {
         const width = label.getBoundingClientRect().width;
-        if (label.hasAttribute('data-collapsed')) remaining -= width;
+        if (label.hasAttribute('data-collapsed')) full += width;
         return { label, width };
     });
+    // When even the icons cannot share the curve row, flex puts the actions
+    // below it. Fit labels against that whole line in both drag directions.
+    const icons = full - widths.reduce((sum, item) => sum + item.width, 0);
+    const wrap = row.classList.contains('oe-controls') && leading + icons > available;
+    let remaining = available - full - (wrap ? 0 : leading);
     for (const { label, width } of widths) {
         const hide = remaining < 0;
         label.toggleAttribute('data-collapsed', hide);
@@ -70,7 +75,7 @@ function observeActions(end: HTMLDivElement | null) {
         const labels = Array.from(end.querySelectorAll<HTMLElement>(selector))
             .sort((a, b) => Number(a.dataset.compactLabel) - Number(b.dataset.compactLabel));
         if (!labels.length) return;
-        const fit = () => fitActions(row, labels);
+        const fit = () => fitActions(row, end, labels);
         // The row changes height when it wraps. Observe the available width
         // and the controls that keep their own size to avoid a resize loop.
         observer = observeResize(row.parentElement, fit);

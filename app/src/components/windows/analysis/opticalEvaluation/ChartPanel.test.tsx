@@ -188,6 +188,14 @@ it('keeps the target switch recognizable and named when its label collapses afte
         expect(visible().map(label => label.textContent)).toEqual(
             labels.slice(3 - Math.floor(available / 50)).map(label => label.textContent));
     }
+    // At 320 px the switches still fit together, but even the icons need a new row.
+    for (const group of row.querySelectorAll('[role="group"]')) width(group, () => 88);
+    width(row, () => 320);
+    fit();
+    expect(visible()).toEqual(labels);
+    width(row, () => 420);
+    fit();
+    expect(visible()).toEqual([]);
     const settings = screen.getByRole('button', { name: en.analysisChrome.settings });
     fireEvent.click(settings);
     expect(settings.getAttribute('aria-expanded')).toBe('true');

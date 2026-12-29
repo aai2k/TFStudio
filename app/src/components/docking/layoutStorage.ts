@@ -96,8 +96,9 @@ export function saveLayout(tree: DockNode | null | undefined, floats: readonly S
 // The opening rectangle and the native resize limit must both fit the screen.
 export function floatMinimum(toolId: string, area: AvailableScreen) {
     const minimum = toolMinimum(toolId);
+    const width = minimum.floatWidth ?? minimum.width;
     return {
-        width: Math.max(320, Math.min(minimum.width, area.availWidth || minimum.width)),
+        width: Math.max(320, Math.min(width, area.availWidth || width)),
         height: Math.max(240, Math.min(minimum.height, area.availHeight || minimum.height)),
     };
 }

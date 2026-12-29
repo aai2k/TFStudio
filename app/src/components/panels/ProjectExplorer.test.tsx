@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { getPalette } from '../../constants/colorPalettes.js';
@@ -16,14 +17,14 @@ function Explorer() {
         showInFileManager={project.showInFileManager ?? undefined} />;
 }
 
-async function openExplorer() {
+async function openExplorer(onRender = vi.fn()) {
     const folders = [
         { id: 'Optics', name: 'Optics', expanded: true, items: [] },
         { id: 'Optics/Filters', name: 'Filters', expanded: true, items: [{ id: 'a', name: 'Bandpass' }] },
         { id: 'Other', name: 'Other', expanded: false, items: [{ id: 'b', name: 'Mirror' }] },
     ];
     vi.stubGlobal('electronAPI', { loadFolders: async () => ({ success: true, unreadable: 0, folders }) });
-    render(<Explorer />);
+    render(<Profiler id="explorer" onRender={onRender}><Explorer /></Profiler>);
     await screen.findByText('Bandpass');
 }
 
@@ -31,6 +32,26 @@ afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
     localStorage.clear();
+});
+
+it('resizes without rendering the tree on each move and finishes on blur', async () => {
+    const renderTree = vi.fn();
+    await openExplorer(renderTree);
+    const handle = screen.getByRole('separator', { name: en.explorer.title });
+    const panel = handle.closest<HTMLElement>('[data-tour="explorer"]')!;
+    renderTree.mockClear();
+    fireEvent.mouseDown(handle, { clientX: 240 });
+    for (const [x, width] of [[50, 160], [600, 500], [285, 285]] as const) {
+        fireEvent.mouseMove(document, { clientX: x });
+        expect(panel.style.width).toBe(`${width}px`);
+    }
+    expect(renderTree).not.toHaveBeenCalled();
+    fireEvent.blur(window);
+    fireEvent.mouseMove(document, { clientX: 400 });
+    expect(panel.style.width).toBe('285px');
+    fireEvent.click(screen.getByRole('button', { name: en.explorer.hidePanel }));
+    fireEvent.click(screen.getByRole('button', { name: en.explorer.showPanel }));
+    expect(panel.style.width).toBe('285px');
 });
 
 it('collapses a mixed tree and expands every level with the same button', async () => {

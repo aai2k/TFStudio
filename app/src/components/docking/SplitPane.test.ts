@@ -78,6 +78,17 @@ it.each(['release', 'blur'])('moves the divider immediately and commits only on 
     expect(drag.commit).toHaveBeenCalledTimes(1);
 });
 
+it('lets either docked tool shrink to 320 px even with a wide inactive tab', () => {
+    const node = makeSplit('h', [tools('design-editor', 'variator'), tools('optical-eval')]);
+    const drag = divider(node, [600, 600]);
+    drag.down();
+    drag.move(-500);
+    expect(drag.visible()).toEqual([320, 880]);
+    drag.move(500);
+    fireEvent.mouseUp(document);
+    expect(drag.saved()).toEqual([880, 320]);
+});
+
 it('reserves the wider of the stacked rows and includes their internal dividers', () => {
     const row = makeSplit('h', [tools('design-editor'), tools('history')]);
     const stack = makeSplit('v', [tools('history'), row]);

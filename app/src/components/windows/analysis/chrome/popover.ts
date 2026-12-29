@@ -66,7 +66,7 @@ export function triggerStyle(c: Colors, { open, tone }: { open: boolean; tone?: 
  */
 export function PopoverButton({ c, label, title, tone, width = 250, icon, tour, children }: Content & { c: Colors; label?: ReactTypes.ReactNode; title?: string; tone?: string; width?: number | string; icon?: ReactTypes.ReactNode; tour?: string }) {
     const [open, setOpen] = useState(false);
-    return h('div', { style: { position: 'relative', flexShrink: 0 } },
+    return h('div', { className: 'tf-analysis-popover', style: { position: 'relative', flexShrink: 0 } },
         h('button', {
             type: 'button', title, 'aria-expanded': open, 'data-tour': tour,
             'aria-label': tour === 'settings' && typeof label === 'string' ? label : undefined,
@@ -86,7 +86,7 @@ export function PopoverButton({ c, label, title, tone, width = 250, icon, tour, 
             onClick: () => setOpen(false),
             style: { position: 'fixed', inset: 0, zIndex: 49 },
         }),
-        open && h('div', { style: panelStyle(c, width) }, children),
+        open && h('div', { className: 'tf-analysis-panel', style: panelStyle(c, width) }, children),
     );
 }
 

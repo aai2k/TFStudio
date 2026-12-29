@@ -32,6 +32,7 @@ import {
   folderSubtree, parentFolderId, projectRowKey, sameProjectRow,
 } from './projectExplorerModel.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
+import { startDividerDrag } from '../ui/dividerDrag.js';
 
 const { createElement: h, useState, useRef, useEffect, useCallback, useMemo } = React;
 
@@ -62,6 +63,20 @@ function fileManagerEntry(t: Words, showInFileManager: Props['showInFileManager'
     icon: 'external-link',
     onClick: () => showInFileManager(folder.id, item),
   };
+}
+
+// Move the panel directly so dragging never renders the whole file tree.
+function startSidebarResize(e: Click, initialWidth: number, commit: (width: number) => void) {
+  const panel = e.currentTarget.parentElement!;
+  const startX = e.clientX;
+  startDividerDrag(e, {
+    axis: 'h', commitOnRelease: true, commit,
+    track: move => {
+      const width = Math.max(160, Math.min(500, initialWidth + move.clientX - startX));
+      panel.style.width = `${width}px`;
+      return width;
+    },
+  });
 }
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -616,17 +631,6 @@ export function ProjectExplorer({
     setCtxMenu({ x: e.clientX, y: e.clientY, items });
   }, [t, addItem, addFolder]);
 
-  // Resizable sidebar drag
-  const startSidebarResize = useCallback((e: Click) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = sidebarWidth;
-    const onMove = (e: globalThis.MouseEvent) => setSidebarWidth(Math.max(160, Math.min(500, startW + e.clientX - startX)));
-    const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  }, [sidebarWidth]);
-
   const newDesignInFolder = useCallback((folder: Folder) => {
     addItem(folder);
   }, [addItem]);
@@ -649,7 +653,7 @@ export function ProjectExplorer({
   return h('div', {
     'data-tour': 'explorer',
     style: {
-      width: sidebarWidth, minWidth: sidebarWidth, maxWidth: sidebarWidth,
+      width: sidebarWidth, flexShrink: 0,
       display: 'flex', flexDirection: 'column',
       backgroundColor: c.panel, position: 'relative'
     }
@@ -864,7 +868,8 @@ export function ProjectExplorer({
 
     // ── Resize handle ────────────────────────────────────────────────────────
     h('div', {
-      onMouseDown: startSidebarResize,
+      role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t.explorer.title,
+      onMouseDown: e => startSidebarResize(e, sidebarWidth, setSidebarWidth),
       style: {
         position: 'absolute', top: 0, right: 0, width: 4, bottom: 0,
         cursor: 'col-resize', zIndex: 10,

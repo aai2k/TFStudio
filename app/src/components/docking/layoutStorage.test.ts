@@ -13,11 +13,14 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('fits undersized saved tools to the pane minimum while keeping them on screen', () => {
+it.each([
+    ['optical-eval', 420, 340],
+    ['design-editor', 492, 320],
+] as const)('keeps the detached %s minimum when restoring a narrow pane', (toolId, width, height) => {
     vi.stubGlobal('electronAPI', { nativeWindows: true });
     vi.stubGlobal('screen', { availWidth: 1200, availHeight: 800, availLeft: -1200, availTop: 10 });
-    saveLayout(null, [{ toolId: 'optical-eval', bounds: { left: -320, top: 570, width: 320, height: 240 } }]);
-    expect(loadSavedLayout()!.floats[0]!.bounds).toEqual({ left: -420, top: 470, width: 420, height: 340 });
+    saveLayout(null, [{ toolId, bounds: { left: -320, top: 570, width: 320, height: 240 } }]);
+    expect(loadSavedLayout()!.floats[0]!.bounds).toEqual({ left: -width, top: 810 - height, width, height });
 });
 
 it('skips retired tools in docked and floating layouts without losing the selected tab', () => {
