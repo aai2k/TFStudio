@@ -1,9 +1,10 @@
-"""Build and run the WebView console check without a browser inspector.
+"""Build and run the WebView console or macOS window check without a browser inspector.
 
 Run from the repository root after building the desktop frontend.
 Only the temporary copy of the desktop page embeds the test.
 """
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -14,9 +15,7 @@ from tempfile import TemporaryDirectory
 import time
 
 
-def build(dist):
-    config = json.loads(Path("app/src-tauri/tauri.conf.json").read_text())
-    shutil.copytree(Path("app/src-tauri") / config["build"]["frontendDist"], dist)
+def console_check():
     checks = ["check-webview-console.js", "check-script-compat.js", "check-appearance-console.js"]
     sources = [Path(__file__).with_name(name).read_text(encoding="utf-8") for name in checks]
     # Report through the host even when JavaScript workers cannot start.
@@ -35,10 +34,18 @@ def build(dist):
         }
     """
     checks_js = ",\n".join(f"() => (\n{source}\n)" for source in sources)
-    (dist / "smoke.js").write_text(script.replace("CHECKS", checks_js), encoding="utf-8")
+    return script.replace("CHECKS", checks_js)
+
+
+def build(dist, windows):
+    config = json.loads(Path("app/src-tauri/tauri.conf.json").read_text())
+    shutil.copytree(Path("app/src-tauri") / config["build"]["frontendDist"], dist)
+    script = Path(__file__).with_name("window-probe.js").read_text(encoding="utf-8") if windows else console_check()
+    (dist / "smoke.js").write_text(script, encoding="utf-8")
     page = dist / "index.html"
     html = page.read_text(encoding="utf-8")
-    tag = '<script type="module" src="/smoke.js"></script>'
+    # The window probe registers before any app module can open a child.
+    tag = '<script src="/smoke.js"></script>' if windows else '<script type="module" src="/smoke.js"></script>'
     page.write_text(html.replace("</body>", tag + "</body>"), encoding="utf-8")
     # Tauri parses a drive letter such as C: as a URL scheme. A relative path
     # makes the test use the embedded frontend on Windows as well as WebKit.
@@ -65,15 +72,23 @@ def wait_for_result(app, settings):
     raise TimeoutError("The WebView console did not report a result")
 
 
-def run(exe, root):
+def run(exe, root, pointer):
     profile, data = root / "profile", root / "data"
     profile.mkdir()
     (data / "Materials").mkdir(parents=True)
     settings = profile / "settings.json"
-    settings.write_text(json.dumps({"updateCheckEnabled": False, "consoleSmoke": "pending"}))
+    options = {"updateCheckEnabled": False}
+    if pointer:
+        import macos_windows
+        macos_windows.prepare(data)
+    else:
+        options["consoleSmoke"] = "pending"
+    settings.write_text(json.dumps(options))
     env = dict(os.environ, TFSTUDIO_USER_DATA_DIR=str(profile), TFSTUDIO_DATA_DIR=str(data))
     with subprocess.Popen([exe], cwd=root, env=env) as app:
         try:
+            if pointer:
+                return macos_windows.check(app, settings, pointer)
             wait_for_result(app, settings)
         finally:
             app.kill()
@@ -82,7 +97,10 @@ def run(exe, root):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--windows", type=Path, help="compiled macOS pointer driver")
+    args = parser.parse_args()
     Path("target").mkdir(exist_ok=True)
-    with TemporaryDirectory(dir="target", prefix="console-test-") as folder:
+    with TemporaryDirectory(dir="target", prefix="webview-test-") as folder:
         root = Path(folder).absolute()
-        run(build(root / "dist"), root)
+        run(build(root / "dist", args.windows), root, args.windows)

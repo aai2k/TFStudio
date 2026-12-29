@@ -1,0 +1,80 @@
+// WindowServer coordinates and WebKit screen coordinates are both in points.
+import AppKit
+
+let pid = pid_t(CommandLine.arguments[1])!
+let source = CGEventSource(stateID: .hidSystemState)
+var cursor = CGPoint.zero
+var held = false
+
+func mouse(_ kind: CGEventType, _ point: CGPoint) {
+    let event = CGEvent(mouseEventSource: source, mouseType: kind,
+                        mouseCursorPosition: point, mouseButton: .left)!
+    event.setIntegerValueField(.mouseEventClickState, value: 1)
+    event.setIntegerValueField(.mouseEventDeltaX, value: Int64((point.x - cursor.x).rounded()))
+    event.setIntegerValueField(.mouseEventDeltaY, value: Int64((point.y - cursor.y).rounded()))
+    event.post(tap: .cghidEventTap)
+    cursor = point
+}
+
+func windows() -> [[String: Any]] {
+    let info = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                          kCGNullWindowID) as? [[String: Any]] ?? []
+    return info.compactMap { window in
+        guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
+              window[kCGWindowLayer as String] as? Int == 0,
+              let bounds = window[kCGWindowBounds as String] as? [String: Any]
+        else { return nil }
+        return bounds
+    }
+}
+
+func send(_ args: [String]) {
+    switch args[0] {
+    case "activate":
+        NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateIgnoringOtherApps])
+    case "escape":
+        for down in [true, false] {
+            CGEvent(keyboardEventSource: source, virtualKey: 53, keyDown: down)?.post(tap: .cghidEventTap)
+        }
+    case "up":
+        mouse(.leftMouseUp, cursor)
+        held = false
+    case "zoom":
+        mouse(.mouseMoved, CGPoint(x: Double(args[1])!, y: Double(args[2])!))
+        usleep(100_000)
+        CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1,
+                wheel1: 3, wheel2: 0, wheel3: 0)?.post(tap: .cghidEventTap)
+    case "down", "drag":
+        let target = CGPoint(x: Double(args[1])!, y: Double(args[2])!)
+        if args[0] == "down" {
+            mouse(.mouseMoved, target)
+            usleep(100_000)
+            mouse(.leftMouseDown, target)
+            held = true
+        } else {
+            let from = cursor
+            for i in 1...24 {
+                let t = CGFloat(i) / 24
+                mouse(.leftMouseDragged, CGPoint(x: from.x + t * (target.x - from.x),
+                                                 y: from.y + t * (target.y - from.y)))
+                usleep(15_000)
+            }
+        }
+    default:
+        precondition(args[0] == "inspect")
+    }
+}
+
+// Keep the same event source while the test waits for a drop target and takes a screenshot.
+while let line = readLine() {
+    send(line.split(separator: " ").map(String.init))
+    usleep(90_000)
+    let reply: [String: Any] = [
+        "frames": windows(), "active": NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+        "input": CGPreflightPostEventAccess(), "capture": CGPreflightScreenCaptureAccess()
+    ]
+    let data = try JSONSerialization.data(withJSONObject: reply)
+    print(String(decoding: data, as: UTF8.self))
+    fflush(stdout)
+}
+if held { mouse(.leftMouseUp, cursor) }

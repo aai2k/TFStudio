@@ -2,6 +2,11 @@ name: macOS WebView checks
 
 on:
   workflow_dispatch:
+    inputs:
+      windows:
+        description: Test native docking and resizing instead of the console
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +41,20 @@ jobs:
           npm --prefix app ci
           npm --prefix app run build
       - name: Check the desktop console and Appearance from JavaScript, Python and MCP
+        if: ${{ !inputs.windows }}
         run: |
           minimum=$(node -p 'require("./app/src-tauri/tauri.macos.conf.json").bundle.macOS.minimumSystemVersion')
           MACOSX_DEPLOYMENT_TARGET="$minimum" python3 tools/drive-app/check-packaged-console.py
+      - name: Check native docking and resizing
+        if: inputs.windows
+        run: |
+          minimum=$(node -p 'require("./app/src-tauri/tauri.macos.conf.json").bundle.macOS.minimumSystemVersion')
+          swiftc tools/drive-app/macos-pointer.swift -o "$RUNNER_TEMP/pointer"
+          MACOSX_DEPLOYMENT_TARGET="$minimum" python3 -u tools/drive-app/check-packaged-console.py --windows "$RUNNER_TEMP/pointer"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always() && inputs.windows
+        with:
+          name: window-checks-${{ matrix.runner }}
+          path: window-checks/
+          retention-days: 7
+          if-no-files-found: warn
