@@ -22,6 +22,15 @@ def center(rect):
     return round(x + w / 2), round(y + h / 2)
 
 
+def dimensions(frame):
+    return [frame["Width"], frame["Height"]]
+
+
+def under_pointer(frame, position, grip):
+    return all(abs(frame[axis] + offset - target) <= 1
+               for axis, offset, target in zip(("X", "Y"), grip, position))
+
+
 def fitted(state):
     plot = state.get("plot")
     return plot and min(plot["drawn"]) > 0 and all(
@@ -90,10 +99,18 @@ class Desktop:
             self.send("up")
 
     def design_switch(self):
-        self.send("activate")
         state = self.wait("Explorer", lambda s: "Mirror" in s.get("designs", {}), 30)
-        self.main = self.send("inspect")["frames"][0]
+        self.send("activate")
+        for _ in range(60):
+            desktop = self.send("inspect")
+            if desktop["active"] and desktop["frames"]:
+                break
+        else:
+            raise RuntimeError(f"No active TFStudio window on the desktop {desktop}")
+        self.main = desktop["frames"][0]
         self.record("explorer")
+        if not desktop["input"] or not desktop["capture"]:
+            raise RuntimeError(f"Native input or screen capture unavailable {desktop}")
         self.click(state["designs"]["Mirror"])
         state = self.wait("Mirror", lambda s: s.get("toggle") and fitted(s))
         self.click(state["toggle"])
@@ -133,34 +150,40 @@ class Desktop:
         x, y, width, height = (frame[key] for key in ("X", "Y", "Width", "Height"))
         before = self.state()
         with self.drag((x + width - 1, y + height - 1), (x + width - 92, y + height - 70)):
-            self.record(label + "-held")
+            held = self.record(label + "-held")
         time.sleep(0.6)
         after = self.record(label + "-released")
         size = after["floating" if floating else "viewport"]
         native = self.send("inspect")["frames"][0]
-        self.expect(size != [width, height], label + " window did not resize")
-        self.expect(size == [native["Width"], native["Height"]] and fitted(after),
+        self.expect(dimensions(native) != dimensions(frame), label + " window did not resize")
+        self.expect(size == dimensions(native) and fitted(after),
                     label + " window and plot did not settle to the native frame")
-        self.expect(before["icon"] and before["icon"] == after["icon"], "Ribbon icon changed size")
+        self.expect(before["icon"] and before["icon"] == held["icon"] == after["icon"],
+                    "Ribbon icon changed size")
         self.expect(before["plot"]["zoom"] == after["plot"]["zoom"], label + " resize lost zoom")
         if not floating:
             self.main = native
 
     def detach(self):
         state = self.state()
-        x, y = self.at(state["ribbon"])
-        with self.drag(self.at(state["tab"]), (self.main["X"] + 180, y)):
+        end = self.main["X"] + 180, self.at(state["ribbon"])[1]
+        with self.drag(self.at(state["tab"]), end):
             self.wait("Tab drag", lambda s: len(s.get("targets", {})) == 5)
         self.wait("Detach OE", lambda s: s.get("floating") and not s["tab"] and fitted(s))
         time.sleep(0.4)
         frames = self.send("inspect")["frames"]
         self.expect(len(frames) == 2 and frames[1] == self.main, "Expected a new frontmost window")
+        expected = [max(420, state["evaluation"][2]), max(340, state["evaluation"][3])]
+        self.expect(dimensions(frames[0]) == expected, f"Tear-off should open at {expected}")
+        self.expect(under_pointer(frames[0], end, (38, 12)), "Tear-off missed the pointer")
         self.expect(self.state()["childFocus"], "Detached OE did not receive focus")
 
     def drop(self, zone):
         frame = self.send("inspect")["frames"][0]
         start = frame["X"] + 60, frame["Y"] + 16
-        end = self.main["X"] + 100, self.at(self.state()["ribbon"])[1]
+        # A miss leaves the title at the release point. Start the next drag in another direction.
+        offset = 300 if start[0] < self.main["X"] + 160 else 100
+        end = self.main["X"] + offset, self.at(self.state()["ribbon"])[1]
         with self.drag(start, end):
             state = self.wait("Docking compass", lambda s: len(s.get("targets", {})) == 5)
             if zone != "miss":
@@ -172,6 +195,9 @@ class Desktop:
                 self.send("escape")
         if zone in ("miss", "escape"):
             self.wait(zone, lambda s: s.get("floating") and not s["targets"])
+            if zone == "miss":
+                frame = self.send("inspect")["frames"][0]
+                self.expect(under_pointer(frame, end, (60, 16)), "Window stopped away from the release")
         else:
             state = self.wait(zone, lambda s: s.get("evaluation") and not s["floating"] and fitted(s))
             ox, oy = center(state["evaluation"])
