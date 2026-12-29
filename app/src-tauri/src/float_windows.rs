@@ -393,6 +393,11 @@ pub fn host_float_control(
             window.show().and_then(|()| window.set_focus())
         }
         "hide" => window.hide(),
+        #[cfg(target_os = "macos")]
+        "fade" | "unfade" if is_detached_tool(&label) => {
+            crate::drag_ghost::set_preview_opacity(&window, action == "fade");
+            Ok(())
+        }
         "drag" => window.start_dragging(),
         "minimize" => window.minimize(),
         "maximize" => match window.is_maximized() {

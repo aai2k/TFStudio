@@ -97,6 +97,21 @@ it.each(['mouseup', 'blur', 'released mouse', 'Escape'])('fades only the overlap
     expect(fireEvent.keyDown(doc.body, { key: 'Escape' })).toBe(true);
 });
 
+it('fades the native Mac window once per crossing and restores it on Escape', () => {
+    vi.stubGlobal('electronAPI', { platform: 'darwin' });
+    const { win } = openTool();
+    const control = vi.fn();
+    Object.assign(win.electronAPI, { windowControl: control });
+    const doc = win.document;
+    const strip = doc.querySelector<HTMLElement>(`[title="${en.docking.dragToDock}"]`)!;
+    fireEvent.mouseDown(strip, { button: 0, clientX: 20, clientY: 10 });
+    for (const screenX of [250, 300, 2400, 320]) {
+        fireEvent.mouseMove(doc, { buttons: 1, clientX: 60, screenX, screenY: 210 });
+    }
+    fireEvent.keyDown(doc.body, { key: 'Escape' });
+    expect(control.mock.calls.flat()).toEqual(['fade', 'unfade', 'fade', 'unfade']);
+});
+
 it('drops the native window reference when a layout replaces the floating tools', () => {
     const { windows, win, replaceLayout } = openTool();
     expect(windows.get('tool-1')).toBe(win);

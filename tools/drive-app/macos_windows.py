@@ -172,7 +172,12 @@ class Desktop:
                     "Ribbon icon changed size")
         self.expect(before["plot"]["zoom"] == after["plot"]["zoom"], label + " resize lost zoom")
         if not floating:
-            self.main = native
+            # A moved window must replace the origin read at launch before the next drag.
+            title = native["X"] + native["Width"] // 2, native["Y"] + 16
+            with self.drag(title, (title[0] + 45, title[1] + 24)):
+                pass
+            self.main = self.send("inspect")["frames"][0]
+            self.expect(self.main["X"] != native["X"], "Main title drag did not move the window")
 
     def detach(self):
         state = self.state()
@@ -189,6 +194,14 @@ class Desktop:
             self.expect(under_pointer(frames[0], end, (38, 12)), "Tear-off missed the pointer")
         self.expect(self.state()["childFocus"], "Detached OE did not receive focus")
 
+    def tab_preview(self):
+        state = self.state()
+        with self.drag(self.at(state["tab"]), self.at(state["editor"])):
+            self.wait("Tab preview", lambda s: len(s.get("targets", {})) == 5)
+            self.record("tab-preview")
+            self.send("escape")
+        self.wait("Cancel tab drag", lambda s: s.get("tab") and not s["targets"])
+
     def drop(self, zone):
         frame = self.send("inspect")["frames"][0]
         start = frame["X"] + 60, frame["Y"] + 16
@@ -203,12 +216,15 @@ class Desktop:
                 self.expect(self.record(zone + "-target").get("lit") == target, "Wrong highlight for " + target)
             else:
                 self.record(zone + "-held")
+            preview = self.send("inspect")["frames"][0]
+            self.expect(0 < preview["alpha"] < 0.5, "Tool covered the docking targets")
             if zone == "escape":
                 self.send("escape")
         if zone in ("miss", "escape"):
             self.wait(zone, lambda s: s.get("floating") and not s["targets"])
+            frame = self.send("inspect")["frames"][0]
+            self.expect(frame["alpha"] == 1, "Tool stayed translucent after " + zone)
             if zone == "miss":
-                frame = self.send("inspect")["frames"][0]
                 self.expect(under_pointer(frame, end, (60, 16)), "Window stopped away from the release")
         else:
             state = self.wait(zone, lambda s: s.get("evaluation") and not s["floating"] and fitted(s))
@@ -224,6 +240,7 @@ class Desktop:
         self.design_switch()
         self.divider()
         self.resize(False)
+        self.tab_preview()
         self.detach()
         self.record("detached")
         self.resize(True)

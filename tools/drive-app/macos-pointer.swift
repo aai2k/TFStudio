@@ -45,8 +45,9 @@ func windows() -> [[String: Any]] {
     return info.compactMap { window in
         guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
               window[kCGWindowLayer as String] as? Int == 0,
-              let bounds = window[kCGWindowBounds as String] as? [String: Any]
+              var bounds = window[kCGWindowBounds as String] as? [String: Any]
         else { return nil }
+        bounds["alpha"] = window[kCGWindowAlpha as String]
         return bounds
     }
 }

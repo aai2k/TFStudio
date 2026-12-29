@@ -71,7 +71,7 @@ const floatBridge = (label: Promise<string | null>) => {
   return {
     windowReady: (size?: WindowSize, minSize?: WindowSize, position?: Point): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size, minSize, position })),
-    windowControl: (action: WindowAction | "hide"): void =>
+    windowControl: (action: WindowAction | "hide" | "fade" | "unfade"): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action })),
     startWindowDrag: (): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action: "drag" }).catch(console.error)),

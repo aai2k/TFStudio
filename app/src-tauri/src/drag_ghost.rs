@@ -288,9 +288,23 @@ fn set_visibility(window: &WebviewWindow, placement: Option<Placement>) {
     let _ = unsafe { SetWindowPos(hwnd, None, 0, 0, 0, 0, flags) };
 }
 
+// Fading only the page leaves WKWebView's window background over the targets.
+#[cfg(target_os = "macos")]
+pub(crate) fn set_preview_opacity(window: &WebviewWindow, over_pane: bool) {
+    let _ = window.with_webview(move |view| {
+        // SAFETY: Tauri lends the NSWindow on the AppKit thread during this callback.
+        if let Some(native) = unsafe { view.ns_window().cast::<objc2_app_kit::NSWindow>().as_ref() }
+        {
+            native.setAlphaValue(if over_pane { 0.2 } else { 1.0 });
+        }
+    });
+}
+
 #[cfg(not(windows))]
 fn set_visibility(window: &WebviewWindow, placement: Option<Placement>) {
     if placement.is_some() {
+        #[cfg(target_os = "macos")]
+        set_preview_opacity(window, placement.is_some_and(|rect| rect.over_pane));
         let _ = window.show();
     } else {
         let _ = window.hide();
@@ -488,6 +502,10 @@ pub fn host_drag_ghost_move(app: AppHandle, x: f64, y: f64, over_pane: bool) {
     let moved = DragGhost::placement(x, y, rect.width, rect.height, over_pane);
     held.placement = Some(moved);
     drop(held);
+    #[cfg(target_os = "macos")]
+    if rect.over_pane != over_pane {
+        set_preview_opacity(&window, over_pane);
+    }
     #[cfg(windows)]
     if rect.over_pane != over_pane
         && let Ok(hwnd) = window.hwnd()

@@ -1,27 +1,47 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
+import { windowOrigin } from '../windows/windowVisibility.js';
 
 type Point = { x: number; y: number };
 export type DragControls = {
+    windowControl?: (action: 'fade' | 'unfade') => void;
     moveWindow?: (move: Point | { end: true }) => void;
     dragAtPointer?: (grab: Point) => Promise<Point | null>;
 };
 
 // Only the main window paints docking targets. Fade the tool while its
 // rectangle overlaps the main viewport, even if the pointer is outside.
-export function updateDockPreview(body: HTMLElement, rect: (Point & { width: number; height: number }) | null) {
-    if (!rect) return body.classList.remove('tf-dock-preview');
+function overlapsWorkspace(rect: Point & { width: number; height: number }) {
     const horizontal = rect.x < window.innerWidth && rect.x + rect.width > 0;
     const vertical = rect.y < window.innerHeight && rect.y + rect.height > 0;
-    body.classList.toggle('tf-dock-preview', horizontal && vertical);
+    return horizontal && vertical;
+}
+
+export function updateDockPreview(body: HTMLElement, rect: (Point & { width: number; height: number }) | null) {
+    body.classList.toggle('tf-dock-preview', !!rect && overlapsWorkspace(rect));
+}
+
+function toolPreview(doc: Document, platform?: string, controls?: DragControls) {
+    const view = doc.defaultView;
+    if (!view || (platform !== 'win32' && platform !== 'darwin')) return () => {};
+    let faded = false;
+    return (origin: Point | null) => {
+        const main = windowOrigin(window);
+        const rect = origin && { x: origin.x - main.x, y: origin.y - main.y,
+            width: view.innerWidth, height: view.innerHeight };
+        if (platform === 'win32') return updateDockPreview(doc.body, rect);
+        const next = !!rect && overlapsWorkspace(rect);
+        if (next !== faded) controls?.windowControl?.(next ? 'fade' : 'unfade');
+        faded = next;
+    };
 }
 
 export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, controls?: DragControls,
     onDragOver?: (point: Point) => void, onDrop?: (point: Point | null) => void) {
     const doc = event.currentTarget.ownerDocument;
     const view = doc.defaultView;
-    const host = window as Window & { electronAPI?: { platform?: string } };
-    const preview = host.electronAPI?.platform === 'win32' ? doc.body : null;
-    const dragAtPointer = host.electronAPI?.platform === 'linux' && controls?.dragAtPointer;
+    const platform = (window as Window & { electronAPI?: { platform?: string } }).electronAPI?.platform;
+    const preview = toolPreview(doc, platform, controls);
+    const dragAtPointer = platform === 'linux' && controls?.dragAtPointer;
     const grab = { x: event.clientX, y: event.clientY };
     let moved = false;
     let requested = 0;
@@ -47,10 +67,7 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, controls?
         // The window's origin can lag behind the pointer during a move.
         const origin = { x: e.screenX - grab.x, y: e.screenY - grab.y };
         try { controls?.moveWindow?.(origin); } catch {}
-        if (preview && view) updateDockPreview(preview, {
-            x: origin.x - window.screenX, y: origin.y - window.screenY,
-            width: view.innerWidth, height: view.innerHeight,
-        });
+        preview(origin);
         onDragOver?.({ x: e.screenX, y: e.screenY });
     }
 
@@ -76,7 +93,7 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, controls?
         view?.removeEventListener('blur', cancel);
         if (!moved) return;
         moved = false;
-        if (preview) updateDockPreview(preview, null);
+        preview(null);
         // A pending X11 move can read the pointer after the button was
         // released. Finish at the release event's position in that case.
         try {
