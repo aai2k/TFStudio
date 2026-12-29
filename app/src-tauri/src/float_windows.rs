@@ -205,6 +205,19 @@ pub fn on_new_window(
 pub struct NativeWindowState {
     maximized: bool,
     minimized: bool,
+    #[cfg(target_os = "macos")]
+    origin: Option<tauri::LogicalPosition<f64>>,
+}
+
+// WKWebView can report the screen origin in place of its window's origin.
+#[cfg(target_os = "macos")]
+fn page_origin(window: &tauri::WebviewWindow) -> Option<tauri::LogicalPosition<f64>> {
+    Some(
+        window
+            .inner_position()
+            .ok()?
+            .to_logical(window.scale_factor().ok()?),
+    )
 }
 
 /// A listener can attach after the first native state change.
@@ -213,17 +226,21 @@ pub fn host_window_state(app: AppHandle, label: String) -> Option<NativeWindowSt
     if label != MAIN_LABEL && !is_float(&label) {
         return None;
     }
-    app.get_webview_window(&label).as_ref().map(window_state)
+    let window = app.get_webview_window(&label)?;
+    let (maximized, minimized) = window_state(&window);
+    Some(NativeWindowState {
+        maximized,
+        minimized,
+        #[cfg(target_os = "macos")]
+        origin: page_origin(&window),
+    })
 }
 
-fn window_state(window: &tauri::WebviewWindow) -> NativeWindowState {
+fn window_state(window: &tauri::WebviewWindow) -> (bool, bool) {
     let minimized = window.is_minimized().unwrap_or(false);
     #[cfg(target_os = "linux")]
     let minimized = minimized || window.state::<FloatWindows>().suspended(window.label());
-    NativeWindowState {
-        maximized: window.is_maximized().unwrap_or(false),
-        minimized,
-    }
+    (window.is_maximized().unwrap_or(false), minimized)
 }
 
 /// Docked tools and popouts share a renderer, but each native window can be
@@ -237,10 +254,7 @@ fn report_window_state(window: &tauri::WebviewWindow) {
         let Some(window) = app.get_webview_window(&label) else {
             return;
         };
-        let NativeWindowState {
-            maximized,
-            minimized,
-        } = window_state(&window);
+        let (maximized, minimized) = window_state(&window);
         let previous_max = was_maximized.swap(maximized, Ordering::Relaxed);
         let previous_min = was_minimized.swap(minimized, Ordering::Relaxed);
         if previous_max != maximized || previous_min != minimized {
@@ -255,7 +269,24 @@ fn report_window_state(window: &tauri::WebviewWindow) {
     if native_window_drag() {
         observe_visibility(window, report.clone());
     }
+    #[cfg(target_os = "macos")]
+    let (host, name) = (window.app_handle().clone(), window.label().to_string());
     window.on_window_event(move |event| {
+        #[cfg(target_os = "macos")]
+        if matches!(
+            event,
+            WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. }
+        ) && let Some(origin) = host
+            .get_webview_window(&name)
+            .as_ref()
+            .and_then(page_origin)
+        {
+            let _ = host.emit_to(
+                MAIN_LABEL,
+                "float-window",
+                json!({ "label": name, "origin": origin }),
+            );
+        }
         if matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
             report();
         }
@@ -345,9 +376,12 @@ pub fn host_float_control(
             if let Some(minimum) = min_size.and_then(|size| tool_minimum(&label, size)) {
                 let _ = window.set_min_size(Some(minimum));
             }
-            // WebKitGTK omits the window.open bounds. Wayland owns placement.
-            if cfg!(target_os = "linux") && is_detached_tool(&label) {
-                if let Some(size) = size {
+            // WebKitGTK omits the window.open bounds. AppKit can reposition the
+            // child after creation. Apply the requested desktop point before reveal.
+            if cfg!(any(target_os = "linux", target_os = "macos")) && is_detached_tool(&label) {
+                if cfg!(target_os = "linux")
+                    && let Some(size) = size
+                {
                     let _ = window.set_size(size);
                 }
                 if let Some(position) = position

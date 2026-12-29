@@ -10,7 +10,7 @@ export type DragGeometry = { main: Frame; tool: Frame | null };
 let nextMeasure = 0;
 
 /** Native changes to the main window, a torn-off tool or a Measure panel. */
-type FloatEvent = Partial<NativeWindowState> & { label: string; closed?: boolean; availableHeight?: number };
+type FloatEvent = Partial<NativeWindowState> & { label: string; origin?: Point; closed?: boolean; availableHeight?: number };
 
 const floatListeners = new Map<string, Set<(event: FloatEvent) => void>>();
 let listeningToFloats: Promise<() => void> | undefined;
@@ -30,9 +30,14 @@ const onFloatEvent = (label: string, handler: (event: FloatEvent) => void): (() 
 
 type StateListener = (state: NativeWindowState) => void;
 
-const watchWindowState = (label: string, callback: StateListener) => {
+const watchWindowState = (label: string, callback: StateListener, moved?: (origin: Point) => void) => {
   let awaitingInitial = true;
-  const stop = onFloatEvent(label, ({ maximized, minimized }) => {
+  let awaitingOrigin = !!moved;
+  const stop = onFloatEvent(label, ({ maximized, minimized, origin }) => {
+    if (origin) {
+      awaitingOrigin = false;
+      moved?.(origin);
+    }
     if (typeof maximized === "boolean" && typeof minimized === "boolean") {
       awaitingInitial = false;
       callback({ maximized, minimized });
@@ -40,17 +45,20 @@ const watchWindowState = (label: string, callback: StateListener) => {
   });
   // Subscribe before reading the initial state. A newer event takes precedence.
   void listeningToFloats?.then(async () => {
-    if (!awaitingInitial) return;
-    const state = await invoke<NativeWindowState | null>("host_window_state", { label });
+    if (!awaitingInitial && !awaitingOrigin) return;
+    const state = await invoke<(NativeWindowState & { origin?: Point }) | null>("host_window_state", { label });
+    if (awaitingOrigin && state?.origin) moved?.(state.origin);
     if (awaitingInitial && state) callback(state);
   }).catch(console.error);
   return () => {
     awaitingInitial = false;
+    awaitingOrigin = false;
     stop();
   };
 };
 
-export const onMainWindowState = (callback: StateListener) => watchWindowState("main", callback);
+export const onMainWindowState = (callback: StateListener, moved?: (origin: Point) => void) =>
+  watchWindowState("main", callback, moved);
 
 /**
  * The bridge a torn-off window's own `window.electronAPI` is: the strip the tool draws in it
@@ -80,12 +88,12 @@ const floatBridge = (label: Promise<string | null>) => {
       if (move.end || !Number.isFinite(move.x) || !Number.isFinite(move.y)) return;
       withLabel((named) => void invoke("host_float_move", { label: named, x: move.x, y: move.y }));
     },
-    onWindowState: (callback: StateListener) => {
+    onWindowState: (callback: StateListener, moved?: (origin: Point) => void) => {
       // The tool can dock again before the host returns its window label.
       let active = true;
       let stop: (() => void) | undefined;
       withLabel((named) => {
-        if (active) stop = watchWindowState(named, callback);
+        if (active) stop = watchWindowState(named, callback, moved);
       });
       return () => {
         active = false;

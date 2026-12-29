@@ -277,12 +277,14 @@ describe("the electronAPI bridge", () => {
     vi.resetModules();
     listen.mockResolvedValue(vi.fn());
     const { onMainWindowState } = await import("./floatWindows");
-    const initial = { maximized: true, minimized: false };
+    const initial = { maximized: true, minimized: false, origin: { x: 260, y: 60 } };
     const next = { maximized: false, minimized: true };
     const heard = vi.fn();
     invoke.mockResolvedValue(initial);
-    const stop = onMainWindowState(heard);
+    const moved = vi.fn();
+    const stop = onMainWindowState(heard, moved);
     await vi.waitFor(() => expect(heard).toHaveBeenCalledWith(initial));
+    expect(moved).toHaveBeenCalledWith(initial.origin);
     expect(invoke).toHaveBeenCalledWith("host_window_state", { label: "main" });
     stop();
 
@@ -290,15 +292,17 @@ describe("the electronAPI bridge", () => {
     let resolve!: (value: typeof initial) => void;
     invoke.mockReturnValue(new Promise(done => { resolve = done; }));
     const retired = vi.fn();
-    const release = onMainWindowState(heard);
+    const release = onMainWindowState(heard, moved);
     const dispose = onMainWindowState(retired);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(3));
     dispose();
+    send({ payload: { label: "main", origin: { x: 302, y: 81 } } });
     send({ payload: { label: "main", ...next } });
     resolve(initial);
     await Promise.resolve();
     release();
     expect(heard.mock.calls).toEqual([[initial], [next]]);
+    expect(moved.mock.calls).toEqual([[initial.origin], [{ x: 302, y: 81 }]]);
     expect(retired).not.toHaveBeenCalled();
   });
 

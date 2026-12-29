@@ -6,7 +6,7 @@
 
 import { makeGroup, addTab, removeTab, cleanup, findNode, findFirstGroup, groupForTab } from './treeUtils.js';
 import { releaseWindowCopy } from '../windows/windowSession.js';
-import { toClientPoint } from './PopoutWindow.js';
+import { toClientPoint, toScreenPoint } from './PopoutWindow.js';
 import { clampToScreen } from './layoutStorage.js';
 import { zoneAt } from './dropZones.js';
 import type { DockNode, DockTab } from './treeUtils.js';
@@ -25,9 +25,10 @@ const { useState, useRef, useCallback, useLayoutEffect } = React;
 // created with while no window is open for it.
 function liveBounds(float: DockFloat, win: Window | undefined): DockFloat {
   if (!win || win.closed) return float;
+  const { x: left, y: top } = toScreenPoint(win, 0, 0);
   return {
     ...float,
-    bounds: { left: win.screenX, top: win.screenY, width: win.innerWidth, height: win.innerHeight },
+    bounds: { left, top, width: win.innerWidth, height: win.innerHeight },
   };
 }
 

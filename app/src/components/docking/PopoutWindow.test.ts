@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render } from "@testing-library/react";
-import { PopoutWindow } from "./PopoutWindow.js";
+import { render, renderHook } from "@testing-library/react";
+import { PopoutWindow, toClientPoint, toScreenPoint } from "./PopoutWindow.js";
+import { useNativeWindowState } from "../windows/windowVisibility.js";
 
 declare const React: { createElement: (...args: unknown[]) => unknown };
 
@@ -32,6 +33,20 @@ describe("a tool in a window of its own, when it comes home or is closed", () =>
 
   const mount = (bounds = {}) =>
     render(React.createElement(PopoutWindow, { id: "t-1", title: "Optical Evaluation", bounds }, "content") as never);
+
+  it("uses the native origin for tear-off and docking when WebKit reports the screen origin", () => {
+    let move!: (origin: { x: number; y: number }) => void;
+    opened.win.electronAPI = {
+      onWindowState: (_report: unknown, moved: typeof move) => { move = moved; return vi.fn(); },
+    };
+    const hook = renderHook(() => useNativeWindowState(opened.win));
+    move({ x: 260, y: 60 });
+    expect(toScreenPoint(opened.win, 180, 99)).toEqual({ x: 440, y: 159 });
+    expect(toClientPoint(opened.win, 440, 159)).toEqual({ x: 180, y: 99 });
+    move({ x: -610, y: 10 });
+    expect(toClientPoint(opened.win, -430, 109)).toEqual({ x: 180, y: 99 });
+    hook.unmount();
+  });
 
   it("reveals the native window after the tool is mounted and a frame has passed", () => {
     const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);

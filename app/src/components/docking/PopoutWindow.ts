@@ -18,6 +18,7 @@ import { holdKeys, useAppHeld } from '../live/appHold.js';
 import { AppShortcut, useAppShortcuts } from '../../hooks/useAppCommands.js';
 import { useRefinementF5, WindowShortcutHost } from './windowShortcuts.js';
 import { useNativeContextMenu } from '../ui/nativeContextMenu.js';
+import { windowOrigin } from '../windows/windowVisibility.js';
 
 import type { CSSProperties, ReactNode } from 'react';
 declare const React: typeof import('react');
@@ -85,19 +86,19 @@ export function mirrorRootStyle(from: Document, to: Document) {
 }
 
 // Screen-space position of a point given in a window's client coordinates.
-// `screenX`/`screenY` are the viewport's own offset on the desktop, so no frame
-// correction is needed. Both windows report CSS pixels, which is what the caller
-// compares a drag in one window against the other's viewport with.
+// Both the pointer and the origin of the native viewport are in CSS pixels.
 export function toScreenPoint(win: Window, clientX: number, clientY: number) {
-    return { x: (win.screenX || 0) + clientX, y: (win.screenY || 0) + clientY };
+    const origin = windowOrigin(win);
+    return { x: origin.x + clientX, y: origin.y + clientY };
 }
 
 // The reverse: where a screen point falls inside `win`'s viewport. Returns null
 // when the point is outside it, which is what "the pointer left this window"
 // means for a tear-off or a redock.
 export function toClientPoint(win: Window, screenX: number, screenY: number) {
-    const x = screenX - (win.screenX || 0);
-    const y = screenY - (win.screenY || 0);
+    const origin = windowOrigin(win);
+    const x = screenX - origin.x;
+    const y = screenY - origin.y;
     if (x < 0 || y < 0 || x > win.innerWidth || y > win.innerHeight) return null;
     return { x, y };
 }
