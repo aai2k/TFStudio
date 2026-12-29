@@ -61,8 +61,8 @@ const floatBridge = (label: Promise<string | null>) => {
     void label.then((named) => named && use(named));
   };
   return {
-    windowReady: (size?: WindowSize, minSize?: WindowSize): void =>
-      withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size, minSize })),
+    windowReady: (size?: WindowSize, minSize?: WindowSize, position?: Point): void =>
+      withLabel((named) => void invoke("host_float_control", { label: named, action: "show", size, minSize, position })),
     windowControl: (action: WindowAction | "hide"): void =>
       withLabel((named) => void invoke("host_float_control", { label: named, action })),
     startWindowDrag: (): void =>

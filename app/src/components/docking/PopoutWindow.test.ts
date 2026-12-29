@@ -35,14 +35,15 @@ describe("a tool in a window of its own, when it comes home or is closed", () =>
 
   it("reveals the native window after the tool is mounted and a frame has passed", () => {
     const requestFrame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
-    mount({ width: 577.2, height: 730.4 });
+    mount({ width: 577.2, height: 730.4, left: -634.8, top: 0 });
+    expect(window.open).toHaveBeenCalledWith("", "tfstudio-float-t-1", "width=577,height=730,left=-635,top=0");
     expect(opened.win.document.body.textContent).toContain("content");
     expect(opened.windowReady).not.toHaveBeenCalled();
     requestFrame.mock.calls[0]![0](0);
     expect(opened.windowReady).not.toHaveBeenCalled();
     requestFrame.mock.calls[1]![0](16);
     expect(opened.windowReady).toHaveBeenCalledTimes(1);
-    expect(opened.windowReady).toHaveBeenCalledWith({ width: 577, height: 730 });
+    expect(opened.windowReady).toHaveBeenCalledWith({ width: 577, height: 730 }, undefined, { x: -635, y: 0 });
   });
 
   it("asks the host to close the OS window, since closing its page leaves the window behind", () => {

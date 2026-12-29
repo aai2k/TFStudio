@@ -93,11 +93,13 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
       clientY: e.clientY,
     });
 
+    document.documentElement.classList.add('tf-tab-dragging');
     setDragActive(true);
 
     const listeners = new AbortController();
     function finish() {
       listeners.abort();
+      document.documentElement.classList.remove('tf-tab-dragging');
       ghost.end();
       cancelRef.current = null;
       dropTargetRef.current = null;

@@ -25,7 +25,7 @@ declare const ReactDOM: typeof import('react-dom');
 type WindowSize = { width: number; height: number };
 type ChildWindow = Window & { electronAPI?: {
     windowControl?: (action: 'close' | 'hide') => void;
-    windowReady?: (size?: WindowSize, minSize?: WindowSize) => void;
+    windowReady?: (size?: WindowSize, minSize?: WindowSize, position?: { x: number; y: number }) => void;
     onNativeClose?: (callback: () => void) => () => void;
 } };
 const { createElement: h, useState, useEffect, useRef } = React;
@@ -121,6 +121,14 @@ function mountPortal(win: ChildWindow, controlled: boolean, mount: (node: HTMLDi
     else void Promise.all(pending).then(() => mount(node));
 }
 
+// WebKitGTK needs the same logical rectangle at reveal time as window.open.
+function openingBounds(bounds: Props['bounds']) {
+    return {
+        width: Math.round(bounds?.width || 720), height: Math.round(bounds?.height || 520),
+        left: Math.round(bounds?.left ?? 120), top: Math.round(bounds?.top ?? 120),
+    };
+}
+
 function revealWindow(container: HTMLDivElement | null, visible?: boolean, bounds?: Props['bounds'], minSize?: WindowSize) {
     const win = container?.ownerDocument.defaultView as ChildWindow | null | undefined;
     if (win?.closed || !win?.electronAPI?.windowReady) return;
@@ -134,9 +142,8 @@ function revealWindow(container: HTMLDivElement | null, visible?: boolean, bound
     // The opener's frame callbacks run even while the native popout is hidden.
     let frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
-            const size = { width: Math.round(bounds?.width || 720), height: Math.round(bounds?.height || 520) };
-            if (minSize) win.electronAPI?.windowReady?.(size, minSize);
-            else win.electronAPI?.windowReady?.(size);
+            const { width, height, left, top } = openingBounds(bounds);
+            win.electronAPI?.windowReady?.({ width, height }, minSize, { x: left, y: top });
         });
     });
     return () => cancelAnimationFrame(frame);
@@ -191,13 +198,8 @@ export function PopoutWindow({ id, title, bounds, minSize, background, onClose, 
     const { view, shortcuts } = usePopoutInput(container);
 
     useEffect(() => {
-        const b = bounds || {};
-        const features = [
-            `width=${Math.round(b.width || 720)}`,
-            `height=${Math.round(b.height || 520)}`,
-            `left=${Math.round(b.left ?? 120)}`,
-            `top=${Math.round(b.top ?? 120)}`,
-        ].join(',');
+        const { width, height, left, top } = openingBounds(bounds);
+        const features = `width=${width},height=${height},left=${left},top=${top}`;
 
         const win: ChildWindow | null = openWindow ? openWindow(features) : window.open('', `tfstudio-float-${id}`, features);
         if (!win) { (onBlocked ?? onClose)?.(); return; }

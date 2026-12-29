@@ -60,7 +60,7 @@ it('passes the plot minimum to its own window, limited by the work area', () => 
     request.mock.calls[0]![0](0);
     request.mock.calls[1]![0](16);
     expect(win.electronAPI.windowReady).toHaveBeenCalledWith(
-        { width: 390, height: 520 }, { width: 390, height: 340 },
+        { width: 390, height: 520 }, { width: 390, height: 340 }, { x: 10, y: 20 },
     );
 });
 

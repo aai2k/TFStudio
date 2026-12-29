@@ -1,4 +1,6 @@
 import '@testing-library/jest-dom/vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import { createElement as h, useEffect, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -250,10 +252,32 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
     if (exit === 'lost release') fireEvent.mouseMove(document, { buttons: 0 });
     fireEvent.mouseUp(document);
     expect(container.querySelector('[data-dockzone]')).toBeNull();
+    expect(document.documentElement).not.toHaveClass('tf-tab-dragging');
     expect(dragGhost.hide).toHaveBeenCalledOnce();
     expect(container.querySelector('canvas')).toBe(plot);
     expect(setTree).toHaveBeenCalledTimes(exit === 'drop' ? 1 : 0);
     expect(tearOff).not.toHaveBeenCalled();
+});
+
+it('lets a tab drop pass through a disabled ribbon button only during the drag', () => {
+    vi.stubGlobal('electronAPI', { nativeWindows: true });
+    const tearOff = vi.fn();
+    const { result } = renderHook(() => useTabDrag({
+        c: getPalette('Light'), t: en, tearOff, setTree: vi.fn(), setDragActive: vi.fn(), setDragSrcGroupId: vi.fn(),
+    }));
+    const styles = readFileSync(join(import.meta.dirname, '../../styles.css'), 'utf8');
+    const { container } = render(h('div', null, h('style', null, styles),
+        h('button', { disabled: true }, h('span', null, 'Redo'))));
+    const label = screen.getByText('Redo');
+    const button = label.parentElement!;
+    const ribbon = container.firstElementChild!;
+    result.current.handleTabDragStart(new MouseEvent('mousemove', { buttons: 1 }), gd, 'source');
+    expect(getComputedStyle(button).pointerEvents).toBe('none');
+    expect(getComputedStyle(label).pointerEvents).toBe('none');
+    expect(getComputedStyle(ribbon).pointerEvents).toBe('auto');
+    fireEvent.mouseUp(ribbon, { clientX: 120, clientY: 40 });
+    expect(tearOff).toHaveBeenCalledExactlyOnceWith(gd, { x: 120, y: 40 }, undefined);
+    expect(getComputedStyle(button).pointerEvents).toBe('auto');
 });
 
 it('keeps a detached window’s last pointer event out of the next tab drag', () => {

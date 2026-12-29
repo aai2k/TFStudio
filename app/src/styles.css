@@ -12,6 +12,13 @@ body {
     user-select: none;
 }
 
+/* WebKit can swallow mouseup over a disabled control. Let its parent
+   receive the release so the tab can detach at that position. */
+html.tf-tab-dragging :disabled,
+html.tf-tab-dragging :disabled * {
+    pointer-events: none;
+}
+
 /* Let the workspace show through the detached window during placement. */
 body.tf-dock-preview,
 body.tf-dock-selecting {

@@ -332,6 +332,7 @@ pub fn host_float_control(
     action: String,
     size: Option<tauri::LogicalSize<u32>>,
     min_size: Option<tauri::LogicalSize<u32>>,
+    position: Option<tauri::LogicalPosition<f64>>,
 ) -> Result<(), String> {
     if !is_float(&label) {
         return Err(format!("{label} is not a torn-off window."));
@@ -344,11 +345,16 @@ pub fn host_float_control(
             if let Some(minimum) = min_size.and_then(|size| tool_minimum(&label, size)) {
                 let _ = window.set_min_size(Some(minimum));
             }
-            // WebKitGTK supplies no initial dimensions from window.open.
-            if native_window_drag()
-                && let Some(size) = size
-            {
-                let _ = window.set_size(size);
+            // WebKitGTK omits the window.open bounds. Wayland owns placement.
+            if cfg!(target_os = "linux") && is_detached_tool(&label) {
+                if let Some(size) = size {
+                    let _ = window.set_size(size);
+                }
+                if let Some(position) = position
+                    && !native_window_drag()
+                {
+                    let _ = place_page_at(&window, position.x, position.y);
+                }
             }
             window.show().and_then(|()| window.set_focus())
         }
