@@ -1,6 +1,7 @@
 import {
-    CheckField, ChoiceGroup, NumInput, RangeField, ResponseChoice, ToggleButton, pencilIcon,
+    CheckField, ChoiceGroup, NumInput, RangeField, ResponseChoice, ToggleButton,
 } from '../chrome/controls.js';
+import { pencilIcon, targetsIcon } from '../chrome/targetIcons.js';
 import { ControlRow } from '../chrome/layout.js';
 import { MaterialBandSetting } from '../chrome/materialBands.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
@@ -66,14 +67,7 @@ export function GDControls({ c, t, text, state, raw, autoRange, notices, editor 
                 title: hasTargets
                     ? (text.targetsTip || 'Show merit-function targets for this curve')
                     : (text.noTargetsTip || 'No matching merit-function targets'),
-            },
-                h('span', {
-                    style: {
-                        width: 14, height: 0,
-                        borderTop: `2px dotted ${hasTargets ? targetColor : c.textDim}`,
-                    },
-                }),
-            ),
+            }, targetsIcon(hasTargets ? targetColor : c.textDim)),
             h(EditTargetsButton, { key: 'edit', c, text, editor }),
             h(NoticeBadge, { key: 'notices', c, notices, label: t.analysisChrome.notices }),
             h(GDSetup, { key: 'setup', c, t, text, state, raw, autoRange }),

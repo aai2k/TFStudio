@@ -1,6 +1,7 @@
 import { CURVE_GROUPS } from './model.js';
 import { CurveGroup } from './controls.js';
-import { activeFill, pencilIcon, rowButtonStyle } from '../chrome/controls.js';
+import { activeFill, rowButtonStyle } from '../chrome/controls.js';
+import { pencilIcon, targetsIcon } from '../chrome/targetIcons.js';
 import { ControlRow } from '../chrome/layout.js';
 import { NoticeBadge } from '../chrome/popover.js';
 import { SetupPanel } from './SetupPanel.js';
@@ -47,7 +48,6 @@ function EditTargetsButton({ c, oe, editMode, setEditMode }: Props) {
 
 function ShowTargetsButton({ c, oe, editMode, showTargets, setShowTargets, hasTargets }: Props) {
     const active = showTargets || editMode;
-    const targetColor = active ? c.accent : c.textDim;
     return h('button', {
             onClick: () => setShowTargets(current => !current),
             disabled: !hasTargets || editMode,
@@ -65,11 +65,7 @@ function ShowTargetsButton({ c, oe, editMode, showTargets, setShowTargets, hasTa
                 opacity: (!hasTargets && !editMode) ? 0.45 : 1
             }
         },
-            h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
-                stroke: targetColor, strokeWidth: 1.4 },
-                h('circle', { cx: 8, cy: 8, r: 7 }),
-                h('circle', { cx: 8, cy: 8, r: 4 }),
-                h('circle', { cx: 8, cy: 8, r: 1.5, fill: targetColor, stroke: 'none' })),
+            targetsIcon(active ? c.accent : c.textDim),
             h('span', { 'data-compact-label': '3' }, oe.targets)
         );
 }

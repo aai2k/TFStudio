@@ -4,8 +4,9 @@ import { ANALYSIS_DEFAULTS } from '../../../../constants/analysisDefaults.js';
 import { describedLabel } from '../../../../utils/physics/spectralWeightings.js';
 import { TabBtn } from '../../../ui/tabBtn.js';
 import {
-    CheckField, ChoiceGroup, FieldLabel, NumInput, RangeField, ResponseChoice, SelectField, ToggleButton, pencilIcon,
+    CheckField, ChoiceGroup, FieldLabel, NumInput, RangeField, ResponseChoice, SelectField, ToggleButton,
 } from '../chrome/controls.js';
+import { pencilIcon, targetsIcon } from '../chrome/targetIcons.js';
 import { ControlRow } from '../chrome/layout.js';
 import { NoticeBadge, SettingDivider, SettingRow, SettingsMenu } from '../chrome/popover.js';
 import { AoiChips } from '../opticalEvaluation/AoiChips.js';
@@ -78,7 +79,7 @@ function TargetsButton({ c, ce, state, hasTargets, editMode }: Common & { hasTar
         c, label: ce.targets, active, disabled: !hasTargets || editMode,
         onClick: () => state.setDisplay('showTargets', !state.showTargets),
         title: hasTargets ? ce.targetsTip : ce.noTargetsTip,
-    }, h('span', { style: { width: 14, height: 0, borderTop: `2px dotted ${active ? c.accent : c.textDim}` } }));
+    }, targetsIcon(active ? c.accent : c.textDim));
 }
 
 // A range of angles, degrees: the first, the last and the step between them.

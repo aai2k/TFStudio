@@ -2,6 +2,7 @@ import { EvalModeBadge } from '../../../SurfaceModeBar.js';
 import { Checkbox } from '../../../ui/Checkbox.js';
 import { NumberField } from '../../../ui/numberField.js';
 import { ToggleButton } from '../../analysis/chrome/controls.js';
+import { targetsIcon } from '../../analysis/chrome/targetIcons.js';
 
 import type { Palette } from '../../../../constants/colorPalettes.ts';
 import type en from '../../../../constants/locales/en.js';
@@ -15,6 +16,7 @@ export function PreviewToolbar(props: ReturnType<typeof useVariator> & { c: Pale
         showTargets, setShowTargets, showBaseline, setShowBaseline,
     } = props;
     const hasTargets = !!(design.meritOperands as unknown[] | undefined)?.length;
+    const targetsVisible = showTargets && hasTargets;
     return h('div', {
         style: {
             display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap',
@@ -53,19 +55,12 @@ export function PreviewToolbar(props: ReturnType<typeof useVariator> & { c: Pale
             }),
             '°'
         ),
-        // Targets toggle, drawn as Optical Evaluation draws its own so the two
-        // windows read the same. Disabled when the design has no operands.
         h('div', { style: { marginLeft: 'auto' } },
             h(ToggleButton, {
-                c, label: v.targets, active: showTargets && hasTargets, disabled: !hasTargets,
+                c, label: v.targets, active: targetsVisible, disabled: !hasTargets,
                 title: hasTargets ? v.targetsOn : v.targetsNone,
                 onClick: () => setShowTargets(p => !p),
-            }, h('div', {
-                style: {
-                    width: 14, height: 0,
-                    borderTop: `2px dotted ${showTargets && hasTargets ? c.accent : c.textDim}`,
-                },
-            })),
+            }, targetsIcon(targetsVisible ? c.accent : c.textDim)),
         ),
         h('label', { style: { display: 'flex', alignItems: 'center', gap: 4, fontSize: 11,
                                color: c.text, cursor: 'pointer' } },
