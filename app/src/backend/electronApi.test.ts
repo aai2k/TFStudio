@@ -342,11 +342,11 @@ describe("the electronAPI bridge", () => {
 
   it("shows, moves and hides the drag preview window", () => {
     electronApi.dragGhost!.show({ x: 1, y: 2, title: "T" });
-    electronApi.dragGhost!.move({ x: 30, y: 40 });
+    electronApi.dragGhost!.move({ x: 30, y: 40, overPane: true });
     electronApi.dragGhost!.hide();
     expect(invoke.mock.calls).toEqual([
       ["host_drag_ghost_show", { opts: { x: 1, y: 2, title: "T" } }],
-      ["host_drag_ghost_move", { x: 30, y: 40 }],
+      ["host_drag_ghost_move", { x: 30, y: 40, overPane: true }],
       ["host_drag_ghost_hide"],
     ]);
   });

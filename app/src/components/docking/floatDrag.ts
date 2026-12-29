@@ -42,6 +42,13 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindo
         stop({ x: e.screenX, y: e.screenY });
     }
 
+    function onKeyDown(e: KeyboardEvent) {
+        if (e.key !== 'Escape') return;
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+    }
+
     function cancel() {
         stop(null);
     }
@@ -49,6 +56,7 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindo
     function stop(point: Point | null) {
         doc.removeEventListener('mousemove', onMove);
         doc.removeEventListener('mouseup', onUp);
+        doc.removeEventListener('keydown', onKeyDown, true);
         view?.removeEventListener('blur', cancel);
         if (!moved) return;
         moved = false;
@@ -59,6 +67,7 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindo
 
     doc.addEventListener('mousemove', onMove);
     doc.addEventListener('mouseup', onUp);
+    doc.addEventListener('keydown', onKeyDown, true);
     view?.addEventListener('blur', cancel);
     return cancel;
 }

@@ -35,12 +35,13 @@ function openTool(width = 720) {
         bounds: { left: 10, top: 20, width, height: 520 },
     };
     const windows = new Map<string, Window>();
+    const onDrop = vi.fn();
     const draw = (floats: typeof float[]) => h(FloatWindows, {
         ...appearance, onPreview: vi.fn(), tree: null, lastGroupRef: { current: null }, floats, floatWinsRef: { current: windows },
-        onDock: vi.fn(), onClose: vi.fn(), onDragOver: vi.fn(), onDrop: vi.fn(),
+        onDock: vi.fn(), onClose: vi.fn(), onDragOver: vi.fn(), onDrop,
     });
     const view = render(draw([float]));
-    return { unmount: view.unmount, windows, win, stop, replaceLayout: () => view.rerender(draw([])) };
+    return { unmount: view.unmount, windows, win, stop, onDrop, replaceLayout: () => view.rerender(draw([])) };
 }
 
 it('fits a tool torn out of a compressed pane back inside the work area', () => {
@@ -63,11 +64,11 @@ it('passes the plot minimum to its own window, limited by the work area', () => 
     );
 });
 
-it.each(['mouseup', 'blur', 'released mouse'])('fades only the overlapping Windows tool until %s', exit => {
+it.each(['mouseup', 'blur', 'released mouse', 'Escape'])('fades only the overlapping Windows tool until %s', exit => {
     vi.stubGlobal('electronAPI', { platform: 'win32' });
     vi.stubGlobal('screenX', -800);
     vi.stubGlobal('screenY', 120);
-    const { win } = openTool();
+    const { win, onDrop } = openTool();
     Object.assign(win, { innerWidth: 400, innerHeight: 300 });
     const doc = win.document;
     const strip = doc.querySelector<HTMLElement>(`[title="${en.docking.dragToDock}"]`)!;
@@ -84,10 +85,16 @@ it.each(['mouseup', 'blur', 'released mouse'])('fades only the overlapping Windo
     expect(faded()).toBe(false);
     move(-650);
     expect(faded()).toBe(true);
-    if (exit === 'blur') fireEvent.blur(win);
-    else if (exit === 'mouseup') fireEvent.mouseUp(doc);
+    if (exit === 'Escape' || exit === 'blur') {
+        if (exit === 'blur') fireEvent.blur(win);
+        else expect(fireEvent.keyDown(doc.body, { key: 'Escape' })).toBe(false);
+        expect(faded()).toBe(false);
+        fireEvent.mouseUp(doc, { screenX: -650, screenY: 210 });
+        expect(onDrop.mock.calls).toEqual([[tab.id, null]]);
+    } else if (exit === 'mouseup') fireEvent.mouseUp(doc);
     else fireEvent.mouseMove(doc, { buttons: 0 });
     expect(faded()).toBe(false);
+    expect(fireEvent.keyDown(doc.body, { key: 'Escape' })).toBe(true);
 });
 
 it('drops the native window reference when a layout replaces the floating tools', () => {

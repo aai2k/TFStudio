@@ -337,6 +337,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
       dragActive && h('div', {
           // Intercept tab drags between buttons so the plot underneath
           // cannot show a tooltip or crosshair over the preview.
+          'data-dock-overlay': '',
           style: { position: 'absolute', inset: 0, zIndex: 200, pointerEvents: 'auto' }
         },
           h('div', {

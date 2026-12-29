@@ -93,7 +93,10 @@ export function startDragPreview({ c, title, sourceRect, clientX, clientY }: { c
             accent: c.accent, text: c.text, textDim: c.textDim,
         });
         return {
-            move: (x: number, y: number) => bridge.move(toScreenPoint(window, x, y)),
+            move: ({ clientX, clientY, target }: MouseEvent) => bridge.move({
+                ...toScreenPoint(window, clientX, clientY),
+                overPane: target instanceof Element && !!target.closest('[data-dock-overlay]'),
+            }),
             end: () => bridge.hide(),
         };
     }
@@ -103,7 +106,7 @@ export function startDragPreview({ c, title, sourceRect, clientX, clientY }: { c
     el.style.top = `${clientY}px`;
     document.body.appendChild(el);
     return {
-        move: (x: number, y: number) => { el.style.left = `${x}px`; el.style.top = `${y}px`; },
+        move: ({ clientX, clientY }: MouseEvent) => { el.style.left = `${clientX}px`; el.style.top = `${clientY}px`; },
         end: () => { if (el.parentNode) el.parentNode.removeChild(el); },
     };
 }

@@ -13,12 +13,13 @@
 use crate::host::window_style::parse_hex_color;
 use serde_json::Value;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::window::Color;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder,
 };
+#[cfg(windows)]
+use windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS;
 
 /// The label of the preview window.
 pub const GHOST_LABEL: &str = "ghost";
@@ -33,20 +34,24 @@ const MIN_H: f64 = 130.0;
 const MAX_H: f64 = 250.0;
 /// The height of the strip with the tool's name, border included, in CSS pixels.
 const STRIP_HEIGHT: f64 = 25.0;
-/// A rectangle on the desktop, in logical pixels.
+/// The preview's bounds in logical desktop pixels and whether it covers docking controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Rect {
+struct Placement {
     x: f64,
     y: f64,
     width: f64,
     height: f64,
+    over_pane: bool,
 }
 
-/// Where the preview is held during a drag and which show the last hide or show has superseded.
+/// The current drag and the position the cursor last reached while its picture was loading.
 #[derive(Default)]
-pub struct DragGhost {
-    placement: Mutex<Option<Rect>>,
-    generation: AtomicU64,
+pub struct DragGhost(Mutex<DragState>);
+
+#[derive(Default)]
+struct DragState {
+    placement: Option<Placement>,
+    generation: u64,
 }
 
 /// A colour from the renderer's theme, which is written into a stylesheet: anything that is not
@@ -215,24 +220,81 @@ img{{display:block;max-width:none}}\n\
 
 impl DragGhost {
     /// Where the preview goes for a cursor at (`x`, `y`) with a preview of `width` by `height`.
-    fn placement(x: f64, y: f64, width: f64, height: f64) -> Rect {
-        Rect {
+    fn placement(x: f64, y: f64, width: f64, height: f64, over_pane: bool) -> Placement {
+        Placement {
             x: x - HELD_X,
             y: y - HELD_Y,
             width,
             height,
+            over_pane,
         }
     }
 
-    /// Whether `generation` is still the latest show or hide.
-    fn is_current(&self, generation: u64) -> bool {
-        self.generation.load(Ordering::SeqCst) == generation
+    fn current(&self, generation: u64) -> Option<Placement> {
+        let state = self.0.lock().expect("preview place");
+        state.placement.filter(|_| state.generation == generation)
+    }
+
+    fn request(&self, placement: Option<Placement>) -> u64 {
+        let mut state = self.0.lock().expect("preview place");
+        state.placement = placement;
+        state.generation += 1;
+        state.generation
     }
 }
 
-fn place(window: &WebviewWindow, rect: Rect) {
+fn place(window: &WebviewWindow, rect: Placement) {
     let _ = window.set_size(LogicalSize::new(rect.width, rect.height));
     let _ = window.set_position(LogicalPosition::new(rect.x, rect.y));
+}
+
+#[cfg(windows)]
+fn visibility_flags(visible: bool) -> SET_WINDOW_POS_FLAGS {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    };
+
+    let action = if visible {
+        SWP_SHOWWINDOW
+    } else {
+        SWP_HIDEWINDOW
+    };
+    action | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
+}
+
+// The click-through window is already layered. Match the detached tool's 20% opacity
+// over the compass and keep the preview opaque on the desktop.
+#[cfg(windows)]
+fn set_opacity(hwnd: windows::Win32::Foundation::HWND, over_pane: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{LWA_ALPHA, SetLayeredWindowAttributes};
+
+    let alpha = if over_pane { 51 } else { 255 };
+    // SAFETY: the preview owns the handle for the duration of this UI-thread call.
+    let _ = unsafe { SetLayeredWindowAttributes(hwnd, Default::default(), alpha, LWA_ALPHA) };
+}
+
+// Tao's focused(false) only applies at creation. Its later SW_SHOW activates the preview
+// and the source cancels the drag on blur. Use the same native path to hide it again.
+#[cfg(windows)]
+fn set_visibility(window: &WebviewWindow, placement: Option<Placement>) {
+    use windows::Win32::UI::WindowsAndMessaging::SetWindowPos;
+
+    let Ok(hwnd) = window.hwnd() else { return };
+    if let Some(rect) = placement {
+        set_opacity(hwnd, rect.over_pane);
+    }
+    let flags = visibility_flags(placement.is_some());
+    // SAFETY: the preview owns this handle on the current thread.
+    let _ = unsafe { SetWindowPos(hwnd, None, 0, 0, 0, 0, flags) };
+}
+
+#[cfg(not(windows))]
+fn set_visibility(window: &WebviewWindow, placement: Option<Placement>) {
+    if placement.is_some() {
+        let _ = window.show();
+    } else {
+        let _ = window.hide();
+    }
 }
 
 /// The hidden preview window.
@@ -358,76 +420,80 @@ fn capture_main(_app: &AppHandle) -> Option<Vec<u8>> {
 /// preview's size, the tool's `title`, where the tool's pane is in the main window (`pane`) and
 /// the theme's colours.
 #[tauri::command]
-pub async fn host_drag_ghost_show(app: AppHandle, opts: Value) -> Result<(), String> {
+pub fn host_drag_ghost_show(app: AppHandle, opts: Value) {
     let ghost = app.state::<DragGhost>();
     let width = clamp_size(opts.get("width"), MIN_W, MAX_W, 240.0);
     let height = clamp_size(opts.get("height"), MIN_H, MAX_H, 170.0);
     let x = clamp_size(opts.get("x"), -1e6, 1e6, 0.0);
     let y = clamp_size(opts.get("y"), -1e6, 1e6, 0.0);
-    let rect = DragGhost::placement(x, y, width, height);
-    *ghost.placement.lock().expect("preview place") = Some(rect);
-    let mine = ghost.generation.fetch_add(1, Ordering::SeqCst) + 1;
+    let rect = DragGhost::placement(x, y, width, height, false);
+    // Reserve the drag before queuing the capture. A quick release can predate the worker.
+    let mine = ghost.request(Some(rect));
+    tauri::async_runtime::spawn_blocking(move || prepare_preview(app, opts, mine));
+}
 
+fn prepare_preview(app: AppHandle, opts: Value, mine: u64) -> tauri::Result<()> {
+    let ghost = app.state::<DragGhost>();
+    let Some(rect) = ghost.current(mine) else {
+        return Ok(());
+    };
     // The picture is taken before the preview is shown, so the preview is never in its own shot.
     let picture = opts.get("pane").and_then(|pane| {
         let scale = app
             .get_webview_window(crate::float_windows::MAIN_LABEL)?
             .scale_factor()
             .ok()?;
-        Picture::of(&capture_main(&app)?, pane, scale, width, height)
+        Picture::of(&capture_main(&app)?, pane, scale, rect.width, rect.height)
     });
-    let html = document_for(&opts, picture.as_ref());
-
+    if ghost.current(mine).is_none() {
+        return Ok(());
+    }
     let window = match app.get_webview_window(GHOST_LABEL) {
         Some(window) => window,
-        // No preview is better than no drag.
-        None => build(&app).map_err(|e| e.to_string())?,
+        None => build(&app)?,
     };
-    if !ghost.is_current(mine) {
-        return Ok(());
-    }
     // The prebuilt about:blank document is ready for eval even when it sends no load event.
-    let page = serde_json::to_string(&html).map_err(|e| e.to_string())?;
-    window
-        .eval(format!(
-            "document.open();document.write({page});document.close();"
-        ))
-        .map_err(|e| e.to_string())?;
-    // The drag can end while the picture is taken or the window built. Showing the preview after
-    // that strands one on screen.
-    if !ghost.is_current(mine) {
-        return Ok(());
-    }
-    let rect = ghost
-        .placement
-        .lock()
-        .expect("preview place")
-        .unwrap_or(rect);
-    place(&window, rect);
-    // The window behind the preview's page is in the panel colour the page is drawn in.
-    let [r, g, b] = parse_hex_color(safe_color(text(&opts, "panel"), "#252526")).unwrap_or([0x25, 0x25, 0x26]);
-    let _ = window.set_background_color(Some(Color(r, g, b, 255)));
-    window.show().map_err(|e| e.to_string())
+    let page = serde_json::to_string(&document_for(&opts, picture.as_ref()))?;
+    let script = format!("document.open();document.write({page});document.close();");
+    let [r, g, b] =
+        parse_hex_color(safe_color(text(&opts, "panel"), "#252526")).unwrap_or([0x25, 0x25, 0x26]);
+    app.run_on_main_thread(move || {
+        // A release or a second drag can arrive while the UI thread is busy.
+        let Some(rect) = window.state::<DragGhost>().current(mine) else {
+            return;
+        };
+        if window.eval(script).is_ok() {
+            place(&window, rect);
+            let _ = window.set_background_color(Some(Color(r, g, b, 255)));
+            set_visibility(&window, Some(rect));
+        }
+    })
 }
 
 /// Moves the preview with the cursor, now at (`x`, `y`) on the desktop. The whole rectangle is
 /// stated each time: a window moved across displays of different scale is rescaled on each step,
 /// and a preview positioned move by move would creep larger the further it is dragged.
 #[tauri::command]
-pub fn host_drag_ghost_move(app: AppHandle, x: f64, y: f64) {
+pub fn host_drag_ghost_move(app: AppHandle, x: f64, y: f64, over_pane: bool) {
     let ghost = app.state::<DragGhost>();
     let Some(window) = app.get_webview_window(GHOST_LABEL) else {
         return;
     };
-    let mut held = ghost.placement.lock().expect("preview place");
-    let Some(rect) = *held else {
+    let mut held = ghost.0.lock().expect("preview place");
+    let Some(rect) = held.placement else {
         return;
     };
     let x = clamp_size(Some(&Value::from(x)), -1e6, 1e6, rect.x + HELD_X);
     let y = clamp_size(Some(&Value::from(y)), -1e6, 1e6, rect.y + HELD_Y);
-    let moved = DragGhost::placement(x, y, rect.width, rect.height);
-    *held = Some(moved);
+    let moved = DragGhost::placement(x, y, rect.width, rect.height, over_pane);
+    held.placement = Some(moved);
     drop(held);
+    #[cfg(windows)]
+    if rect.over_pane != over_pane
+        && let Ok(hwnd) = window.hwnd()
+    {
+        set_opacity(hwnd, over_pane);
+    }
     place(&window, moved);
 }
 
@@ -435,10 +501,9 @@ pub fn host_drag_ghost_move(app: AppHandle, x: f64, y: f64) {
 #[tauri::command]
 pub fn host_drag_ghost_hide(app: AppHandle) {
     let ghost = app.state::<DragGhost>();
-    ghost.generation.fetch_add(1, Ordering::SeqCst);
-    *ghost.placement.lock().expect("preview place") = None;
+    ghost.request(None);
     if let Some(window) = app.get_webview_window(GHOST_LABEL) {
-        let _ = window.hide();
+        set_visibility(&window, None);
     }
 }
 
@@ -446,6 +511,33 @@ pub fn host_drag_ghost_hide(app: AppHandle) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_late_picture_cannot_reopen_or_replace_a_preview() {
+        let ghost = DragGhost::default();
+        let rect = DragGhost::placement(100.0, 200.0, 240.0, 170.0, false);
+        let first = ghost.request(Some(rect));
+        ghost.request(None);
+        assert_eq!(ghost.current(first), None);
+        let next = ghost.request(Some(rect));
+        assert_eq!(ghost.current(first), None);
+        assert_eq!(ghost.current(next), Some(rect));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn preview_visibility_keeps_the_drag_source_active() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+        };
+
+        for visible in [true, false] {
+            let flags = visibility_flags(visible);
+            assert!(flags.contains(SWP_NOACTIVATE));
+            assert_eq!(flags.contains(SWP_SHOWWINDOW), visible);
+            assert_eq!(flags.contains(SWP_HIDEWINDOW), !visible);
+        }
+    }
 
     /// A PNG header of `width` by `height` and nothing after it.
     fn png_header(width: u32, height: u32) -> Vec<u8> {
@@ -559,7 +651,7 @@ mod tests {
 
     #[test]
     fn the_preview_is_held_where_a_torn_off_window_opens() {
-        let rect = DragGhost::placement(500.0, 300.0, 240.0, 170.0);
+        let rect = DragGhost::placement(500.0, 300.0, 240.0, 170.0, false);
         assert_eq!((rect.x, rect.y), (500.0 - HELD_X, 300.0 - HELD_Y));
     }
 }

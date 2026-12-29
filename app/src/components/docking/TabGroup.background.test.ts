@@ -218,6 +218,8 @@ it('keeps progress visible in the overflow menu until the tabs fit again', () =>
 });
 
 it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a tab drag and restores the plot on %s', exit => {
+    const dragGhost = { show: vi.fn(), move: vi.fn(), hide: vi.fn() };
+    vi.stubGlobal('electronAPI', { platform: 'win32', dragGhost });
     const node = makeGroup([gd]);
     const c = getPalette('Light');
     const setTree = vi.fn(), tearOff = vi.fn();
@@ -238,12 +240,17 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
     const center = container.querySelector<HTMLElement>('[data-dockzone="center"]')!;
     const overlay = center.parentElement!.parentElement!;
     expect(overlay).toHaveStyle({ position: 'absolute', pointerEvents: 'auto' });
+    fireEvent.mouseMove(center, { buttons: 1 });
+    expect(dragGhost.move).toHaveBeenLastCalledWith(expect.objectContaining({ overPane: true }));
+    fireEvent.mouseMove(document, { buttons: 1 });
+    expect(dragGhost.move).toHaveBeenLastCalledWith(expect.objectContaining({ overPane: false }));
     fireEvent.mouseEnter(center);
     if (exit === 'blur') fireEvent.blur(window);
     if (exit === 'Escape') fireEvent.keyDown(document, { key: 'Escape' });
     if (exit === 'lost release') fireEvent.mouseMove(document, { buttons: 0 });
     fireEvent.mouseUp(document);
     expect(container.querySelector('[data-dockzone]')).toBeNull();
+    expect(dragGhost.hide).toHaveBeenCalledOnce();
     expect(container.querySelector('canvas')).toBe(plot);
     expect(setTree).toHaveBeenCalledTimes(exit === 'drop' ? 1 : 0);
     expect(tearOff).not.toHaveBeenCalled();

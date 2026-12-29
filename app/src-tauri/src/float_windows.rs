@@ -178,6 +178,9 @@ pub fn on_new_window(
         });
         // The page reveals the workspace during a docking preview.
         let builder = if floats.transparent_tool(&label) {
+            // WebView2 also needs a clear native background behind the transparent page.
+            #[cfg(windows)]
+            let builder = builder.background_color(tauri::window::Color(0, 0, 0, 0));
             builder.transparent(true)
         } else {
             builder.background_color(crate::main_window::background(&app))

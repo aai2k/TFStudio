@@ -138,7 +138,7 @@ export function useTabDrag({ c, t, setTree, tearOff, setDragActive, setDragSrcGr
     const { signal } = listeners;
     document.addEventListener('mousemove', e => {
       if (!(e.buttons & 1)) finish();
-      else ghost.move(e.clientX, e.clientY);
+      else ghost.move(e);
     }, { signal });
     document.addEventListener('mouseup', onUp, { signal });
     document.addEventListener('keydown', e => {

@@ -75,8 +75,8 @@ export const electronApi = {
       show: (opts: unknown): void => {
         void invoke("host_drag_ghost_show", { opts });
       },
-      move: (point: { x: number; y: number }): void => {
-        void invoke("host_drag_ghost_move", { x: point.x, y: point.y });
+      move: (point: { x: number; y: number; overPane: boolean }): void => {
+        void invoke("host_drag_ghost_move", point);
       },
       hide: (): void => {
         void invoke("host_drag_ghost_hide");
