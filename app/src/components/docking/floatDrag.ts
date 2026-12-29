@@ -1,7 +1,10 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 
 type Point = { x: number; y: number };
-type MoveWindow = (move: Point | { end: true }) => void;
+export type DragControls = {
+    moveWindow?: (move: Point | { end: true }) => void;
+    dragAtPointer?: (grab: Point) => Promise<Point | null>;
+};
 
 // Only the main window paints docking targets. Fade the tool while its
 // rectangle overlaps the main viewport, even if the pointer is outside.
@@ -12,25 +15,38 @@ export function updateDockPreview(body: HTMLElement, rect: (Point & { width: num
     body.classList.toggle('tf-dock-preview', horizontal && vertical);
 }
 
-// On X11, Windows and macOS the renderer moves the window and tests docking
-// targets in desktop coordinates. Read screenX/Y from each event because the
-// window's reported origin can lag behind its actual position during a move.
-export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindow?: MoveWindow,
+export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, controls?: DragControls,
     onDragOver?: (point: Point) => void, onDrop?: (point: Point | null) => void) {
     const doc = event.currentTarget.ownerDocument;
     const view = doc.defaultView;
     const host = window as Window & { electronAPI?: { platform?: string } };
     const preview = host.electronAPI?.platform === 'win32' ? doc.body : null;
+    const dragAtPointer = host.electronAPI?.platform === 'linux' && controls?.dragAtPointer;
     const grab = { x: event.clientX, y: event.clientY };
     let moved = false;
+    let requested = 0;
+    let applied = 0;
 
     function onMove(e: MouseEvent) {
         // A focus change can swallow mouseup. Stop following a released mouse.
         if (e.buttons === 0) return onUp(e);
         if (!moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) <= 4) return;
         moved = true;
+        if (dragAtPointer) {
+            const current = ++requested;
+            void dragAtPointer(grab).catch(() => null).then(point => {
+                // Keep showing targets during continuous motion, even while
+                // a newer sample is in flight. Never replay a late reply.
+                if (!moved || current <= applied) return;
+                applied = current;
+                if (point) onDragOver?.(point);
+                else if (current === requested) cancel();
+            });
+            return;
+        }
+        // The window's origin can lag behind the pointer during a move.
         const origin = { x: e.screenX - grab.x, y: e.screenY - grab.y };
-        try { moveWindow?.(origin); } catch {}
+        try { controls?.moveWindow?.(origin); } catch {}
         if (preview && view) updateDockPreview(preview, {
             x: origin.x - window.screenX, y: origin.y - window.screenY,
             width: view.innerWidth, height: view.innerHeight,
@@ -61,7 +77,12 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, moveWindo
         if (!moved) return;
         moved = false;
         if (preview) updateDockPreview(preview, null);
-        try { moveWindow?.({ end: true }); } catch {}
+        // A pending X11 move can read the pointer after the button was
+        // released. Finish at the release event's position in that case.
+        try {
+            if (!dragAtPointer) controls?.moveWindow?.({ end: true });
+            else if (point) controls?.moveWindow?.({ x: point.x - grab.x, y: point.y - grab.y });
+        } catch {}
         onDrop?.(point);
     }
 

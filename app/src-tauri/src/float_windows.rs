@@ -365,6 +365,28 @@ pub fn host_float_control(
     .map_err(|e| e.to_string())
 }
 
+/// WebKitGTK can send motion events relative to the previous X11 window
+/// origin after a move. Use one desktop pointer reading for the move and
+/// the docking targets so those events cannot move the window again.
+#[cfg(target_os = "linux")]
+#[tauri::command]
+pub fn host_float_drag_at_pointer(
+    app: AppHandle,
+    label: String,
+    grab: tauri::LogicalPosition<f64>,
+) -> Option<tauri::LogicalPosition<f64>> {
+    if !is_detached_tool(&label) || native_window_drag() {
+        return None;
+    }
+    let window = app.get_webview_window(&label)?;
+    let pointer = window
+        .cursor_position()
+        .ok()?
+        .to_logical::<f64>(window.scale_factor().ok()?);
+    place_page_at(&window, pointer.x - grab.x, pointer.y - grab.y).ok()?;
+    Some(pointer)
+}
+
 /// Moves a torn-off window so that the top-left corner of its page is at (`x`, `y`) on the
 /// desktop, in logical pixels, the unit the renderer reads `screenX` and `screenY` in. The size is
 /// not touched: measuring it during a drag and setting it back made windows grow on displays that

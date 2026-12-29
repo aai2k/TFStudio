@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 export type WindowAction = "minimize" | "maximize" | "close";
 export type NativeWindowState = { maximized: boolean; minimized: boolean };
 type WindowSize = { width: number; height: number };
+type Point = { x: number; y: number };
 type Frame = { x: number; y: number; width: number; height: number };
 export type DragGeometry = { main: Frame; tool: Frame | null };
 let nextMeasure = 0;
@@ -69,6 +70,10 @@ const floatBridge = (label: Promise<string | null>) => {
     dragGeometry: async (start: boolean): Promise<DragGeometry | null> => {
       const named = await label;
       return named ? invoke("host_float_drag_geometry", { label: named, start }) : null;
+    },
+    dragAtPointer: async (grab: Point): Promise<Point | null> => {
+      const named = await label;
+      return named ? invoke("host_float_drag_at_pointer", { label: named, grab }) : null;
     },
     /** Moves the window to `{x, y}` on the desktop; `{end: true}` closes a drag, which needs nothing here. */
     moveWindow: (move: { x?: number; y?: number; end?: boolean }): void => {

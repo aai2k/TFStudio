@@ -207,6 +207,7 @@ describe("the electronAPI bridge", () => {
     type Bridge = {
       windowReady(size?: { width: number; height: number }, minSize?: { width: number; height: number }): void;
       windowControl(action: string): void;
+      dragAtPointer(grab: { x: number; y: number }): Promise<unknown>;
       moveWindow(move: { x?: number; y?: number; end?: boolean }): void;
     };
     const child: { electronAPI?: Bridge } = {};
@@ -225,12 +226,14 @@ describe("the electronAPI bridge", () => {
     child.electronAPI!.moveWindow({ x: 10, y: 20 });
     child.electronAPI!.moveWindow({ end: true });
     child.electronAPI!.moveWindow({ x: Number.NaN, y: 3 });
-    await Promise.resolve();
+    const grab = { x: 185, y: 16 };
+    await child.electronAPI!.dragAtPointer(grab);
     expect(invoke.mock.calls).toEqual([
       ["host_float_claim"],
       ["host_float_control", { label: "float-4", action: "show", size, minSize }],
       ["host_float_control", { label: "float-4", action: "maximize" }],
       ["host_float_move", { label: "float-4", x: 10, y: 20 }],
+      ["host_float_drag_at_pointer", { label: "float-4", grab }],
     ]);
   });
 

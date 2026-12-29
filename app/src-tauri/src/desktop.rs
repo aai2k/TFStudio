@@ -222,6 +222,8 @@ pub fn run() {
             float_windows::host_window_state,
             #[cfg(target_os = "linux")]
             float_windows::kwin::host_float_drag_geometry,
+            #[cfg(target_os = "linux")]
+            float_windows::host_float_drag_at_pointer,
             float_windows::host_float_control,
             float_windows::host_float_move,
             float_windows::measure::host_measure_size,

@@ -16,15 +16,16 @@ function frame(nativeWindowDrag: boolean, platform = 'linux', viewport = {}) {
     vi.stubGlobal('electronAPI', { nativeWindowDrag, platform });
     const startWindowDrag = vi.fn();
     const moveWindow = vi.fn();
+    const dragAtPointer = vi.fn();
     const onWindowState = vi.fn();
     const props = {
         c: getPalette('Light'), t: en, toolId: 'optical-eval', title: 'Optical Evaluation',
-        locale: 'en', win: { ...viewport, electronAPI: { startWindowDrag, moveWindow, onWindowState } } as unknown as Window,
+        locale: 'en', win: { ...viewport, electronAPI: { startWindowDrag, moveWindow, dragAtPointer, onWindowState } } as unknown as Window,
         onDock: vi.fn(), onClose: vi.fn(), onDragOver: vi.fn(), onDrop: vi.fn(),
     };
     // A visible popup remains independent of a minimized main window.
     const { container, unmount } = render(h(WindowVisibilityProvider, { visible: false }, h(FloatFrame, props, h(Plot))));
-    return { ...props, startWindowDrag, moveWindow, onWindowState, unmount, panel: container.firstElementChild as HTMLElement };
+    return { ...props, startWindowDrag, moveWindow, dragAtPointer, onWindowState, unmount, panel: container.firstElementChild as HTMLElement };
 }
 
 it('pauses the mounted plot only while minimized and tracks the restore icon independently', () => {
@@ -117,7 +118,48 @@ it.each(['blur', 'unmount'])('clears a positionable window drag on %s without do
     expect(onDrop).toHaveBeenCalledOnce();
 });
 
-it.each(['linux', 'win32', 'darwin'])('moves a positionable %s window and offers it to the layout on drop', platform => {
+it('keeps X11 docking at the native pointer when WebKit reports a stale window origin', async () => {
+    const { dragAtPointer, moveWindow, onDragOver, onDrop } = frame(false);
+    const pointer = { x: 1240, y: 840 };
+    let reply!: (point: typeof pointer) => void;
+    dragAtPointer.mockResolvedValue(pointer)
+        .mockResolvedValueOnce(pointer)
+        .mockReturnValueOnce(new Promise(resolve => { reply = resolve; }));
+    fireEvent.mouseDown(screen.getByTitle(en.docking.dragToDock), { button: 0, clientX: 185, clientY: 16 });
+    const move = (screenX: number) => fireEvent.mouseMove(document, { buttons: 1, clientX: 975, screenX, screenY: 840 });
+    await act(async () => {
+        move(1240);
+        move(450);
+    });
+    expect(dragAtPointer).toHaveBeenLastCalledWith({ x: 185, y: 16 });
+    expect(moveWindow).not.toHaveBeenCalled();
+    expect(onDragOver).toHaveBeenCalledExactlyOnceWith(pointer);
+    await act(async () => { move(2030); });
+    await act(async () => reply({ x: 450, y: 280 }));
+    expect(onDragOver.mock.calls).toEqual([[pointer], [pointer]]);
+    await act(async () => {
+        move(450);
+        fireEvent.keyDown(document, { key: 'Escape' });
+        fireEvent.mouseUp(document, { screenX: 1240, screenY: 840 });
+    });
+    expect(onDragOver).toHaveBeenCalledTimes(2);
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+it('ends an X11 drag at release even if the last pointer reading arrives later', async () => {
+    const { dragAtPointer, moveWindow, onDragOver, onDrop } = frame(false);
+    dragAtPointer.mockResolvedValue({ x: 312, y: 170 });
+    await act(async () => {
+        fireEvent.mouseDown(screen.getByTitle(en.docking.dragToDock), { button: 0, clientX: 185, clientY: 16 });
+        fireEvent.mouseMove(document, { buttons: 1, clientX: 975, screenX: 1406, screenY: 355 });
+        fireEvent.mouseUp(document, { screenX: 724, screenY: 300 });
+    });
+    expect(moveWindow).toHaveBeenCalledExactlyOnceWith({ x: 539, y: 284 });
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith({ x: 724, y: 300 });
+    expect(onDragOver).not.toHaveBeenCalled();
+});
+
+it.each(['win32', 'darwin'])('moves a positionable %s window and offers it to the layout on drop', platform => {
     const { startWindowDrag, moveWindow, onDragOver, onDrop } = frame(false, platform);
     fireEvent.mouseDown(screen.getByTitle(en.docking.dragToDock), { button: 0, clientX: 10, clientY: 15 });
     fireEvent.mouseMove(document, { buttons: 1, clientX: 50, clientY: 55, screenX: 300, screenY: 200 });

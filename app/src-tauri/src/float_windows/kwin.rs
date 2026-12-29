@@ -69,10 +69,24 @@ fn current_desktop(bus: &DBusConnection) -> Option<String> {
     .get()
 }
 
-fn own_frame(info: &Properties, desktop: &str) -> Option<Frame> {
-    if info.get("pid")?.get::<i32>()? != std::process::id() as i32
-        || info.get("minimized")?.get::<bool>()?
-    {
+// Older KWin versions omit the PID. GTK uses the program name as the
+// Wayland application ID, including when the executable has been renamed.
+fn belongs_to_app(info: &Properties, program: Option<&str>) -> bool {
+    match info.get("pid") {
+        Some(pid) => pid.get::<i32>() == Some(std::process::id() as i32),
+        None => program.is_some_and(|name| {
+            !name.is_empty() && info.get("resourceClass").and_then(Variant::str) == Some(name)
+        }),
+    }
+}
+
+fn window_info(bus: &DBusConnection, id: &str) -> Option<Properties> {
+    let info = query(bus, "/KWin", KWIN, "getWindowInfo", (id,))?.get()?;
+    belongs_to_app(&info, gtk::glib::prgname().as_deref()).then_some(info)
+}
+
+fn visible_frame(info: &Properties, desktop: &str) -> Option<Frame> {
+    if info.get("minimized")?.get::<bool>()? {
         return None;
     }
     // KWin lists windows from every desktop. Pinned windows have no desktop IDs.
@@ -89,14 +103,9 @@ fn own_frame(info: &Properties, desktop: &str) -> Option<Frame> {
     (frame.width > 0.0 && frame.height > 0.0).then_some(frame)
 }
 
-fn frame(bus: &DBusConnection, id: &str, desktop: &str) -> Option<Frame> {
-    let properties = query(bus, "/KWin", KWIN, "getWindowInfo", (id,))?.get()?;
-    own_frame(&properties, desktop)
-}
-
 // The window runner's Activate action carries the UUID used by getWindowInfo.
-// Restrict the search to the two titles and verify the PID before using a frame.
-fn matching(bus: &DBusConnection, title: &str, desktop: &str) -> Option<Vec<(String, Frame)>> {
+// The runner appends a numbered suffix when windows share a title.
+fn matching(bus: &DBusConnection, title: &str) -> Option<Vec<(String, Properties)>> {
     if title.is_empty() {
         return None;
     }
@@ -112,7 +121,7 @@ fn matching(bus: &DBusConnection, title: &str, desktop: &str) -> Option<Vec<(Str
                 }
                 let action = row.try_child_value(0)?;
                 let id = action.str()?.strip_prefix("0_")?;
-                Some((id.to_owned(), frame(bus, id, desktop)?))
+                Some((id.to_owned(), window_info(bus, id)?))
             })
             .collect(),
     )
@@ -159,8 +168,14 @@ impl Drag {
     fn begin(label: String, main_title: &str, tool_title: &str) -> Option<Self> {
         let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
         let desktop = current_desktop(&bus)?;
-        let [(main, _)] = matching(&bus, main_title, &desktop)?.try_into().ok()?;
-        let tools = matching(&bus, tool_title, &desktop)?;
+        // Check uniqueness before visibility. Without PIDs, a second instance
+        // could otherwise stand in for our minimized main window.
+        let [(main, info)] = matching(&bus, main_title)?.try_into().ok()?;
+        visible_frame(&info, &desktop)?;
+        let tools: Vec<_> = matching(&bus, tool_title)?
+            .into_iter()
+            .filter_map(|(id, info)| Some((id, visible_frame(&info, &desktop)?)))
+            .collect();
         (!tools.is_empty()).then_some(Self {
             label,
             bus,
@@ -171,7 +186,7 @@ impl Drag {
 
     fn sample(&mut self) -> Option<Geometry> {
         let desktop = current_desktop(&self.bus)?;
-        let read = |id: &str| frame(&self.bus, id, &desktop);
+        let read = |id: &str| visible_frame(&window_info(&self.bus, id)?, &desktop);
         self.source.sample(read(&self.main)?, read)
     }
 }
@@ -219,38 +234,52 @@ mod tests {
 
     #[test]
     fn accepts_fractional_and_integer_frames_and_ignores_clicks() {
-        let frame = own_frame(&properties(), "one").unwrap();
+        let frame = visible_frame(&properties(), "one").unwrap();
         assert_eq!((frame.x, frame.y), (-105.5, 5.0));
         assert!(!moved(frame, Frame { x: -103.0, ..frame }));
         assert!(moved(frame, Frame { y: 30.0, ..frame }));
     }
 
     #[test]
-    fn ignores_another_process_and_unusable_windows() {
+    fn uses_the_gtk_app_id_only_when_kwin_omits_the_pid() {
+        let mut info = properties();
+        assert!(belongs_to_app(&info, None));
+        info.remove("pid");
+        assert!(!belongs_to_app(&info, Some("tfstudio")));
+        info.insert("resourceClass".into(), "tfstudio".to_variant());
+        assert!(belongs_to_app(&info, Some("tfstudio")));
+        assert!(!belongs_to_app(&info, Some("another-app")));
+        for pid in [0_i32.to_variant(), "unknown".to_variant()] {
+            info.insert("pid".into(), pid);
+            assert!(!belongs_to_app(&info, Some("tfstudio")));
+        }
+    }
+
+    #[test]
+    fn ignores_unusable_windows() {
         for (key, value) in [
-            ("pid", 0_i32.to_variant()),
             ("minimized", true.to_variant()),
             ("width", 0_i32.to_variant()),
             ("height", "unknown".to_variant()),
         ] {
             let mut info = properties();
             info.insert(key.into(), value);
-            assert!(own_frame(&info, "one").is_none());
+            assert!(visible_frame(&info, "one").is_none());
         }
     }
 
     #[test]
     fn accepts_the_current_desktop_and_pinned_windows_only() {
         let mut info = properties();
-        assert!(own_frame(&info, "two").is_some());
-        assert!(own_frame(&info, "three").is_none());
+        assert!(visible_frame(&info, "two").is_some());
+        assert!(visible_frame(&info, "three").is_none());
         info.insert("desktops".into(), Vec::<String>::new().to_variant());
-        assert!(own_frame(&info, "three").is_some());
+        assert!(visible_frame(&info, "three").is_some());
     }
 
     #[test]
     fn follows_the_same_tool_back_to_its_origin_and_cancels_if_it_disappears() {
-        let origin = own_frame(&properties(), "one").unwrap();
+        let origin = visible_frame(&properties(), "one").unwrap();
         let away = Frame { x: 90.0, ..origin };
         let mut source = Source::Candidates(vec![("a".into(), origin), ("b".into(), origin)]);
         let initial = source.sample(origin, |_| Some(origin)).unwrap();
@@ -272,7 +301,7 @@ mod tests {
 
     #[test]
     fn cancels_if_two_same_title_windows_move_before_identification() {
-        let origin = own_frame(&properties(), "one").unwrap();
+        let origin = visible_frame(&properties(), "one").unwrap();
         let mut source = Source::Candidates(vec![("a".into(), origin), ("b".into(), origin)]);
         assert!(
             source

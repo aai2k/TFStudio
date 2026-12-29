@@ -15,7 +15,7 @@ import { ribbonDefaults } from '../../utils/theme/appearance.js';
 import { observeResize } from '../ui/observeResize.js';
 import { HelpButton } from '../ui/HelpButton.js';
 import { desktopWindowBorder } from '../ui/ownerWindow.js';
-import { trackFloatDrag } from './floatDrag.js';
+import { trackFloatDrag, type DragControls } from './floatDrag.js';
 import { followNativeDrag } from './waylandDrag.js';
 import { TabIcon, WindowTitle } from './TabGroup.js';
 import { useNativeWindowState, WindowVisibilityProvider } from '../windows/windowVisibility.js';
@@ -24,10 +24,9 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { Palette } from '../../constants/colorPalettes.ts';
 declare const React: typeof import('react');
 type Point = { x: number; y: number };
-type FloatWindow = Window & { electronAPI?: { windowControl?: (action: string) => void;
+type FloatWindow = Window & { electronAPI?: DragControls & { windowControl?: (action: string) => void;
     startWindowDrag?: () => void;
-    dragGeometry?: Parameters<typeof followNativeDrag>[2];
-    moveWindow?: (move: Point | { end: true }) => void } };
+    dragGeometry?: Parameters<typeof followNativeDrag>[2] } };
 type DockingWords = { dragToMove?: string; dragToDock?: string; dock?: string; minimize?: string; maximize?: string; close?: string };
 type Words = { docking?: DockingWords; windowChrome: { help: string } };
 const { createElement: h, useState, useEffect } = React;
@@ -70,7 +69,7 @@ function useTitleDrag(win: FloatWindow | null, dk: DockingWords, onDragOver?: (p
         const api = win.electronAPI;
         stopDrag.current?.();
         if (!native) {
-            stopDrag.current = trackFloatDrag(e, api?.moveWindow, onDragOver, onDrop);
+            stopDrag.current = trackFloatDrag(e, api, onDragOver, onDrop);
             return;
         }
         api?.startWindowDrag?.();
