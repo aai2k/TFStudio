@@ -97,6 +97,19 @@ it.each(['mouseup', 'blur', 'released mouse', 'Escape'])('fades only the overlap
     expect(fireEvent.keyDown(doc.body, { key: 'Escape' })).toBe(true);
 });
 
+it.each([true, false])('uses the X11 pointer for placement with transparency %s', async transparentTools => {
+    vi.stubGlobal('electronAPI', { platform: 'linux', transparentTools });
+    const { win } = openTool();
+    const doc = win.document;
+    const strip = doc.querySelector<HTMLElement>(`[title="${en.docking.dragToDock}"]`)!;
+    Object.assign(win.electronAPI, { dragAtPointer: async () => ({ x: 120, y: 80 }) });
+    fireEvent.mouseDown(strip, { button: 0, clientX: 20, clientY: 10 });
+    await act(async () => { fireEvent.mouseMove(doc, { buttons: 1, clientX: 60, screenX: 3000 }); });
+    expect(doc.body.classList.contains('tf-dock-preview')).toBe(transparentTools);
+    fireEvent.keyDown(doc, { key: 'Escape' });
+    expect(doc.body.classList.contains('tf-dock-preview')).toBe(false);
+});
+
 it('fades the native Mac window once per crossing and restores it on Escape', () => {
     vi.stubGlobal('electronAPI', { platform: 'darwin' });
     const { win } = openTool();

@@ -2,6 +2,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import { windowOrigin } from '../windows/windowVisibility.js';
 
 type Point = { x: number; y: number };
+type Host = { platform?: string; transparentTools?: boolean };
 export type DragControls = {
     windowControl?: (action: 'fade' | 'unfade') => void;
     moveWindow?: (move: Point | { end: true }) => void;
@@ -20,15 +21,16 @@ export function updateDockPreview(body: HTMLElement, rect: (Point & { width: num
     body.classList.toggle('tf-dock-preview', !!rect && overlapsWorkspace(rect));
 }
 
-function toolPreview(doc: Document, platform?: string, controls?: DragControls) {
+function toolPreview(doc: Document, host?: Host, controls?: DragControls) {
     const view = doc.defaultView;
-    if (!view || (platform !== 'win32' && platform !== 'darwin')) return () => {};
+    const mac = host?.platform === 'darwin';
+    if (!view || (!mac && host?.platform !== 'win32' && !host?.transparentTools)) return () => {};
     let faded = false;
     return (origin: Point | null) => {
         const main = windowOrigin(window);
         const rect = origin && { x: origin.x - main.x, y: origin.y - main.y,
             width: view.innerWidth, height: view.innerHeight };
-        if (platform === 'win32') return updateDockPreview(doc.body, rect);
+        if (!mac) return updateDockPreview(doc.body, rect);
         const next = !!rect && overlapsWorkspace(rect);
         if (next !== faded) controls?.windowControl?.(next ? 'fade' : 'unfade');
         faded = next;
@@ -39,9 +41,9 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, controls?
     onDragOver?: (point: Point) => void, onDrop?: (point: Point | null) => void) {
     const doc = event.currentTarget.ownerDocument;
     const view = doc.defaultView;
-    const platform = (window as Window & { electronAPI?: { platform?: string } }).electronAPI?.platform;
-    const preview = toolPreview(doc, platform, controls);
-    const dragAtPointer = platform === 'linux' && controls?.dragAtPointer;
+    const host = (window as Window & { electronAPI?: Host }).electronAPI;
+    const preview = toolPreview(doc, host, controls);
+    const dragAtPointer = host?.platform === 'linux' && controls?.dragAtPointer;
     const grab = { x: event.clientX, y: event.clientY };
     let moved = false;
     let requested = 0;
@@ -59,8 +61,10 @@ export function trackFloatDrag(event: ReactMouseEvent<HTMLDivElement>, controls?
                 // a newer sample is in flight. Never replay a late reply.
                 if (!moved || current <= applied) return;
                 applied = current;
-                if (point) onDragOver?.(point);
-                else if (current === requested) cancel();
+                if (point) {
+                    preview({ x: point.x - grab.x, y: point.y - grab.y });
+                    onDragOver?.(point);
+                } else if (current === requested) cancel();
             });
             return;
         }

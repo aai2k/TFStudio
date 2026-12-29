@@ -262,13 +262,16 @@ fn visibility_flags(visible: bool) -> SET_WINDOW_POS_FLAGS {
     action | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER
 }
 
-// The click-through window is already layered. Match the detached tool's 20% opacity
-// over the compass and keep the preview opaque on the desktop.
+// Match the detached tool in styles.css and keep the preview opaque on the desktop.
+fn preview_opacity(over_pane: bool) -> f64 {
+    if over_pane { 0.4 } else { 1.0 }
+}
+
 #[cfg(windows)]
 fn set_opacity(hwnd: windows::Win32::Foundation::HWND, over_pane: bool) {
     use windows::Win32::UI::WindowsAndMessaging::{LWA_ALPHA, SetLayeredWindowAttributes};
 
-    let alpha = if over_pane { 51 } else { 255 };
+    let alpha = (preview_opacity(over_pane) * 255.0) as u8;
     // SAFETY: the preview owns the handle for the duration of this UI-thread call.
     let _ = unsafe { SetLayeredWindowAttributes(hwnd, Default::default(), alpha, LWA_ALPHA) };
 }
@@ -295,16 +298,33 @@ pub(crate) fn set_preview_opacity(window: &WebviewWindow, over_pane: bool) {
         // SAFETY: Tauri lends the NSWindow on the AppKit thread during this callback.
         if let Some(native) = unsafe { view.ns_window().cast::<objc2_app_kit::NSWindow>().as_ref() }
         {
-            native.setAlphaValue(if over_pane { 0.2 } else { 1.0 });
+            native.setAlphaValue(preview_opacity(over_pane));
+        }
+    });
+}
+
+// X11 uses a native preview only when dragging a tab. Wayland draws it in the page.
+#[cfg(target_os = "linux")]
+fn set_preview_opacity(window: &WebviewWindow, over_pane: bool) {
+    use gtk::prelude::WidgetExt;
+
+    let windows = window.state::<crate::float_windows::FloatWindows>();
+    if !windows.transparent_tools {
+        return;
+    }
+    let ghost = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(widget) = ghost.gtk_window() {
+            widget.set_opacity(preview_opacity(over_pane));
         }
     });
 }
 
 #[cfg(not(windows))]
 fn set_visibility(window: &WebviewWindow, placement: Option<Placement>) {
-    if placement.is_some() {
-        #[cfg(target_os = "macos")]
-        set_preview_opacity(window, placement.is_some_and(|rect| rect.over_pane));
+    if let Some(rect) = placement {
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        set_preview_opacity(window, rect.over_pane);
         let _ = window.show();
     } else {
         let _ = window.hide();
@@ -502,7 +522,7 @@ pub fn host_drag_ghost_move(app: AppHandle, x: f64, y: f64, over_pane: bool) {
     let moved = DragGhost::placement(x, y, rect.width, rect.height, over_pane);
     held.placement = Some(moved);
     drop(held);
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if rect.over_pane != over_pane {
         set_preview_opacity(&window, over_pane);
     }

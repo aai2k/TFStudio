@@ -259,6 +259,23 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
     expect(tearOff).not.toHaveBeenCalled();
 });
 
+it('fades the in-page tab preview only over a docking target', () => {
+    const styles = readFileSync(join(import.meta.dirname, '../../styles.css'), 'utf8');
+    const { getByText } = render(h('div', null, h('style', null, styles),
+        h('div', { 'data-dock-overlay': '' }, h('button', null, 'Right'))));
+    const { result } = renderHook(() => useTabDrag({
+        c: getPalette('Light'), t: en, tearOff: vi.fn(), setTree: vi.fn(), setDragActive: vi.fn(), setDragSrcGroupId: vi.fn(),
+    }));
+    result.current.handleTabDragStart(new MouseEvent('mousemove', { buttons: 1 }), gd, 'source');
+    const preview = document.querySelector('.tf-tab-preview')!;
+    fireEvent.mouseMove(getByText('Right'), { buttons: 1 });
+    expect(getComputedStyle(preview).opacity).toBe('0.4');
+    fireEvent.mouseMove(document.body, { buttons: 1 });
+    expect(getComputedStyle(preview).opacity).toBe('0.9');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(preview).not.toBeInTheDocument();
+});
+
 it('lets a tab drop pass through a disabled ribbon button only during the drag', () => {
     vi.stubGlobal('electronAPI', { nativeWindows: true });
     const tearOff = vi.fn();

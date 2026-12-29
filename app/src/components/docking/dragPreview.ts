@@ -31,6 +31,7 @@ export function previewSize(sourceRect: Rect | null | undefined) {
 function makeDragPreview({ c, title, sourceRect }: { c: Colors; title: string; sourceRect?: Rect | null }) {
     const { width, height } = previewSize(sourceRect);
     const el = document.createElement('div');
+    el.className = 'tf-tab-preview';
     Object.assign(el.style, {
         position: 'fixed', width: `${width}px`, height: `${height}px`,
         // Held near the title strip, the way a window is held by its title bar.
@@ -39,7 +40,7 @@ function makeDragPreview({ c, title, sourceRect }: { c: Colors; title: string; s
         border: `1px solid ${c.accent}`,
         borderRadius: '4px',
         boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
-        opacity: '0.9', pointerEvents: 'none', overflow: 'hidden',
+        pointerEvents: 'none', overflow: 'hidden',
         zIndex: '99999', userSelect: 'none',
         fontFamily: 'system-ui, -apple-system, sans-serif',
     });
@@ -66,6 +67,10 @@ function makeDragPreview({ c, title, sourceRect }: { c: Colors; title: string; s
 
     el.append(strip, body);
     return el;
+}
+
+function overPane(target: EventTarget | null) {
+    return target instanceof Element && !!target.closest('[data-dock-overlay]');
 }
 
 // Start the preview and hand back the two things a drag does with it.
@@ -95,7 +100,7 @@ export function startDragPreview({ c, title, sourceRect, clientX, clientY }: { c
         return {
             move: ({ clientX, clientY, target }: MouseEvent) => bridge.move({
                 ...toScreenPoint(window, clientX, clientY),
-                overPane: target instanceof Element && !!target.closest('[data-dock-overlay]'),
+                overPane: overPane(target),
             }),
             end: () => bridge.hide(),
         };
@@ -106,7 +111,11 @@ export function startDragPreview({ c, title, sourceRect, clientX, clientY }: { c
     el.style.top = `${clientY}px`;
     document.body.appendChild(el);
     return {
-        move: ({ clientX, clientY }: MouseEvent) => { el.style.left = `${clientX}px`; el.style.top = `${clientY}px`; },
+        move: ({ clientX, clientY, target }: MouseEvent) => {
+            el.style.left = `${clientX}px`;
+            el.style.top = `${clientY}px`;
+            el.toggleAttribute('data-over-pane', overPane(target));
+        },
         end: () => { if (el.parentNode) el.parentNode.removeChild(el); },
     };
 }

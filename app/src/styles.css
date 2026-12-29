@@ -27,10 +27,15 @@ body.tf-dock-selecting {
     outline-offset: -1px;
 }
 
-/* The menu stays readable in the title bar while the tool fades. */
+.tf-tab-preview {
+    opacity: 0.9;
+}
+
+/* Keep the title bar and placement menu readable while choosing a destination. */
 body.tf-dock-preview > *,
-body.tf-dock-selecting .tf-float-content {
-    opacity: 0.2;
+body.tf-dock-selecting .tf-float-content,
+.tf-tab-preview[data-over-pane] {
+    opacity: 0.4;
 }
 
 /* Allow native selection in editors and copyable output. */
