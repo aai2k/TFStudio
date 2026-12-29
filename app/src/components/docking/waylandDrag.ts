@@ -17,19 +17,30 @@ function placement({ main, tool }: DragGeometry, win: Window) {
     };
 }
 
-// KWin returns the pointer to WebKit with a mousemove and no buttons, often
-// without mouseup. A pause alone must never dock the tool.
+// KWin may return the pointer with a mousemove and no buttons, without mouseup.
 function listenForRelease(win: Window, release: () => void, cancel: () => void) {
     function returned(event: MouseEvent) {
-        if (!(event.buttons & 1)) release();
+        if (event.buttons & 1) return;
+        // Escape can put the tool back where it started, leaving the pointer
+        // over the main window. Only the first event decides the drop.
+        stopListening();
+        if (event.currentTarget === win) release();
+        else cancel();
     }
-    win.addEventListener('mousemove', returned, true);
-    win.addEventListener('mouseup', returned, true);
+    function stopListening() {
+        for (const view of [win, window]) {
+            view.removeEventListener('mousemove', returned, true);
+            view.removeEventListener('mouseup', returned, true);
+        }
+    }
+    for (const view of [win, window]) {
+        view.addEventListener('mousemove', returned, true);
+        view.addEventListener('mouseup', returned, true);
+    }
     win.addEventListener('blur', cancel);
     win.addEventListener('beforeunload', cancel);
     return () => {
-        win.removeEventListener('mousemove', returned, true);
-        win.removeEventListener('mouseup', returned, true);
+        stopListening();
         win.removeEventListener('blur', cancel);
         win.removeEventListener('beforeunload', cancel);
     };
@@ -73,11 +84,9 @@ export function followNativeDrag(win: Window, grab: Point, read: ReadGeometry,
     }
 
     function release() {
-        if (!released) {
-            released = true;
-            window.clearTimeout(timer);
-            void sample();
-        }
+        released = true;
+        window.clearTimeout(timer);
+        void sample();
     }
     const unlisten = listenForRelease(win, release, () => stop());
     void sample(true);

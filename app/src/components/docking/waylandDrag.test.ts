@@ -43,10 +43,29 @@ it('tracks the grab across differently scaled frames and uses the final frame on
     expect(drop).not.toHaveBeenCalled();
     read.mockResolvedValue({ main, tool: { ...moved, x: 180 } });
     fireEvent.mouseMove(win, { buttons: 0 });
+    // The pointer can reach the main window before the final frame arrives.
+    fireEvent.mouseMove(window, { buttons: 0 });
     fireEvent.mouseUp(win);
     await vi.advanceTimersByTimeAsync(100);
     expect(drop).toHaveBeenCalledExactlyOnceWith({ x: 300, y: 112 });
     expect(win.document.body.classList.contains('tf-dock-preview')).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+});
+
+it('cancels when KWin restores the tool and returns the pointer to the main window', async () => {
+    const { start, read, win, drop } = gesture();
+    start();
+    await vi.advanceTimersByTimeAsync(1);
+    fireEvent.mouseMove(window, { buttons: 1 });
+    expect(drop).not.toHaveBeenCalled();
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(true);
+    // KWin consumed Escape and the tool no longer covers the pointer.
+    fireEvent.mouseMove(window, { buttons: 0 });
+    fireEvent.mouseMove(win, { buttons: 0 });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(drop).toHaveBeenCalledExactlyOnceWith(null);
+    expect(win.document.body.classList.contains('tf-dock-preview')).toBe(false);
+    expect(read).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
 });
 
