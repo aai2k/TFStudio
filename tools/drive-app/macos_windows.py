@@ -101,9 +101,9 @@ class Desktop:
     def design_switch(self):
         state = self.wait("Explorer", lambda s: "Mirror" in s.get("designs", {}), 30)
         self.send("activate")
-        for _ in range(60):
+        for _ in range(200):
             desktop = self.send("inspect")
-            if desktop["active"] and desktop["frames"]:
+            if desktop["frames"] and self.state().get("focus"):
                 break
         else:
             raise RuntimeError(f"No active TFStudio window on the desktop {desktop}")
@@ -149,7 +149,17 @@ class Desktop:
         frame = self.send("inspect")["frames"][0]
         x, y, width, height = (frame[key] for key in ("X", "Y", "Width", "Height"))
         before = self.state()
-        with self.drag((x + width - 1, y + height - 1), (x + width - 92, y + height - 70)):
+        if not floating and width <= 1200 and height <= 700:
+            print("::warning::Main window fills the entire work area at its minimum size")
+            return
+        # A detached window can end directly above the Dock. Grab the side away from it.
+        if floating:
+            start = x + width - 1, y + height // 2
+            end = x + width + 60, start[1]
+        else:
+            start = x + width - 1, y + height - 1
+            end = x + width - 92, y + height - 70
+        with self.drag(start, end):
             held = self.record(label + "-held")
         time.sleep(0.6)
         after = self.record(label + "-released")
@@ -175,7 +185,8 @@ class Desktop:
         self.expect(len(frames) == 2 and frames[1] == self.main, "Expected a new frontmost window")
         expected = [max(420, state["evaluation"][2]), max(340, state["evaluation"][3])]
         self.expect(dimensions(frames[0]) == expected, f"Tear-off should open at {expected}")
-        self.expect(under_pointer(frames[0], end, (38, 12)), "Tear-off missed the pointer")
+        if end[0] - 38 + expected[0] <= state["screen"][0]:
+            self.expect(under_pointer(frames[0], end, (38, 12)), "Tear-off missed the pointer")
         self.expect(self.state()["childFocus"], "Detached OE did not receive focus")
 
     def drop(self, zone):
@@ -189,8 +200,9 @@ class Desktop:
             if zone != "miss":
                 target = "center" if zone == "escape" else zone
                 self.send("drag", *self.at(state["targets"][target]))
-                self.wait("Highlight " + target, lambda s: s.get("lit") == target)
-            self.record(zone + "-held")
+                self.expect(self.record(zone + "-target").get("lit") == target, "Wrong highlight for " + target)
+            else:
+                self.record(zone + "-held")
             if zone == "escape":
                 self.send("escape")
         if zone in ("miss", "escape"):

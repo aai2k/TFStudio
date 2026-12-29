@@ -2,10 +2,13 @@
 (() => {
     localStorage.setItem('tfstudio-welcome-seen', '1');
     const open = window.open.bind(window);
-    let child;
+    let child, requested;
     window.open = (url, target, features) => {
         const view = open(url, target, features);
-        if (target?.startsWith('tfstudio-float-')) child = view;
+        if (target?.startsWith('tfstudio-float-')) {
+            child = view;
+            requested = features;
+        }
         return view;
     };
 
@@ -60,7 +63,9 @@
         const zones = [...(editor?.querySelectorAll('[data-dockzone]') ?? [])];
         const rows = [...document.querySelectorAll('[data-tour="explorer"] [draggable=true]')];
         return {
-            viewport: [innerWidth, innerHeight], focus: document.hasFocus(),
+            viewport: [innerWidth, innerHeight], focus: document.hasFocus(), origin: [screenX, screenY],
+            screen: [screen.availWidth, screen.availHeight],
+            requested, childOrigin: floating ? [child.screenX, child.screenY] : null,
             explorer: !!document.activeElement?.closest('[data-tour="explorer"]'),
             designs: Object.fromEntries(rows.map(row => [row.textContent.trim(), box(row)])),
             hide: box(query('[data-tour="explorer"] > :first-child .tf-explorer-action:last-child')),

@@ -1,6 +1,29 @@
 // WindowServer coordinates and WebKit screen coordinates are both in points.
 import AppKit
 
+// Some hosted displays start at 1024 x 768, below the editor's minimum size.
+// Only change the ephemeral runner session, and only to a mode it advertises.
+func configureRunnerDisplay() {
+    let display = CGMainDisplayID()
+    guard CGDisplayPixelsWide(display) < 1440,
+          let modes = CGDisplayCopyAllDisplayModes(display, nil) as? [CGDisplayMode] else { return }
+    let usable = modes.filter { $0.width >= 1440 && $0.height >= 900 && $0.isUsableForDesktopGUI() }
+    var config: CGDisplayConfigRef?
+    guard let mode = usable.min(by: { $0.width < $1.width }),
+          CGBeginDisplayConfiguration(&config) == .success else { return }
+    guard CGConfigureDisplayWithDisplayMode(config, display, mode, nil) == .success else {
+        CGCancelDisplayConfiguration(config)
+        return
+    }
+    print("Runner display", mode.width, mode.height, CGCompleteDisplayConfiguration(config, .forSession))
+}
+
+if CommandLine.arguments[1] == "display" {
+    if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" { configureRunnerDisplay() }
+    print("Desktop bounds", CGDisplayBounds(CGMainDisplayID()))
+    exit(0)
+}
+
 let pid = pid_t(CommandLine.arguments[1])!
 let source = CGEventSource(stateID: .hidSystemState)
 var cursor = CGPoint.zero
@@ -70,7 +93,7 @@ while let line = readLine() {
     send(line.split(separator: " ").map(String.init))
     usleep(90_000)
     let reply: [String: Any] = [
-        "frames": windows(), "active": NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+        "frames": windows(),
         "input": CGPreflightPostEventAccess(), "capture": CGPreflightScreenCaptureAccess()
     ]
     let data = try JSONSerialization.data(withJSONObject: reply)

@@ -50,6 +50,7 @@ jobs:
         run: |
           minimum=$(node -p 'require("./app/src-tauri/tauri.macos.conf.json").bundle.macOS.minimumSystemVersion')
           swiftc tools/drive-app/macos-pointer.swift -o "$RUNNER_TEMP/pointer"
+          "$RUNNER_TEMP/pointer" display
           MACOSX_DEPLOYMENT_TARGET="$minimum" python3 -u tools/drive-app/check-packaged-console.py --windows "$RUNNER_TEMP/pointer"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always() && inputs.windows
