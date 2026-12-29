@@ -4,7 +4,7 @@
 use gtk::gio::{self, DBusConnection};
 use gtk::glib::{Variant, variant::ToVariant};
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::{AppHandle, Manager};
 
 const KWIN: &str = "org.kde.KWin";
@@ -105,24 +105,32 @@ fn visible_frame(info: &Properties, desktop: &str) -> Option<Frame> {
 
 // The window runner's Activate action carries the UUID used by getWindowInfo.
 // The runner appends a numbered suffix when windows share a title.
+// A desktop name can match the search as well as the caption. KWin then
+// returns two Activate rows for one UUID. Only distinct windows are ambiguous.
+fn matching_ids(matches: &Variant, title: &str) -> HashSet<String> {
+    matches
+        .iter()
+        .filter_map(|row| {
+            let caption = row.try_child_value(1)?;
+            let suffix = caption.str()?.strip_prefix(title)?;
+            if !suffix.is_empty() && !suffix.starts_with(" <") {
+                return None;
+            }
+            let action = row.try_child_value(0)?;
+            Some(action.str()?.strip_prefix("0_")?.to_owned())
+        })
+        .collect()
+}
+
 fn matching(bus: &DBusConnection, title: &str) -> Option<Vec<(String, Properties)>> {
     if title.is_empty() {
         return None;
     }
     let matches = query(bus, "/WindowsRunner", "org.kde.krunner1", "Match", (title,))?;
     Some(
-        matches
-            .iter()
-            .filter_map(|row| {
-                let caption = row.try_child_value(1)?;
-                let suffix = caption.str()?.strip_prefix(title)?;
-                if !suffix.is_empty() && !suffix.starts_with(" <") {
-                    return None;
-                }
-                let action = row.try_child_value(0)?;
-                let id = action.str()?.strip_prefix("0_")?;
-                Some((id.to_owned(), window_info(bus, id)?))
-            })
+        matching_ids(&matches, title)
+            .into_iter()
+            .filter_map(|id| window_info(bus, &id).map(|info| (id, info)))
             .collect(),
     )
 }
@@ -253,6 +261,22 @@ mod tests {
             info.insert("pid".into(), pid);
             assert!(!belongs_to_app(&info, Some("tfstudio")));
         }
+    }
+
+    #[test]
+    fn counts_a_window_once_when_its_desktop_also_matches_the_title() {
+        let matches = vec![
+            ("0_main", "TFStudio"),
+            ("0_main", "TFStudio"),
+            ("0_other", "TFStudio <2>"),
+            ("0_tool", "Optical Evaluation"),
+            ("1_main", "TFStudio"),
+        ]
+        .to_variant();
+        assert_eq!(
+            matching_ids(&matches, "TFStudio"),
+            HashSet::from(["main".to_owned(), "other".to_owned()])
+        );
     }
 
     #[test]
