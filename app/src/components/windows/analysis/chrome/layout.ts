@@ -29,6 +29,7 @@
  * them in each window cost more height than they were worth.
  */
 
+import { observeResize } from '../../../ui/observeResize.js';
 import type * as ReactTypes from 'react';
 declare const React: typeof ReactTypes;
 type Colors = { bg: string; text: string; panel: string; border: string; accent: string; textDim: string };
@@ -37,6 +38,54 @@ type DivProps = Omit<ReactTypes.HTMLAttributes<HTMLDivElement>, 'children'>;
 const { createElement: h } = React;
 
 const FONT = 'system-ui, -apple-system, sans-serif';
+
+// Count the space the full row needs, including labels already hidden. This
+// keeps each label's breakpoint the same in both directions during a drag.
+function fitActions(row: HTMLElement, labels: HTMLElement[]) {
+    const style = row.ownerDocument.defaultView!.getComputedStyle(row);
+    const items = Array.from(row.children);
+    const gaps = (items.length - 1) * (parseFloat(style.columnGap || style.gap) || 0);
+    let remaining = row.getBoundingClientRect().width - parseFloat(style.paddingLeft)
+        - parseFloat(style.paddingRight) - gaps;
+    for (const item of items) remaining -= item.getBoundingClientRect().width;
+    const widths = labels.map(label => {
+        const width = label.getBoundingClientRect().width;
+        if (label.hasAttribute('data-collapsed')) remaining -= width;
+        return { label, width };
+    });
+    for (const { label, width } of widths) {
+        const hide = remaining < 0;
+        label.toggleAttribute('data-collapsed', hide);
+        if (hide) remaining += width;
+    }
+}
+
+function observeActions(end: HTMLDivElement | null) {
+    const row = end?.parentElement;
+    if (!end || !row) return;
+    const selector = '[data-compact-label]';
+    let observer: ResizeObserver | null;
+    const connect = () => {
+        observer?.disconnect();
+        const labels = Array.from(end.querySelectorAll<HTMLElement>(selector))
+            .sort((a, b) => Number(a.dataset.compactLabel) - Number(b.dataset.compactLabel));
+        if (!labels.length) return;
+        const fit = () => fitActions(row, labels);
+        // The row changes height when it wraps. Observe the available width
+        // and the controls that keep their own size to avoid a resize loop.
+        observer = observeResize(row.parentElement, fit);
+        for (const item of row.children) if (item !== end) observer?.observe(item);
+        for (const item of end.children) if (!item.querySelector(selector)) observer?.observe(item);
+        for (const label of labels) observer?.observe(label);
+        fit();
+    };
+    // Modes can add Settings or a notice after the row has mounted.
+    const changes = new MutationObserver(connect);
+    changes.observe(row, { childList: true });
+    changes.observe(end, { childList: true });
+    connect();
+    return () => { observer?.disconnect(); changes.disconnect(); };
+}
 
 /** Keep the controls reachable when several editor strips exceed the pane height. */
 export function AnalysisWindow({ c, row = false, children }: Content & { c: Colors; row?: boolean }) {
@@ -76,6 +125,7 @@ export function ControlRow({ c, children, trailing, footer = false, ...rest }: C
     },
         children,
         trailing && h('div', {
+            ref: observeActions, className: 'tf-control-actions',
             style: {
                 marginLeft: 'auto', display: 'flex', alignItems: 'center',
                 gap: 6, flexShrink: 0, flexWrap: 'wrap', maxWidth: '100%',

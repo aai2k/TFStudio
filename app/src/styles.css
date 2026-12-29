@@ -648,39 +648,61 @@ html:is(.tf-split-resizing-h, .tf-split-resizing-v)::after {
     overflow: auto;
 }
 
-/* Keep the spectrum and its toolbox at the same height as the pane narrows.
-   The icon buttons keep their names and tooltips in the compact layout. */
+/* Keep the label and its spacing measurable even in the icon-only state. */
+.tf-control-actions button:has(> [data-compact-label]) {
+    padding-inline: 5px !important;
+    gap: 0 !important;
+    justify-content: center;
+}
+
+.tf-control-actions [data-compact-label] {
+    white-space: nowrap;
+    padding-inline: 7px 3px;
+}
+
+.tf-control-actions [data-tour="settings"] > [data-compact-label] {
+    padding-inline: 8px;
+}
+
+.tf-control-actions [data-compact-label][data-collapsed] {
+    position: absolute;
+    right: 0;
+    visibility: hidden;
+}
+
+/* Reduce spacing gradually so a narrower pane never gives the toolbar
+   enough extra space to bring back a label it just hid. */
 [data-tutorial-tool="optical-eval"] .tf-tool-viewport {
     container: spectrum / inline-size;
 }
 
-@container spectrum (max-width: 720px) {
-    .oe-controls > :last-child > button,
-    .oe-controls [data-tour="settings"] {
-        font-size: 0 !important;
-        gap: 0 !important;
-        justify-content: center;
-        padding-inline: 5px !important;
-    }
-}
-
-@container spectrum (max-width: 550px) {
+@container spectrum (max-width: 780px) {
     .oe-controls {
-        padding-inline: 6px !important;
-        column-gap: 4px !important;
+        --oe-space: clamp(0px, (100cqi - 500px) / 280, 1px);
+        padding-inline: calc(3px + 7 * var(--oe-space)) !important;
+        column-gap: calc(2px + 6 * var(--oe-space)) !important;
     }
 
     .oe-controls > [role="group"] {
-        padding-inline: 4px 2px !important;
-        gap: 1px !important;
+        padding-inline: calc(2px + 6 * var(--oe-space)) calc(1px + 2 * var(--oe-space)) !important;
+        gap: calc(2 * var(--oe-space)) !important;
     }
 
     .oe-controls > [role="group"] button {
-        padding-inline: 3px !important;
+        padding-inline: calc(2px + 5 * var(--oe-space)) !important;
     }
 
-    .oe-controls > :last-child {
-        gap: 3px !important;
+    .oe-controls > [role="group"] > span {
+        margin-right: calc(1px + var(--oe-space)) !important;
+    }
+
+    .oe-controls > .tf-control-actions {
+        gap: calc(2px + 4 * var(--oe-space)) !important;
+    }
+
+    .oe-controls button:has(> .tf-notice-icon) {
+        padding-inline: calc(3px + 5 * var(--oe-space)) !important;
+        gap: calc(1px + 4 * var(--oe-space)) !important;
     }
 }
 

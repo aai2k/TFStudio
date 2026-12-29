@@ -1,6 +1,6 @@
 import { CURVE_GROUPS } from './model.js';
 import { CurveGroup } from './controls.js';
-import { activeFill, rowButtonStyle } from '../chrome/controls.js';
+import { activeFill, pencilIcon, rowButtonStyle } from '../chrome/controls.js';
 import { ControlRow } from '../chrome/layout.js';
 import { NoticeBadge } from '../chrome/popover.js';
 import { SetupPanel } from './SetupPanel.js';
@@ -30,7 +30,7 @@ function EditTargetsButton({ c, oe, editMode, setEditMode }: Props) {
     return h('button', {
             onClick: () => setEditMode(current => !current),
             title: editMode ? oe.editTargetsTooltipOn : oe.editTargetsTooltipOff,
-            'aria-pressed': editMode, 'data-tour': 'edit-targets',
+            'aria-label': oe.editTargets, 'aria-pressed': editMode, 'data-tour': 'edit-targets',
             style: {
                 display: 'flex', alignItems: 'center', gap: 4,
                 height: 24, padding: '0 8px', cursor: 'pointer', outline: 'none',
@@ -41,18 +41,18 @@ function EditTargetsButton({ c, oe, editMode, setEditMode }: Props) {
                 fontWeight: 500,
             }
         },
-            h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none' },
-                h('path', { d: 'M11 2l3 3-8 8H3v-3l8-8z', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' })),
-            oe.editTargets);
+            pencilIcon(),
+            h('span', { 'data-compact-label': '2' }, oe.editTargets));
 }
 
 function ShowTargetsButton({ c, oe, editMode, showTargets, setShowTargets, hasTargets }: Props) {
     const active = showTargets || editMode;
+    const targetColor = active ? c.accent : c.textDim;
     return h('button', {
             onClick: () => setShowTargets(current => !current),
             disabled: !hasTargets || editMode,
             title: hasTargets ? oe.targetsTooltipOn : oe.targetsTooltipOff,
-            'aria-pressed': active,
+            'aria-label': oe.targets, 'aria-pressed': active,
             style: {
                 display: 'flex', alignItems: 'center', gap: 4,
                 height: 24, padding: '0 8px', cursor: (hasTargets && !editMode) ? 'pointer' : 'default',
@@ -65,8 +65,12 @@ function ShowTargetsButton({ c, oe, editMode, showTargets, setShowTargets, hasTa
                 opacity: (!hasTargets && !editMode) ? 0.45 : 1
             }
         },
-            h('div', { style: { width: 14, height: 0, borderTop: `2px dotted ${active ? c.accent : c.textDim}` } }),
-            oe.targets
+            h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true,
+                stroke: targetColor, strokeWidth: 1.4 },
+                h('circle', { cx: 8, cy: 8, r: 7 }),
+                h('circle', { cx: 8, cy: 8, r: 4 }),
+                h('circle', { cx: 8, cy: 8, r: 1.5, fill: targetColor, stroke: 'none' })),
+            h('span', { 'data-compact-label': '3' }, oe.targets)
         );
 }
 

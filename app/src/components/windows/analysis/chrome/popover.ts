@@ -69,11 +69,12 @@ export function PopoverButton({ c, label, title, tone, width = 250, icon, tour, 
     return h('div', { style: { position: 'relative', flexShrink: 0 } },
         h('button', {
             type: 'button', title, 'aria-expanded': open, 'data-tour': tour,
+            'aria-label': tour === 'settings' && typeof label === 'string' ? label : undefined,
             onClick: () => setOpen(current => !current),
             style: triggerStyle(c, { open, tone }),
         },
             icon,
-            label,
+            tour === 'settings' ? h('span', { 'data-compact-label': '1' }, label) : label,
             h('svg', { width: 9, height: 9, viewBox: '0 0 10 10', fill: 'none' },
                 h('path', {
                     d: 'M2 3.5l3 3 3-3', stroke: 'currentColor',
@@ -224,7 +225,7 @@ export function NoticeBadge({ c, notices, label }: { c: Colors; notices?: (Notic
         c, tone, width: 280,
         label: `${items.length}`,
         title: label,
-        icon: h('span', { style: { fontSize: 13, lineHeight: 1 } }, '⚠'),
+        icon: h('span', { className: 'tf-notice-icon', style: { fontSize: 13, lineHeight: 1 } }, '⚠'),
     },
         items.map((notice, index) => h('div', {
             key: index,

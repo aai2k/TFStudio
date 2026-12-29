@@ -157,6 +157,48 @@ it('keeps the plot in place and updates it only for the last selected design', a
     expect(vi.mocked(drawChart).mock.lastCall![2].series).toMatchObject([{ data: [[400, 80], [800, 90]] }]);
 });
 
+it('keeps the target switch recognizable and named when its label collapses after Edit', async () => {
+    let fit = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+        constructor(private readonly callback: () => void) {}
+        observe(element: HTMLElement) {
+            if (element.dataset.compactLabel) fit = this.callback;
+        }
+        disconnect() {}
+    });
+    const { answer } = switchingDesigns('oe-toolbar');
+    await answer(0, [.2, .3]);
+    const oe = en.opticalEval;
+    const targets = screen.getByTitle(oe.targetsTooltipOff);
+    const edit = screen.getByTitle(oe.editTargetsTooltipOff);
+    expect(targets.querySelector('svg[aria-hidden="true"] circle')).toBeTruthy();
+    const row = targets.closest<HTMLElement>('.oe-controls')!;
+    const actions = targets.parentElement!;
+    const labels = [en.analysisChrome.settings, oe.editTargets, oe.targets].map(name => screen.getByText(name));
+    const visible = () => labels.filter(label => !label.hasAttribute('data-collapsed'));
+    const width = (el: Element, read: () => number) => {
+        vi.spyOn(el, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, read(), 24));
+    };
+    let available = 0;
+    width(row, () => 20 + 8 * (row.childElementCount - 1) + 100 + available);
+    width(actions, () => 100 + 50 * visible().length);
+    for (const label of labels) width(label, () => 50);
+    for (available of [150, 149.5, 95, 45, 50, 100, 150, 0]) {
+        fit();
+        expect(visible().map(label => label.textContent)).toEqual(
+            labels.slice(3 - Math.floor(available / 50)).map(label => label.textContent));
+    }
+    const settings = screen.getByRole('button', { name: en.analysisChrome.settings });
+    fireEvent.click(settings);
+    expect(settings.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(settings);
+    expect(screen.getByRole('button', { name: oe.targets })).toBe(targets);
+    expect(screen.getByRole('button', { name: oe.editTargets })).toBe(edit);
+    fireEvent.click(edit);
+    expect(edit.getAttribute('aria-pressed')).toBe('true');
+    expect(targets.getAttribute('aria-pressed')).toBe('true');
+});
+
 it('drops both retained results on failure and recovers on the next switch', async () => {
     const { answer, fail, switchTo } = switchingDesigns('oe-failed-switch');
     await answer(0, [.2, .3]);
