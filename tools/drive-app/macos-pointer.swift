@@ -24,6 +24,28 @@ if CommandLine.arguments[1] == "display" {
     exit(0)
 }
 
+// The preview can have the right frame while WebKit leaves its title or pane blank.
+if CommandLine.arguments[1] == "preview" {
+    let args = CommandLine.arguments
+    let png = try Data(contentsOf: URL(fileURLWithPath: args[2]))
+    let image = NSBitmapImageRep(data: png)!.cgImage!
+    let scale = CGFloat(image.width) / CGDisplayBounds(CGMainDisplayID()).width
+    let box = args.dropFirst(3).map { CGFloat(Double($0)!) }
+    func hasDetail(_ rect: CGRect) -> Bool {
+        let area = rect.applying(CGAffineTransform(scaleX: scale, y: scale))
+        guard let crop = image.cropping(to: area) else { return false }
+        let pixels = NSBitmapImageRep(cgImage: crop)
+        let first = pixels.colorAt(x: 0, y: 0)
+        for y in 0..<crop.height {
+            for x in 0..<crop.width where pixels.colorAt(x: x, y: y) != first { return true }
+        }
+        return false
+    }
+    let title = CGRect(x: box[0] + 5, y: box[1] + 4, width: box[2] - 62, height: 17)
+    let plot = CGRect(x: box[0] + 5, y: box[1] + 55, width: box[2] - 10, height: box[3] - 80)
+    exit(hasDetail(title) && hasDetail(plot) ? 0 : 1)
+}
+
 let pid = pid_t(CommandLine.arguments[1])!
 let source = CGEventSource(stateID: .hidSystemState)
 var cursor = CGPoint.zero

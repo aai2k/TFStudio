@@ -209,6 +209,10 @@ class Desktop:
             self.send("drag", *ribbon)
             self.wait("Opaque tab preview", lambda _: preview().get("alpha") == 1)
             self.record("tab-preview-opaque")
+            frame = preview()
+            bounds = [str(frame[key]) for key in ("X", "Y", "Width", "Height")]
+            check = subprocess.run([self.driver.args[0], "preview", self.output / "tab-preview-opaque.png", *bounds])
+            self.expect(check.returncode == 0, "Blank tab preview title or plot")
             self.send("escape")
         self.wait("Cancel tab drag", lambda s: s.get("tab") and not s["targets"] and not preview())
         self.record("tab-cancelled")

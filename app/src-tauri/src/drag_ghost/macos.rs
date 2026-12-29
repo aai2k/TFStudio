@@ -4,12 +4,24 @@ use super::{DragGhost, Placement, STRIP_HEIGHT};
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::{NSImage, NSImageScaling, NSImageView, NSView};
-use objc2_foundation::{NSError, NSNumber, NSPoint, NSRect, NSSize};
+use objc2_foundation::{NSError, NSNumber, NSPoint, NSRect, NSSize, NSString};
 use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
 use serde_json::Value;
 use tauri::{Manager, WebviewWindow};
 
 const PICTURE: isize = i32::from_be_bytes(*b"TFpv") as isize;
+
+// Tauri skips navigation for about:blank. Wry holds eval scripts until WebKit
+// loads its first page, so give the title strip a document once at startup.
+pub(super) fn prepare(window: &WebviewWindow) -> tauri::Result<()> {
+    window.with_webview(|webview| {
+        // SAFETY: Tauri lends the preview WKWebView on the AppKit thread.
+        unsafe {
+            let view = &*webview.inner().cast::<WKWebView>();
+            let _ = view.loadHTMLString_baseURL(&NSString::from_str("<!doctype html>"), None);
+        }
+    })
+}
 
 fn crop(pane: &Value, size: NSSize) -> Option<NSRect> {
     let x = pane.get("x")?.as_f64()?;

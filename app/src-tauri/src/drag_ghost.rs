@@ -277,6 +277,8 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     .background_color(crate::main_window::background(app))
     .build()?;
     make_click_through(&window)?;
+    #[cfg(target_os = "macos")]
+    macos::prepare(&window)?;
     #[cfg(windows)]
     {
         let app = app.clone();
