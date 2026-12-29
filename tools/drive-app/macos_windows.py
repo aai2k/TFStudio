@@ -196,11 +196,22 @@ class Desktop:
 
     def tab_preview(self):
         state = self.state()
+        ribbon = self.main["X"] + 180, self.at(state["ribbon"])[1]
+
+        def preview():
+            return next((frame for frame in self.send("inspect")["allFrames"]
+                         if under_pointer(frame, ribbon, (38, 12))), {})
+
         with self.drag(self.at(state["tab"]), self.at(state["editor"])):
             self.wait("Tab preview", lambda s: len(s.get("targets", {})) == 5)
             self.record("tab-preview")
+            # Over the ribbon the opaque preview shows only the captured tool.
+            self.send("drag", *ribbon)
+            self.wait("Opaque tab preview", lambda _: preview().get("alpha") == 1)
+            self.record("tab-preview-opaque")
             self.send("escape")
-        self.wait("Cancel tab drag", lambda s: s.get("tab") and not s["targets"])
+        self.wait("Cancel tab drag", lambda s: s.get("tab") and not s["targets"] and not preview())
+        self.record("tab-cancelled")
 
     def drop(self, zone):
         frame = self.send("inspect")["frames"][0]

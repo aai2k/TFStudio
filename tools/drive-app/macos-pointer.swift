@@ -44,9 +44,9 @@ func windows() -> [[String: Any]] {
                                           kCGNullWindowID) as? [[String: Any]] ?? []
     return info.compactMap { window in
         guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
-              window[kCGWindowLayer as String] as? Int == 0,
               var bounds = window[kCGWindowBounds as String] as? [String: Any]
         else { return nil }
+        bounds["layer"] = window[kCGWindowLayer as String]
         bounds["alpha"] = window[kCGWindowAlpha as String]
         return bounds
     }
@@ -93,8 +93,11 @@ func send(_ args: [String]) {
 while let line = readLine() {
     send(line.split(separator: " ").map(String.init))
     usleep(90_000)
+    let visible = windows()
     let reply: [String: Any] = [
-        "frames": windows(),
+        // The always-on-top tab preview can be on a different layer from ordinary tools.
+        "frames": visible.filter { ($0["layer"] as? Int) == 0 },
+        "allFrames": visible,
         "input": CGPreflightPostEventAccess(), "capture": CGPreflightScreenCaptureAccess()
     ]
     let data = try JSONSerialization.data(withJSONObject: reply)

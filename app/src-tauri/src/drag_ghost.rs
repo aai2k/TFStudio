@@ -21,6 +21,8 @@ use tauri::{
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS;
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod thumbnail;
 
@@ -36,7 +38,7 @@ const MAX_W: f64 = 340.0;
 const MIN_H: f64 = 130.0;
 const MAX_H: f64 = 250.0;
 /// The height of the strip with the tool's name, border included, in CSS pixels.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 const STRIP_HEIGHT: f64 = 25.0;
 /// The preview's bounds in logical desktop pixels and whether it covers docking controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -350,6 +352,8 @@ pub fn host_drag_ghost_show(app: AppHandle, drag: u64, opts: Value) {
         }
         place(window, rect);
         let _ = window.set_background_color(Some(Color(r, g, b, 255)));
+        #[cfg(target_os = "macos")]
+        macos::start(window, drag, opts.get("pane"), rect);
         #[cfg(windows)]
         let thumbnail = opts
             .get("pane")
@@ -402,6 +406,8 @@ pub fn host_drag_ghost_hide(app: AppHandle, drag: u64) {
     with_preview(app, move |window, ghost| {
         if ghost.request(drag, None) {
             set_visibility(window, None);
+            #[cfg(target_os = "macos")]
+            macos::clear(window);
         }
     });
 }

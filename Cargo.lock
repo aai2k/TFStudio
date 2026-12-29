@@ -3867,6 +3867,7 @@ name = "tf-app"
 version = "2.5.0"
 dependencies = [
  "base64 0.23.1",
+ "block2",
  "chrono",
  "dirs",
  "dunce",
