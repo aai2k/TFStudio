@@ -73,12 +73,13 @@ function ScriptNameInput({ c, files, t, session, names }: Props & { names: strin
 }
 
 function rowActions({ files, t }: Props, name: string, names: string[], rename: (name: string) => void) {
+    const finishRename = () => { rename(''); files.focusEditor(); };
     return {
         onClick: () => { files.selectFile(name); files.focusEditor(); },
         onDuplicate: () => files.duplicate(name, duplicateName(name, names, t.explorer.duplicateName)),
-        onStartRename: () => rename(name),
-        onCommitRename: (next: string) => { rename(''); files.rename(name, next); },
-        onCancelRename: () => rename(''),
+        onStartRename: () => { files.cancelSelection(); rename(name); },
+        onCommitRename: (next: string) => { finishRename(); void files.rename(name, next); },
+        onCancelRename: finishRename,
         onDelete: () => files.remove(name),
         reveal: () => files.revealFile(name),
     };

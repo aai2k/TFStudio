@@ -40,7 +40,7 @@ const SPLIT_CHILDREN: DockSplit['children'] = [
     { type: 'tabs', id: 'script-output', tabs: [], activeTab: 0 },
 ];
 const TEXT_FONT = 'ui-monospace, Consolas, monospace';
-const LIBRARY_MIN_WIDTH = 600;
+const COMPACT_WIDTH = 600;
 // How near the end of the output counts as at the end, in px: a wheel step
 // seldom lands on the last pixel.
 const AT_END_SLACK_PX = 4;
@@ -54,11 +54,12 @@ function fileKeyDown(event: React.KeyboardEvent, { api, files, running }: Layout
     if (action !== 'new' && action !== 'open' && action !== 'save') return;
     event.preventDefault();
     event.stopPropagation();
-    if (!api?.listScripts || running || files.busy || event.repeat) return;
+    if (!api?.listScripts || running || event.repeat) return;
+    if (action === 'save' && !event.shiftKey) return void files.save();
+    if (files.busy) return;
     if (action === 'new') files.newScript();
     else if (action === 'open') files.open();
-    else if (event.shiftKey) files.saveAs();
-    else void files.save();
+    else files.saveAs();
 }
 
 /** The editor's keys: Ctrl+Enter runs the script; the app's chords above stay in the editor. */
@@ -147,10 +148,10 @@ function ScriptHeader({ c, t, z, session, example, files, api, running }: Layout
             h('strong', { title: session.filePath || session.fileName }, title),
             dirty && h(UnsavedDot, { c, title: t.explorer.unsavedChanges }),
         ),
-        example && h('span', { style: sideTextStyle(c) }, session.fileName, ' · ', words.readOnly),
+        example && h('span', { className: 'script-example-info', style: sideTextStyle(c) }, session.fileName, ' · ', words.readOnly),
         example && api?.listScripts && h(ActionButton, {
-            c, label: words.copy, onClick: files.saveAs, disabled,
-        }, tablerIcon('copy', 13)),
+            c, title: words.copy, onClick: files.saveAs, disabled,
+        }, tablerIcon('copy', 13), h('span', { className: 'script-copy-label' }, words.copy)),
     );
 }
 
@@ -202,14 +203,14 @@ function Workspace(props: LayoutProps) {
 }
 
 export function ScriptConsoleLayout(props: LayoutProps) {
-    const { c, api, session, files, running, onLibraryOpen, onLibraryTab } = props;
+    const { c, api, session, files, running, onLibraryTab } = props;
     const body = useRef<HTMLDivElement>(null);
     const [compact, setCompact] = useState(true);
     useLayoutEffect(() => {
         const element = body.current;
         if (!element) return;
         const measure = (width: number) => {
-            if (width > 0) setCompact(width < LIBRARY_MIN_WIDTH);
+            if (width > 0) setCompact(width < COMPACT_WIDTH);
         };
         // Measure before the first paint. Computed width keeps fractional CSS
         // pixels under zoom, just like ResizeObserver's content rectangle.
@@ -222,17 +223,11 @@ export function ScriptConsoleLayout(props: LayoutProps) {
     }, []);
     const open = session.libraryOpen ?? !compact;
     const listing = useScriptListing(api, props.z.library, files, open && session.libraryTab === 'mine');
-    // Close the overlay in the same update as the focus request, so the
-    // selected row no longer owns keyboard shortcuts when the editor checks.
-    const focusEditor = () => {
-        if (compact) onLibraryOpen(false);
-        files.focusEditor();
-    };
     return h(AnalysisWindow, { c, onKeyDown: event => fileKeyDown(event, props) },
         h(Controls, { ...props, libraryOpen: open, compact }),
-        h(PlotArea, null, h('div', { ref: body, className: compact ? 'script-console-body compact' : 'script-console-body' },
+        h(PlotArea, null, h('div', { ref: body, className: 'script-console-body' },
             open && h(ScriptLibrary, {
-                key: session.libraryTab, c, t: props.t, api, files: { ...files, focusEditor }, session, listing,
+                key: session.libraryTab, c, t: props.t, api, files, session, listing,
                 disabled: files.busy || running, onTab: onLibraryTab,
             }),
             h(Workspace, props),

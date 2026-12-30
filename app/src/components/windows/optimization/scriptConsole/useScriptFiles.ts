@@ -38,7 +38,7 @@ function removeScript(props: ScriptFileContext, { perform, refresh }: FileOperat
     else void perform(api => api.readScript(name), file => confirm(file.text));
 }
 
-function renameScript(props: ScriptFileContext, { perform, refresh }: FileOperations, name: string, value: string) {
+async function renameScript(props: ScriptFileContext, { perform, refresh }: FileOperations, name: string, value: string) {
     const { session, patch, report, z } = props;
     const words = z.library;
     const next = renamedFile(name, value);
@@ -46,26 +46,45 @@ function renameScript(props: ScriptFileContext, { perform, refresh }: FileOperat
     if (name === next) return;
     if (libraryDraft(session, next)) return report.flash('error', words.exists);
     const draft = libraryDraft(session, name);
-    void perform(async api => {
+    let renamedTo: string | undefined;
+    await perform(async api => {
         const expected = draft?.fileText ?? (await api.readScript(name)).text;
         return api.renameScript(name, next, expected);
     }, file => {
         const renamed = { fileName: file.fileName, filePath: file.filePath };
-        if (draft === session) patch(renamed);
-        else if (draft) patch({ drafts: session.drafts.map(item => item === draft ? { ...item, ...renamed } : item) });
+        if (draft === session) {
+            renamedTo = file.fileName;
+            patch(renamed);
+        } else if (draft) patch({ drafts: session.drafts.map(item => item === draft ? { ...item, ...renamed } : item) });
         refresh();
     });
+    return renamedTo;
 }
 
 // Actions on another row leave the current script and output alone.
-function libraryEdits(props: ScriptFileContext, { perform, refresh }: FileOperations) {
+function useLibraryEdits(props: ScriptFileContext, operations: FileOperations) {
+    const { perform, refresh } = operations;
     const { session, z, report, patch } = props;
     const { fileName, fileText, text, language } = session;
+    const renaming = React.useRef<{ save: boolean } | null>(null);
 
-    const save = () => perform(api => api.writeScript(fileName, text, fileText), file => {
+    const write = (name: string) => perform(api => api.writeScript(name, text, fileText), file => {
         patch(fileDraft(file, 'mine', language));
         report.flash('success', z.saved(file.filePath));
     });
+
+    // Ctrl+S can follow Enter before the filesystem has accepted the rename.
+    const rename = async (name: string, value: string) => {
+        const request = { save: false };
+        if (session.origin === 'mine' && name === fileName) renaming.current = request;
+        const renamedTo = await renameScript(props, operations, name, value);
+        renaming.current = null;
+        if (renamedTo && request.save) await write(renamedTo);
+    };
+    const save = () => {
+        if (renaming.current) renaming.current.save = true;
+        else return write(fileName);
+    };
 
     const duplicate = (name: string, copyName: string) => perform(async api => {
         const source = libraryDraft(session, name)?.text ?? (await api.readScript(name)).text;
@@ -75,14 +94,15 @@ function libraryEdits(props: ScriptFileContext, { perform, refresh }: FileOperat
         report.flash('success', z.saved(file.filePath));
     });
 
-    return { save, duplicate, revealFile: (name: string) => perform(api => api.revealScript(name)) };
+    return { save, rename, duplicate, revealFile: (name: string) => perform(api => api.revealScript(name)) };
 }
 
-function useScriptNaming(props: ScriptFileContext, { perform, refresh }: FileOperations) {
+function useScriptNaming(props: ScriptFileContext, { perform, refresh, cancelSelection }: FileOperations) {
     const [naming, setNaming] = React.useState<NameAction | null>(null);
     const [editorFocus, focusEditor] = React.useReducer(count => count + 1, 0);
     const { session, patch, report } = props;
     const begin = (action: NameAction) => {
+        cancelSelection();
         report.clear();
         patch({ libraryTab: 'mine', libraryOpen: true });
         setNaming(action);
@@ -107,30 +127,33 @@ export function useScriptFiles(props: ScriptFileContext) {
     const { fileText, text, language } = session;
     const operations = useFileOperation(props);
     const syncFolder = useLibraryFolder(props);
-    const { busy, perform, revision, refresh } = operations;
+    const { busy, perform, revision, refresh, readSelection, cancelSelection } = operations;
     const external = externalFiles(props, operations);
-    const library = libraryEdits(props, operations);
+    const library = useLibraryEdits(props, operations);
     const naming = useScriptNaming(props, operations);
-    const selectDraft = (draft: Draft) => replaceDraft(props, draft);
+    const selectDraft = (draft: Draft) => {
+        cancelSelection();
+        replaceDraft(props, draft);
+    };
     const selectExample = (example: BuiltinScript, lang: ScriptLanguage) => {
-        if (example.id !== session.origin || lang !== language) selectDraft(exampleDraft(example, lang));
+        cancelSelection();
+        if (example.id !== session.origin || lang !== language) replaceDraft(props, exampleDraft(example, lang));
     };
     const selectFile = (name: string) => {
         const draft = libraryDraft(session, name);
         if (draft && draft.text !== draft.fileText) return selectDraft(draft);
-        void perform(api => api.readScript(name), file => selectDraft(fileDraft(file, 'mine', language)));
+        void readSelection(name, file => replaceDraft(props, fileDraft(file, 'mine', language)));
     };
 
     const save = () => {
-        if (!session.filePath) return naming.saveAs();
+        if (!session.filePath) return busy ? undefined : naming.saveAs();
         if (text === fileText) return;
         return session.origin === 'mine' ? library.save() : external.save();
     };
 
     return {
-        busy, revision, refresh, syncFolder, selectExample, selectFile, selectDraft, ...library, ...naming, save,
+        busy, revision, refresh, syncFolder, selectExample, selectFile, selectDraft, cancelSelection, ...library, ...naming, save,
         captureRef, documentRevision: session.documentRevision,
-        rename: (name: string, value: string) => renameScript(props, operations, name, value),
         remove: (name: string) => removeScript(props, operations, name),
         open: external.open,
         reveal: () => perform(api => api.revealScriptsFolder()),

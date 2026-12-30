@@ -238,10 +238,12 @@ function useEditorFocus(view: React.RefObject<EditorView | null>, request: numbe
     useEffect(() => {
         const editor = view.current;
         if (!editor || !request) return;
-        // A removed or disabled library row can send shortcuts to the main
-        // window. Leave focus alone if the user moved to a different control.
+        // Take shortcuts back from a selected row or removed name field.
+        // Leave focus alone if the user moved to another control.
         const doc = editor.dom.ownerDocument;
-        if (doc.activeElement === doc.body || doc.activeElement?.matches(':disabled')) editor.focus();
+        const body = editor.dom.closest('.script-console-body');
+        const row = body?.querySelector('.script-library-list button[aria-pressed]:focus');
+        if (row || doc.activeElement === doc.body || doc.activeElement?.matches(':disabled')) editor.focus();
     }, [view, request, revision]);
 }
 

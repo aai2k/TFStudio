@@ -78,11 +78,18 @@ export function ScriptConsole({ c, t, setInputDialog }: Props) {
     useReportWindowProgress(windowProgressOf(run.running));
     return h(ScriptConsoleLayout, {
         c, t, z, session, example, status: report.status, files, api,
-        onTextChange: text => patchDraft({ text, errorLine: 0, editorSnapshot: undefined }),
+        onTextChange: text => {
+            files.cancelSelection();
+            patchDraft({ text, errorLine: 0, editorSnapshot: undefined });
+        },
         onSizesChange: sizes => setField('splitSizes', sizes),
         onLibraryOpen: open => setField('libraryOpen', open),
         onLibraryTab: tab => setField('libraryTab', tab),
         running: run.running, runStatus: run.status, onStop: run.stop,
-        onRun: () => { if (!files.busy) void run.start(script); },
+        onRun: () => {
+            if (files.busy) return;
+            files.cancelSelection();
+            void run.start(script);
+        },
     });
 }

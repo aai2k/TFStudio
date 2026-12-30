@@ -7,8 +7,8 @@
     flex: 1;
 }
 
-.script-console-body { position: relative; }
 .script-workspace, .script-library { flex-direction: column; }
+.script-workspace { container-type: inline-size; }
 
 .script-file-error {
     flex-basis: 100%;
@@ -62,18 +62,19 @@
     text-overflow: ellipsis;
 }
 
-.script-library {
-    flex: 0 0 clamp(204px, 26%, 240px);
-    background: var(--tf-panel);
-    border-right: 1px solid var(--tf-border);
+/* Give the script title room before shortening the copy button. */
+@container (width < 400px) {
+    .script-example-info { display: none; }
 }
 
-.script-console-body.compact .script-library {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 4;
-    width: 230px;
-    box-shadow: 4px 0 12px #0002;
+@container (width < 260px) {
+    .script-copy-label { display: none; }
+}
+
+.script-library {
+    flex: 0 0 min(50%, clamp(204px, 26%, 240px));
+    background: var(--tf-panel);
+    border-right: 1px solid var(--tf-border);
 }
 
 .script-library-filters {

@@ -1,4 +1,4 @@
-import type { ScriptFile } from '../../../../backend/scriptConsole.js';
+import type { LibraryScript, ScriptFile } from '../../../../backend/scriptConsole.js';
 import type en from '../../../../constants/locales/en.js';
 import type { useActionStatus } from '../../dataExchange/chrome/actionStatus.js';
 import { emptyDraft, type Draft, type ScriptSession } from './sessionState.js';
@@ -22,17 +22,24 @@ export type ScriptFileContext = {
 export function useFileOperation({ api, z, report }: ScriptFileContext) {
     const [busy, setBusy] = useState(false);
     const [revision, refresh] = useReducer(value => value + 1, 0);
-    const pending = useRef<symbol | null>(null);
+    const pending = useRef<{ mode: 'selection' | 'exclusive' } | null>(null);
     useEffect(() => () => { pending.current = null; }, []);
 
+    // Keep the visible script usable while the next file loads. A later
+    // selection, edit or command takes precedence over that read.
+    function cancelSelection() {
+        if (pending.current?.mode === 'selection') pending.current = null;
+    }
+
     async function perform<T>(operation: (api: ScriptApi) => Promise<T>, done?: (result: T) => void,
-        failed = (error: string) => libraryError(z.library, error)) {
+        failed = (error: string) => libraryError(z.library, error), mode: 'selection' | 'exclusive' = 'exclusive') {
+        cancelSelection();
         if (pending.current) return;
         report.clear();
         if (!api) return report.flash('error', z.desktopOnly);
-        const id = Symbol();
+        const id = { mode };
         pending.current = id;
-        setBusy(true);
+        setBusy(mode === 'exclusive');
         try {
             const result = await operation(api);
             if (pending.current === id) done?.(result);
@@ -45,7 +52,9 @@ export function useFileOperation({ api, z, report }: ScriptFileContext) {
             }
         }
     }
-    return { busy, perform, revision, refresh };
+    const readSelection = (name: string, done: (file: LibraryScript) => void) =>
+        perform(api => api.readScript(name), done, undefined, 'selection');
+    return { busy, perform, readSelection, cancelSelection, revision, refresh };
 }
 
 function openDocument({ patch, report, clearStatus, session }: ScriptFileContext, draft: Partial<ScriptSession>) {

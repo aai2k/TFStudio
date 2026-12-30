@@ -16,7 +16,7 @@ import { WindowCopyProvider } from '../../windowSession.js';
 import { ScriptConsole } from './ScriptConsole.js';
 import { builtins } from './builtins.js';
 import { loadLastScript } from './sessionState.js';
-import type { ScriptAnswer, ScriptOutput } from '../../../../backend/scriptConsole.js';
+import type { LibraryScript, ScriptAnswer, ScriptOutput } from '../../../../backend/scriptConsole.js';
 import type { LiveAnswer } from '../../../../backend/liveLink.js';
 
 const z = en.scriptConsole;
@@ -25,6 +25,13 @@ const returned = { ...original, id: 'new', name: 'Replaced', frontLayers: [{ id:
 const draftKey = 'tfstudio-script-console-v1';
 const folder = 'C:/Documents/TFStudio/Scripts';
 const libraryFile = (fileName: string, text: string) => ({ fileName, filePath: folder + '/' + fileName, text });
+
+function deferredFile() {
+    let resolve!: (file: LibraryScript) => void;
+    let reject!: (reason: string) => void;
+    const promise = new Promise<LibraryScript>((ok, fail) => { resolve = ok; reject = fail; });
+    return { promise, resolve, reject };
+}
 
 function mockHost() {
     let sendOutput!: (output: ScriptOutput) => void;
@@ -216,17 +223,48 @@ describe('Script library', () => {
         expect(editor().state.readOnly).toBe(false);
         type('print(2)');
         fireEvent.keyDown(button('check.py'), { key: 'F2' });
-        const input = screen.getByDisplayValue('check.py');
-        fireEvent.change(input, { target: { value: 'new.py' } });
-        await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+        await enterName(screen.getByDisplayValue('check.py'), 'new.py');
         expect(host.renameScript).toHaveBeenCalledWith('check.py', 'new.py', source);
         expect(editor().state.doc.toString()).toBe('print(2)');
-        await act(async () => { click(words.save); });
+        expect(editor().contentDOM).toHaveFocus();
+        await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 's', ctrlKey: true }); });
         expect(host.writeScript).toHaveBeenLastCalledWith('new.py', 'print(2)', source);
         expect(button(words.save)).toBeDisabled();
         expect(loadLastScript()).toMatchObject({ origin: 'mine', fileName: 'new.py', fileText: 'print(2)' });
         act(() => { undo(editor()); });
         expect(editor().state.doc.toString()).toBe(source);
+    });
+
+    async function saveDuringRename(copyId: string) {
+        const host = mockHost();
+        const rename = deferredFile();
+        host.renameScript.mockReturnValueOnce(rename.promise);
+        mount(copyId);
+        await act(async () => { click(words.mine); });
+        await act(async () => { click('check.py'); });
+        type('print(2)');
+        fireEvent.keyDown(button('check.py'), { key: 'F2' });
+        await enterName(screen.getByDisplayValue('check.py'), 'new.py');
+        expect(host.renameScript).toHaveBeenCalledWith('check.py', 'new.py', 'print(1)');
+        fireEvent.keyDown(document.activeElement!, { key: 's', ctrlKey: true });
+        expect(host.writeScript).not.toHaveBeenCalled();
+        return { host, rename };
+    }
+
+    it('saves once under the new name when Ctrl+S arrives before rename finishes', async () => {
+        const { host, rename } = await saveDuringRename('library-rename-save');
+        await act(async () => rename.resolve(libraryFile('new.py', 'print(1)')));
+        expect(host.writeScript).toHaveBeenCalledExactlyOnceWith('new.py', 'print(2)', 'print(1)');
+        expect(dots()).toHaveLength(0);
+    });
+
+    it('keeps edits under the old name without writing when rename fails after Ctrl+S', async () => {
+        const { host, rename } = await saveDuringRename('library-rename-failed');
+        await act(async () => rename.reject('exists'));
+        expect(screen.getByRole('alert')).toHaveTextContent(words.exists);
+        expect(host.writeScript).not.toHaveBeenCalled();
+        expect(loadLastScript()).toMatchObject({ fileName: 'check.py', text: 'print(2)' });
+        expect(dots()).toHaveLength(2);
     });
 
     it('defaults New to Python even from a JS example and cancels inline without writing', async () => {
@@ -299,14 +337,14 @@ describe('Script library', () => {
         expect(screen.queryByRole('searchbox')).toBeNull();
         await act(async () => { shortcut('n'); });
         await enterName(field(words.newTitle), 'draft.py');
-        expect(screen.queryByRole('searchbox')).toBeNull();
+        expect(screen.getByRole('searchbox')).toBeVisible();
         expect(editor().contentDOM).toHaveFocus();
         await act(async () => {
             fireEvent.keyDown(document.activeElement!, { key: 's', ctrlKey: true, shiftKey: true });
         });
         expect(field(words.saveAs)).toHaveFocus();
         fireEvent.keyDown(field(words.saveAs), { key: 'Escape' });
-        expect(screen.queryByRole('searchbox')).toBeNull();
+        expect(screen.getByRole('searchbox')).toBeVisible();
         expect(editor().contentDOM).toHaveFocus();
         await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 'o', ctrlKey: true }); });
         expect(host.openScriptFile).toHaveBeenCalledOnce();
@@ -484,7 +522,58 @@ describe('Script library', () => {
         expect(dots()).toHaveLength(3);
     });
 
-    it('preserves shortcuts when a compact library closes on an edited row', async () => {
+    it('keeps controls and the editor usable during a read and preserves newer edits', async () => {
+        const host = mockHost();
+        mount('library-read-edit');
+        await act(async () => { click(words.mine); });
+        await act(async () => { click('check.py'); });
+        type('print(2)');
+        const read = deferredFile();
+        host.readScript.mockReturnValueOnce(read.promise);
+        click('angles.js');
+        expect(host.readScript).toHaveBeenLastCalledWith('angles.js');
+        for (const name of [z.openBtn, words.folder, words.save, words.saveAs, z.run, words.newTitle, 'check.py']) {
+            expect(button(name)).toBeEnabled();
+        }
+        expect(editor().state.readOnly).toBe(false);
+        type('print(3)');
+        await act(async () => read.resolve(libraryFile('angles.js', 'console.log(4)')));
+        expect(editor().state.doc.toString()).toBe('print(3)');
+        await act(async () => { shortcut('s'); });
+        expect(host.writeScript).toHaveBeenCalledExactlyOnceWith('check.py', 'print(3)', 'print(1)');
+    });
+
+    it('saves the visible draft and ignores a pending read even if it later fails', async () => {
+        const host = mockHost();
+        mount('library-save-during-read');
+        await act(async () => { click(words.mine); });
+        await act(async () => { click('check.py'); });
+        type('print(2)');
+        const read = deferredFile();
+        host.readScript.mockReturnValueOnce(read.promise);
+        click('angles.js');
+        await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 's', ctrlKey: true }); });
+        await act(async () => read.reject('missing'));
+        expect(host.writeScript).toHaveBeenCalledExactlyOnceWith('check.py', 'print(2)', 'print(1)');
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(dots()).toHaveLength(0);
+    });
+
+    it('keeps the most recent selection when reads finish out of order', async () => {
+        const host = mockHost();
+        const read = deferredFile();
+        host.readScript.mockReturnValueOnce(read.promise);
+        mount('library-read-order');
+        await act(async () => { click(words.mine); });
+        click('angles.js');
+        await act(async () => { click('check.py'); });
+        expect(editor().state.doc.toString()).toBe('print(1)');
+        await act(async () => read.resolve(libraryFile('angles.js', 'console.log(4)')));
+        expect(editor().state.doc.toString()).toBe('print(1)');
+        expect(button('check.py')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('keeps the side panel open and returns shortcuts to the editor in a narrow dock', async () => {
         dockWidth(470);
         const host = mockHost();
         mount('library-row-focus');
@@ -493,11 +582,10 @@ describe('Script library', () => {
         await act(async () => { click('check.py'); });
         expect(editor().contentDOM).toHaveFocus();
         type('print(9)');
-        await act(async () => { click(words.title); });
         await act(async () => { click('angles.js'); });
-        await act(async () => { click(words.title); });
         act(() => button('check.py').focus());
         click('check.py');
+        expect(screen.getByRole('searchbox')).toBeVisible();
         expect(editor().contentDOM).toHaveFocus();
         await act(async () => { fireEvent.keyDown(document.activeElement!, { key: 's', ctrlKey: true }); });
         expect(host.writeScript).toHaveBeenCalledWith('check.py', 'print(9)', 'print(1)');
