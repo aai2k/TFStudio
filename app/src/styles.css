@@ -12,10 +12,10 @@ body {
     user-select: none;
 }
 
-/* WebKit can swallow mouseup over a disabled control. Let its parent
-   receive the release so the tab can detach at that position. */
-html.tf-tab-dragging :disabled,
-html.tf-tab-dragging :disabled * {
+/* Keep ribbon tooltips off the preview and let the parent receive
+   mouseup, which WebKit can swallow over a disabled control. */
+html.tf-tab-dragging :is(:disabled, .tf-ribbon-command),
+html.tf-tab-dragging :is(:disabled, .tf-ribbon-command) * {
     pointer-events: none;
 }
 

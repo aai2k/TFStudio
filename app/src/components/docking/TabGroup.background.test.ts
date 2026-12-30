@@ -368,7 +368,10 @@ it('fades the in-page tab preview only over a docking target', () => {
     expect(preview).not.toBeInTheDocument();
 });
 
-it('lets a tab drop pass through a disabled ribbon button only during the drag', () => {
+it.each([
+    { name: 'Redo', disabled: true },
+    { name: 'Specification', className: 'tf-ribbon-command', title: 'Design requirements' },
+])('bypasses the $name button and its tooltip only while dragging a tab', ({ name, disabled, className, title }) => {
     vi.stubGlobal('electronAPI', { nativeWindows: true });
     const tearOff = vi.fn();
     const { result } = renderHook(() => useTabDrag({
@@ -376,8 +379,8 @@ it('lets a tab drop pass through a disabled ribbon button only during the drag',
     }));
     const styles = readFileSync(join(import.meta.dirname, '../../styles.css'), 'utf8');
     const { container } = render(h('div', null, h('style', null, styles),
-        h('button', { disabled: true }, h('span', null, 'Redo'))));
-    const label = screen.getByText('Redo');
+        h('button', { disabled, className, title }, h('span', null, name))));
+    const label = screen.getByText(name);
     const button = label.parentElement!;
     const ribbon = container.firstElementChild!;
     result.current.handleTabDragStart(new MouseEvent('mousemove', { buttons: 1 }), gd, 'source');
@@ -387,6 +390,7 @@ it('lets a tab drop pass through a disabled ribbon button only during the drag',
     fireEvent.mouseUp(ribbon, { clientX: 120, clientY: 40 });
     expect(tearOff).toHaveBeenCalledExactlyOnceWith(gd, { x: 120, y: 40 }, undefined);
     expect(getComputedStyle(button).pointerEvents).toBe('auto');
+    expect(getComputedStyle(label).pointerEvents).toBe('auto');
 });
 
 it('keeps a detached window’s last pointer event out of the next tab drag', () => {
