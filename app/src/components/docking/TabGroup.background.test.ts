@@ -255,6 +255,7 @@ it('previews only the active tab’s contents and keeps the pane size for either
         fireEvent.mouseMove(document, { buttons: 1, clientX: 40 });
     };
     start(gd.title);
+    expect(container.querySelector('[data-dockzone="right"]')).toBeVisible();
     expect(dragGhost.show).toHaveBeenLastCalledWith(expect.objectContaining({
         title: gd.title, width: 340, height: 170, pane: { x: 10, y: 20, width: 600, height: 300 },
     }));
@@ -279,7 +280,11 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
     expect(dragGhost.move).toHaveBeenLastCalledWith(expect.objectContaining({ overPane: true }));
     fireEvent.mouseMove(document, { buttons: 1 });
     expect(dragGhost.move).toHaveBeenLastCalledWith(expect.objectContaining({ overPane: false }));
+    // The source still accepts a drop, without drawing arrows or a hover tint.
+    expect(center).not.toBeVisible();
+    expect(container.querySelector('[data-dockzone="right"]')).not.toBeVisible();
     fireEvent.mouseEnter(center);
+    expect(plot.parentElement!.nextElementSibling).toBe(overlay);
     if (exit === 'blur') fireEvent.blur(window);
     if (exit === 'Escape') {
         const onKeyDown = vi.fn();
@@ -346,10 +351,12 @@ it('keeps a detached window’s last pointer event out of the next tab drag', ()
     });
     const view = render(draw(true, null));
     const top = () => view.container.querySelector<HTMLElement>('[data-dockzone="top"]')!;
+    expect(top()).toBeVisible();
     // KWin returns the pointer before the detached window's compass disappears.
     fireEvent.mouseEnter(top());
     view.rerender(draw(false, null));
     view.rerender(draw(true, 'another-group'));
+    expect(top()).toBeVisible();
     expect(dropTargetRef.current).toBeNull();
     expect(top()).toHaveStyle({ backgroundColor: c.panel });
 

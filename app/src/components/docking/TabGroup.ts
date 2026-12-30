@@ -102,6 +102,9 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
   const titleFor = (tab: Tab) => (t && t.windowTitles && t.windowTitles[tab.toolId]) || tab.title;
 
   const isSameGroupDrag = dragActive && dragSrcGroupId === node.id;
+  // A lone tab cannot split its own pane. Keep the hit areas so a release
+  // there still leaves the tab in place instead of tearing it off.
+  const hideCompass = isSameGroupDrag && node.tabs.length === 1;
 
   // Clear insertion cursor when same-group drag ends
   useEffect(() => {
@@ -329,12 +332,12 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
         key: tab.id, tab, active: tab === activeTab, retained: runsInBackground(tab.toolId), renderContent,
       })),
 
-      // ── Drop compass (visible during any drag) ───────────────────────────
+      // ── Drop compass ─────────────────────────────────────────────────────
       // A drag inside this window highlights a button through mouseenter. A drag
       // coming from a torn-off window has no pointer in this document, so the
       // layout hit-tests the buttons by screen position and names the winner in
       // `forcedZone` instead. `data-dockzone` is what that hit test reads.
-      placementPreview(litZone, c),
+      !hideCompass && placementPreview(litZone, c),
       dragActive && h('div', {
           // Intercept tab drags between buttons so the plot underneath
           // cannot show a tooltip or crosshair over the preview.
@@ -345,7 +348,7 @@ export function TabGroup({ node, c, dragActive, dragSrcGroupId, dragInsertRef, d
             style: {
               position: 'absolute', left: '50%', top: '50%',
               width: PAD, height: PAD, marginLeft: -PAD / 2, marginTop: -PAD / 2,
-              pointerEvents: 'none',
+              pointerEvents: 'none', opacity: hideCompass ? 0 : 1,
             }
           },
             ZONES.map(zone => {
