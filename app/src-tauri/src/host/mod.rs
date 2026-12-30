@@ -18,6 +18,7 @@ pub mod presets;
 pub mod projects;
 pub mod report_files;
 pub mod rii;
+pub mod scripts;
 pub mod seed;
 pub mod seed_archive;
 pub mod settings;

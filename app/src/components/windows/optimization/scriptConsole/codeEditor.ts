@@ -12,25 +12,31 @@
 
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, drawSelection, keymap, lineNumbers, placeholder } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab, redo } from '@codemirror/commands';
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab, redo } from '@codemirror/commands';
 import { HighlightStyle, bracketMatching, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { searchKeymap } from '@codemirror/search';
 import { autocompletion } from '@codemirror/autocomplete';
 import { scriptMode } from './scriptCompletion.js';
+import { DEFAULT_FONT_SIZE, useEditorZoom } from './editorZoom.js';
+import { contrastRatio, mix, type Palette } from '../../../../constants/colorPalettes.js';
 import { tags } from '@lezer/highlight';
 
 import type { Text } from '@codemirror/state';
 import type { DecorationSet, Rect } from '@codemirror/view';
-import type { Palette } from '../../../../constants/colorPalettes.js';
 import type { ScriptLanguage } from '../../../../backend/scriptConsole.js';
 
 declare const React: typeof import('react');
 type Words = { label: string; placeholder: string; phrases: Record<string, string> };
-type EditorProps = { text: string; language: ScriptLanguage; c: Palette; words: Words; errorLine: number; onChange: (text: string) => void };
+type EditorProps = { text: string; language: ScriptLanguage; c: Palette; words: Words; errorLine: number; readOnly?: boolean; onChange: (text: string) => void };
+type CodeEditorProps = EditorProps & {
+    documentRevision: number; editorFocus: number; onKeyDown: React.KeyboardEventHandler<HTMLDivElement>;
+    captureRef?: React.MutableRefObject<(() => unknown) | null>; restore?: unknown;
+};
 
 const { createElement: h, useEffect, useRef } = React;
 
 const TEXT_FONT = 'ui-monospace, Consolas, monospace';
+const draftFields = { history: historyField };
 
 const MODES = {
     javascript: scriptMode('javascript'),
@@ -41,6 +47,11 @@ const MODES = {
 const mode = new Compartment();
 const look = new Compartment();
 const words = new Compartment();
+const access = new Compartment();
+const permissions = (readOnly = false) => [
+    EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly),
+    EditorView.contentAttributes.of(readOnly ? { 'aria-readonly': 'true', tabindex: '0' } : {}),
+];
 
 // Ctrl+Enter runs the script, which the box around the editor does, so the
 // editor's own Ctrl+Enter, a new line below the cursor, is taken first and
@@ -84,13 +95,13 @@ export function markedErrorLine(state: EditorState) {
  * for numbers and constants, the dimmed text for comments. `c` is the app's
  * palette; a colour with an alpha added is a wash of it.
  */
-export function editorTheme(c: Palette) {
+export function editorTheme(c: Palette, fontSize = DEFAULT_FONT_SIZE) {
     const wash = (color: string, alpha: string) => `${color}${alpha}`;
     return {
-        '&': { height: '100%', width: '100%', backgroundColor: c.bg, color: c.text, fontSize: '12px' },
+        '&': { height: '100%', width: '100%', backgroundColor: c.bg, color: c.text, fontSize: fontSize + 'px' },
         '&.cm-focused': { outline: 'none' },
         '.cm-scroller': { fontFamily: TEXT_FONT, lineHeight: '1.45' },
-        '.cm-content': { caretColor: c.text, padding: '8px 0' },
+        '.cm-content': { caretColor: c.text, padding: '8px 0', userSelect: 'text', WebkitUserSelect: 'text' },
         '.cm-line': { padding: '0 8px' },
         '.cm-cursor, .cm-dropCursor': { borderLeftColor: c.text },
         '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { backgroundColor: c.selected },
@@ -131,19 +142,32 @@ export function editorTheme(c: Palette) {
     };
 }
 
-/** How the script's text is coloured, as editorTheme says. */
+// Status colours designed for buttons can be too faint for small code.
+// Keep the theme's hue and move only as far as the editor background needs.
+function codeColor(color: string, c: Palette) {
+    const target = c.light ? '#000000' : '#ffffff';
+    for (let step = 0; step < 20; step++) {
+        const candidate = mix(color, target, step / 20);
+        if (contrastRatio(candidate, c.bg) >= 4.5) return candidate;
+    }
+    return target;
+}
+
 export function highlightRules(c: Palette) {
+    // Ayu Dark and High Contrast use the same yellow for accent and warning.
+    const numberColor = c.warning === c.accent ? c.info : c.warning;
     return [
-        { tag: tags.keyword, color: c.accent },
-        { tag: [tags.string, tags.regexp], color: c.success },
-        { tag: [tags.number, tags.bool, tags.null, tags.atom], color: c.warning },
-        { tag: tags.comment, color: c.textDim, fontStyle: 'italic' },
-        { tag: tags.invalid, color: c.error },
+        { tag: [tags.keyword, tags.special(tags.brace)], color: codeColor(c.accent, c) },
+        { tag: [tags.string, tags.regexp], color: codeColor(c.success, c) },
+        { tag: [tags.number, tags.bool, tags.null, tags.atom, tags.special(tags.modifier)], color: codeColor(numberColor, c) },
+        { tag: tags.comment, color: codeColor(c.textDim, c), fontStyle: 'italic' },
+        { tag: tags.invalid, color: codeColor(c.error, c) },
     ];
 }
 
-const lookOf = (c: Palette) => [
-    EditorView.theme(editorTheme(c), { dark: !c.light }),
+// CodeMirror remeasures the line heights and gutter when its theme changes.
+const lookOf = (c: Palette, fontSize: number) => [
+    EditorView.theme(editorTheme(c, fontSize), { dark: !c.light }),
     syntaxHighlighting(HighlightStyle.define(highlightRules(c))),
 ];
 
@@ -178,8 +202,9 @@ export function completionPlacement(list: Rect, info: Rect, space: Rect, scaleY:
  * editor. Indentation is four spaces, Python's own, for both languages; Tab
  * indents, and Escape then Tab leaves the editor.
  */
-export function editorState({ text, language, c, words: said, errorLine, onChange }: EditorProps) {
-    return EditorState.create({
+export function editorState({ text, language, c, words: said, errorLine, onChange, readOnly }: EditorProps,
+    restore?: unknown, fontSize = DEFAULT_FONT_SIZE) {
+    const config = {
         doc: text,
         extensions: [
             lineNumbers(), history(), drawSelection(), indentOnInput(), bracketMatching(),
@@ -190,33 +215,62 @@ export function editorState({ text, language, c, words: said, errorLine, onChang
             autocompletion({
                 positionInfo: (view, list, _option, info, space) => completionPlacement(list, info, space, view.scaleY),
             }),
-            look.of(lookOf(c)),
+            look.of(lookOf(c, fontSize)),
             words.of(wordsOf(said)),
+            access.of(permissions(readOnly)),
             errorLineField.init(state => errorMarks(state.doc, errorLine)),
             EditorView.updateListener.of((update) => {
-                if (update.docChanged) onChange(update.state.doc.toString());
+                if (update.docChanged && !update.state.readOnly) onChange(update.state.doc.toString());
             }),
         ],
-    });
+    };
+    if (restore && typeof restore === 'object') {
+        try {
+            const state = EditorState.fromJSON({ ...restore, doc: text }, config, draftFields);
+            const { from, to } = state.selection.main;
+            if (Number.isInteger(from) && Number.isInteger(to) && from >= 0) return state;
+        } catch { /* The draft text is still usable if its editor data is corrupt. */ }
+    }
+    return EditorState.create(config);
+}
+
+function useEditorFocus(view: React.RefObject<EditorView | null>, request: number, revision: number) {
+    useEffect(() => {
+        const editor = view.current;
+        if (!editor || !request) return;
+        // A removed or disabled library row can send shortcuts to the main
+        // window. Leave focus alone if the user moved to a different control.
+        const doc = editor.dom.ownerDocument;
+        if (doc.activeElement === doc.body || doc.activeElement?.matches(':disabled')) editor.focus();
+    }, [view, request, revision]);
 }
 
 /**
- * The editor, in a box that fills its place. `text` is the script, set from
- * outside the editor when it differs from what the editor holds, as Open or
- * the last script coming back sets it, which starts the editor afresh with
- * its own undo history. `errorLine` is the line to mark, 0 for none.
- * `onKeyDown` is the box's, which sees every key pressed in the editor.
+ * Each document starts with its own history, restored for a parked draft.
+ * Saving or renaming the current document keeps its history.
  */
-export function CodeEditor({ c, text, language, errorLine, words: said, onChange, onKeyDown }: EditorProps & { onKeyDown: React.KeyboardEventHandler<HTMLDivElement> }) {
+export function CodeEditor({ c, text, language, errorLine, words: said, onChange, onKeyDown, readOnly,
+    documentRevision, editorFocus, captureRef, restore }: CodeEditorProps) {
     const host = useRef<HTMLDivElement>(null);
+    const fontSize = useEditorZoom(host);
     const view = useRef<EditorView | null>(null);
-    const latest = useRef({ c, text, language, words: said, errorLine, onChange });
-    latest.current = { c, text, language, words: said, errorLine, onChange };
-    const fresh = () => editorState({ ...latest.current, onChange: typed => latest.current.onChange(typed) });
+    const revision = useRef(documentRevision);
+    const latest = useRef({ c, text, language, words: said, errorLine, onChange, readOnly });
+    latest.current = { c, text, language, words: said, errorLine, onChange, readOnly };
+    const fresh = (snapshot?: unknown) => editorState({
+        ...latest.current, onChange: typed => latest.current.onChange(typed),
+    }, snapshot, fontSize);
     const change = (effects: StateEffect<unknown> | StateEffect<unknown>[]) => { view.current?.dispatch({ effects }); };
 
+    // Serialize only when leaving a dirty draft. The session already holds its text.
+    React.useImperativeHandle(captureRef, () => () => {
+        if (!view.current) return null;
+        const { selection, history } = view.current.state.toJSON(draftFields);
+        return { selection, history };
+    }, []);
+
     useEffect(() => {
-        const editor = new EditorView({ parent: host.current!, state: fresh() });
+        const editor = new EditorView({ parent: host.current!, state: fresh(restore) });
         view.current = editor;
         return () => {
             editor.destroy();
@@ -225,11 +279,17 @@ export function CodeEditor({ c, text, language, errorLine, words: said, onChange
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         const editor = view.current;
-        if (editor && editor.state.doc.toString() !== text) editor.setState(fresh());
-    }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
+        const switched = revision.current !== documentRevision;
+        if (editor && (switched || editor.state.doc.toString() !== text)) {
+            revision.current = documentRevision;
+            editor.setState(fresh(switched ? restore : undefined));
+        }
+    }, [text, documentRevision]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => change(mode.reconfigure(MODES[language])), [language]);
-    useEffect(() => change(look.reconfigure(lookOf(c))), [c]);
+    useEffect(() => change(look.reconfigure(lookOf(c, fontSize))), [c, fontSize]);
     useEffect(() => change(words.reconfigure(wordsOf(said))), [said]);
+    useEffect(() => change(access.reconfigure(permissions(readOnly))), [readOnly]);
+    useEditorFocus(view, editorFocus, documentRevision);
     useEffect(() => {
         const doc = view.current?.state.doc;
         if (!doc) return;

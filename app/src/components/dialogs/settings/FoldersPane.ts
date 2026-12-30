@@ -6,7 +6,7 @@
 //   [Browse] [Reset] [Open]
 //   default / rejected / error / warning / critical note
 //   ---------------------
-//   9 read-only subfolder paths (derived from paths:list's folders.subfolders)
+//   Read-only subfolder paths (derived from paths:list's folders.subfolders)
 //
 // Interaction flow:
 //   Browse: choose → cancel aborts → confirm dialog → Moving… → save unsaved → setUserPath → success/inline error
@@ -19,6 +19,7 @@ import { FolderRow } from './FolderRow.js';
 import { SubfolderList } from './SubfolderList.js';
 import { hintStyle } from './ui.js';
 import { dataFolderReason } from '../../../utils/io/dataFolderReason.js';
+import { DATA_FOLDER_CHANGED } from '../../../state/dataFolder.js';
 
 import type { Palette } from '../../../constants/colorPalettes.ts';
 import type en from '../../../constants/locales/en.js';
@@ -85,6 +86,7 @@ export const FoldersPane = ({ c, t, onUserPathChanged, countUnsavedDesigns, save
     // success; it is shown in the warning style rather than as an error.
     setWarning(result.warning ? t.settings.folders.oldStillThere : null);
     // Reload runs on success and on success-with-warning, never on critical.
+    window.dispatchEvent(new Event(DATA_FOLDER_CHANGED));
     await onUserPathChanged?.();
   }, [t, onUserPathChanged]);
 

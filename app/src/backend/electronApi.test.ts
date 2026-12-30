@@ -27,22 +27,61 @@ describe("the electronAPI bridge", () => {
 
   it("sends script file and run requests through the script console commands", async () => {
     const script = { text: "print(1)", fileName: "script.py", filePath: null, language: "python", design: null } as const;
-    await electronApi.openScriptFile();
-    await electronApi.saveScriptFile(script.text, script.fileName, script.language);
+    await electronApi.openScriptFile("tab-1");
+    await electronApi.saveScriptFile(script.text, script.fileName, script.language, "tab-1");
     await electronApi.findPython();
     await electronApi.findPython("C:\\Python\\python.exe");
     await electronApi.choosePythonFile();
     await electronApi.runScript("run-1", script);
     await electronApi.stopScript("run-1");
     expect(invoke.mock.calls).toEqual([
-      ["script_console_open"],
-      ["script_console_save", { text: script.text, suggestedName: script.fileName, language: script.language }],
+      ["script_console_open", { copyId: "tab-1" }],
+      ["script_console_save", { request: { text: script.text, suggestedName: script.fileName, language: script.language, copyId: "tab-1" } }],
       ["script_console_find_python", { setPath: null }],
       ["script_console_find_python", { setPath: "C:\\Python\\python.exe" }],
       ["script_console_choose_python"],
       ["script_console_run", { runId: "run-1", request: script }],
       ["script_console_stop", { runId: "run-1" }],
     ]);
+  });
+
+  it("includes the prior text only for in-place saves of picked files", async () => {
+    const filePath = "/user/test.js";
+    const text = "console.log(1)";
+    invoke.mockResolvedValueOnce({ success: true, filePath });
+    await expect(electronApi.updateScriptFile(text, filePath, "javascript", "", "tab-2")).resolves.toEqual({ success: true, filePath });
+    invoke.mockResolvedValueOnce({ success: false, error: "changed" });
+    await expect(electronApi.updateScriptFile("", filePath, "javascript", text, "tab-2")).resolves.toEqual({ success: false, error: "changed" });
+    expect(invoke.mock.calls).toEqual([
+      ["script_console_save", { request: { text, suggestedName: filePath, language: "javascript", expectedText: "", copyId: "tab-2" } }],
+      ["script_console_save", { request: { text: "", suggestedName: filePath, language: "javascript", expectedText: text, copyId: "tab-2" } }],
+    ]);
+  });
+
+  it("distinguishes new scripts from edits and sends the saved text on mutations", async () => {
+    const name = "report.py", text = "print(1)";
+    await electronApi.listScripts();
+    await electronApi.readScript(name);
+    await electronApi.revealScript(name);
+    await electronApi.writeScript(name, "");
+    await electronApi.writeScript(name, text, "");
+    await electronApi.renameScript(name, "new.py", text);
+    await electronApi.deleteScript("new.py", text);
+    await electronApi.revealScriptsFolder();
+    expect(invoke.mock.calls).toEqual([
+      ["script_console_library", { request: { action: "list" } }],
+      ["script_console_library", { request: { action: "read", name } }],
+      ["script_console_reveal", { name }],
+      ["script_console_library", { request: { action: "write", name, text: "", expectedText: null } }],
+      ["script_console_library", { request: { action: "write", name, text, expectedText: "" } }],
+      ["script_console_library", { request: { action: "rename", name, newName: "new.py", expectedText: text } }],
+      ["script_console_library", { request: { action: "delete", name: "new.py", expectedText: text } }],
+      ["host_reveal_user_path", { key: "scripts" }],
+    ]);
+    invoke.mockResolvedValueOnce({ success: false, error: "missing" });
+    await expect(electronApi.revealScriptsFolder()).rejects.toThrow("missing");
+    invoke.mockRejectedValueOnce("missing");
+    await expect(electronApi.revealScript(name)).rejects.toBe("missing");
   });
 
   it("sends each project call to its command with the arguments the main process took", async () => {

@@ -93,8 +93,9 @@ function observeActions(end: HTMLDivElement | null) {
 }
 
 /** Keep the controls reachable when several editor strips exceed the pane height. */
-export function AnalysisWindow({ c, row = false, children }: Content & { c: Colors; row?: boolean }) {
+export function AnalysisWindow({ c, row = false, children, onKeyDown }: Content & Pick<DivProps, 'onKeyDown'> & { c: Colors; row?: boolean }) {
     return h('div', {
+        onKeyDown,
         style: {
             display: 'flex', flexDirection: row ? 'row' : 'column',
             width: '100%', height: '100%', overflow: 'auto',

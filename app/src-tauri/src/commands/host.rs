@@ -383,6 +383,46 @@ pub async fn host_reset_user_path(
     Ok(answer)
 }
 
+/// The paths guard serializes library edits across windows and with the start of a data move.
+fn with_script_library<T>(
+    window: &tauri::WebviewWindow,
+    state: &HostState,
+    run: impl FnOnce(&std::path::Path) -> Result<T, String>,
+) -> Result<T, String> {
+    if !crate::main_window::is_main_app_page(window) {
+        return Err("unavailable".into());
+    }
+    let paths = state.paths();
+    if state.moving.load(Ordering::SeqCst) {
+        return Err("unavailable".into());
+    }
+    run(&paths.get("scripts").ok_or("unavailable")?)
+}
+
+#[tauri::command]
+pub async fn script_console_library(
+    window: tauri::WebviewWindow,
+    state: State<'_, HostState>,
+    request: crate::host::scripts::Request,
+) -> Result<Value, String> {
+    with_script_library(&window, &state, |dir| request.execute(dir))
+}
+
+#[tauri::command]
+pub async fn script_console_reveal(
+    window: tauri::WebviewWindow,
+    state: State<'_, HostState>,
+    name: String,
+) -> Result<(), String> {
+    let path = with_script_library(&window, &state, |dir| {
+        crate::host::scripts::path_to_show(dir, &name)
+    })?;
+    tauri::async_runtime::spawn_blocking(move || reveal(&path, true))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
 /// Opens the data folder, or one of its subfolders, in the file manager.
 #[tauri::command]
 pub fn host_reveal_user_path(key: Option<String>, state: State<'_, HostState>) -> Value {

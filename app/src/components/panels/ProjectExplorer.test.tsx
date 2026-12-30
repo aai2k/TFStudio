@@ -66,6 +66,24 @@ it('collapses a mixed tree and expands every level with the same button', async 
     expect(button.title).toBe(en.explorer.collapseAll);
 });
 
+it('keeps design and folder rows draggable except while renaming', async () => {
+    await openExplorer();
+    for (const [name, rename] of [['Bandpass', en.explorer.renameF2], ['Filters', en.explorer.renameFolderF2]] as const) {
+        const row = screen.getByText(name).closest<HTMLElement>('[draggable]')!;
+        expect(row.draggable).toBe(true);
+        fireEvent.mouseEnter(row);
+        fireEvent.click(screen.getByRole('button', { name: rename }));
+        const input = screen.getByRole<HTMLInputElement>('textbox');
+        expect(input.value).toBe(name);
+        expect(input.selectionEnd).toBe(name.length);
+        expect(row.draggable).toBe(false);
+        fireEvent.keyDown(input, { key: 'Escape' });
+        expect(row.draggable).toBe(true);
+        fireEvent.mouseLeave(row);
+    }
+    expect(screen.getByText('Bandpass')).toBeTruthy();
+});
+
 it('ignores open subfolders hidden by a closed parent and keeps searches expanded', async () => {
     await openExplorer();
     fireEvent.click(screen.getByText('Optics'));

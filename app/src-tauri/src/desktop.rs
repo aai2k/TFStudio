@@ -144,6 +144,8 @@ pub fn run() {
             script_console::script_console_find_python,
             script_console::files::script_console_open,
             script_console::files::script_console_save,
+            commands::host::script_console_library,
+            commands::host::script_console_reveal,
             script_console::files::script_console_choose_python,
             commands::app_info::app_info,
             commands::panorama::appearance_panorama,

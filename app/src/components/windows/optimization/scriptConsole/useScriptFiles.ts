@@ -1,89 +1,140 @@
-import type { ScriptFile } from '../../../../backend/scriptConsole.js';
-import type en from '../../../../constants/locales/en.js';
-import type { useActionStatus } from '../../dataExchange/chrome/actionStatus.js';
-import type { ScriptSession } from './sessionState.js';
-import { languageOfFile, withExtension } from './scriptLanguage.js';
-import { errorText } from './useScriptRun.js';
-import type { ScriptApi } from './useScriptRun.js';
+import type { ScriptLanguage } from '../../../../backend/scriptConsole.js';
+import { exampleDraft, type Draft } from './sessionState.js';
+import { fileDraft, renamedFile, scriptPath } from './libraryFiles.js';
+import { externalFiles, forgetFile, replaceDraft, useFileOperation, type FileOperations, type ScriptFileContext } from './useFileOperation.js';
+import { libraryDraft } from './scriptDrafts.js';
+import type { BuiltinScript } from './builtins.js';
 
 declare const React: typeof import('react');
-const { useEffect, useRef, useState } = React;
-type Report = Pick<ReturnType<typeof useActionStatus>, 'flash' | 'clear'>;
-type FileChange = { changes: Partial<ScriptSession>; message: string };
-type Words = typeof en.scriptConsole;
+type NameAction = 'new' | 'saveAs';
 
-async function openFile(api: ScriptApi, z: Words, script: ScriptFile): Promise<FileChange | undefined> {
-    const result = await api.openScriptFile();
-    if (!result.success) {
-        if (!result.canceled) throw new Error(result.error || '');
-        return;
-    }
-    const { text, fileName, filePath } = result;
-    return {
-        changes: { text, fileName, filePath, fileText: text, language: languageOfFile(fileName, script.language), errorLine: 0 },
-        message: z.opened(fileName),
-    };
+// A restored tab or a data-folder move can change the working directory even
+// while the list is hidden. Rebind the path without reading or replacing code.
+function useLibraryFolder({ session, patch }: ScriptFileContext) {
+    const { fileName, filePath, origin } = session;
+    const syncFolder = React.useCallback((folder: string) => {
+        const path = scriptPath(folder, fileName);
+        if (path !== filePath) patch({ filePath: path });
+    }, [fileName, filePath, patch]);
+    return origin === 'mine' ? syncFolder : null;
 }
 
-async function saveFile(api: ScriptApi, z: Words, script: ScriptFile): Promise<FileChange | undefined> {
-    const suggested = withExtension(script.filePath || script.fileName, script.language);
-    const result = await api.saveScriptFile(script.text, suggested, script.language);
-    if (!result.success) {
-        if (!result.canceled) throw new Error(result.error || '');
-        return;
-    }
-    const { filePath } = result;
-    const fileName = filePath.split(/[\\/]/).pop() || script.fileName;
-    return {
-        changes: { fileName, filePath, fileText: script.text, language: languageOfFile(fileName, script.language) },
-        message: z.saved(filePath),
-    };
-}
-
-export function useScriptFiles({ z, api, script, unsaved, patch, report, setInputDialog }: {
-    z: Words; api: ScriptApi | undefined; script: ScriptFile; unsaved: boolean;
-    patch: (changes: Partial<ScriptSession>) => void; report: Report;
-    setInputDialog?: (dialog: object | null) => void;
-}) {
-    const [busy, setBusy] = useState(false);
-    const pending = useRef<symbol | null>(null);
-    useEffect(() => () => { pending.current = null; }, []);
-
-    const pick = async (action: typeof openFile, failed: (reason: string) => string) => {
-        if (pending.current) return;
-        report.clear();
-        if (!api) {
-            report.flash('error', z.desktopOnly);
-            return;
-        }
-        const id = Symbol();
-        pending.current = id;
-        setBusy(true);
-        try {
-            const result = await action(api, z, script);
-            if (pending.current !== id || !result) return;
-            patch(result.changes);
-            report.flash('success', result.message);
-        } catch (error) {
-            if (pending.current === id) report.flash('error', failed(errorText(error)));
-        } finally {
-            if (pending.current === id) {
-                pending.current = null;
-                setBusy(false);
-            }
-        }
-    };
-
-    const read = () => pick(openFile, z.errOpen);
-    const open = () => {
-        if (unsaved && setInputDialog) {
-            setInputDialog({
-                confirm: true, danger: true, title: z.unsavedTitle, message: z.discardConfirm,
-                confirmLabel: z.discardBtn,
-                onConfirm: () => { setInputDialog(null); void read(); },
-                onCancel: () => setInputDialog(null),
+function removeScript(props: ScriptFileContext, { perform, refresh }: FileOperations, name: string) {
+    const { session, z, setInputDialog: show } = props;
+    const words = z.library;
+    const draft = libraryDraft(session, name);
+    const confirm = (expected: string) => show({
+        confirm: true, danger: true, title: words.deleteTitle, message: words.deleteConfirm(name),
+        confirmLabel: words.remove, onCancel: () => show(null),
+        onConfirm: () => {
+            show(null);
+            void perform(api => api.deleteScript(name, expected), () => {
+                if (draft) forgetFile(props, draft);
+                refresh();
             });
-        } else void read();
-    };
-    return { busy, open, save: () => pick(saveFile, z.errSave) };
+        },
+    });
+    if (draft) confirm(draft.fileText);
+    else void perform(api => api.readScript(name), file => confirm(file.text));
 }
+
+function renameScript(props: ScriptFileContext, { perform, refresh }: FileOperations, name: string, value: string) {
+    const { session, patch, report, z } = props;
+    const words = z.library;
+    const next = renamedFile(name, value);
+    if (!next) return report.flash('error', words.invalidName);
+    if (name === next) return;
+    if (libraryDraft(session, next)) return report.flash('error', words.exists);
+    const draft = libraryDraft(session, name);
+    void perform(async api => {
+        const expected = draft?.fileText ?? (await api.readScript(name)).text;
+        return api.renameScript(name, next, expected);
+    }, file => {
+        const renamed = { fileName: file.fileName, filePath: file.filePath };
+        if (draft === session) patch(renamed);
+        else if (draft) patch({ drafts: session.drafts.map(item => item === draft ? { ...item, ...renamed } : item) });
+        refresh();
+    });
+}
+
+// Actions on another row leave the current script and output alone.
+function libraryEdits(props: ScriptFileContext, { perform, refresh }: FileOperations) {
+    const { session, z, report, patch } = props;
+    const { fileName, fileText, text, language } = session;
+
+    const save = () => perform(api => api.writeScript(fileName, text, fileText), file => {
+        patch(fileDraft(file, 'mine', language));
+        report.flash('success', z.saved(file.filePath));
+    });
+
+    const duplicate = (name: string, copyName: string) => perform(async api => {
+        const source = libraryDraft(session, name)?.text ?? (await api.readScript(name)).text;
+        return api.writeScript(copyName, source);
+    }, file => {
+        refresh();
+        report.flash('success', z.saved(file.filePath));
+    });
+
+    return { save, duplicate, revealFile: (name: string) => perform(api => api.revealScript(name)) };
+}
+
+function useScriptNaming(props: ScriptFileContext, { perform, refresh }: FileOperations) {
+    const [naming, setNaming] = React.useState<NameAction | null>(null);
+    const [editorFocus, focusEditor] = React.useReducer(count => count + 1, 0);
+    const { session, patch, report } = props;
+    const begin = (action: NameAction) => {
+        report.clear();
+        patch({ libraryTab: 'mine', libraryOpen: true });
+        setNaming(action);
+    };
+    const cancelName = () => setNaming(null);
+    const submitName = (name: string, onSaved: () => void) => {
+        const fresh = naming === 'new';
+        void perform(api => api.writeScript(name, fresh ? '' : session.text), file => {
+            onSaved();
+            cancelName();
+            refresh();
+            const draft = fileDraft(file, 'mine', session.language);
+            if (fresh) replaceDraft(props, draft);
+            else patch(draft);
+        });
+    };
+    return { naming, cancelName, submitName, focusEditor, editorFocus, newScript: () => begin('new'), saveAs: () => begin('saveAs') };
+}
+
+export function useScriptFiles(props: ScriptFileContext) {
+    const { session, captureRef } = props;
+    const { fileText, text, language } = session;
+    const operations = useFileOperation(props);
+    const syncFolder = useLibraryFolder(props);
+    const { busy, perform, revision, refresh } = operations;
+    const external = externalFiles(props, operations);
+    const library = libraryEdits(props, operations);
+    const naming = useScriptNaming(props, operations);
+    const selectDraft = (draft: Draft) => replaceDraft(props, draft);
+    const selectExample = (example: BuiltinScript, lang: ScriptLanguage) => {
+        if (example.id !== session.origin || lang !== language) selectDraft(exampleDraft(example, lang));
+    };
+    const selectFile = (name: string) => {
+        const draft = libraryDraft(session, name);
+        if (draft && draft.text !== draft.fileText) return selectDraft(draft);
+        void perform(api => api.readScript(name), file => selectDraft(fileDraft(file, 'mine', language)));
+    };
+
+    const save = () => {
+        if (!session.filePath) return naming.saveAs();
+        if (text === fileText) return;
+        return session.origin === 'mine' ? library.save() : external.save();
+    };
+
+    return {
+        busy, revision, refresh, syncFolder, selectExample, selectFile, selectDraft, ...library, ...naming, save,
+        captureRef, documentRevision: session.documentRevision,
+        rename: (name: string, value: string) => renameScript(props, operations, name, value),
+        remove: (name: string) => removeScript(props, operations, name),
+        open: external.open,
+        reveal: () => perform(api => api.revealScriptsFolder()),
+    };
+}
+
+export type ScriptFiles = ReturnType<typeof useScriptFiles>;

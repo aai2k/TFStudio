@@ -1,6 +1,6 @@
 /**
  * A script's language follows the extension of the file it was opened from
- * and the picker in the console. Save suggests a file of that language.
+ * or created with. Save suggests a file of that language.
  */
 
 import type en from '../../../../constants/locales/en.js';

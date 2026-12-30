@@ -145,7 +145,7 @@ export const WINDOW_REGISTRY: Record<string, WindowEntry> = {
   'filter-design':   {                                                                                                                                                                    help: 'synthesis/wdm-wizard' },
   // A script may make its own design or run without one, so with none open
   // tf.design is null and the window still runs.
-  'script-console':  { component: ScriptConsole, title: 'Script Console',    label: 'Script Console: run a JavaScript script with the TFStudio API on the open design',                                       help: 'automation/script-console', dialog: true, background: true },
+  'script-console':  { component: ScriptConsole, title: 'Script Console',    label: 'Script Console: run Python or JavaScript examples and your own scripts',                                       help: 'automation/script-console', dialog: true, background: true },
 
   // ── Simulation ────────────────────────────────────────────────────────────────
   'monitor-worksheet': { component: MonitorWorksheet, title: 'Monitor Worksheet', label: 'Monitor Worksheet: per-layer signal, swing and termination error on the witness chips the run would be monitored on', help: 'simulation/monitor-worksheet', requiresDesign: true, requiresResolvedMaterials: true, background: true },

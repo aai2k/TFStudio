@@ -137,5 +137,5 @@ export function useScriptRun({ z, api, context, append, clearOutput, markError }
         }
     };
 
-    return { running, status, start, stop };
+    return { running, status, start, stop, clearStatus: () => setStatus('') };
 }

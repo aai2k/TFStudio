@@ -1,0 +1,189 @@
+.script-console-body,
+.script-workspace,
+.script-library {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex: 1;
+}
+
+.script-console-body { position: relative; }
+.script-workspace, .script-library { flex-direction: column; }
+
+.script-file-error {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    user-select: text;
+}
+
+.script-file-status {
+    container-type: inline-size;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 1;
+    min-width: 14px;
+}
+
+.script-file-status span {
+    font-size: 11px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+@container (width < 90px) {
+    .script-file-status span { display: none; }
+}
+
+.script-header {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    gap: 8px;
+    min-height: 22px;
+    border-bottom: 1px solid var(--tf-border);
+}
+
+.script-file-title {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin-right: auto;
+}
+
+.script-header strong {
+    font-weight: 500;
+    font-size: 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.script-library {
+    flex: 0 0 clamp(204px, 26%, 240px);
+    background: var(--tf-panel);
+    border-right: 1px solid var(--tf-border);
+}
+
+.script-console-body.compact .script-library {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 4;
+    width: 230px;
+    box-shadow: 4px 0 12px #0002;
+}
+
+.script-library-filters {
+    padding: 8px;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.script-library-filters [role="group"] button { flex: 1; }
+.script-library-tools, .script-name-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.script-library-filters input {
+    min-width: 0;
+    width: 100%;
+    padding: 4px 8px;
+    background: var(--tf-field);
+    border: 1px solid var(--tf-border);
+    border-radius: 3px;
+    color: inherit;
+    font: inherit;
+    height: 26px;
+}
+
+.script-name-row {
+    padding: 1px 6px 1px 8px;
+    gap: 8px;
+}
+
+.script-name-row input {
+    flex: 1;
+    min-width: 0;
+    height: 20px;
+    padding: 0 4px;
+    border-radius: 2px;
+    font: 13px system-ui, sans-serif;
+    color: inherit;
+    background: var(--tf-bg);
+    border: 1px solid var(--tf-accent);
+    outline: none;
+}
+
+.script-name-row input[aria-invalid="true"] { border-color: var(--tf-error); }
+
+.script-library-list {
+    flex: 1;
+    padding: 0 5px 5px;
+    overflow: auto;
+}
+
+.script-library-list h3, .script-library-list p {
+    color: var(--tf-textdim);
+    font-size: 11px;
+    margin: 0;
+    padding: 6px 7px 3px;
+}
+
+.script-library-no-match:not(:only-child) { display: none; }
+
+.script-library-language {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 5px;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 3px;
+    font: inherit;
+    font-weight: 600;
+    padding: 5px;
+}
+.script-library-language:enabled { cursor: pointer; }
+.script-library-language[aria-expanded="true"] svg { transform: rotate(90deg); }
+.script-library-language:enabled:hover { background: var(--tf-hover); }
+.script-library-list section + section { margin-top: 4px; }
+
+.script-library-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 8px;
+    padding: 4px 8px;
+    min-height: 24px;
+    border: none;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.script-draft-name { flex: 1; }
+.script-draft-name, .script-library-item span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.script-library-item:enabled:hover { background: var(--tf-hover); }
+.script-library-item[aria-pressed="true"] { background: var(--tf-selected); box-shadow: inset 2px 0 var(--tf-accent); }
+.script-library-item:disabled { opacity: 0.6; cursor: default; }
+
+.script-file-controls {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    min-width: 0;
+    align-items: center;
+    gap: 5px 8px;
+}
+
+.script-run-control { align-self: flex-start; }

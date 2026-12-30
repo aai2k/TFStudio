@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { CompletionContext, type CompletionSource } from '@codemirror/autocomplete';
+import { HighlightStyle, syntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { showTooltip } from '@codemirror/view';
+import { highlightCode, tags } from '@lezer/highlight';
 import { javascript, python } from 'virtual:script-api';
-import { completionPlacement } from './codeEditor.js';
+import { colorPalettes, contrastRatio, getPalette } from '../../../../constants/colorPalettes.js';
+import { completionPlacement, highlightRules } from './codeEditor.js';
 import { scriptMode } from './scriptCompletion.js';
 import type { ScriptLanguage } from '../../../../backend/scriptConsole.js';
 
@@ -26,6 +29,65 @@ function tip(language: ScriptLanguage, source: string) {
     const tooltip = state.facet(showTooltip).find(Boolean);
     return tooltip?.create(null!).dom.textContent;
 }
+
+it.each(Object.entries(colorPalettes))('keeps script tokens readable in %s', (_, c) => {
+    const rules = highlightRules(c);
+    for (const { color } of rules) expect(contrastRatio(color, c.bg)).toBeGreaterThanOrEqual(4.5);
+    const colors = [tags.special(tags.brace), tags.string, tags.special(tags.modifier)].map(tag =>
+        rules.find(rule => Array.isArray(rule.tag) && rule.tag.includes(tag))?.color);
+    expect(colors).not.toContain(undefined);
+    expect(new Set([...colors, c.text]).size).toBe(4);
+});
+
+describe('formatted string highlighting', () => {
+    const style = HighlightStyle.define(highlightRules(getPalette()));
+    const literal = style.style([tags.string]);
+    const accent = style.style([tags.keyword]);
+    const warning = style.style([tags.number]);
+
+    function spans(code: string, language: ScriptLanguage = 'python') {
+        const parts: string[][] = [];
+        const tree = syntaxTree(editor(language, code));
+        highlightCode(code, tree, style, (text, classes) => parts.push([text, classes]), () => {});
+        return parts;
+    }
+
+    it('separates the wavelength and percentage formats from literal units', () => {
+        expect(spans('print(f"{nm:g} nm {t:.2%}")')).toEqual([
+            ['print(', ''], ['f"', literal], ['{', accent], ['nm', ''], [':g', warning], ['}', accent],
+            [' nm ', literal], ['{', accent], ['t', ''], [':.2%', warning], ['}', accent], ['"', literal], [')', ''],
+        ]);
+    });
+
+    it('keeps nested width and precision expressions in the normal code style', () => {
+        expect(spans('f"{r:{width}.{precision}f}"')).toEqual([
+            ['f"', literal], ['{', accent], ['r', ''], [':', warning],
+            ['{', accent], ['width', ''], ['}', accent], ['.', warning],
+            ['{', accent], ['precision', ''], ['}', accent], ['f', warning], ['}', accent], ['"', literal],
+        ]);
+    });
+
+    it('keeps doubled braces and plain f-strings literal and highlights conversions', () => {
+        expect(spans('f"{{T}} = {t!r}"')).toEqual([
+            ['f"{{T}} = ', literal], ['{', accent], ['t', ''], ['!r', warning], ['}', accent], ['"', literal],
+        ]);
+        expect(spans('f"Thickness (nm)"')).toEqual([['f"Thickness (nm)"', literal]]);
+    });
+
+    it('keeps normal expression colors inside a self-documenting field', () => {
+        expect(spans('f"{s.R.at(550)=}"')).toEqual([
+            ['f"', literal], ['{', accent], ['s.R.at(', ''], ['550', warning], [')', ''],
+            ['=', warning], ['}', accent], ['"', literal],
+        ]);
+    });
+
+    it('accents JavaScript interpolation without coloring ordinary braces', () => {
+        expect(spans('const d = {t: `${t}%`}', 'javascript')).toEqual([
+            ['const', accent], [' d = {t: ', ''], ['`', literal], ['${', accent], ['t', ''], ['}', accent],
+            ['%`', literal], ['}', ''],
+        ]);
+    });
+});
 
 describe('bundled console clients', () => {
     it('uses the public API including console additions and excludes live-only operations', () => {

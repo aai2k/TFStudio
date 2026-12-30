@@ -4,6 +4,7 @@ import { runWorker, stopWorker, watchWorkerOutput } from '../../scripts/webview-
 import type { SavedDesign } from '../utils/io/newDesign.js';
 
 export type ScriptLanguage = 'javascript' | 'python';
+export type LibraryScript = { text: string; fileName: string; filePath: string };
 export type ScriptFile = { text: string; fileName: string; filePath: string | null; language: ScriptLanguage };
 export type OutputLine = string | { text: string; cut: number };
 export type ScriptOutput = { runId: string; lines: OutputLine[]; dropped: number };
@@ -30,9 +31,26 @@ export const scriptConsoleApi = {
         const unwatch = watchWorkerOutput(callback);
         return () => { unwatch(); unlisten(); };
     },
-    openScriptFile: () => invoke<FileAnswer<{ text: string; fileName: string; filePath: string }>>('script_console_open'),
-    saveScriptFile: (text: string, suggestedName: string, language: ScriptLanguage) =>
-        invoke<FileAnswer<{ filePath: string }>>('script_console_save', { text, suggestedName, language }),
+    openScriptFile: (copyId: string) => invoke<FileAnswer<LibraryScript>>('script_console_open', { copyId }),
+    saveScriptFile: (text: string, suggestedName: string, language: ScriptLanguage, copyId: string) =>
+        invoke<FileAnswer<{ filePath: string }>>('script_console_save', { request: { text, suggestedName, language, copyId } }),
+    updateScriptFile: (text: string, filePath: string, language: ScriptLanguage, expectedText: string, copyId: string) =>
+        invoke<FileAnswer<{ filePath: string }>>('script_console_save', {
+            request: { text, suggestedName: filePath, language, expectedText, copyId },
+        }),
+    listScripts: () => invoke<{ folder: string; files: string[] }>('script_console_library', { request: { action: 'list' } }),
+    readScript: (name: string) => invoke<LibraryScript>('script_console_library', { request: { action: 'read', name } }),
+    writeScript: (name: string, text: string, expectedText?: string) =>
+        invoke<LibraryScript>('script_console_library', { request: { action: 'write', name, text, expectedText: expectedText ?? null } }),
+    renameScript: (name: string, newName: string, expectedText: string) =>
+        invoke<LibraryScript>('script_console_library', { request: { action: 'rename', name, newName, expectedText } }),
+    deleteScript: (name: string, expectedText: string) =>
+        invoke<void>('script_console_library', { request: { action: 'delete', name, expectedText } }),
+    revealScript: (name: string) => invoke<void>('script_console_reveal', { name }),
+    async revealScriptsFolder() {
+        const answer = await invoke<{ success: boolean; error?: string }>('host_reveal_user_path', { key: 'scripts' });
+        if (!answer.success) throw new Error(answer.error || 'unavailable');
+    },
     findPython: (setPath?: string) => invoke<PythonProbe>('script_console_find_python', { setPath: setPath ?? null }),
     choosePythonFile: () => invoke<{ path?: string; canceled?: boolean }>('script_console_choose_python'),
 };

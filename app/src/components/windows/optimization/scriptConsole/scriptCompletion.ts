@@ -1,6 +1,7 @@
 import { closeCompletion, completeFromList, ifNotIn } from '@codemirror/autocomplete';
 import { completionPath, javascript, javascriptLanguage, scopeCompletionSource } from '@codemirror/lang-javascript';
 import { globalCompletion, localCompletionSource, pythonLanguage } from '@codemirror/lang-python';
+import { styleTags, tags } from '@lezer/highlight';
 import { Prec, StateEffect, StateField } from '@codemirror/state';
 import { keymap, showTooltip, type Tooltip } from '@codemirror/view';
 import { callAt, type Call } from './scriptContext.js';
@@ -134,9 +135,17 @@ function signatureHelp(language: ScriptLanguage) {
 const literals = ['String', 'FormatString', 'TemplateString', 'RegExp', 'Comment', 'LineComment', 'BlockComment'];
 const memberNames = [...literals, '.', '?.', 'PropertyName', 'PropertyDefinition', 'VariableDefinition'];
 
+const pythonMode = pythonLanguage.configure({
+    props: [styleTags({
+        'FormatReplacement/{ FormatReplacement/}': tags.special(tags.brace),
+        // The colon is a child token. Tag it separately so nested expressions keep their own styles.
+        'FormatSpec FormatSpec/: FormatConversion FormatSelfDoc': tags.special(tags.modifier),
+    })],
+});
+
 export function scriptMode(language: ScriptLanguage) {
-    const support = language === 'javascript' ? javascript() : pythonLanguage;
-    const mode = language === 'javascript' ? javascriptLanguage : pythonLanguage;
+    const support = language === 'javascript' ? javascript() : pythonMode;
+    const mode = language === 'javascript' ? javascriptLanguage : pythonMode;
     const source = (autocomplete: CompletionSource) => mode.data.of({ autocomplete });
     return [
         support, signatureHelp(language),

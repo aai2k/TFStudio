@@ -311,12 +311,19 @@ mod tests {
         let (documents, paths) = registry("transaction");
         let default = documents.join("TFStudio");
         let elsewhere = documents.join("Elsewhere");
+        std::fs::write(default.join("Scripts/report.py"), "print(1)").unwrap();
         let answer = set_root(&paths, &elsewhere);
         assert_eq!(answer["success"], true, "{answer}");
         assert_eq!(answer["folders"]["root"], elsewhere.to_string_lossy().as_ref());
         assert_eq!(answer["folders"]["overridden"], true);
         assert!(!default.exists());
         assert_eq!(std::fs::read_to_string(elsewhere.join("Projects/AR.tfs")).unwrap(), "design");
+        let scripts = locked(&paths).get("scripts").unwrap();
+        assert_eq!(scripts, elsewhere.join("Scripts"));
+        assert_eq!(
+            std::fs::read_to_string(scripts.join("report.py")).unwrap(),
+            "print(1)"
+        );
         assert_eq!(settings_of(&documents)["folders"]["root"], elsewhere.to_string_lossy().as_ref());
         assert_eq!(settings_of(&documents)["lastDataFolder"], json!(elsewhere));
         // Reset moves it home and leaves no block in settings.
@@ -324,6 +331,7 @@ mod tests {
         assert_eq!(answer["success"], true, "{answer}");
         assert_eq!(answer["folders"]["overridden"], false);
         assert!(default.join("Projects/AR.tfs").is_file() && !elsewhere.exists());
+        assert!(default.join("Scripts/report.py").is_file());
         assert!(settings_of(&documents).get("folders").is_none());
         assert_eq!(settings_of(&documents)["lastDataFolder"], json!(default));
         // Reset where it already is does nothing.

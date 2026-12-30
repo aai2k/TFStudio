@@ -1,4 +1,4 @@
-// Read-only subdirectory list: shows the 9 subdirectories under the Data folder.
+// Read-only list of the subdirectories under the Data folder.
 // Data source: paths:list's folders.subfolders (count not hardcoded).
 // Each row: status dot + key name + Open button (reveals the subdirectory path).
 import { buttonStyle } from './ui.js';

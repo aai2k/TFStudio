@@ -1,5 +1,5 @@
 import type { Folder, Item, ProjectRow } from '../../hooks/projectTreeLoad.js';
-import type { ReactNode, MouseEvent, DragEvent } from 'react';
+import type { MouseEvent, DragEvent } from 'react';
 import type en from '../../constants/locales/en.js';
 declare const React: typeof import('react');
 type Words = typeof en;
@@ -20,11 +20,10 @@ type Props = { folders: Folder[]; selectedFolder: Folder | null; selectedItem: P
   moveFolder?: (id: string, parent: string | null) => void;
   showInFileManager?: (folder: string, item: Item | null) => void; dirtyDesigns?: Record<string, boolean>;
   c: Colors; t: Words; onOpenDesign?: (item: ProjectRow) => void };
-type CommonRow = { depth: number; isSelected: boolean; isContextTarget: boolean; c: Colors; onContextMenu: (event: Click) => void;
+type FolderRowProps = { depth: number; isSelected: boolean; isContextTarget: boolean; c: Colors; onContextMenu: (event: Click) => void;
   onStartRename: () => void; onCommitRename: (name: string) => void; onCancelRename: () => void; onDelete: () => void;
-  onDragStart: (event: Drag) => void; onDragEnd: () => void; isRenaming: boolean; tipRename: string; tipDelete: string };
-type FolderRowProps = CommonRow & { folder: Folder; isDropTarget: boolean; onToggle?: () => void; onSelect: () => void; onAddItem: () => void; tipNewFile: string };
-type FileRowProps = CommonRow & { item: Item & { isDirty: boolean }; folder: Folder; isActive: boolean; onClick: (event: Click) => void; onDoubleClick: (event: Click | React.KeyboardEvent<HTMLElement>) => void; onDuplicate: () => void; tipDuplicate: string; tipUnsaved: string };
+  onDragStart: (event: Drag) => void; onDragEnd: () => void; isRenaming: boolean; tipRename: string; tipDelete: string;
+  folder: Folder; isDropTarget: boolean; onToggle?: () => void; onSelect: () => void; onAddItem: () => void; tipNewFile: string };
 type DragState = { kind: 'items'; rows: ProjectRow[]; targets: Set<string> } | { kind: 'folder'; id: string; targets: Set<string> };
 
 import {
@@ -32,13 +31,10 @@ import {
   folderSubtree, parentFolderId, projectRowKey, sameProjectRow,
 } from './projectExplorerModel.js';
 import { ContextMenu } from '../ui/ContextMenu.js';
+import { FileIcon, FileRow, IconBtn, INDENT_STEP, RenameInput, revealMenuItem, RowActions } from '../ui/ExplorerRow.js';
 import { startDividerDrag } from '../ui/dividerDrag.js';
 
-const { createElement: h, useState, useRef, useEffect, useCallback, useMemo } = React;
-
-// Indent per level of nesting, in pixels: the width one row's text moves right
-// relative to the row of the folder holding it.
-const INDENT_STEP = 12;
+const { createElement: h, useState, useRef, useCallback, useMemo } = React;
 
 // The drop target standing for the Projects root, so a folder dropped below the
 // tree comes back up to the top level. Folder ids are paths and are never empty,
@@ -57,12 +53,7 @@ function moveEntry(label: string, children: MenuItem[]): MenuItem | null {
 // File Explorer; a Linux desktop ships one of several.
 function fileManagerEntry(t: Words, showInFileManager: Props['showInFileManager'], folder: Folder, item: Item | null): MenuItem | null {
   if (!showInFileManager) return null;
-  return {
-    id: 'show-in-file-manager',
-    label: (window as Window & { electronAPI?: { platform?: string } }).electronAPI?.platform === 'win32' ? t.explorer.openInExplorer : t.explorer.openInFileManager,
-    icon: 'external-link',
-    onClick: () => showInFileManager(folder.id, item),
-  };
+  return revealMenuItem(t, () => showInFileManager(folder.id, item));
 }
 
 // Move the panel directly so dragging never renders the whole file tree.
@@ -96,25 +87,6 @@ function FolderIcon({ open, color }: { open?: boolean; color?: string }) {
     open
       ? h('path', { d: 'M2 5a1 1 0 011-1h3.586a1 1 0 01.707.293L8 5H13a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1V5z', fill: color || '#dcb67a', opacity: 0.9 })
       : h('path', { d: 'M2 5a1 1 0 011-1h3.414a1 1 0 01.707.293L8 5H13a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1V5z', fill: color || '#dcb67a', opacity: 0.7 }));
-}
-
-function FileIcon({ color }: { color?: string }) {
-  return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', style: { flexShrink: 0 } },
-    h('path', { d: 'M4 2h5.5L13 5.5V14H4V2z', fill: color || '#6fb3d2', opacity: 0.85 }),
-    h('path', { d: 'M9 2v4h4', stroke: color || '#6fb3d2', strokeWidth: 1, fill: 'none', opacity: 0.6 }));
-}
-
-function IconBtn({ title, onClick, children, c, disabled }: {
-  title: string; onClick: (event: Click) => void; children?: ReactNode; c: Colors; disabled?: boolean;
-}) {
-  return h('button', {
-    className: 'tf-explorer-action', title, 'aria-label': title, onClick, disabled,
-    style: {
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      width: 22, height: 22, border: 'none', borderRadius: 3, padding: 0,
-      color: c.textDim, flexShrink: 0
-    }
-  }, children);
 }
 
 function FolderExpansionButton({ rows, isSearching, setAllFoldersExpanded, c, t }:
@@ -158,44 +130,6 @@ function ExplorerSearch({ value, onChange, c, t }: { value: string; onChange: (v
       h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none' },
         h('path', { d: 'M4 4l8 8M12 4l-8 8', stroke: 'currentColor', strokeWidth: 1.4, strokeLinecap: 'round' })))
   );
-}
-
-// ── Inline rename input ────────────────────────────────────────────────────────
-
-function RenameInput({ initialValue, onCommit, onCancel, c }: { initialValue: string; onCommit: (value: string) => void; onCancel: () => void; c: Colors }) {
-  const [val, setVal] = useState(initialValue);
-  const ref = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (ref.current) { ref.current.focus(); ref.current.select(); }
-  }, []);
-
-  const commit = () => { const v = val.trim(); if (v && v !== initialValue) onCommit(v); else onCancel(); };
-
-  return h('input', {
-    ref,
-    value: val,
-    onChange: (e) => setVal(e.target.value),
-    onKeyDown: (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); commit(); }
-      if (e.key === 'Escape') { e.preventDefault(); onCancel(); }
-      e.stopPropagation();
-    },
-    onBlur: commit,
-    onClick: (e) => e.stopPropagation(),
-    style: {
-      flex: 1, minWidth: 0,
-      backgroundColor: c.bg,
-      color: c.text,
-      border: `1px solid ${c.accent}`,
-      borderRadius: 2,
-      padding: '0 4px',
-      fontSize: 13,
-      height: 20,
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      outline: 'none'
-    }
-  });
 }
 
 // ── Folder row ─────────────────────────────────────────────────────────────────
@@ -256,100 +190,12 @@ function FolderRow({ folder, depth, isSelected, isContextTarget, isDropTarget, c
           }, folder.name),
 
       // hover action buttons
-      !isRenaming && hov && h('div', {
-        onClick: (e) => e.stopPropagation(),
-        style: { display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }
-      },
+      !isRenaming && hov && h(RowActions, { c, tipRename, tipDelete, onStartRename, onDelete },
         h(IconBtn, { title: tipNewFile, c, onClick: (e) => { e.stopPropagation(); onAddItem(); } },
           h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
             h('path', { d: 'M4 2h5.5L13 5.5V14H4V2z', stroke: 'currentColor', strokeWidth: 1.2, fill: 'none' }),
-            h('path', { d: 'M8 8v4M6 10h4', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' }))),
-        h(IconBtn, { title: tipRename, c, onClick: (e) => { e.stopPropagation(); onStartRename(); } },
-          h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
-            h('path', { d: 'M11 2l3 3-8 8H3v-3l8-8z', stroke: 'currentColor', strokeWidth: 1.2, strokeLinejoin: 'round', fill: 'none' }))),
-        h(IconBtn, { title: tipDelete, c, onClick: (e) => { e.stopPropagation(); onDelete(); } },
-          h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
-            h('path', { d: 'M4 5h8M6 5V3h4v2M6 7v5M10 7v5M5 5l1 8h4l1-8', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', fill: 'none' })))
+            h('path', { d: 'M8 8v4M6 10h4', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round' })))
       )
-    )
-  );
-}
-
-// ── File row ───────────────────────────────────────────────────────────────────
-
-function FileRow({ item, depth, isSelected, isActive, isContextTarget, c, onClick, onDoubleClick, onContextMenu, onStartRename, onCommitRename, onCancelRename, onDelete, onDuplicate, onDragStart, onDragEnd, isRenaming, tipRename, tipDelete, tipDuplicate, tipUnsaved }: FileRowProps) {
-  const [hov, setHov] = useState(false);
-  const bg = isSelected ? c.accent + '40'
-    : isActive ? c.accent + '25'
-    : hov ? c.hover
-    : 'transparent';
-
-  return h('div', {
-    onMouseEnter: () => setHov(true),
-    onMouseLeave: () => setHov(false),
-    onClick,
-    onDoubleClick,
-    onContextMenu,
-    // A row being renamed holds a text field, which needs its own selection.
-    draggable: !isRenaming,
-    onDragStart,
-    onDragEnd,
-    onKeyDown: (e) => {
-      if (e.key === 'F2') { e.preventDefault(); onStartRename(); }
-      if (e.key === 'Delete') { e.preventDefault(); onDelete(); }
-      if (e.key === 'Enter') { e.preventDefault(); onDoubleClick && onDoubleClick(e); }
-    },
-    tabIndex: 0,
-    style: {
-      display: 'flex', alignItems: 'center', gap: 2,
-      paddingLeft: 32 + depth * INDENT_STEP, paddingRight: 6, height: 22,
-      backgroundColor: bg,
-      cursor: 'pointer', userSelect: 'none', outline: 'none',
-      // Right-clicked (context-target) rows get an inset focus ring, like
-      // VS Code — visible without changing what's selected/open.
-      boxShadow: isContextTarget ? `inset 0 0 0 1px ${c.accent}` : 'none',
-      borderLeft: isSelected ? `2px solid ${c.accent}` : '2px solid transparent'
-    }
-  },
-    h(FileIcon, { color: c.iconFile }),
-    h('div', { style: { width: 4, flexShrink: 0 } }),
-
-    isRenaming
-      ? h(RenameInput, {
-          initialValue: item.name,
-          onCommit: onCommitRename,
-          onCancel: onCancelRename,
-          c
-        })
-      : h('span', {
-          style: {
-            flex: 1, minWidth: 0, fontSize: 13, color: c.text,
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            fontFamily: 'system-ui, -apple-system, sans-serif',
-            display: 'flex', alignItems: 'center', gap: 4
-          }
-        },
-          h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.name),
-          item.isDirty && h('span', {
-            title: tipUnsaved,
-            style: { color: c.accent, fontSize: 10, flexShrink: 0, lineHeight: 1 }
-          }, '●')
-        ),
-
-    !isRenaming && hov && h('div', {
-      onClick: (e) => e.stopPropagation(),
-      style: { display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }
-    },
-      h(IconBtn, { title: tipDuplicate, c, onClick: (e) => { e.stopPropagation(); onDuplicate(); } },
-        h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
-          h('path', { d: 'M5 3h6.5L14 5.5V11H5V3z', stroke: 'currentColor', strokeWidth: 1.2, fill: 'none' }),
-          h('path', { d: 'M2 5h1M2 5v8h8v-1', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', fill: 'none' }))),
-      h(IconBtn, { title: tipRename, c, onClick: (e) => { e.stopPropagation(); onStartRename(); } },
-        h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
-          h('path', { d: 'M11 2l3 3-8 8H3v-3l8-8z', stroke: 'currentColor', strokeWidth: 1.2, strokeLinejoin: 'round', fill: 'none' }))),
-      h(IconBtn, { title: tipDelete, c, onClick: (e) => { e.stopPropagation(); onDelete(); } },
-        h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none' },
-          h('path', { d: 'M4 5h8M6 5V3h4v2M6 7v5M10 7v5M5 5l1 8h4l1-8', stroke: 'currentColor', strokeWidth: 1.2, strokeLinecap: 'round', fill: 'none' })))
     )
   );
 }
@@ -794,8 +640,10 @@ export function ProjectExplorer({
           onDrop: (e) => dropOnTarget(e, folder.id),
         },
           h(FileRow, {
-            item: { ...item, isDirty },
-            folder,
+            kind: 'design',
+            name: item.name,
+            isDirty,
+            t,
             depth,
             isSelected: inSelection,
             isActive: sameProjectRow(selectedItem, item),
@@ -827,10 +675,6 @@ export function ProjectExplorer({
             onDuplicate: () => duplicateItem && duplicateItem(item, folder),
             onDragStart: (e) => startItemDrag(e, item),
             onDragEnd: endDrag,
-            tipRename: t.explorer.renameF2,
-            tipDelete: t.explorer.delete,
-            tipDuplicate: t.explorer.duplicate,
-            tipUnsaved: t.explorer.unsavedChanges,
           })
         );
       }),

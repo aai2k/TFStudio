@@ -1,8 +1,8 @@
 //! Where user data lives, and how names from the UI become paths under it (`main/paths.js`
 //! and `main/userPaths.js` of the JavaScript app).
 //!
-//! One data folder, `Documents\TFStudio` unless Settings names another, holds nine
-//! subfolders. A folder chosen below the exe's own is written into settings relative to it, and a
+//! One data folder, `Documents\TFStudio` unless Settings names another, holds all user files.
+//! A folder chosen below the exe's own is written into settings relative to it, and a
 //! relative choice is read relative to the exe, so a copy of the exe and its data folder can be
 //! moved together. `settings.json`, which belongs to one copy of the exe, is in the folder
 //! `host::portable` finds for it.
@@ -18,10 +18,11 @@ mod startup;
 pub(crate) use startup::documents_dir;
 
 /// The subfolders of the data folder as (key the UI uses, name on disk).
-pub const SUBFOLDERS: [(&str, &str); 9] = [
+pub const SUBFOLDERS: [(&str, &str); 10] = [
     ("projects", "Projects"),
     ("materials", "Materials"),
     ("coatings", "Coatings"),
+    ("scripts", "Scripts"),
     ("meritFunctions", "MeritFunctions"),
     ("qualifiers", "Qualifiers"),
     ("integrals", "IntegralPresets"),
@@ -140,7 +141,7 @@ impl UserPaths {
     }
 
     /// What Settings shows of the data folder: where it is, what the default is, what is chosen,
-    /// why a chosen folder is not used, and the nine subfolders with whether each exists (`list`).
+    /// why a chosen folder is not used, and the subfolders with whether each exists (`list`).
     pub fn list(&self) -> Value {
         let subfolders: Vec<Value> = SUBFOLDERS
             .iter()
@@ -189,7 +190,7 @@ impl UserPaths {
         }
     }
 
-    /// Makes the nine subfolders under the data folder when they are missing.
+    /// Makes the subfolders under the data folder when they are missing.
     pub fn ensure_all(&self) {
         for (_, dir) in SUBFOLDERS {
             let _ = std::fs::create_dir_all(self.root.join(dir));
@@ -295,14 +296,37 @@ pub fn windows_refuses_folder_name(name: &str) -> bool {
 /// new content and the link stays a link.
 pub fn write_file_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
     let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let (tmp, mut file) = temporary_sibling(&target)?;
-    let written = file.write_all(data);
+    replace_entry_atomic(&target, data)
+}
+
+/// Replace the named directory entry itself without following a link at the destination.
+pub(crate) fn replace_entry_atomic(target: &Path, data: &[u8]) -> io::Result<()> {
+    let (tmp, mut file) = temporary_sibling(target)?;
+    let written = write_replacement(target, &mut file, data);
     drop(file);
-    let result = written.and_then(|()| std::fs::rename(&tmp, &target));
+    let result = written.and_then(|()| std::fs::rename(&tmp, target));
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
     result
+}
+
+// Set permissions before writing any data. A private script must stay private,
+// and an executable script must still be runnable after an atomic save.
+fn write_replacement(_target: &Path, file: &mut File, data: &[u8]) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        match _target.symlink_metadata() {
+            Ok(meta) if meta.is_file() => {
+                let mode = meta.permissions().mode() & 0o777;
+                file.set_permissions(std::fs::Permissions::from_mode(mode))?;
+            }
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+    }
+    file.write_all(data)
 }
 
 pub(crate) fn temporary_sibling(target: &Path) -> io::Result<(PathBuf, File)> {
@@ -419,7 +443,10 @@ mod tests {
         assert_eq!(listing["overridden"], true);
         assert_eq!(listing["rejected"]["code"], "notFound");
         assert_eq!(listing["rejected"]["reason"], "not found");
-        assert_eq!(listing["subfolders"].as_array().unwrap().len(), 9);
+        assert_eq!(
+            listing["subfolders"].as_array().unwrap().len(),
+            SUBFOLDERS.len()
+        );
         assert_eq!(listing["subfolders"][0]["key"], "projects");
         let plain = UserPaths::resolve(documents.join("settings.json"), &documents, &documents.join("exe"), None, false).list();
         assert_eq!(plain["overridden"], false);
