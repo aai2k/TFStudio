@@ -1,6 +1,7 @@
 import {
     cartesianOption, formatChartNumber, formatChartReadout, niceTickInterval, tooltipContainer,
 } from '../../../ui/chartOptions.js';
+import { plotMargin } from '../chrome/plot.js';
 import type { Channel, SweepResult } from './tableModel.js';
 type CartesianArgs = NonNullable<Parameters<typeof cartesianOption>[0]>;
 type Colors = NonNullable<CartesianArgs['colors']>;
@@ -12,6 +13,26 @@ const COLOR_SCALES = {
     T: ['#1e1e1e', '#1a3a5a', '#4fc3f7', '#e8f4fc'],
 };
 const DATA_KEYS = { R: 'R2D', A: 'A2D', T: 'T2D' } as const;
+const BAR_FONT = 9;
+const BAR_GAP = 4;
+const MAX_BAR_HEIGHT = 230;
+
+function mapChannels(channel: Channel | 'all'): Channel[] {
+    return channel === 'all' ? ['T', 'R', 'A'] : [channel];
+}
+
+export function sweepLayout(channel: Channel | 'all', chartHeight: number) {
+    const channels = mapChannels(channel);
+    const { top, bottom, left } = plotMargin();
+    const gap = chartHeight * 0.03;
+    const height = Math.max(1, (chartHeight - top - bottom - gap * (channels.length - 1)) / channels.length);
+    const grid = channels.map((_, index) => ({
+        left, right: 72, top: top + index * (height + gap), height,
+    }));
+    // Leave room for the caption above each bar and the same space below it.
+    const itemHeight = Math.max(1, Math.min(MAX_BAR_HEIGHT, height - 2 * (BAR_FONT + BAR_GAP)));
+    return { grid, visualMap: grid.map(row => ({ top: row.top, itemHeight })) };
+}
 
 function heatmapData(sweepData: SweepResult, channel: Channel) {
     const values = sweepData[DATA_KEYS[channel]];
@@ -81,15 +102,15 @@ function sweepTooltip(sweepData: SweepResult, colors: Colors, paramName: string,
  * `paramName` is the swept parameter's name in the UI language, `lambdaAxis` the
  * wavelength axis title, t.spectralAxis.lambdaShort, and `units` t.units.
  */
-export function buildSweepOption(sweepData: SweepResult | null, channel: Channel | 'all', colors: Colors, { paramName, lambdaAxis, units }: { paramName: string; lambdaAxis: string; units: { nm: string } }) {
+export function buildSweepOption(
+    sweepData: SweepResult | null, channel: Channel | 'all', colors: Colors,
+    { paramName, lambdaAxis, units }: { paramName: string; lambdaAxis: string; units: { nm: string } },
+    chartHeight: number,
+) {
     if (!sweepData?.lambda?.length) return { series: [] };
-    const channels: Channel[] = channel === 'all' ? ['T', 'R', 'A'] : [channel];
+    const channels = mapChannels(channel);
     const count = channels.length;
-    const gap = count > 1 ? 3 : 0;
-    const height = (82 - gap * (count - 1)) / count;
-    const grids = channels.map((_, index) => ({
-        left: 58, right: 72, top: `${6 + index * (height + gap)}%`, height: `${height}%`, bottom: undefined,
-    }));
+    const layout = sweepLayout(channel, chartHeight);
     const xAxis = channels.map((_, index) => categoryAxis({
         data: sweepData.lambda,
         name: index === count - 1 ? lambdaAxis : undefined,
@@ -114,14 +135,14 @@ export function buildSweepOption(sweepData: SweepResult | null, channel: Channel
     }));
     const visualMap = channels.map((quantity, index) => ({
         type: 'continuous', min: 0, max: 100, seriesIndex: index,
-        orient: 'vertical', right: 6, top: `${8 + index * (height + gap)}%`,
-        itemWidth: 12, itemHeight: Math.max(50, height * 2.8),
-        text: [`${quantity} (%)`, ''], textStyle: { color: colors.text, fontSize: 9 },
+        orient: 'vertical', right: 6, padding: 0, textGap: BAR_GAP,
+        itemWidth: 12, ...layout.visualMap[index],
+        text: [`${quantity} (%)`, ''], textStyle: { color: colors.text, fontSize: BAR_FONT },
         inRange: { color: COLOR_SCALES[quantity] }, calculable: false,
     }));
     return cartesianOption({
         colors,
-        grid: grids as unknown as CartesianArgs['grid'],
+        grid: layout.grid,
         fileName: 'deviation_sweep',
         tooltip: sweepTooltip(sweepData, colors, paramName, units) as unknown as CartesianArgs['tooltip'],
         xAxis: xAxis as CartesianArgs['xAxis'],

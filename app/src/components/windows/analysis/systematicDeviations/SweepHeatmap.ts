@@ -3,7 +3,7 @@ declare const React: typeof import('react');
 type FigureArgs = Parameters<typeof buildSweepOption>;
 type Props = { sweepData: FigureArgs[0]; channel: FigureArgs[1]; c: FigureArgs[2] } & FigureArgs[3];
 
-import { buildSweepOption } from './sweepFigure.js';
+import { buildSweepOption, sweepLayout } from './sweepFigure.js';
 import { drawChart, useChartCleanup } from '../../../ui/plotSurface.js';
 import { observeMapResize, scaleChart } from '../../../ui/mapResize.js';
 
@@ -18,12 +18,17 @@ export function SweepHeatmap({ sweepData, channel, c, paramName, lambdaAxis, uni
         if (!element || !visible) return;
         let chart: EChartsType | null = null;
         const paint = () => {
+            const { clientHeight, clientWidth } = element;
             chart ??= drawChart(element, chartRef, buildSweepOption(sweepData, channel, {
                 text: c.text, border: c.border, panel: c.panel, bg: c.bg,
-            }, { paramName, lambdaAxis, units }));
-            if (chart && (chart.getWidth() !== element.clientWidth || chart.getHeight() !== element.clientHeight)) {
-                chart.resize();
+            }, { paramName, lambdaAxis, units }, clientHeight));
+            if (!chart) return;
+            const heightChanged = chart.getHeight() !== clientHeight;
+            if (heightChanged) {
+                // Merge only the new bounds. resize() paints them with the current data and zoom.
+                chart.setOption(sweepLayout(channel, clientHeight), { lazyUpdate: true });
             }
+            if (heightChanged || chart.getWidth() !== clientWidth) chart.resize();
         };
         return observeMapResize(element, paint, () => scaleChart(chart, element));
     }, [visible, sweepData, channel, c, paramName, lambdaAxis, units]);

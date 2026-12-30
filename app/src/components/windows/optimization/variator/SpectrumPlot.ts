@@ -38,7 +38,7 @@ export function SpectrumPlot({ data, c, t, targets, showTargets, xLabel }: { dat
     const grid = c.border || '#3a3a3a';
     useEffect(() => { drawChart(divRef.current, chartRef, cartesianOption({
         colors: c,
-        grid: { left: 52, right: 16, top: 16, bottom: 44 },
+        grid: { left: 52, right: 16, bottom: 44 },
         fileName: 'variator_spectrum',
         tooltip: axisTooltip({ colors: c, valueSuffix: '%' }),
         xAxis: valueAxis({ name: xLabel, color: text, gridColor: grid, wavelength: true }),
