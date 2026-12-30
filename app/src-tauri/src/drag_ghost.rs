@@ -21,6 +21,8 @@ use tauri::{
 #[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS;
 
+#[cfg(target_os = "linux")]
+pub mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
@@ -38,7 +40,6 @@ const MAX_W: f64 = 340.0;
 const MIN_H: f64 = 130.0;
 const MAX_H: f64 = 250.0;
 /// The height of the strip with the tool's name, border included, in CSS pixels.
-#[cfg(any(windows, target_os = "macos"))]
 const STRIP_HEIGHT: f64 = 25.0;
 /// The preview's bounds in logical desktop pixels and whether it covers docking controls.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -168,6 +169,7 @@ impl DragState {
 }
 
 fn place(window: &WebviewWindow, rect: Placement) {
+    #[cfg(not(target_os = "linux"))]
     let _ = window.set_size(LogicalSize::new(rect.width, rect.height));
     let _ = window.set_position(LogicalPosition::new(rect.x, rect.y));
 }
@@ -279,6 +281,12 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     make_click_through(&window)?;
     #[cfg(target_os = "macos")]
     macos::prepare(&window)?;
+    // Wry queues scripts until the first navigation. Tauri skips about:blank.
+    #[cfg(target_os = "linux")]
+    window.with_webview(|webview| {
+        use webkit2gtk::WebViewExt;
+        webview.inner().load_html("<!doctype html>", None);
+    })?;
     #[cfg(windows)]
     {
         let app = app.clone();
@@ -337,10 +345,15 @@ fn with_preview(app: AppHandle, action: impl FnOnce(&WebviewWindow, &DragGhost) 
     }
 }
 
-#[tauri::command]
-pub fn host_drag_ghost_show(app: AppHandle, drag: u64, opts: Value) {
+fn preview_size(opts: &Value) -> (f64, f64) {
     let width = clamp_size(opts.get("width"), MIN_W, MAX_W, 240.0);
     let height = clamp_size(opts.get("height"), MIN_H, MAX_H, 170.0);
+    (width, height)
+}
+
+#[tauri::command]
+pub fn host_drag_ghost_show(app: AppHandle, drag: u64, opts: Value) {
+    let (width, height) = preview_size(&opts);
     let x = clamp_size(opts.get("x"), -1e6, 1e6, 0.0);
     let y = clamp_size(opts.get("y"), -1e6, 1e6, 0.0);
     let rect = DragGhost::placement(x, y, width, height, false);
@@ -352,10 +365,14 @@ pub fn host_drag_ghost_show(app: AppHandle, drag: u64, opts: Value) {
         if !ghost.request(drag, Some(rect)) || window.eval(script).is_err() {
             return;
         }
+        #[cfg(target_os = "linux")]
+        let _ = crate::float_windows::size_fixed_window(window, LogicalSize::new(width, height));
         place(window, rect);
         let _ = window.set_background_color(Some(Color(r, g, b, 255)));
         #[cfg(target_os = "macos")]
         macos::start(window, drag, opts.get("pane"), rect);
+        #[cfg(target_os = "linux")]
+        linux::start(window, drag, &opts);
         #[cfg(windows)]
         let thumbnail = opts
             .get("pane")
@@ -410,6 +427,8 @@ pub fn host_drag_ghost_hide(app: AppHandle, drag: u64) {
             set_visibility(window, None);
             #[cfg(target_os = "macos")]
             macos::clear(window);
+            #[cfg(target_os = "linux")]
+            let _ = window.eval("document.body?.replaceChildren()");
         }
     });
 }

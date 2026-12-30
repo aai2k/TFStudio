@@ -6,6 +6,8 @@
 import { toScreenPoint } from './PopoutWindow.js';
 type Rect = { width: number; height: number; left: number; top: number };
 type Colors = { panel: string; bg: string; border: string; accent: string; text: string; textDim: string };
+type Pane = { x: number; y: number; width: number; height: number };
+type Snapshot = (opts: { pane: Pane; width: number; height: number }) => Promise<string | null>;
 type Ghost = { show: (value: object) => void; move: (point: object) => void; hide: () => void };
 
 // ── Drag preview ──────────────────────────────────────────────────────────────
@@ -28,8 +30,7 @@ export function previewSize(sourceRect: Rect | null | undefined) {
     };
 }
 
-function makeDragPreview({ c, title, sourceRect }: { c: Colors; title: string; sourceRect?: Rect | null }) {
-    const { width, height } = previewSize(sourceRect);
+function makeDragPreview(c: Colors, title: string, width: number, height: number) {
     const el = document.createElement('div');
     el.className = 'tf-tab-preview';
     Object.assign(el.style, {
@@ -66,7 +67,32 @@ function makeDragPreview({ c, title, sourceRect }: { c: Colors; title: string; s
     Object.assign(body.style, { flex: '1', height: `${height - 24}px`, background: c.panel });
 
     el.append(strip, body);
-    return el;
+    return { el, body };
+}
+
+// Wayland draws the preview in the same page that WebKit captures. Keep it
+// hidden until the capture finishes, but let the pointer keep moving it.
+function fillPreview(el: HTMLElement, body: HTMLElement, capture: () => Promise<string | null>) {
+    el.style.visibility = 'hidden';
+    const reveal = (image: string | null) => {
+        if (!el.isConnected || !el.style.visibility) return;
+        clearTimeout(timeout);
+        if (image) {
+            const picture = new Image();
+            picture.alt = '';
+            picture.style.cssText = 'display:block;width:100%;height:100%';
+            picture.src = image;
+            body.append(picture);
+        }
+        el.style.visibility = '';
+    };
+    // A late capture could include the preview itself. Keep just the frame.
+    const timeout = setTimeout(() => reveal(null), 300);
+    // Let WebKit deliver a quick release or Escape before it snapshots the page.
+    const start = setTimeout(() => {
+        void capture().then(reveal, () => reveal(null));
+    }, 32);
+    return () => { clearTimeout(start); clearTimeout(timeout); };
 }
 
 function overPane(target: EventTarget | null) {
@@ -75,23 +101,19 @@ function overPane(target: EventTarget | null) {
 
 // Start the preview and hand back the two things a drag does with it.
 //
-// In the app it is a window of its own, because an element cannot be painted
-// outside the window that owns it: as a `<div>` the preview was cut off at the
-// frame edge, which is precisely where a tear-off is aimed. The browser build
-// has no windows to give it and no desktop to drop it on, so there it stays an
-// element and the viewport is the whole world anyway.
+// A native preview can cross the main window's edge. Wayland keeps control
+// of window placement, so it uses the in-page preview like the browser.
 export function startDragPreview({ c, title, sourceRect, isActive, clientX, clientY }: { c: Colors; title: string; sourceRect?: Rect | null; isActive: boolean; clientX: number; clientY: number }) {
     const { width, height } = previewSize(sourceRect);
-    const bridge = typeof window !== 'undefined' && (window as Window & { electronAPI?: { dragGhost?: Ghost } }).electronAPI && (window as Window & { electronAPI?: { dragGhost?: Ghost } }).electronAPI!.dragGhost;
-
+    const api = (window as Window & { electronAPI?: { dragGhost?: Ghost; dragPaneImage?: Snapshot } }).electronAPI;
+    const bridge = api?.dragGhost;
+    // Only the active tab owns the pixels visible in this pane.
+    const pane = isActive && sourceRect ? {
+        x: sourceRect.left, y: sourceRect.top, width: sourceRect.width, height: sourceRect.height,
+    } : undefined;
     if (bridge) {
         bridge.show({
-            ...toScreenPoint(window, clientX, clientY), width, height, title,
-            // Only the active tab owns the pixels visible in this pane.
-            pane: isActive && sourceRect ? {
-                x: sourceRect.left, y: sourceRect.top,
-                width: sourceRect.width, height: sourceRect.height,
-            } : undefined,
+            ...toScreenPoint(window, clientX, clientY), width, height, title, pane,
             panel: c.panel, bg: c.bg, border: c.border,
             accent: c.accent, text: c.text, textDim: c.textDim,
         });
@@ -104,9 +126,11 @@ export function startDragPreview({ c, title, sourceRect, isActive, clientX, clie
         };
     }
 
-    const el = makeDragPreview({ c, title, sourceRect });
+    const { el, body } = makeDragPreview(c, title, width, height);
     el.style.left = `${clientX}px`;
     el.style.top = `${clientY}px`;
+    const capture = api?.dragPaneImage;
+    const cancel = pane && capture ? fillPreview(el, body, () => capture({ pane, width, height })) : undefined;
     document.body.appendChild(el);
     return {
         move: ({ clientX, clientY, target }: MouseEvent) => {
@@ -114,6 +138,6 @@ export function startDragPreview({ c, title, sourceRect, isActive, clientX, clie
             el.style.top = `${clientY}px`;
             el.toggleAttribute('data-over-pane', overPane(target));
         },
-        end: () => { if (el.parentNode) el.parentNode.removeChild(el); },
+        end: () => { cancel?.(); el.remove(); },
     };
 }

@@ -49,6 +49,23 @@ pub fn native_window_drag() -> bool {
     false
 }
 
+// GTK ignores a resize alone on a non-resizable window. Set its requested
+// size before showing the Measure panel or the X11 tab preview.
+#[cfg(target_os = "linux")]
+pub(crate) fn size_fixed_window(
+    window: &tauri::WebviewWindow,
+    size: tauri::LogicalSize<f64>,
+) -> tauri::Result<()> {
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+
+    let gtk = window.gtk_window()?;
+    let (width, height) = (size.width as i32, size.height as i32);
+    gtk.set_default_size(width, height);
+    gtk.set_size_request(width, height);
+    gtk.resize(width, height);
+    Ok(())
+}
+
 /// Configure the main window and torn-off tools, which both accept only
 /// the blank tool pages checked by their new-window handlers.
 pub fn configure_owner(window: &tauri::WebviewWindow) {

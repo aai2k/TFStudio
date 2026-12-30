@@ -9,6 +9,7 @@ import en from '../../constants/locales/en.js';
 import { setWindowProgress, useReportWindowProgress, useWindowProgressTitle, type WindowProgress } from '../windows/windowProgress.js';
 import { WindowCopyProvider } from '../windows/windowSession.js';
 import { useWindowVisible } from '../windows/windowVisibility.js';
+import { startDragPreview } from './dragPreview.js';
 import { TabGroup } from './TabGroup.js';
 import { useTabDrag } from './useTabDrag.js';
 import { makeGroup } from './treeUtils.js';
@@ -300,6 +301,54 @@ it.each(['drop', 'blur', 'Escape', 'lost release'])('blocks plot hover during a 
     expect(container.querySelector('canvas')).toBe(plot);
     expect(setTree).toHaveBeenCalledTimes(exit === 'drop' ? 1 : 0);
     expect(tearOff).not.toHaveBeenCalled();
+});
+
+it('shows only the current active tab in the Wayland preview', async () => {
+    const picture = (delay: number, data: string) => new Promise<string>(resolve =>
+        setTimeout(() => resolve('data:image/png;base64,' + data), delay));
+    const capture = vi.fn().mockImplementationOnce(() => picture(60, 'AQ=='))
+        .mockImplementationOnce(() => picture(150, 'AA=='));
+    vi.stubGlobal('electronAPI', { dragPaneImage: capture });
+    const start = (isActive: boolean) => startDragPreview({
+        c: getPalette('Light'), title: gd.title, isActive, clientX: 50, clientY: 40,
+        sourceRect: new DOMRect(10, 20, 600, 300),
+    });
+    const preview = () => document.querySelector<HTMLElement>('.tf-tab-preview')!;
+    start(true).end();
+    const cancelled = start(true);
+    vi.advanceTimersByTime(40);
+    expect(preview()).not.toBeVisible();
+    cancelled.end();
+    const inactive = start(false);
+    expect(preview()).toBeVisible();
+    expect(capture).toHaveBeenCalledExactlyOnceWith({
+        width: 340, height: 170, pane: { x: 10, y: 20, width: 600, height: 300 },
+    });
+    inactive.end();
+    const active = start(true);
+    active.move(new MouseEvent('mousemove', { clientX: 180, clientY: 230 }));
+    await vi.advanceTimersByTimeAsync(80);
+    expect(preview()).not.toBeVisible();
+    await vi.advanceTimersByTimeAsync(150);
+    expect(preview()).toHaveStyle({ left: '180px', top: '230px' });
+    expect(preview()).toBeVisible();
+    expect(preview().querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,AA==');
+    active.end();
+    expect(preview()).toBeNull();
+});
+
+it('falls back to the Wayland title and ignores a capture taken after the frame appeared', async () => {
+    const capture = new Promise<string>(resolve => setTimeout(() => resolve('data:image/png;base64,AA=='), 400));
+    vi.stubGlobal('electronAPI', { dragPaneImage: () => capture });
+    const drag = startDragPreview({
+        c: getPalette('Light'), title: gd.title, isActive: true, clientX: 50, clientY: 40,
+        sourceRect: new DOMRect(10, 20, 600, 300),
+    });
+    vi.advanceTimersByTime(350);
+    expect(screen.getByText(gd.title)).toBeVisible();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(document.querySelector('.tf-tab-preview')!.innerHTML).not.toContain('data:image');
+    drag.end();
 });
 
 it('fades the in-page tab preview only over a docking target', () => {

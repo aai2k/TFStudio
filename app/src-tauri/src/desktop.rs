@@ -227,6 +227,8 @@ pub fn run() {
             float_windows::host_float_control,
             float_windows::host_float_move,
             float_windows::measure::host_measure_size,
+            #[cfg(target_os = "linux")]
+            drag_ghost::linux::host_drag_pane_image,
             drag_ghost::host_drag_ghost_show,
             drag_ghost::host_drag_ghost_move,
             drag_ghost::host_drag_ghost_hide,

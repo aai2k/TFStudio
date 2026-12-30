@@ -194,16 +194,7 @@ fn within_axis(at: i32, length: u32, start: i32, available: u32) -> i32 {
 // Keep the bottom controls reachable when the panel grows near a screen edge.
 fn fit(window: &WebviewWindow, size: LogicalSize<f64>) -> tauri::Result<()> {
     #[cfg(target_os = "linux")]
-    {
-        use gtk::prelude::{GtkWindowExt, WidgetExt};
-        // GTK uses the size request for a non-resizable window. WebKit supplies
-        // no initial dimensions from window.open on this platform.
-        let gtk = window.gtk_window()?;
-        let (width, height) = (size.width as i32, size.height as i32);
-        gtk.set_default_size(width, height);
-        gtk.set_size_request(width, height);
-        gtk.resize(width, height);
-    }
+    super::size_fixed_window(window, size)?;
     #[cfg(not(target_os = "linux"))]
     window.set_size(size)?;
     if super::native_window_drag() {

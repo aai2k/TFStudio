@@ -69,6 +69,11 @@ export const electronApi = {
   get nativeWindowDrag(): boolean {
     return (window as Window & { __TFSTUDIO_NATIVE_WINDOW_DRAG__?: boolean }).__TFSTUDIO_NATIVE_WINDOW_DRAG__ === true;
   },
+  /** Wayland places the cropped image in the page under the pointer. */
+  get dragPaneImage() {
+    if (!this.nativeWindowDrag) return undefined;
+    return (opts: unknown) => invoke<string | null>("host_drag_pane_image", { opts });
+  },
   /**
    * The preview that follows the cursor while a docked tool is dragged. It is a window of its own
    * so that it stays visible past the main window's edge, which is where a tear-off is aimed.
