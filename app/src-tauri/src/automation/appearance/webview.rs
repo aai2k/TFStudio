@@ -44,9 +44,7 @@ impl Renderer {
         // AppRun starts in <AppDir>/usr. The console API runs in the script
         // folder, but bundled WebKit looks for its helpers relative to usr.
         #[cfg(target_os = "linux")]
-        if let Some(app_dir) = std::env::var_os("APPDIR").map(PathBuf::from)
-            && exe.starts_with(app_dir.join("usr/bin"))
-        {
+        if let Some(app_dir) = crate::host::portable::appimage_dir(&exe) {
             command.current_dir(app_dir.join("usr"));
         }
         let child = hidden(&mut command)

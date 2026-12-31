@@ -19,6 +19,14 @@ pub const USER_DATA_VARIABLE: &str = "TFSTUDIO_USER_DATA_DIR";
 /// The environment variable WebView2 reads for the folder of its profile.
 pub const WEBVIEW_VARIABLE: &str = "WEBVIEW2_USER_DATA_FOLDER";
 
+/// The current AppImage's root. An application launched by another AppImage
+/// can inherit its APPDIR even when it runs outside that bundle.
+#[cfg(target_os = "linux")]
+pub(crate) fn appimage_dir(exe: &Path) -> Option<PathBuf> {
+    let dir = PathBuf::from(std::env::var_os("APPDIR")?);
+    exe.starts_with(dir.join("usr/bin")).then_some(dir)
+}
+
 /// The places of this run that belong to the installation, not to the user's data.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {

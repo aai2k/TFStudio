@@ -20,11 +20,44 @@ impl PythonRuntime {
             *cached = Some(assets);
         }
         let package = cached.as_ref().unwrap().root().join("python");
-        let mut command = Command::new(python);
+        let mut command = python_command(python);
         command.args(["-B", "-u", "-c",
             "import sys; sys.path.insert(0, sys.argv[1]); from tfstudio._console import main; main()"])
-            .arg(package).env("PYTHONIOENCODING", "utf-8");
+            .arg(package);
         Ok(command)
+    }
+}
+
+fn python_command(program: &Path) -> Command {
+    let mut command = Command::new(program);
+    command.env("PYTHONIOENCODING", "utf-8");
+    #[cfg(target_os = "linux")]
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = crate::host::portable::appimage_dir(&exe)
+    {
+        remove_appimage_paths(&mut command, &dir);
+    }
+    command
+}
+
+// AppRun points Python at the bundle's usr folder and shared libraries.
+// The external interpreter needs its own standard library and OpenSSL.
+#[cfg(target_os = "linux")]
+fn remove_appimage_paths(command: &mut Command, dir: &Path) {
+    if std::env::var_os("PYTHONHOME").is_some_and(|home| Path::new(&home).starts_with(dir)) {
+        command.env_remove("PYTHONHOME");
+    }
+    for key in ["PYTHONPATH", "LD_LIBRARY_PATH", "QT_PLUGIN_PATH"] {
+        let Some(value) = std::env::var_os(key) else {
+            continue;
+        };
+        let paths = std::env::split_paths(&value).filter(|path| !path.starts_with(dir));
+        command.env_remove(key);
+        if let Ok(clean) = std::env::join_paths(paths)
+            && !clean.is_empty()
+        {
+            command.env(key, clean);
+        }
     }
 }
 
@@ -38,7 +71,7 @@ pub fn hidden(command: &mut Command) -> &mut Command {
 }
 
 fn probe(program: &str, args: &[&str], run: &Run) -> Option<(Vec<u64>, String)> {
-    let mut command = Command::new(program);
+    let mut command = python_command(Path::new(program));
     let child = hidden(&mut command)
         .args(args)
         .args([
