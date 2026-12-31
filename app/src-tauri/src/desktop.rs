@@ -113,7 +113,7 @@ pub fn run() {
             instance.serve(move |request| come_forward(&handle, request.open));
             // The main window is made here, not by the configuration, so that it can answer the
             // `window.open` of a tool torn out of the layout. It is made hidden, in the colour of
-            // the theme, and shown when its page has drawn (`main_window`).
+            // the theme, and shown when the shell is ready (`main_window`).
             let main = app.config().app.windows[0].clone();
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let main = main_window::fit_to_work_area(app.handle(), main);

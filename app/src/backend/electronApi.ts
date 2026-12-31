@@ -49,7 +49,7 @@ export const electronApi = {
   toggleDevTools: (): void => {
     void invoke("host_toggle_devtools");
   },
-  /** Tells the app the page has drawn its first frame, which shows the main window (hidden until then). */
+  /** Tells the app the main window is ready to show. */
   windowReady: (): void => {
     void invoke("host_window_ready");
   },

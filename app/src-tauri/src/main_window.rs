@@ -1,9 +1,8 @@
-//! How the app's windows first appear: in the colour of the theme, and the main window not
-//! before the page has drawn.
+//! The app's windows first appear in the colour of the theme.
 //!
 //! A window made visible shows an empty frame while its page loads, white or black by the
 //! platform's choice, which is ugly with a dark theme. The main window is therefore made hidden
-//! and shown when the page reports that it has drawn ([`host_window_ready`]), or after
+//! and shown when the page is ready ([`host_window_ready`]), or after
 //! [`REVEAL_FALLBACK`] if it never does, so the app can never stay hidden: a page that fails to
 //! load still gets its window. Every window, the torn-off tools and the drag preview included,
 //! paints the theme's background in the part the page does not cover, which is the edge a resize
@@ -127,7 +126,7 @@ pub fn reveal_after_fallback(app: AppHandle) {
     });
 }
 
-/// The page has drawn its first frame: the main window is shown.
+/// The shell is ready to show. Hidden WebKitGTK pages paint only after the window is mapped.
 #[tauri::command]
 pub fn host_window_ready(app: AppHandle, reveal: State<'_, Reveal>) {
     reveal.show(&app);
