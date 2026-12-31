@@ -198,7 +198,18 @@ function Install-Main($target, $destination, $obsolete) {
     [IO.File]::Copy("$PSScriptRoot\package.exe", $temp, $false)
     try {
         if ($destination) { Remove-OwnedFile $destination }
-        [IO.File]::Move($temp, "$target\TFStudio.exe")
+        # A reader sharing delete can keep the verified file's name occupied
+        # until it closes. Retry only the non-overwriting move, never removal.
+        for ($attempt = 0; $true; $attempt++) {
+            try {
+                [IO.File]::Move($temp, "$target\TFStudio.exe")
+                break
+            } catch {
+                $code = $_.Exception.GetBaseException().HResult
+                if (!$destination -or $attempt -ge 20 -or $code -notin @(0x80070050, 0x800700B7)) { throw }
+                Start-Sleep -Milliseconds 100
+            }
+        }
         if ($obsolete) { Remove-OwnedFile $obsolete }
     } finally {
         if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }

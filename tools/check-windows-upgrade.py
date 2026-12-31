@@ -43,6 +43,11 @@ def upgrade(options, setup, old_uninstaller, record, check_files):
                installation=verify_install_tree(install, original), **check_files())
         installed(LEGACY_VERSION, install, options.scope)
         record("upgrade-wizard-finish", wizard=drive_wizard(setup, install, output, "install"))
+    elif options.layout == "inside":
+        from windows_upgrade_retry import upgrade_with_reader
+
+        upgrade_with_reader(install / "TFStudio.exe", lambda: run_setup(setup, *flags))
+        record("legacy-program-delete-pending")
     else:
         if options.layout == "relocated-install":
             flags.append("/D=" + str(install.with_name("Rust custom install")))

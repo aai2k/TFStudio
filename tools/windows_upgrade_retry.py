@@ -1,5 +1,7 @@
 """Interrupt a real installer after legacy retirement starts, then check the retry."""
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
 import os
@@ -83,27 +85,57 @@ def check_previous_rust_name(exe, scope, reinstall):
         raise AssertionError("Setup failed to replace the registered preview executable")
 
 
-def check_locked(path, action):
-    """Deny write/delete sharing on the program while allowing ordinary reads and checksums."""
-    original = snapshot([path.parent])
-    registry = registrations()
+@contextmanager
+def program_reader(path, share):
     kernel = ctypes.windll.kernel32
     kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
                                    wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
     kernel.CreateFileW.restype = wintypes.HANDLE
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x80, None)
+    handle = kernel.CreateFileW(str(path), 0x80000000, share, None, 3, 0x80, None)
     if handle == ctypes.c_void_p(-1).value:
         raise ctypes.WinError()
     try:
+        yield handle
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def upgrade_with_reader(path, action):
+    """Keep the original program open briefly after setup marks it for deletion."""
+    class FileStandardInfo(ctypes.Structure):
+        _fields_ = [("allocation", ctypes.c_int64), ("size", ctypes.c_int64), ("links", wintypes.DWORD),
+                    ("delete_pending", ctypes.c_ubyte), ("directory", ctypes.c_ubyte)]
+
+    query = ctypes.windll.kernel32.GetFileInformationByHandleEx
+    query.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.POINTER(FileStandardInfo), wintypes.DWORD]
+    info = FileStandardInfo()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with program_reader(path, share=7) as handle:  # Share read, write and delete.
+            setup = pool.submit(action)
+            while not setup.done():
+                if not query(handle, 1, ctypes.byref(info), ctypes.sizeof(info)):
+                    raise ctypes.WinError()
+                if info.delete_pending:
+                    sleep(0.25)
+                    break
+                sleep(0.01)
+        setup.result()
+    if not info.delete_pending:
+        raise AssertionError("Setup never marked the original program for deletion")
+
+
+def check_locked(path, action):
+    """Deny write/delete sharing on the program while allowing ordinary reads and checksums."""
+    original = snapshot([path.parent])
+    registry = registrations()
+    with program_reader(path, share=1):
         try:
             action()
         except subprocess.CalledProcessError as error:
             code = error.returncode
         else:
             raise AssertionError(f"Setup/uninstall accepted the locked program {path}")
-    finally:
-        kernel.CloseHandle(handle)
     if registry != registrations():
         raise AssertionError("Locked-file refusal altered the registered application")
     return {"exitCode": code, "file": path.name, "installation": verify_install_tree(path.parent, original)}
