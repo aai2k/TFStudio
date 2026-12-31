@@ -42,7 +42,8 @@ build_tools() {
     for tool in git curl cc c++ make pkg-config dpkg-deb file zsyncmake flatpak flatpak-builder xz rsync flock; do
         command -v "$tool" >/dev/null || return 1
     done
-    [[ -f /usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstapp.so &&
+    [[ -x /usr/lib/x86_64-linux-gnu/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner &&
+       -f /usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstapp.so &&
        -f /usr/lib/x86_64-linux-gnu/gtk-3.0/modules/libcanberra-gtk3-module.so ]] &&
         pkg-config --exists webkit2gtk-4.1 openssl librsvg-2.0 &&
         { pkg-config --exists ayatana-appindicator3-0.1 || pkg-config --exists appindicator3-0.1; } &&

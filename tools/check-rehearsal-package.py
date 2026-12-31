@@ -11,7 +11,7 @@ from shutil import copyfile
 import socket
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from time import monotonic, sleep
 from zipfile import ZipFile
 
@@ -224,6 +224,23 @@ def check_rii_mirror(materials, seed):
     print(f"Verified all {len(files)} files in the embedded refractiveindex.info database")
 
 
+def check_appimage_console(exe):
+    # Scripts start the API in their own folder. Exercise the bundled WebKit
+    # helpers there with a fresh cache. GStreamer can fall back to scanning
+    # in-process, so a working console alone can miss a broken scanner.
+    driver = REPO / "tools/drive-app"
+    for script in ("check-webview-console.js", "check-python-console.js"):
+        with TemporaryFile() as log:
+            result = subprocess.run(["node", driver / "check-webkit-console.mjs", exe, driver / script],
+                                    stderr=log, timeout=180)
+            log.seek(0)
+            output = log.read().decode(errors="replace")
+        sys.stderr.write(output)
+        result.check_returncode()
+        if "External plugin loader failed" in output:
+            raise RuntimeError("The AppImage could not start the GStreamer plugin scanner")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", action="store_true", help="check a Linux launcher under an isolated Xvfb display")
@@ -257,12 +274,7 @@ def main():
         check_gui(exe, materials, profile, seed, env, options.launcher)
         check_rii_mirror(materials, seed)
     if exe.suffix == ".AppImage":
-        # A console script starts the API in its own folder. Exercise the
-        # bundled WebKit helpers there as well as at normal AppImage startup.
-        driver = REPO / "tools/drive-app"
-        for script in ("check-webview-console.js", "check-python-console.js"):
-            subprocess.run(["node", driver / "check-webkit-console.mjs", exe, driver / script],
-                           check=True, timeout=180)
+        check_appimage_console(exe)
     print(f"Passed API, MCP, window launch and embedded materials: {exe}")
 
 
