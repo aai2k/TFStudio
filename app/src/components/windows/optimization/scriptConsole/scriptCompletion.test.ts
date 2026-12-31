@@ -6,7 +6,8 @@ import { showTooltip } from '@codemirror/view';
 import { highlightCode, tags } from '@lezer/highlight';
 import { javascript, python } from 'virtual:script-api';
 import { colorPalettes, contrastRatio, getPalette } from '../../../../constants/colorPalettes.js';
-import { completionPlacement, highlightRules } from './codeEditor.js';
+import { completionPlacement } from './codeEditor.js';
+import { highlightRules } from './editorTheme.js';
 import { scriptMode } from './scriptCompletion.js';
 import type { ScriptLanguage } from '../../../../backend/scriptConsole.js';
 

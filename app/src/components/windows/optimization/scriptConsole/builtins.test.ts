@@ -19,6 +19,8 @@ it('ships each example once in both languages', () => {
     for (const script of builtins) {
         expect(script.python.trim()).not.toBe('');
         expect(script.javascript.trim()).not.toBe('');
+        expect(script.python).not.toContain('\r');
+        expect(script.javascript).not.toContain('\r');
     }
 });
 

@@ -149,18 +149,21 @@ describe('Script library', () => {
         expect(wheel(-100, {})).toBe(true);
         expect(wheel(-100, { altKey: true })).toBe(true);
         const fontSize = () => getComputedStyle(view.dom).fontSize;
-        const theme = view.dom.className;
+        const theme = view.themeClasses;
         expect(fontSize()).toBe('12px');
         expect(wheel(-100)).toBe(false);
         // A theme update invalidates CodeMirror's line and gutter height cache.
-        expect(view.dom.className).not.toBe(theme);
+        const zoomed = view.themeClasses;
+        expect(zoomed).not.toBe(theme);
         expect(fontSize()).toBe('13px');
         expect(undoDepth(view.state)).toBe(1);
         expect(view.state.doc.toString()).toBe('print(1)');
         click(words.examples.rt_550);
         expect(view.state.readOnly).toBe(true);
+        expect(view.themeClasses).toBe(zoomed);
         expect(fontSize()).toBe('13px');
         expect(wheel(3, { metaKey: true, deltaMode: 1 })).toBe(false);
+        expect(view.themeClasses).toBe(theme);
         expect(fontSize()).toBe('12px');
         wheel(5000);
         expect(fontSize()).toBe('8px');

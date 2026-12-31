@@ -2,6 +2,11 @@ const sources = import.meta.glob<string>('./examples/*.{py,js}', {
     eager: true, query: '?raw', import: 'default',
 });
 
+// CodeMirror uses LF. Run and copy the same source on Windows checkouts.
+function source(file: string) {
+    return sources[`./examples/${file}`]!.replaceAll('\r\n', '\n');
+}
+
 const entries = [
     ['rt_550', 'design'],
     ['design_summary', 'design'],
@@ -20,8 +25,8 @@ const entries = [
 
 export const builtins = entries.map(([id, group]) => ({
     id, group,
-    python: sources[`./examples/${id}.py`]!,
-    javascript: sources[`./examples/${id}.js`]!,
+    python: source(`${id}.py`),
+    javascript: source(`${id}.js`),
 }));
 
 export type BuiltinScript = (typeof builtins)[number];
