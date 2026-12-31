@@ -8,6 +8,7 @@ from math import isclose
 import os
 from pathlib import Path
 from shutil import copyfile
+import socket
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -148,6 +149,29 @@ def window_visible(pid, launcher):
     return owner.value == pid
 
 
+def webview2_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def check_windows_console(port):
+    # Only the test driver has Node on PATH. The entire sequence must finish
+    # in the original WebView2 context, which a page reload would destroy.
+    driver = REPO / "tools/drive-app"
+    result = subprocess.run(
+        ["node", driver / "cdp.mjs", str(port), driver / "check-webview-console.js"],
+        stdout=subprocess.PIPE, check=True, timeout=120,
+    )
+    try:
+        report = json.loads(result.stdout)
+    except ValueError as error:
+        raise RuntimeError(f"WebView2 console did not finish: {result.stdout!r}") from error
+    if report.get("passed") is not True:
+        raise RuntimeError(f"WebView2 console failed: {report}")
+    print(f"Passed WebView2 JavaScript console: {report}")
+
+
 def check_gui(exe, materials, profile, seed, env, launcher):
     expected = [
         (materials / path.relative_to(seed), path.read_bytes())
@@ -160,6 +184,10 @@ def check_gui(exe, materials, profile, seed, env, launcher):
     settings = profile / "settings.json"
     profile.mkdir()
     settings.write_text('{"updateCheckEnabled":false}', encoding="utf-8")
+    port = webview2_port() if os.name == "nt" else None
+    if port:
+        flags = f"--remote-debugging-address=127.0.0.1 --remote-debugging-port={port}"
+        env = {**env, "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": flags}
     with subprocess.Popen([exe], cwd=profile.parent, env=env) as app:
         try:
             deadline = monotonic() + 90
@@ -169,6 +197,8 @@ def check_gui(exe, materials, profile, seed, env, launcher):
                 if catalogs_ready and window_visible(app.pid, launcher) and all(
                     path.is_file() and path.read_bytes() == content for path, content in expected
                 ):
+                    if port:
+                        check_windows_console(port)
                     return
                 sleep(0.5)
             missing = [str(path) for path, content in expected if not path.is_file() or path.read_bytes() != content]

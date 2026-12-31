@@ -15,6 +15,11 @@ export default defineConfig({
     __TFSTUDIO_NODE_BUILTINS__: JSON.stringify(builtinModules),
     "import.meta.env.TFSTUDIO_DESKTOP": true,
   },
+  // The console worker starts on Run. Discovering its packages then can
+  // rebuild shared chunks and reload the entire development window.
+  optimizeDeps: {
+    include: ["node-inspect-extracted", "path-browserify-win32"],
+  },
   // The generated JavaScript binding imports these modules in the worker.
   resolve: {
     alias: process.env.VITEST ? {} : {
