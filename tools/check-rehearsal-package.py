@@ -256,6 +256,11 @@ def main():
             return
         check_gui(exe, materials, profile, seed, env, options.launcher)
         check_rii_mirror(materials, seed)
+    if exe.suffix == ".AppImage":
+        # A console script starts the API in its own folder. Exercise the
+        # bundled WebKit helpers there as well as at normal AppImage startup.
+        driver = REPO / "tools/drive-app/check-webkit-console.mjs"
+        subprocess.run(["node", driver, exe], check=True, timeout=180)
     print(f"Passed API, MCP, window launch and embedded materials: {exe}")
 
 

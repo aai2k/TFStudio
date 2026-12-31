@@ -19,6 +19,18 @@ fn glass_catalogs() -> Arc<Catalogs> {
 }
 
 #[test]
+fn renderer_resolves_step_input_in_the_callers_folder() {
+    let design = json!({"substrate": {"material": "builtin:BK7", "thickness": 1}});
+    let options = json!({"stepPath": "lens.step", "path": "preview.png"});
+    let request = prepare(&[design, options], &glass_catalogs()).unwrap();
+    assert_eq!(
+        request["options"]["stepPath"],
+        json!(std::env::current_dir().unwrap().join("lens.step"))
+    );
+    assert_eq!(request["options"]["path"], "preview.png");
+}
+
+#[test]
 fn exterior_medium_applies_to_both_faces_only_in_the_render_copy() {
     let catalogs = glass_catalogs();
     let design = json!({

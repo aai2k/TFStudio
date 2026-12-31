@@ -41,7 +41,16 @@ fn prepare(args: &[Value], catalogs: &Arc<Catalogs>) -> CallResult {
     if let Some(reason) = crate::host::design_file::validate_design(&mut design) {
         return Err(error(reason));
     }
-    let options = render_options(args.get(1))?;
+    let mut options = render_options(args.get(1))?;
+    // The renderer may run outside the script folder. It reads the STEP
+    // file itself, while the API writes any PNG in the caller's directory.
+    if let Some(step) = options["stepPath"].as_str()
+        && !step.trim().is_empty()
+        && Path::new(step).is_relative()
+    {
+        let path = std::path::absolute(step).map_err(|e| error(e.to_string()))?;
+        options["stepPath"] = serde_json::to_value(path).map_err(|e| error(e.to_string()))?;
+    }
     // The renderer surrounds the entire solid with one medium. Resolve and
     // embed that material even when it is absent from the source design.
     let exterior = exterior_medium(&options)?;
