@@ -33,6 +33,17 @@ pub(crate) fn context() -> tauri::Context<tauri::Wry> {
 }
 
 pub fn run() {
+    // Tauri packages the usr tree. GStreamer's default scanner path is
+    // outside that tree, so tell WebKit where to find the bundled helper.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("GST_PLUGIN_SCANNER").is_none()
+        && let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = host::portable::appimage_dir(&exe)
+    {
+        let scanner = dir.join("usr/libexec/gstreamer-1.0/gst-plugin-scanner");
+        // SAFETY: this is the single-threaded entry point, before any WebView starts.
+        unsafe { std::env::set_var("GST_PLUGIN_SCANNER", scanner) };
+    }
     if automation::appearance::webview::start_if_requested() {
         return;
     }
