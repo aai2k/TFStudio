@@ -3,7 +3,8 @@
     align-items: center;
     gap: 1px;
     flex: 1;
-    padding-bottom: 2px;
+    /* Let the commands give up space to the scrollbar before the label shrinks. */
+    min-height: 0;
 }
 
 .tf-ribbon-command {
@@ -22,7 +23,9 @@
 
 .tf-ribbon[data-layout="grouped"] :is([data-command-stack="always"], [data-command-stack][data-stacked]) {
     display: grid;
-    grid-auto-rows: 16px;
+    align-self: stretch;
+    align-content: center;
+    grid-auto-rows: minmax(0, 16px);
     gap: 1px;
     margin-inline: 3px;
 

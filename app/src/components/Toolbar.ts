@@ -680,7 +680,7 @@ export function Toolbar({ c, onToolAction, onMenuAction, t, devAllowed = true, r
                 height: 74, minHeight: 74,
                 backgroundColor: c.panel,
                 borderBottom: `1px solid ${c.border}`,
-                padding: '4px 8px 0',
+                padding: '2px 8px 0',
                 gap: 0, userSelect: 'none', WebkitUserSelect: 'none',
                 overflowX: 'auto', overflowY: 'hidden'
             }
